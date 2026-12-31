@@ -42,7 +42,8 @@ protos has one, and protoc leaves a map's entry order open. Every refusal is an
   canonical `OptimizedPlan` bytes: body `OptimizedPlanBody{plan}` from
   `plan_wire`'s OPTIMIZED encoder, needs with `unbounded = false`, versions
   from `optimized_plan_header`, digest, output canonical so equal plans give
-  equal bytes. The producer sets the stamp's contract version. It does not
+  equal bytes. `format_version` is the lowest the plan needs: 1, and 2 when the
+  plan holds the sample expansion (`EXPR_ROW_SAMPLE`). The producer sets the stamp's contract version. It does not
   strip scan statistics (plan_ir has no whole-tree rewrite of scans): a scan
   with `row_count` or `table_stats` is refused `OPTIMIZED_FIELD_UNSUPPORTED`,
   and a join with no recorded build side `OPTIMIZED_JOIN_BUILD_SIDE_MISSING`.
@@ -51,7 +52,9 @@ protos has one, and protoc leaves a map's entry order open. Every refusal is an
   (`OPTIMIZED_PLAN_BODY_MALFORMED`; a `shared`, `scan_pins` or `pin_groups`
   record, or `needs.runtimes`, is `OPTIMIZED_FIELD_UNSUPPORTED`), `plan_wire`'s
   OPTIMIZED decode of exactly the bytes of `plan` (its limits and tokens pass
-  through), `OPTIMIZED_PLAN_NOT_CANONICAL`, `OPTIMIZED_PLAN_DIGEST_MISMATCH`
+  through), the understated-version check (a version-1 header over a body that
+  holds the sample expansion is `OPTIMIZED_PLAN_VERSION_UNSUPPORTED`),
+  `OPTIMIZED_PLAN_NOT_CANONICAL`, `OPTIMIZED_PLAN_DIGEST_MISMATCH`
   and `OPTIMIZED_NEEDS_UNBOUNDED_MISMATCH`. It returns an
   `AdmittedOptimizedPlan` holding the header and the decoded `LogicalPlan`. A raw
   logical plan (an envelope, a body that is one, a join with no build side) is
@@ -64,7 +67,7 @@ lowering (design §12 stages 6 onward).
 
 ## Example
 
-```mojo
+```mojo module
 from std.testing import assert_equal
 
 from optimized_plan import encode_canonical
@@ -88,7 +91,7 @@ def main() raises:
 
 A produced plan admitted again:
 
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType

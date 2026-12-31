@@ -25,7 +25,7 @@
 # restructuring.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * Connector is a value (Movable struct); HttpClient owns its copy
@@ -39,7 +39,7 @@ from async_rt.cancellation.token import CancellationToken
 from net.dns import parse_ip_literal, resolve_host_be
 from clock import now_ns as _mono_now_ns
 from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.runtime_trait import Runtime
+from async_rt.runtime.runtime_trait import MODEL_WORK_STEALING, Runtime
 from http_client.body import BytesBody, EmptyBody, RequestBody
 from http_client.error import (
     HTTP_ERROR_CONNECT_FAILED,
@@ -87,6 +87,7 @@ from http_client.slow_phase import (
     note_slow_phase,
 )
 from http_client.request_writer import (
+    _DEFAULT_USER_AGENT,
     drain_body_into,
     method_get,
     method_head,
@@ -105,6 +106,7 @@ from http_client.pool import (
     PoolSizingKnobs,
     VERIFY_PEER,
 )
+from http_client.shared_pool import SharedPool
 from http_client.state_machine import (
     ClientResponse,
     HTTP_NOTHING_WRITTEN_TOKEN,
@@ -171,6 +173,11 @@ struct HttpClientConfig(
                      would lose the buffered records). See
                      `S3Client.set_request_timeout_us` /
                      `S3ConditionalStore` flush wiring.
+      default_user_agent — the User-Agent the request builders write when
+                     a request sets none. Default `komira-http/1.0`. `None`
+                     writes no User-Agent line at all (for a caller that must
+                     send a bare request). A User-Agent the request sets
+                     itself is written instead, under every value.
 
     Future fields:
       connect_timeout / write_timeout / TLS trust
@@ -195,6 +202,10 @@ struct HttpClientConfig(
     # request. Carried as a FIELD so the clamp is OBSERVABLE
     # (`budget_was_clamped`) rather than an invisible substitution.
     var context_ceiling_us: Int
+    # The User-Agent written when a request sets none; `None` writes none.
+    # Read by the request builders (`build_*_request`) and the client's own
+    # requests; default `komira-http/1.0`.
+    var default_user_agent: Optional[String]
 
     @staticmethod
     def for_serving_ceiling(ceiling_us: Int) -> HttpClientConfig:
@@ -212,6 +223,7 @@ struct HttpClientConfig(
             pool_sizing=PoolSizingKnobs.defaults(),
             request_timeout_us=outbound_budget_us(0, ceiling_us),
             context_ceiling_us=ceiling_us,
+            default_user_agent=String(_DEFAULT_USER_AGENT),
         )
 
     @staticmethod
@@ -314,7 +326,7 @@ struct _H1CacheEntry[S: IoStream](Movable, Deinitable):
 # serialize. Parametric over the IoStream conformer `S` (the per-call
 # connector's stream type). Movable, NOT Copyable — owns the stream + driver.
 #
-# Pointer discipline: ZERO UnsafePointer in any signature. The
+# Pointer discipline: ZERO Pointer in any signature. The
 # stream is held in an Optional[S] (the canonical move-out primitive); the
 # driver + scratch are owned by-value. NO wildcard origin, NO
 # unsafe_from_address.
@@ -446,6 +458,13 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
     # fallback if pool wiring is bypassed by a caller (preserves
     # existing test behavior).
     var _h1_pool: Optional[OwnedPointer[PerCorePool[Self.C.Stream]]]
+    # The h1 pool when the runtime's model is MODEL_WORK_STEALING, where a
+    # task's steps run on any worker and many tasks share one pool: the
+    # `SharedPool` given to `share_h1_pool`, or one of the client's own,
+    # made on its first h1 dial. The generic methods pick the field with
+    # `comptime if RT.RUNTIME_MODEL == MODEL_WORK_STEALING`
+    # (`_note_h1_dial`); `_h1_pool` is the pool of every other model.
+    var _h1_shared_pool: Optional[SharedPool[Self.C.Stream]]
     var _h2_pool: Optional[OwnedPointer[H2ClientPool[Self.C.Stream]]]
     #
     # Per-client read-head scratch buffer. The OutboundDriver's
@@ -575,6 +594,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         self._config = config
         self._connector = connector^
         self._h1_pool = Optional[OwnedPointer[PerCorePool[Self.C.Stream]]]()
+        self._h1_shared_pool = Optional[SharedPool[Self.C.Stream]]()
         self._h2_pool = Optional[OwnedPointer[H2ClientPool[Self.C.Stream]]]()
         self._read_head_scratch = Optional[
             OwnedPointer[Array[UInt8, 4096]]
@@ -754,13 +774,34 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
     def h1_pool_is_init(self) -> Bool:
         return self._h1_pool.__bool__()
 
+    def share_h1_pool(mut self, var pool: SharedPool[Self.C.Stream]):
+        """Make `pool` this client's h1 pool when it runs on a runtime of the
+        model MODEL_WORK_STEALING, so the clients of many tasks count their
+        dials in one pool. A runtime of any other model keeps the client's
+        `PerCorePool`, and `pool` is not used."""
+        self._h1_shared_pool = Optional[SharedPool[Self.C.Stream]](pool^)
+
+    def h1_shared_pool_is_init(self) -> Bool:
+        """Whether the client holds a `SharedPool`: given to
+        `share_h1_pool`, or made on an h1 dial on a work-stealing runtime."""
+        return self._h1_shared_pool.__bool__()
+
     def h2_pool_is_init(self) -> Bool:
         return self._h2_pool.__bool__()
 
-    def _note_h1_dial(mut self):
+    def _note_h1_dial[RT: Runtime](mut self) raises:
         """Count one h1 dial performed OUTSIDE the pool's connection
         bookkeeping (the `call_pooled` keepalive path and the stale-conn redial
         arms), so `h1_pool_dials_total()` sees it.
+
+        The model branch: on a runtime of the model MODEL_WORK_STEALING the
+        dial is counted in the client's `SharedPool` (made here from the
+        config's pool sizing if it has none; raises when that sizing is not
+        one `SharedPool` takes), on every other model in its `PerCorePool`.
+        The shared pool counts the dial only (`note_dial`), and does not hold
+        it in use: this client never checks its connections in (it keeps
+        them in its own keep-alive cache), so a connection held in use would
+        keep a place of a pool other clients share for good.
 
         ⚠ THIS IS OBSERVABILITY, AND IT IS THE POINT OF THE WHOLE RETRY ARM.
         A transparent redial that nothing counts makes a pool that is churning
@@ -768,6 +809,15 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         service can degrade for a long time inside exactly that
         blind spot. Go exposes it as `httptrace.GotConn{Reused, WasIdle}`,
         urllib3 as `Retry.history`; `dials_total` is this client's only seam."""
+        comptime if RT.RUNTIME_MODEL == MODEL_WORK_STEALING:
+            if not self._h1_shared_pool:
+                self._h1_shared_pool = Optional[SharedPool[Self.C.Stream]](
+                    SharedPool[Self.C.Stream](
+                        self._config.pool_sizing, max_hosts=1
+                    )
+                )
+            self._h1_shared_pool.value().note_dial()
+            return
         self.ensure_h1_pool()
         var pool_owned = self._h1_pool.take()
         pool_owned[].note_dial()
@@ -778,10 +828,16 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
     def h1_pool_dials_total(self) -> Int:
         """Diagnostic: total h1 dials performed (insert_dialed calls).
         Returns 0 if the h1 pool is not yet init.
-        Used by connection-reuse checks (e.g. ≥95% reuse warm)."""
+        Used by connection-reuse checks (e.g. ≥95% reuse warm).
+
+        With a `SharedPool` (a work-stealing runtime), its count is added:
+        the dials of every client that shares it."""
+        var total = 0
+        if self._h1_shared_pool:
+            total += self._h1_shared_pool.value().dials_total()
         if not self._h1_pool.__bool__():
-            return 0
-        return self._h1_pool.value()[].dials_total()
+            return total
+        return total + self._h1_pool.value()[].dials_total()
 
     def h2_pool_bucket_count(self) -> Int:
         """Diagnostic: how many distinct h2 PoolKeys this client has
@@ -1071,7 +1127,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         concrete-origin pointer to the `connector` borrow and reinterpret it as
         `Self.C` to call the keepalive path mutably. `rebind` is NOT usable here
         — it requires `T: ImplicitlyCopyable`, but a Connector is Movable-only;
-        the confined `UnsafePointer` reinterpret is the documented internal
+        the confined `Pointer` reinterpret is the documented internal
         escape for a `_type_is_eq`-proven generic→concrete borrow (same idiom
         as `transport/dispatch.mojo:write_delivered_to_conn`). The pointer is
         dereferenced synchronously on this stack, never escapes this function,
@@ -1084,8 +1140,8 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
             # to `_call_pooled_self_c` (which dials on it) and the pointer never
             # escapes this frame. No module boundary is crossed; this is the
             # internal-confinement carve-out (pointer-hierarchy
-            # item 4), not a signature-level UnsafePointer.
-            var conn_p = UnsafePointer(to=connector).bitcast[Self.C]()
+            # item 4), not a signature-level Pointer.
+            var conn_p = Pointer(to=connector).unsafe_bitcast[Self.C]()
             return self._call_pooled_self_c[RT, B](
                 req^, conn_p[], reactor,
             )
@@ -1231,7 +1287,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
                     var retry_stream = connector.connect[RT](
                         reactor=reactor, ip_be=ip_be_dial1, port=port,
                     )
-                    self._note_h1_dial()
+                    self._note_h1_dial[RT]()
                     bundle = _drive_buffered_on_stream_bytes[
                         RT, Self.C.Stream
                     ](
@@ -1254,7 +1310,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
                 var stream_408 = connector.connect[RT](
                     reactor=reactor, ip_be=ip_be_408, port=port,
                 )
-                self._note_h1_dial()
+                self._note_h1_dial[RT]()
                 bundle = _drive_buffered_on_stream_bytes[RT, Self.C.Stream](
                     saved_req_bytes.copy(), stream_408^, reactor,
                     max_body, is_head, req_timeout,
@@ -1279,7 +1335,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         # client's `_h1_idle_conn` slot, so the pool never learns of them by
         # itself — count the dial explicitly or `h1_pool_dials_total()` reads
         # ZERO for this entire entry point.
-        self._note_h1_dial()
+        self._note_h1_dial[RT]()
         var stash_key_dial = key.copy()
         var bundle_dial = _drive_buffered_on_stream_bytes[RT, Self.C.Stream](
             saved_req_bytes^, fresh_stream^, reactor, max_body, is_head,
@@ -1631,7 +1687,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
             range_value = range_value + String(range_end_opt)
         var hdrs = HeaderMap()
         hdrs.append(String("Range"), range_value^)
-        var req = build_get_request(url^, hdrs^)
+        var req = build_get_request(url^, hdrs^, self._config)
         var max_body = self._config.max_response_body_bytes
         # Composed like every other entry even though the request is built
         # RIGHT HERE and therefore provably carries 0: a reader who later
@@ -1770,7 +1826,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
                     var retry_stream = connector.connect[RT](
                         reactor=reactor, ip_be=ip_be_dial1, port=port,
                     )
-                    self._note_h1_dial()
+                    self._note_h1_dial[RT]()
                     return _drive_streaming_get_on_stream_bytes[
                         RT, Self.C.Stream
                     ](
@@ -2252,7 +2308,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
                         var retry_stream = self._connector.connect[RT](
                             reactor=reactor, ip_be=ip_be, port=port,
                         )
-                        self._note_h1_dial()
+                        self._note_h1_dial[RT]()
                         bundle_cached = _drive_buffered_on_stream_bytes[
                             RT, Self.C.Stream
                         ](
@@ -2285,7 +2341,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
                     var stream_408 = self._connector.connect[RT](
                         reactor=reactor, ip_be=ip_be_408, port=port,
                     )
-                    self._note_h1_dial()
+                    self._note_h1_dial[RT]()
                     bundle_cached = _drive_buffered_on_stream_bytes[
                         RT, Self.C.Stream
                     ](
@@ -2356,17 +2412,20 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         # reuse. NB: this is the DIAL path (cache miss above); only h1
         # plaintext currently populates the cache (h1-over-TLS is a
         # follow-up).
-        self.ensure_h1_pool()
-        var h1_key = PoolKey.http(
-            String(host_str), port
-        ) if is_http else PoolKey.https(
-            String(host_str), port, VERIFY_PEER
-        )
-        var h1_pool_owned = self._h1_pool.take()
-        h1_pool_owned[].insert_dialed(h1_key^)
-        self._h1_pool = Optional[
-            OwnedPointer[PerCorePool[Self.C.Stream]]
-        ](h1_pool_owned^)
+        comptime if RT.RUNTIME_MODEL == MODEL_WORK_STEALING:
+            self._note_h1_dial[RT]()
+        else:
+            self.ensure_h1_pool()
+            var h1_key = PoolKey.http(
+                String(host_str), port
+            ) if is_http else PoolKey.https(
+                String(host_str), port, VERIFY_PEER
+            )
+            var h1_pool_owned = self._h1_pool.take()
+            h1_pool_owned[].insert_dialed(h1_key^)
+            self._h1_pool = Optional[
+                OwnedPointer[PerCorePool[Self.C.Stream]]
+            ](h1_pool_owned^)
         # hot path uses
         # the per-HttpClient read-head scratch (one alloc per client
         # lifetime, reused across all send_buffered calls). lazy-init
@@ -4339,15 +4398,21 @@ def pool_key_for_origin(host: String, port: UInt16, is_http: Bool) -> PoolKey:
 # =============================================================================
 # These are the most common call shapes — wrap a Url + headers + body
 # into a ClientRequest. The writer call is hidden so the caller doesn't
-# have to plumb the request_bytes List separately.
+# have to plumb the request_bytes List separately. Each takes the config
+# whose `default_user_agent` the head gets when the request sets no
+# User-Agent (`HttpClientConfig.defaults()` unless given; pass the sending
+# client's `config()`).
 
 
 def build_get_request(
     var url: Url, var headers: HeaderMap,
+    config: HttpClientConfig = HttpClientConfig.defaults(),
 ) -> ClientRequest[EmptyBody]:
     """Build a GET request. No body."""
     var bytes = List[UInt8]()
-    serialize_request_head(method_get(), url, headers, 0, bytes)
+    serialize_request_head(
+        method_get(), url, headers, 0, bytes, config.default_user_agent
+    )
     return ClientRequest[EmptyBody](
         method=method_get(),
         url=url^,
@@ -4359,10 +4424,13 @@ def build_get_request(
 
 def build_head_request(
     var url: Url, var headers: HeaderMap,
+    config: HttpClientConfig = HttpClientConfig.defaults(),
 ) -> ClientRequest[EmptyBody]:
     """Build a HEAD request. No body."""
     var bytes = List[UInt8]()
-    serialize_request_head(method_head(), url, headers, 0, bytes)
+    serialize_request_head(
+        method_head(), url, headers, 0, bytes, config.default_user_agent
+    )
     return ClientRequest[EmptyBody](
         method=method_head(),
         url=url^,
@@ -4374,12 +4442,15 @@ def build_head_request(
 
 def build_delete_request(
     var url: Url, var headers: HeaderMap,
+    config: HttpClientConfig = HttpClientConfig.defaults(),
 ) -> ClientRequest[EmptyBody]:
     """Build a DELETE request. No body (the REST DELETE resource endpoints — e.g.
     Postmark `DELETE /servers/{id}` / `DELETE /domains/{id}` — take an empty body).
     The bodyless-verb twin of `build_get_request` / `build_head_request`."""
     var bytes = List[UInt8]()
-    serialize_request_head(method_delete(), url, headers, 0, bytes)
+    serialize_request_head(
+        method_delete(), url, headers, 0, bytes, config.default_user_agent
+    )
     return ClientRequest[EmptyBody](
         method=method_delete(),
         url=url^,
@@ -4394,6 +4465,7 @@ def build_request_with_body[B: RequestBody](
     var url: Url,
     var headers: HeaderMap,
     var body: B,
+    config: HttpClientConfig = HttpClientConfig.defaults(),
 ) -> ClientRequest[B]:
     """Build a request with a body conformer. The body's bytes are
     drained into the request_bytes buffer after the head.
@@ -4405,7 +4477,9 @@ def build_request_with_body[B: RequestBody](
     field is effectively a typed marker."""
     var bytes = List[UInt8]()
     var cl = body.content_length()
-    serialize_request_head(method, url, headers, cl, bytes)
+    serialize_request_head(
+        method, url, headers, cl, bytes, config.default_user_agent
+    )
     # The body must be drained BEFORE the parameter is moved; for
     # BytesBody (the buffered case) draining empties the cursor
     # and the conformer is then a typed-only marker for ClientRequest's
@@ -4426,6 +4500,7 @@ def build_streaming_request[B: RequestBody](
     var url: Url,
     var headers: HeaderMap,
     var body: B,
+    config: HttpClientConfig = HttpClientConfig.defaults(),
 ) -> ClientRequest[B]:
     """Build a request with a STREAMING body conformer.
 
@@ -4444,7 +4519,9 @@ def build_streaming_request[B: RequestBody](
     """
     var bytes = List[UInt8]()
     var cl = body.content_length()
-    serialize_request_head(method, url, headers, cl, bytes)
+    serialize_request_head(
+        method, url, headers, cl, bytes, config.default_user_agent
+    )
     # NOTE: NO drain_body_into call here — that's the whole point of
     # streaming. The body field carries the un-drained conformer; the
     # OutboundDriver's run_with_body drives `body.read_chunk` to the

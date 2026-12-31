@@ -30,7 +30,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from async_api.token import CancellationToken
 from async_api.parallel_dispatch import ParallelDispatch
@@ -74,7 +74,7 @@ struct _SharedForkJoinState[
     # `in_o` is CONCRETE (not wildcard); the wake-word barrier in
     # run_with_state guarantees no worker dereferences it after the caller's
     # input could go out of scope. Never exposed publicly.
-    var input_ptr: UnsafePointer[Self.In, Self.in_o]
+    var input_ptr: Pointer[Self.In, Self.in_o]
 
     # The ONE shared destination, MOVED in for the dispatch window and
     # reclaimed by the driver via `Optional.take()` after the barrier.
@@ -87,7 +87,7 @@ struct _SharedForkJoinState[
 
     def __init__(
         out self,
-        input_ptr: UnsafePointer[Self.In, Self.in_o],
+        input_ptr: Pointer[Self.In, Self.in_o],
         var payload: Self.P,
         var errors: List[Optional[String]],
         var work: Self.W,
@@ -123,7 +123,7 @@ struct _SharedForkJoinTask[
         # (_SharedForkJoinState[W,In,P,in_o], _SharedForkJoinTask[W,In,P,in_o])
         # at the run_with_state[State,T] site; the bitcast resolves to the
         # concrete State the driver built.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _SharedForkJoinState[Self.W, Self.In, Self.P, Self.in_o]
         ]()
         var tid = Int(task_id)
@@ -305,7 +305,7 @@ def fork_join_shared[
                 n_workers = 1
 
             # Borrow input through its CONCRETE IMMUTABLE origin.
-            var input_ptr = UnsafePointer(to=input).unsafe_origin_cast[in_o]()
+            var input_ptr = Pointer(to=input).unsafe_origin_cast[in_o]()
             var state = _SharedForkJoinState[W, In, P, in_o](
                 input_ptr,
                 payload^,

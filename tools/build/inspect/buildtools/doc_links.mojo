@@ -240,7 +240,7 @@ def doc_links(root: String, tracked_z: List[UInt8]) raises -> Int:
             var li = links[k].line
             var t = links[k].target
             checked += 1
-            var hash = t.find("#")
+            var hash = t.find("#").or_else(-1)
             var path = t if hash < 0 else substr(t, 0, hash)
             var frag = String("") if hash < 0 else suffix(t, hash + 1)
             var dest = md if path.byte_length() == 0 else normpath(path_join(dirname(md), path))

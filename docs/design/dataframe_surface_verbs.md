@@ -571,8 +571,8 @@ polars-shaped (`kpl`):
 
 - `expr.str.contains(p)` (not built): raises `UnsupportedOperation` unless `literal=True`
 - `expr.str.extract(p, group_index)` (not built)
-- `expr.str.replace(p, v)` (first match) (not built)
-- `expr.str.replace_all(p, v)` (not built)
+- `expr.str.replace(p, v)`: the first match; `n=1` only; `literal=True` escapes the pattern; `$1`, `${1}`, `$0` and `$$` of `v` read as polars reads them
+- `expr.str.replace_all(p, v)`: every match; `v` read as for `replace`
 
 ### `scan_arrow_ipc`
 
@@ -735,31 +735,36 @@ Not a capability of the matrix yet, so no cell of it is filled; the section list
 Plan: SCAN, a binding-backed open kind: `komira.sqlite.table` (`path`, `table`) or `komira.sqlite.query`
 (`path`, `query`, `arg.<i>`, and with `partition_on` `partition_column`, `partition_num`,
 `partition_lo`, `partition_hi`), or `komira.postgres.table` (`host`, `port`, `database`, `tls`, `schema`,
-`table`) or `komira.postgres.query` (the same with `query`), with `SOURCE_VARIANT_BINDING` and the columns
-learned by a zero-row plan (on Postgres, Parse and Describe only). A Postgres scan names its credential in
-the binding's `access`.
+`table`) or `komira.postgres.query` (the same with `query`), or `komira.mysql.table` (`host`, `port`,
+`database`, `tls`, `table`) or `komira.mysql.query` (the same with `query`), with `SOURCE_VARIANT_BINDING`
+and the columns learned by a zero-row plan (on Postgres, Parse and Describe only; on MySQL, the
+`information_schema` rows of a table or a prepared and closed statement of a query). A Postgres or MySQL
+scan names its credential in the binding's `access`.
 
 Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split; with
 `partition_on`, one statement per range on one connection, read in order inside one read transaction,
 so still one snapshot and one split. The projection and a row limit with no filter are passed to the
 scan; the frame's filter is kept above it. For Postgres the read is one `REPEATABLE READ READ ONLY`
-transaction and one binary `COPY`, one split; the whole filter is kept above the scan.
+transaction and one binary `COPY`, one split; the whole filter is kept above the scan. For MySQL the read
+is one `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` at `REPEATABLE READ` and one text
+resultset, one split; a table read takes the projection, the comparisons the collation rule allows and a
+row limit with no filter, and a query read takes nothing pushed.
 
 pandas-shaped (`km`):
 
 - `km.read_sql(sql, con)`, a table name is a table read and any other string a query
-- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders; on Postgres the query is sent as written and `params` is refused
-- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused on SQLite, read on Postgres (`public` when left out)
+- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders; on Postgres and MySQL the query is sent as written and `params` is refused
+- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused on SQLite and MySQL, read on Postgres (`public` when left out)
 
 polars-shaped (`kpl`):
 
-- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file or a
-  Postgres database (the strings `km.read_sql_query` reads);
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file,
+  a Postgres database or a MySQL database (the strings `km.read_sql_query` reads);
   `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
 - `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
   schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
-  `partition_on` (on Postgres on several connections that share one exported snapshot); a list of
-  queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
+  `partition_on` (on Postgres on several connections that share one exported snapshot; refused on
+  MySQL); a list of queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
 
 ### `sort`
 
@@ -787,7 +792,8 @@ whose arm for a NULL operand is that operand (the engine's `concat` skips a
 NULL; SQL's `||` uses the string-typed NULL literal instead, and both give the
 same answer), `concat_str(ignore_nulls=True)`
 is `concat_ws`; a strip is a regular-expression replace of every run of the
-characters at the end or ends (the engine's `trim` removes spaces only); a
+characters at the end or ends (a regular expression reads a column only,
+where `trim(s, chars)` takes any string, and the frames do not use it yet); a
 split into columns is one regular-expression extract per piece, NULL past a
 string's last piece (a CASE over `like`, `extract` and `substr`); a split into
 a list is `split_to_array`; a partition is two extracts and a CASE over
@@ -824,7 +830,7 @@ polars-shaped (`kpl`):
 - `expr.str.len_chars`
 - `expr.str.pad_end` (not built)
 - `expr.str.pad_start` (not built)
-- `expr.str.replace(p, v, literal=True)` (not built)
+- `expr.str.replace_all(p, v, literal=True)`
 - `expr.str.slice` (not built)
 - `expr.str.split(by)`
 - `expr.str.starts_with`

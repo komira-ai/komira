@@ -94,7 +94,7 @@
 #       `total_read=` and `wire_resets=`.
 #
 # Pointer discipline: §1-§3 use no pointers at all. §0's
-# UnsafePointer use is confined to the socketpair / pthread / s2n out-param FFI
+# Pointer use is confined to the socketpair / pthread / s2n out-param FFI
 # thunks, the same carve-out as the two fixtures whose harness it clones.
 #
 # Mojo 1.0.0b2 (def-only).
@@ -102,7 +102,8 @@
 
 from std.sys.info import CompilationTarget
 from std.ffi import external_call
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
@@ -510,22 +511,22 @@ comptime _BIG_SEND: Int = 512 * 1024
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer; `None` is the all-zero (NULL) bit pattern. Origin `o` is
     # concrete; the NULL sentinel is never dereferenced.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 def _socketpair() raises -> Tuple[Int32, Int32]:
     var sv = Array[Int32, 2](fill=Int32(-1))
-    var sv_ptr = UnsafePointer(to=sv).unsafe_origin_cast[
+    var sv_ptr = Pointer(to=sv).unsafe_origin_cast[
         MutUntrackedOrigin
-    ]().bitcast[Int32]()
+    ]().unsafe_bitcast[Int32]()
     var rc = external_call["socketpair", Int32](
         _AF_UNIX, _SOCK_STREAM, Int32(0), sv_ptr,
     )
@@ -564,19 +565,19 @@ def _squeeze_sndbuf(fd: Int32, want: Int32) raises:
     makes the probe VACUOUS, so a failed setsockopt is a hard precondition
     failure, not a warning.
     """
-    # ⚠ HEAP buffer, not `UnsafePointer(to=<stack local>)`. Taking the address
+    # ⚠ HEAP buffer, not `Pointer(to=<stack local>)`. Taking the address
     # of a local and handing it to an `external_call` is NOT reliable here: the
     # compiler does not see the callee read through it, so the slot can be left
     # unmaterialised and the kernel reads GARBAGE. Measured on darwin with the
     # stack-local form and the correct optnames, the SAME binary alternated
     # between rc=0 with a nonsense grant (6) and rc=-1 — because the option
     # value the kernel saw was whatever happened to be in that slot.
-    var val_buf = alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
-    val_buf.bitcast[Int32]()[] = want
+    var val_buf = unsafe_alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
+    val_buf.unsafe_bitcast[Int32]()[] = want
     var rc = external_call["setsockopt", Int32](
         fd, _sol_socket(), _so_sndbuf(), val_buf, Int32(4)
     )
-    val_buf.free()
+    val_buf.unsafe_free()
     if rc != Int32(0):
         raise Error(
             "PRECONDITION: setsockopt(level="
@@ -600,10 +601,10 @@ def _squeeze_sndbuf(fd: Int32, want: Int32) raises:
     # ⚠ HEAP buffers, not stack locals: the compiler cannot see that an
     # `external_call` wrote to a local, so reading one back can fold to the
     # initialiser and print a FALSE value.
-    var out_buf = alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
-    var len_buf = alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
-    out_buf.bitcast[Int32]()[] = Int32(0)
-    len_buf.bitcast[Int32]()[] = Int32(4)
+    var out_buf = unsafe_alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
+    var len_buf = unsafe_alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
+    out_buf.unsafe_bitcast[Int32]()[] = Int32(0)
+    len_buf.unsafe_bitcast[Int32]()[] = Int32(4)
     var grc = external_call["getsockopt", Int32](
         fd, _sol_socket(), _so_sndbuf(), out_buf, len_buf
     )
@@ -613,10 +614,10 @@ def _squeeze_sndbuf(fd: Int32, want: Int32) raises:
         + " getsockopt_rc="
         + String(Int(grc))
         + " granted="
-        + String(Int(out_buf.bitcast[Int32]()[]))
+        + String(Int(out_buf.unsafe_bitcast[Int32]()[]))
     )
-    out_buf.free()
-    len_buf.free()
+    out_buf.unsafe_free()
+    len_buf.unsafe_free()
 
 
 def _build_client_config() raises -> TlsConfig:
@@ -643,21 +644,21 @@ def _build_server_config_from_pem(cert: String, key: String) raises -> TlsConfig
 @fieldwise_init
 struct _ServerArg(Copyable, Movable, Deinitable):
     var server_fd: Int32
-    var cert_ptr: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var cert_ptr: Pointer[UInt8, MutUntrackedOrigin]
     var cert_len: Int
-    var key_ptr: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var key_ptr: Pointer[UInt8, MutUntrackedOrigin]
     var key_len: Int
     # 0 = running, 1 = handshake done + parked (NOT reading), 2 = error.
-    var done_flag_ptr: UnsafePointer[Int32, MutUntrackedOrigin]
+    var done_flag_ptr: Pointer[Int32, MutUntrackedOrigin]
 
 
 def _run_server(
     server_fd: Int32,
-    cert_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    cert_ptr: Pointer[UInt8, MutUntrackedOrigin],
     cert_len: Int,
-    key_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    key_ptr: Pointer[UInt8, MutUntrackedOrigin],
     key_len: Int,
-    done_flag_ptr: UnsafePointer[Int32, MutUntrackedOrigin],
+    done_flag_ptr: Pointer[Int32, MutUntrackedOrigin],
 ) -> Bool:
     """Handshake to DONE, report it, then STOP READING and hold the fd open.
 
@@ -709,8 +710,8 @@ def _run_server(
 
 
 def _server_entry(
-    raw: UnsafePointer[NoneType, MutUntrackedOrigin]
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
+    raw: Pointer[NoneType, MutUntrackedOrigin]
+) -> Pointer[NoneType, MutUntrackedOrigin]:
     """Detached server thread. ABI matches pthread `void* (*)(void*)`.
 
     SAFETY (FFI-BOUNDARY): `raw` is the heap `_ServerArg` this thread solely
@@ -718,14 +719,14 @@ def _server_entry(
     connection. The cert/key buffers are freed by the MAIN thread after the
     probe. The body is wrapped so a raise sets done_flag=2 instead of unwinding
     across the FFI boundary."""
-    var arg = raw.bitcast[_ServerArg]()
+    var arg = raw.unsafe_bitcast[_ServerArg]()
     var server_fd = arg[].server_fd
     var cert_ptr = arg[].cert_ptr
     var cert_len = arg[].cert_len
     var key_ptr = arg[].key_ptr
     var key_len = arg[].key_len
     var done_flag_ptr = arg[].done_flag_ptr
-    arg.bitcast[UInt8]().free()
+    arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     var ok = _run_server(
         server_fd, cert_ptr, cert_len, key_ptr, key_len, done_flag_ptr
@@ -739,23 +740,23 @@ def _spawn_server_thread(
     server_fd: Int32,
     cert: String,
     key: String,
-    done_flag_ptr: UnsafePointer[Int32, MutUntrackedOrigin],
+    done_flag_ptr: Pointer[Int32, MutUntrackedOrigin],
 ) raises -> Tuple[
-    UnsafePointer[UInt8, MutUntrackedOrigin],
-    UnsafePointer[UInt8, MutUntrackedOrigin],
+    Pointer[UInt8, MutUntrackedOrigin],
+    Pointer[UInt8, MutUntrackedOrigin],
 ]:
     var cert_len = cert.byte_length()
     var key_len = key.byte_length()
-    var cert_buf = alloc[UInt8](cert_len).unsafe_origin_cast[MutUntrackedOrigin]()
-    var key_buf = alloc[UInt8](key_len).unsafe_origin_cast[MutUntrackedOrigin]()
+    var cert_buf = unsafe_alloc[UInt8](cert_len).unsafe_origin_cast[MutUntrackedOrigin]()
+    var key_buf = unsafe_alloc[UInt8](key_len).unsafe_origin_cast[MutUntrackedOrigin]()
     var cs = cert.as_bytes()
     for i in range(cert_len):
         cert_buf[i] = cs[i]
     var ks = key.as_bytes()
     for i in range(key_len):
         key_buf[i] = ks[i]
-    var raw = alloc[_ServerArg](1)
-    UnsafePointer(to=raw[]).unsafe_write(
+    var raw = unsafe_alloc[_ServerArg](1)
+    Pointer(to=raw[]).unsafe_write(
         _ServerArg(
             server_fd=server_fd,
             cert_ptr=cert_buf,
@@ -765,11 +766,11 @@ def _spawn_server_thread(
             done_flag_ptr=done_flag_ptr,
         )
     )
-    var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
+    var raw_void = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
     var tid: Int64 = 0
-    var slot = UnsafePointer(to=tid)
+    var slot = Pointer(to=tid)
     var rc = external_call["pthread_create", Int32](
-        slot.bitcast[UInt8](),
+        slot.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         _server_entry,
         raw_void,
@@ -825,7 +826,7 @@ def test_s2n_send_reports_zero_accepted_while_the_wire_advances() raises:
     _squeeze_sndbuf(client_fd, Int32(4096))
 
     var done_flag: Int32 = 0
-    var done_flag_ptr = UnsafePointer(to=done_flag).unsafe_origin_cast[
+    var done_flag_ptr = Pointer(to=done_flag).unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
 
@@ -917,8 +918,8 @@ def test_s2n_send_reports_zero_accepted_while_the_wire_advances() raises:
                 _ = external_call["usleep", Int32](UInt32(5000))
         _close_fd(server_fd)
         if spawned:
-            cert_buf.free()
-            key_buf.free()
+            cert_buf.unsafe_free()
+            key_buf.unsafe_free()
 
     assert_true(
         blocked_probes > 0,

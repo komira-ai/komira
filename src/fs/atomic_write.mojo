@@ -45,7 +45,7 @@ def _random_hex() raises -> String:
     var v = UInt64(0)
     # SAFETY: `v` is a local out-param the shim writes during the synchronous
     # call only.
-    var rc = external_call["komira_fs_random_u64", Int32](UnsafePointer(to=v))
+    var rc = external_call["komira_fs_random_u64", Int32](Pointer(to=v))
     if rc != 0:
         raise Error(
             String(STORAGE_IO) + ": no random name for a temporary file: "
@@ -63,7 +63,7 @@ def _split_path(path: String) -> Tuple[String, String, String]:
     """`path` as (the directory prefix up to and including the last `/`, the
     file name after it, the directory to sync): `a/b/c` is (`a/b/`, `c`,
     `a/b`), `/c` is (`/`, `c`, `/`) and `c` is (``, `c`, `.`)."""
-    var slash = path.rfind(String("/"))
+    var slash = path.rfind(String("/")).or_else(-1)
     if slash < 0:
         return (String(""), path, String("."))
     var dir = String(path[byte=0:slash]) if slash > 0 else String("/")
@@ -113,7 +113,7 @@ def write_file_atomic(path: String, data: Span[UInt8, _]) raises:
     # SAFETY: `tmp` pins the NUL-terminated path and `fd` is a local
     # out-param, both for the synchronous call only.
     var rc = external_call["komira_fs_create_exclusive", Int32](
-        tmp.as_c_string_span().ptr(), UnsafePointer(to=fd)
+        tmp.as_c_string_span().ptr(), Pointer(to=fd)
     )
     if rc != 0:
         if rc == _fs_enoent():

@@ -29,7 +29,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -39,7 +39,7 @@
 # monotonic-shrinking; do NOT add new wildcard sites to this file.
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy, OwnedPointer
+from std.memory import unsafe_memcpy, OwnedPointer
 from std.sys import size_of
 from std.time import perf_counter_ns
 
@@ -314,7 +314,7 @@ struct Morsel(Movable):
         of a struct; assigning INTO a field is fine — same idiom as
         `attach_bypass_ref`'s `self.raw_chunks = ref_handle^` and
         `MorselArray.set_morsel`). It deliberately does NOT reimplement the
-        old `UnsafePointer(to=self.batch).destroy_pointee()/init_pointee_move()`
+        old `Pointer(to=self.batch).destroy_pointee()/init_pointee_move()`
         dance (MapOp had that inline) — the whole point is a safe body with no
         raw pointer arithmetic.
 
@@ -369,7 +369,7 @@ struct Morsel(Movable):
         return self.batch.num_columns()
 
     @always_inline
-    def column_at(self, index: Int) -> ref [self.batch._columns._bytes] Column[HeapRegion]:
+    def column_at(self, index: Int) -> ref [type_of(Span(self.batch._columns._bytes)).origin] Column[HeapRegion]:
         """Return a safe reference to the Column[HeapRegion] at the given index.
 
         The reference's lifetime is tied to the Morsel's batch column storage.
@@ -385,7 +385,7 @@ struct Morsel(Movable):
 
     def _column_ref[
         _mut: Bool, o: Origin[mut=_mut], //,
-    ](ref [o] self, index: Int) raises -> UnsafePointer[Column[HeapRegion], o]:
+    ](ref [o] self, index: Int) raises -> Pointer[Column[HeapRegion], o]:
         """Return a pointer to the Column[HeapRegion] at the given index
         with ORIGIN TIED to this Morsel.
 
@@ -437,7 +437,7 @@ struct MorselArray(Movable, Sized):
         return len(self._inner)
 
     @always_inline
-    def __getitem__(self, index: Int) -> ref [self._inner._bytes] Morsel:
+    def __getitem__(self, index: Int) -> ref [type_of(Span(self._inner._bytes)).origin] Morsel:
         """Return a safe reference to the morsel at the given index.
 
         The reference's lifetime is tied to this MorselArray's storage.
@@ -454,7 +454,7 @@ struct MorselArray(Movable, Sized):
     #: the deprecated `_morsel_ref(index)`
     # wildcard-origin raw-pointer accessor was DELETED (zero callers; the
     # last 2 test callers migrated to the safe origin-tied `__getitem__`).
-    # Use `array[index]` (`ref [self._inner._bytes] Morsel`) for safe
+    # Use `array[index]` (`ref [type_of(Span(self._inner._bytes)).origin] Morsel`) for safe
     # access — holding the wildcard raw pointer across heap-owning
     # RecordBatch field reads was the gap6 byte-slab + wildcard hazard.
 
@@ -552,7 +552,7 @@ struct MorselView(Copyable, Movable):
     itself owns no borrow.
 
     Item 5 Tier 1a closure: the prior `_columns:
-    UnsafePointer[Column, MutExternalOrigin]` field was the last
+    Pointer[Column, MutExternalOrigin]` field was the last
     wildcard-origin field in `morsel/`. It was unused in
     production (the `_col_data_ptr_f64` / `borrow_col_f64` accessors had
     zero callers — every consumer pre-extracts typed column pointers
@@ -613,7 +613,7 @@ struct MorselViewArray(Movable, Sized):
         self._inner.append(view^)
 
     @always_inline
-    def __getitem__(self, index: Int) -> ref [self._inner._bytes] MorselView:
+    def __getitem__(self, index: Int) -> ref [type_of(Span(self._inner._bytes)).origin] MorselView:
         """Return a safe reference to the MorselView at the given index.
 
         The reference's lifetime is tied to this MorselViewArray's storage.

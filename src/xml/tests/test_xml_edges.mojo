@@ -65,7 +65,7 @@ def _refused(doc: String, needle: String, what: String) -> Int:
         _ = parse_xml(doc)
     except e:
         var msg = String(e)
-        if msg.find(needle) < 0:
+        if msg.find(needle).or_else(-1) < 0:
             print("FAIL " + what + ": raised for another reason: " + msg)
             return 1
         return 0
@@ -144,7 +144,7 @@ def test_reader_utf8_and_names() raises -> Int:
             pass
         f += _true(False, "UTF-8 cut at the end: accepted")
     except e:
-        f += _true(String(e).find("truncated") >= 0, "UTF-8 cut at the end: " + String(e))
+        f += _true(String(e).find("truncated").or_else(-1) >= 0, "UTF-8 cut at the end: " + String(e))
     # [4] NameStartChar includes [#x10000-#xEFFFF] (four UTF-8 bytes).
     var name4 = chr(0x10000) + "b" + chr(0xEFFFF)
     var root = parse_xml("<" + name4 + ' k="v"/>')
@@ -340,7 +340,7 @@ def test_writer_edges() raises -> Int:
         w.end_element()
         f += _true(False, "end_element with nothing open: no raise")
     except e:
-        f += _true(String(e).find("no open element") >= 0, "end_element: " + String(e))
+        f += _true(String(e).find("no open element").or_else(-1) >= 0, "end_element: " + String(e))
     f += _true(w.is_empty(), "a refused end_element writes nothing")
     w.start_element("a")
     f += _true(not w.is_empty(), "not empty after a start tag")

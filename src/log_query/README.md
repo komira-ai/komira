@@ -35,8 +35,8 @@ supplies the mount path, the access hook, the reader and the current time.
 Mount the route over an in-memory reader, query it with the right token, and
 see a caller without the token get the same 404 as an unwired route:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from http_core.codec.types import HttpMethod, HttpRequest
 from log_query import ErasedServiceLogSearch, HeaderTokenAccess, ServiceLogHit, ServiceLogPage, ServiceLogQuery, ServiceLogSearch, is_service_log_request, service_log_response
 
@@ -74,10 +74,10 @@ def main() raises:
     var ok = service_log_response(reader, req, access, now_ns)
     assert_equal(ok.status, Int32(200))
     var body = String(unsafe_from_utf8=ok.body.copy())
-    assert_true(body.find('"q":"stopped"') >= 0)
-    assert_true(body.find('"limit":10') >= 0)
-    assert_true(body.find('"returned":1') >= 0)
-    assert_true(body.find('"source":{"msg":"stopped"}') >= 0)
+    assert_true(body.find('"q":"stopped"').or_else(-1) >= 0)
+    assert_true(body.find('"limit":10').or_else(-1) >= 0)
+    assert_true(body.find('"returned":1').or_else(-1) >= 0)
+    assert_true(body.find('"source":{"msg":"stopped"}').or_else(-1) >= 0)
 
     var refused = service_log_response(reader, log_request("", "wrong"), access, now_ns)
     var unwired = Optional[ErasedServiceLogSearch](None)
@@ -94,8 +94,8 @@ def main() raises:
 An allowed caller asking for an inverted window is told so, and the window
 is never swapped:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_true
 from http_core.codec.types import HttpMethod, HttpRequest
 from log_query import ErasedServiceLogSearch, HeaderTokenAccess, ServiceLogPage, ServiceLogQuery, ServiceLogSearch, service_log_response
 
@@ -117,5 +117,5 @@ def main() raises:
         reader, req, HeaderTokenAccess("x-log-token", "reader-token"), Int64(0)
     )
     assert_equal(r.status, Int32(400))
-    assert_true(String(unsafe_from_utf8=r.body.copy()).find("is after 'until_ms'") >= 0)
+    assert_true(String(unsafe_from_utf8=r.body.copy()).find("is after 'until_ms'").or_else(-1) >= 0)
 ```

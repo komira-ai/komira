@@ -25,8 +25,13 @@
 # `get_log_events_with`) hands the same arguments to the stub
 # `send_sigv4_signed_request_with`, which sends one unsigned request through
 # the caller's transport, reads the caller's clock and drives the caller's
-# retry loop and budget. Signing, retries and the conditional-write rule
+# retry loop and budget. Every send and operation takes the caller's runtime
+# and reactor (`[_Rt]` and `rt.reactor()`): each test builds a stub
+# BlockingRuntime of its own and passes its reactor, which the stub core hands
+# through and does not use. Signing, retries and the conditional-write rule
 # are tested in komira//src/aws_core.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from komira_aws_logs_client.komira_aws_logs_client import (
     CloudWatchLogsClient,
     CloudWatchLogsGetLogEventsRequest,
@@ -85,6 +90,12 @@ def _creds(session_token: String = String("")) -> _FixedCreds:
 
 
 comptime _Client = CloudWatchLogsClient[_NoConnector, _FixedCreds]
+comptime _Rt = BlockingRuntime[NoopSink]
+
+
+def _runtime() raises -> _Rt:
+    # Each test builds its own runtime and passes its reactor to every call.
+    return _Rt.new(NoopSink(_placeholder=UInt8(0)))
 
 
 def _defaults() -> HttpClientConfig:
@@ -108,10 +119,11 @@ def _request() raises -> CloudWatchLogsGetLogEventsRequest:
 
 
 def test_send_hands_the_transport() raises:
+    var rt = _runtime()
     var client = _Client(_mk_connector, _defaults(), _creds(), String("us-west-2"))
     var built = build_get_log_events_request(_request())
     var want_body = built.body_text()
-    var res = client.send(built^)
+    var res = client.send[_Rt](built^, rt.reactor())
     assert_equal(res.status, 200)
     assert_equal(res.header(String("x-stub-method")), "POST")
     assert_equal(res.header(String("x-stub-access-key-id")), "AKIDEXAMPLE")
@@ -130,8 +142,8 @@ def test_send_hands_the_transport() raises:
     # The body as built, byte for byte.
     var body = res.header(String("x-stub-body"))
     assert_equal(body, want_body)
-    assert_true(body.find('"logStreamName":"web-1"') >= 0)
-    assert_true(body.find('"logGroupName":"/example/app"') >= 0)
+    assert_true(body.find('"logStreamName":"web-1"').or_else(-1) >= 0)
+    assert_true(body.find('"logGroupName":"/example/app"').or_else(-1) >= 0)
     # X-Amz-Target rides in the signed extra headers; Content-Type is the
     # transport's own argument and is not repeated there.
     assert_equal(res.header(String("x-stub-extra-count")), "1")
@@ -145,6 +157,7 @@ def test_send_hands_the_transport() raises:
 
 
 def test_send_hands_on_the_callers_http_config() raises:
+    var rt = _runtime()
     # The config the caller built the client with reaches the transport
     # unchanged on every send: the client keeps no config of its own. Both
     # fields are set, to different values, so neither can stand in for the
@@ -156,34 +169,37 @@ def test_send_hands_on_the_callers_http_config() raises:
         String("us-west-2"),
     )
     for _ in range(2):
-        var res = client.send(build_get_log_events_request(_request()))
+        var res = client.send[_Rt](build_get_log_events_request(_request()), rt.reactor())
         assert_equal(res.header(String("x-stub-context-ceiling-us")), "4500000")
         assert_equal(res.header(String("x-stub-request-timeout-us")), "1234567")
 
 
 def test_send_hands_over_the_clients_retry_quota() raises:
+    var rt = _runtime()
     # One quota per client, kept across its calls: what was spent from it
     # before a call is what the transport is handed, not a fresh quota.
     var client = _Client(_mk_connector, _defaults(), _creds(), String("us-west-2"))
     assert_true(client._retry_quota.try_spend(5))
-    var res = client.send(build_get_log_events_request(_request()))
+    var res = client.send[_Rt](build_get_log_events_request(_request()), rt.reactor())
     assert_equal(res.header(String("x-stub-retry-quota")), "495")
-    var again = client.send(build_get_log_events_request(_request()))
+    var again = client.send[_Rt](build_get_log_events_request(_request()), rt.reactor())
     assert_equal(again.header(String("x-stub-retry-quota")), "495")
 
 
 def test_send_keeps_the_session_token() raises:
+    var rt = _runtime()
     var client = _Client(
         _mk_connector,
         _defaults(),
         _creds(String("example-session-token")),
         String("us-west-2"),
     )
-    var res = client.send(build_get_log_events_request(_request()))
+    var res = client.send[_Rt](build_get_log_events_request(_request()), rt.reactor())
     assert_equal(res.header(String("x-stub-has-session-token")), "true")
 
 
 def test_send_to_the_endpoint_override() raises:
+    var rt = _runtime()
     var client = _Client(
         _mk_connector,
         _defaults(),
@@ -193,7 +209,7 @@ def test_send_to_the_endpoint_override() raises:
             AwsEndpoint(String("http"), String("localhost"), 4566, String("/proxy"), False)
         ),
     )
-    var res = client.send(build_get_log_events_request(_request()))
+    var res = client.send[_Rt](build_get_log_events_request(_request()), rt.reactor())
     # The override is handed on whole, not rebuilt from scheme, host and port.
     assert_equal(res.header(String("x-stub-scheme")), "http")
     assert_equal(res.header(String("x-stub-host")), "localhost")
@@ -205,11 +221,12 @@ def test_send_to_the_endpoint_override() raises:
 
 
 def test_send_takes_content_type_in_any_case() raises:
+    var rt = _runtime()
     var client = _Client(_mk_connector, _defaults(), _creds(), String("us-west-2"))
     var req = AwsRequest(String("POST"), String("/"))
     req.set_header(String("content-TYPE"), String("application/x-amz-json-1.0"))
     req.set_header(String("X-Amz-Target"), String("Logs_20140328.GetLogEvents"))
-    var res = client.send(req^)
+    var res = client.send[_Rt](req^, rt.reactor())
     assert_equal(
         res.header(String("x-stub-content-type")), "application/x-amz-json-1.0"
     )
@@ -217,44 +234,49 @@ def test_send_takes_content_type_in_any_case() raises:
 
 
 def test_send_does_not_launder_a_reserved_header() raises:
+    var rt = _runtime()
     # A Host or Content-Length on the request reaches the transport as an
     # extra header, which the request builder refuses.
     var client = _Client(_mk_connector, _defaults(), _creds(), String("us-west-2"))
     var req = AwsRequest(String("POST"), String("/"))
     req.set_header(String("Content-Length"), String("2"))
     with assert_raises(contains="is set by the request builder"):
-        _ = client.send(req^)
+        _ = client.send[_Rt](req^, rt.reactor())
 
 
 def test_send_calls_the_connector_factory() raises:
+    var rt = _runtime()
     var client = _Client(
         _mk_connector_refused, _defaults(), _creds(), String("us-west-2")
     )
     with assert_raises(contains="connector factory refused"):
-        _ = client.send(build_get_log_events_request(_request()))
+        _ = client.send[_Rt](build_get_log_events_request(_request()), rt.reactor())
 
 
 def test_get_log_events_goes_through_send() raises:
+    var rt = _runtime()
     var client = _Client(
         _mk_connector_refused, _defaults(), _creds(), String("us-west-2")
     )
     with assert_raises(contains="connector factory refused"):
-        _ = client.get_log_events(_request())
+        _ = client.get_log_events[_Rt](_request(), rt.reactor())
 
 
 def test_get_log_events_parses_a_200() raises:
+    var rt = _runtime()
     var client = _Client(_mk_connector, _defaults(), _creds(), String("us-west-2"))
-    var resp = client.get_log_events(_request())
+    var resp = client.get_log_events[_Rt](_request(), rt.reactor())
     assert_equal(resp.next_forward_token.value(), "f/1")
     assert_equal(len(resp.events.value()), 0)
     assert_false(Bool(resp.next_backward_token))
 
 
 def test_get_log_events_error_names_code_and_message() raises:
+    var rt = _runtime()
     var client = _client_at(String("status-400.invalid"))
     var raised = False
     try:
-        _ = client.get_log_events(_request())
+        _ = client.get_log_events[_Rt](_request(), rt.reactor())
     except e:
         raised = True
         var err = String(e)
@@ -263,21 +285,22 @@ def test_get_log_events_error_names_code_and_message() raises:
                 "CloudWatchLogs.GetLogEvents failed: HTTP 400"
             )
         )
-        assert_true(err.find("ResourceNotFoundException") >= 0)
-        assert_true(err.find("com.amazonaws.logs#") < 0)
-        assert_true(err.find("no such group") >= 0)
-        assert_true(err.find("/private/x") < 0)
+        assert_true(err.find("ResourceNotFoundException").or_else(-1) >= 0)
+        assert_true(err.find("com.amazonaws.logs#").or_else(-1) < 0)
+        assert_true(err.find("no such group").or_else(-1) >= 0)
+        assert_true(err.find("/private/x").or_else(-1) < 0)
     assert_true(raised)
 
 
 def test_get_log_events_error_takes_the_errortype_header() raises:
+    var rt = _runtime()
     # The body names no code; the X-Amzn-Errortype header does. Only an
     # error builder that reads the response through aws_json_error_info
     # (headers, then body) finds it.
     var client = _client_at(String("status-404-errortype.invalid"))
     var raised = False
     try:
-        _ = client.get_log_events(_request())
+        _ = client.get_log_events[_Rt](_request(), rt.reactor())
     except e:
         raised = True
         var err = String(e)
@@ -286,20 +309,21 @@ def test_get_log_events_error_takes_the_errortype_header() raises:
                 "CloudWatchLogs.GetLogEvents failed: HTTP 404"
             )
         )
-        assert_true(err.find("ResourceNotFoundException") >= 0)
-        assert_true(err.find("internal.amazon.com") < 0)
-        assert_true(err.find("no such group") >= 0)
-        assert_true(err.find("/private/x") < 0)
+        assert_true(err.find("ResourceNotFoundException").or_else(-1) >= 0)
+        assert_true(err.find("internal.amazon.com").or_else(-1) < 0)
+        assert_true(err.find("no such group").or_else(-1) >= 0)
+        assert_true(err.find("/private/x").or_else(-1) < 0)
     assert_true(raised)
 
 
 def test_get_log_events_error_never_echoes_the_body() raises:
+    var rt = _runtime()
     # Not JSON, so the error readers find no code and no message in it:
     # whatever reaches the error is the generated code's doing.
     var client = _client_at(String("status-502-html.invalid"))
     var raised = False
     try:
-        _ = client.get_log_events(_request())
+        _ = client.get_log_events[_Rt](_request(), rt.reactor())
     except e:
         raised = True
         var err = String(e)
@@ -308,8 +332,8 @@ def test_get_log_events_error_never_echoes_the_body() raises:
                 "CloudWatchLogs.GetLogEvents failed: HTTP 502"
             )
         )
-        assert_true(err.find("/private/x") < 0)
-        assert_true(err.find("html") < 0)
+        assert_true(err.find("/private/x").or_else(-1) < 0)
+        assert_true(err.find("html").or_else(-1) < 0)
     assert_true(raised)
 
 
@@ -387,6 +411,7 @@ struct _Budget(RetryBudget):
 
 
 def test_get_log_events_with_goes_over_the_given_seams() raises:
+    var rt = _runtime()
     var client = _Client(
         _mk_connector_refused, _defaults(), _creds(), String("us-west-2")
     )
@@ -396,7 +421,9 @@ def test_get_log_events_with_goes_over_the_given_seams() raises:
     var budget = _Budget()
     # The connector factory refuses, so a send that reached for it, rather
     # than the transport given, would raise.
-    var res = client.get_log_events_with(_request(), transport, clock, loop, budget)
+    var res = client.get_log_events_with[_Rt](
+        _request(), transport, clock, loop, budget, rt.reactor()
+    )
     assert_equal(res.status, 200)
     assert_equal(transport.sends, 1)
     assert_equal(clock.reads, 1)
@@ -418,10 +445,11 @@ def test_get_log_events_with_goes_over_the_given_seams() raises:
     assert_equal(sent.header(String("X-Amz-Target")), "Logs_20140328.GetLogEvents")
     assert_equal(len(sent.headers), 3)
     var body = sent.body_text()
-    assert_true(body.find('"logStreamName":"web-1"') >= 0)
+    assert_true(body.find('"logStreamName":"web-1"').or_else(-1) >= 0)
 
 
 def test_send_with_reports_a_conditional_write() raises:
+    var rt = _runtime()
     # An If-Match header on a POST is a conditional write; the generated
     # send hands it on as an extra header, where the core's rule reads it.
     var client = _Client(
@@ -433,7 +461,9 @@ def test_send_with_reports_a_conditional_write() raises:
     var budget = _Budget()
     var req = build_get_log_events_request(_request())
     req.set_header(String("If-Match"), String("\"etag-1\""))
-    var res = client.send_with(req^, transport, clock, loop, budget)
+    var res = client.send_with[_Rt](
+        req^, transport, clock, loop, budget, rt.reactor()
+    )
     assert_equal(res.header(String("x-stub-conditional")), "true")
     assert_equal(transport.last.value().header(String("If-Match")), "\"etag-1\"")
 

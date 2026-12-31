@@ -18,7 +18,15 @@ The embedding binary supplies:
   `HeartbeatAuth` conformer `A` (`NoHeartbeatAuth` ships);
 - optionally, a binary store and a log store: any objectstore
   `ConditionalWriteStore`. `make_s3_store` and `run_job_supervisor_on_s3`
-  build S3 or S3-compatible ones from flags.
+  build S3 or S3-compatible ones from flags; a store sends its requests on a
+  reactor of the caller's runtime `RT`, from a factory passed to
+  `make_s3_store`.
+
+Every call that sends a heartbeat (`run_job_supervisor` and its variants,
+`JobSupervisor.do_heartbeat`, `HeartbeatReporter.report`) is generic over
+`[RT: Runtime]` and takes the reactor of the caller's runtime; pass `RT`
+explicitly. The package never builds a runtime. A synchronous program builds a
+`BlockingRuntime` and passes its reactor, as the examples below do.
 
 `run_job_supervisor` reads the monotonic clock and waits a second between
 its checks on the system clock. `run_job_supervisor_with_clock` takes any
@@ -111,6 +119,10 @@ phase and an in-memory log store:
 ```mojo module
 from std.testing import assert_equal, assert_true
 from std.memory import ArcPointer
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from job_supervisor import HeartbeatOutcome, HeartbeatReporter, JobSupervisorConfig
 from job_supervisor import JobSupervisorPhase, SupervisorHeartbeat, run_job_supervisor
 from objectstore import Path, SharedInMemoryConditionalStore
@@ -122,7 +134,11 @@ struct RecordingReporter(HeartbeatReporter):
     def __init__(out self, phases: ArcPointer[List[String]]):
         self.phases = phases
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[
+        RT: Runtime
+    ](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         self.phases[].append(String(hb.phase.wire_str()))
         return HeartbeatOutcome(True, False, 200)  # delivered, no cancel
 
@@ -140,9 +156,11 @@ def main() raises:
     var phases = ArcPointer[List[String]](List[String]())
     var logs = SharedInMemoryConditionalStore()
     var reader = logs.clone()  # a clone shares the objects
-    var phase = run_job_supervisor[RecordingReporter, SharedInMemoryConditionalStore](
-        config^, RecordingReporter(phases), None, Optional(logs^)
-    )
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var phase = run_job_supervisor[
+        BlockingRuntime[NoopSink], RecordingReporter, SharedInMemoryConditionalStore
+    ](config^, RecordingReporter(phases), None, Optional(logs^), reactor)
     assert_true(phase == JobSupervisorPhase.completed())
     assert_equal(phases[][0], "RUNNING")
     assert_equal(phases[][len(phases[]) - 1], "COMPLETED")
@@ -156,6 +174,10 @@ example above again, so it runs on its own):
 ```mojo module
 from std.testing import assert_true
 from std.memory import ArcPointer
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from job_supervisor import HeartbeatOutcome, HeartbeatReporter, JobSupervisorConfig
 from job_supervisor import JobSupervisorPhase, SupervisorHeartbeat, run_job_supervisor
 from objectstore import Path, SharedInMemoryConditionalStore
@@ -167,7 +189,11 @@ struct RecordingReporter(HeartbeatReporter):
     def __init__(out self, phases: ArcPointer[List[String]]):
         self.phases = phases
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[
+        RT: Runtime
+    ](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         self.phases[].append(String(hb.phase.wire_str()))
         return HeartbeatOutcome(True, False, 200)  # delivered, no cancel
 
@@ -184,13 +210,130 @@ def main() raises:
     )
     var logs = SharedInMemoryConditionalStore()
     var reader = logs.clone()
-    var phase = run_job_supervisor[RecordingReporter, SharedInMemoryConditionalStore](
-        config^, RecordingReporter(ArcPointer[List[String]](List[String]())), None, Optional(logs^)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var phase = run_job_supervisor[
+        BlockingRuntime[NoopSink], RecordingReporter, SharedInMemoryConditionalStore
+    ](
+        config^,
+        RecordingReporter(ArcPointer[List[String]](List[String]())),
+        None,
+        Optional(logs^),
+        reactor,
     )
     assert_true(phase == JobSupervisorPhase.failed())
     var report = text_of(reader, "logs/failing-job/crash_report.json")
     assert_true('"exit_code":3' in report)
     assert_true("boom" in report)
+```
+
+One step at a time, and on a manual clock: each method that sends a beat takes
+the runtime `RT` and the reactor of the caller's runtime. `do_heartbeat` sends
+one RUNNING beat, `finalize_heartbeat` the terminal one, and
+`run_job_supervisor_with_clock` runs the whole loop with any `LoopClock`, here
+a `ManualLoopClock`:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from std.memory import ArcPointer
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+from job_supervisor import HeartbeatOutcome, HeartbeatReporter, JobSupervisor
+from job_supervisor import JobSupervisorConfig, JobSupervisorPhase, SupervisorHeartbeat
+from job_supervisor import ManualLoopClock, run_job_supervisor_with_clock
+from objectstore import InMemoryConditionalStore
+
+comptime BlockingRT = BlockingRuntime[NoopSink]
+
+
+struct RecordingReporter(HeartbeatReporter):
+    var phases: ArcPointer[List[String]]
+
+    def __init__(out self, phases: ArcPointer[List[String]]):
+        self.phases = phases
+
+    def report[
+        RT: Runtime
+    ](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
+        self.phases[].append(String(hb.phase.wire_str()))
+        return HeartbeatOutcome(True, False, 200)  # delivered, no cancel
+
+
+def config(script: String) -> JobSupervisorConfig:
+    var job_argv: List[String] = ["-c", script]
+    return JobSupervisorConfig(
+        "stepped-job", "instance-1", "/bin/sh", job_argv^,
+        "https://heartbeat.example.com/beat",
+    )
+
+
+def main() raises:
+    var rt = BlockingRT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+
+    var phases = ArcPointer[List[String]](List[String]())
+    var steps = JobSupervisor[RecordingReporter, InMemoryConditionalStore](
+        config("exit 0"), RecordingReporter(phases), None
+    )
+    assert_true(steps.do_heartbeat[BlockingRT](reactor).ok)
+    assert_true(steps.finalize_heartbeat[BlockingRT](reactor).ok)
+    assert_equal(len(phases[]), 2)  # one beat per call
+
+    var clock = ManualLoopClock(ArcPointer[Int](0))
+    var run_phases = ArcPointer[List[String]](List[String]())
+    var phase = run_job_supervisor_with_clock[
+        BlockingRT, RecordingReporter, InMemoryConditionalStore, ManualLoopClock
+    ](config("exit 0"), RecordingReporter(run_phases), None, None, clock, reactor)
+    assert_true(phase == JobSupervisorPhase.completed())
+    assert_equal(run_phases[][len(run_phases[]) - 1], "COMPLETED")
+```
+
+`HttpHeartbeatReporter` sends each beat over the reactor it is handed. A beat
+that cannot be delivered is an outcome, never a raise: here nothing listens on
+the port, so the beat fails with status 0 ("never connected"):
+
+```mojo module
+from std.testing import assert_equal, assert_false
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from job_supervisor import HttpHeartbeatReporter, JobSupervisorPhase
+from job_supervisor import NoHeartbeatAuth, SupervisorHeartbeat
+
+
+def main() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var reporter = HttpHeartbeatReporter[NoHeartbeatAuth](
+        "http://127.0.0.1:1/beat", NoHeartbeatAuth()
+    )
+    var beat = SupervisorHeartbeat(
+        "job-1", JobSupervisorPhase.running(), "instance-1", None, None, None
+    )
+    var outcome = reporter.report[BlockingRuntime[NoopSink]](beat, reactor)
+    assert_false(outcome.ok)
+    assert_equal(outcome.status, 0)
+```
+
+`run_entrypoint` is the whole `job_supervisor_main` program after the program
+has built its runtime: it takes the arguments and the reactor, and returns the
+exit status. A start it refuses is 2, with the refusal on stderr:
+
+```mojo module
+from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from job_supervisor import run_entrypoint
+
+
+def main() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var args: List[String] = ["--no-such-flag=1"]
+    assert_equal(run_entrypoint[BlockingRuntime[NoopSink]](args, reactor), 2)
 ```
 
 The entrypoint's flags: the log prefix names the bucket and the key prefix,

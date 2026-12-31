@@ -52,7 +52,7 @@ def _write_and_read(var sink: CsvSink, var rb: RecordBatch) raises -> String:
     sink.finish()
     var f = FileHandle(path, "r")
     var text = f.read()
-    f.close()
+    f^.close()
     return text^
 
 
@@ -162,7 +162,7 @@ def test_empty_quote_refuses_data_field_that_needs_quoting() raises:
             rb^,
         )
         assert_true(
-            err.find("quote is empty") >= 0,
+            err.find("quote is empty").or_else(-1) >= 0,
             String("value ") + String(i) + String(" not refused: ") + err,
         )
 
@@ -178,7 +178,7 @@ def test_empty_quote_refuses_header_name_that_needs_quoting() raises:
         rb^,
     )
     assert_true(
-        err.find("quote is empty") >= 0, String("header not refused: ") + err
+        err.find("quote is empty").or_else(-1) >= 0, String("header not refused: ") + err
     )
 
 

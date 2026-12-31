@@ -84,7 +84,7 @@ def _file_size_bytes(path: String) raises -> Int:
     var f = FileHandle(path, "r")
     _ = f.seek(0, 2)  # SEEK_END
     var size = Int(f.seek(0, 1))  # tell
-    f.close()
+    f^.close()
     return size
 
 
@@ -305,7 +305,7 @@ def read_jsonl_streamed_to_batches(
             # Whatever remains in `carry` is the final unterminated line and
             # is handled by the tail block below.
             break
-    f.close()
+    f^.close()
     # If there is a carry left over at EOF (file ends without a trailing
     # `\n`), treat the carry as one final complete line.
     if len(carry) > 0:

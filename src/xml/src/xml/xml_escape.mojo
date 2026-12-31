@@ -17,7 +17,7 @@
 # well-formed XML that a general codec must accept even though S3 does not
 # currently emit them.
 #
-# Encapsulation: no `UnsafePointer` in any signature here.
+# Encapsulation: no `Pointer` in any signature here.
 # =============================================================================
 
 

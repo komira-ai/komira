@@ -20,7 +20,7 @@
 # The buffer is built per map task, dropped at step end and rebuilt the next
 # step. Its storage is an `OwnedPointer[List[UInt8]]`: a concrete-origin owned
 # allocation whose destruction the compiler ties to the struct's. There is no
-# `UnsafePointer` in this file and no wildcard origin; appends go through
+# `Pointer` in this file and no wildcard origin; appends go through
 # `List[UInt8]` operations.
 # =============================================================================
 
@@ -107,7 +107,7 @@ struct ShuffleCombineBuffer(Movable, Deinitable):
         This is the per-partition encode accumulation: the caller encodes a
         radix sub-table to bytes and feeds them here, then `take()`s the
         finalized slice. Uses safe `List` extend over the span (no
-        UnsafePointer).
+        Pointer).
 
         Args:
             data: The encoded bytes to accumulate (e.g. one encoded sub-table

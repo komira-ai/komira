@@ -154,8 +154,8 @@ def test_contended_slot_one_winner() raises:
             winners += 1
         except e:
             assert_true(
-                String(e).find("precondition") >= 0
-                or String(e).find("412") >= 0,
+                String(e).find("precondition").or_else(-1) >= 0
+                or String(e).find("412").or_else(-1) >= 0,
                 "loser must see a precondition (412)",
             )
             losers += 1
@@ -202,7 +202,7 @@ def test_lifecycle_fsm() raises:
     except e:
         reap_before_raised = True
         assert_true(
-            String(e).find("ScheduledForDelete") >= 0,
+            String(e).find("ScheduledForDelete").or_else(-1) >= 0,
             "reap-before-tombstone must say tombstone-first",
         )
     assert_true(reap_before_raised, "reap before tombstone must raise")
@@ -223,7 +223,7 @@ def test_lifecycle_fsm() raises:
     except e:
         read_after_reap_raised = True
         assert_true(
-            String(e).find("not_found") >= 0 or String(e).find("404") >= 0,
+            String(e).find("not_found").or_else(-1) >= 0 or String(e).find("404").or_else(-1) >= 0,
             "read after reap must 404",
         )
     assert_true(read_after_reap_raised, "reaped chunk must be gone")

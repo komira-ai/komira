@@ -50,7 +50,7 @@
 # threads a `RequestContext` per request; that is the object whose lifetime
 # matches the measurement.
 #
-# POINTER DISCIPLINE: pure value semantics. No UnsafePointer, no wildcard
+# POINTER DISCIPLINE: pure value semantics. No Pointer, no wildcard
 # origins, nothing heap-allocated outside the sink's own storage.
 # =============================================================================
 

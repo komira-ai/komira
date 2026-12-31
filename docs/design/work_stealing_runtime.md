@@ -92,12 +92,15 @@ runtime panics with "Cannot start a runtime from within a runtime"
   the entry-point packages, which are the only places that build one (`engine_runtime` and
   `sdk_exec` for the engine, and the komira entry point that the build setting drives); and
   programs. The packages that break the rule today are rows of a known-uses file
-  (`tools/build/lint/runtime_choice_known.tsv`, one package per line in sorted order). The file only
+  (`tests/runtime_choice_known.tsv`, one package per line in sorted order, beside the pointer
+  lint's data files and outside `tools/build/`, so a pull request that removes a row has the two
+  lints and what depends on them selected, not the whole check set). The file only
   shrinks: the lint fails on a row whose package no longer breaks the rule, so each fix removes its
   row. No row is added: the pull request's check reads the file at the change base and at HEAD and
   refuses a row whose package the base's copy has no row for, naming the row
   (`tools/build/ci/change/change.zig`, `only_shrinks`), so a new library cannot pass the lint by
-  adding its own row. A package renamed with its row is refused too: a package fixes the rule before
+  adding its own row. The base's copy at the file's earlier path (`tools/build/lint/`, where it was
+  until it moved) is read as the base's copy, so the move itself adds no row. A package renamed with its row is refused too: a package fixes the rule before
   it is renamed. The check reads rows only; a package added to the lint's `not_read` or a known-uses
   file at another path is an edit of `//:runtime_choice_lint` itself, which review reads. Its
   negative cases are the scenarios of `tools/build/lint/runtime_choice_lint_test.zig`, which name
@@ -109,13 +112,19 @@ runtime panics with "Cannot start a runtime from within a runtime"
   so a call that the lint cannot see still fails by name instead of holding a worker. The worker
   threads of `WorkStealingRuntime` set the mark at start (step 4; EXISTS, `_worker_entry` in
   `src/async_rt/work_stealing/worker.mojo`). The worker threads of
-  `PerCoreAsyncRuntime` do not set it yet: an engine scan of S3 objects builds each worker's S3
-  store on its first read, on the worker, and the store's `aws_core` transport starts a private
-  `BlockingRuntime` (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`;
-  `src/aws_core/aws_send.mojo`). The engine's Postgres scan kinds do the same: their open starts a
-  private `BlockingRuntime` on the worker (`src/db_source_postgres/postgres_scan_kind.mojo`). They
-  set it once the steps of step 15 for `aws_core` and `db_source_postgres` have landed, when both
-  take the reactor from their caller.
+  `PerCoreAsyncRuntime` do not set it yet. An engine scan of S3 objects builds each worker's S3
+  store on its first read, on the worker; the store takes the engine's runtime and a factory of
+  its reactors from libkomira (`src/so/store_fs.mojo`, `engine_reactor`), sends on a reactor of
+  its own from it, and starts no runtime (EXISTS, `src/objectstore_s3/s3_fs.mojo`,
+  `_ensure_stores`). The workers set the mark once the step of step 15 for `aws_core` has landed,
+  when no caller is left on a form of `aws_core` that starts a private `BlockingRuntime`
+  (`src/aws_core/aws_send.mojo`). The engine's Postgres scan kinds took that step
+  already (step 15, `db_source_postgres`): they drive their connections on the reactor the engine
+  passes (`src/sdk_exec/engine_database.mojo`, `engine_database_reactor`, which `run_plan_batch`
+  builds on the thread that runs the plan) and start no runtime. The MySQL scan kinds
+  (`src/db_source_mysql/mysql_scan_kind.mojo`) were written that way: they drive their one
+  connection on the same reactor (`test_mysql_scan_on_work_stealing` reads a table from a task on
+  `WorkStealingRuntime`).
 
 **The packages that break the rule today** (on main at the time of writing). These commands print
 them:
@@ -140,8 +149,6 @@ These packages also name a runtime type in code, and the known-uses file lists t
   `AwsLambdaRuntime`, which belongs to the komira entry point that the build setting drives.
 - `http_server`: its Cloud Run entry (`src/http_server/serving/serverless_entry.mojo`) builds
   `GcpCloudRunRuntime`, which belongs to the komira entry point that the build setting drives.
-- `db_source_postgres`: its scan kinds (`src/db_source_postgres/postgres_scan_kind.mojo`) start a
-  private `BlockingRuntime` inside a call, on the engine's worker.
 - `relay_sdk`: starts a private `BlockingRuntime` in its client.
 
 Each is one step in the [order of work](#order-of-work).
@@ -170,20 +177,23 @@ What generic code uses today:
 - **`RT.Sink` only.** Outside `async_rt`, generic code uses `RT` only to name `Reactor[RT.Sink]`.
   The caller passes the reactor in as a `mut reactor` argument (for example
   `IoStream.try_read[RT, o]` in `src/http_core/transport/io_stream.mojo`).
-- **No model branch.** No code outside tests reads `RT.RUNTIME_MODEL` or
-  `RT.TASKS_ARE_THREAD_PINNED`. The comment in `src/http_client/pool.mojo` (section 7, "the
-  comptime selection happens at the consumer call site via `@parameter if RT.RUNTIME_MODEL ==
-  MODEL_SHARE_NOTHING_PER_CORE`") describes a branch that does not exist. `HttpClient` always holds
-  a `PerCorePool` (`_h1_pool` in `src/http_client/client.mojo`).
+- **One model branch.** Before step 12 no code outside tests read `RT.RUNTIME_MODEL` or
+  `RT.TASKS_ARE_THREAD_PINNED`, and `HttpClient` always counted its h1 dials in a `PerCorePool`.
+  Since step 12 `HttpClient`'s `RT`-generic methods branch with `comptime if RT.RUNTIME_MODEL ==
+  MODEL_WORK_STEALING` (`_note_h1_dial` in `src/http_client/client.mojo`): on the new runtime the
+  dial is counted in a `SharedPool` (`src/http_client/shared_pool.mojo`), on every other model in
+  the `PerCorePool` as before. No other code reads either member.
 - **No trait method calls.** Outside tests, no code calls `worker_count()`, `poll_completions`,
   `timer_advance` or `timer_now_ns` through the trait.
 
 So the new runtime conforms to the trait without a change to any generic signature. These changes
 are still necessary:
 
-1. **The trait's docstrings.** They claim that the HTTP client branches on `RUNTIME_MODEL` and
-   sizes pools by `worker_count()`. It does not. They also write `poll_completions[worker_idx]` as
-   a compile-time parameter; it is a run-time argument. The conformer PR corrects them.
+1. **The trait's docstrings.** They claimed that the HTTP client branches on `RUNTIME_MODEL` and
+   sizes pools by `worker_count()`. It did not; since step 12 it branches on `RUNTIME_MODEL` to
+   pick its h1 pool, and it still does not size pools by `worker_count()`. They also write
+   `poll_completions[worker_idx]` as a compile-time parameter; it is a run-time argument. The
+   conformer PR corrects them.
 2. **`poll_completions` on the new runtime.** The workers drive the one reactor. A call from
    outside takes the driver only if it is free, takes one turn of it (the timers that are due
    fire, then it polls up to its timeout and no longer than the next deadline), and puts every task
@@ -490,7 +500,14 @@ There are three kinds of entry:
   and one `epoll_ctl` per wait; they are not used here.
 - **A timer entry**, one per pending deadline, in the timer wheel ([timers](#timers)).
 - **A completion entry** for a wait with no descriptor: a blocking-pool result, a `oneshot` send,
-  a join, a notify. The producer stores the result and wakes the waiter.
+  a join, a notify. The producer stores the result and wakes the waiter. Since step 11 a join, a
+  channel receive, a notify and a lock wait this way (EXISTS, `src/async_rt/work_stealing/waits.mojo`).
+  Their producer may be any thread and knows no task type, so it signals the entry and, if a task
+  waits there, posts the entry's index on the reactor's posted list. An entry is on the list at
+  most once, so the list never holds more than `max_registrations` indices. A worker drains the
+  list after each step, so a wake from a step goes on that worker's ring. Each turn of the driver
+  drains it after its poll, and a post that finds the list empty writes the driver's wake channel,
+  so a wake from outside the workers reaches a task while every worker is parked.
 
 #### The cross-worker protocol for parking
 
@@ -587,7 +604,7 @@ of these:
   clone; the producer side of an `mpsc` channel),
 - a registration-table op id of the shared reactor.
 
-A task must not hold: an `UnsafePointer` or a `Pointer[` borrow; a worker id or a reactor address
+A task must not hold: a `Pointer`; a worker id or a reactor address
 (`TaskContext.worker_addr`, `TaskContext.reactor_addr`); a `Reactor` or `IoSubsystem`;
 `MorselStepCtx`; a borrowed erased handle (`make_borrowed_erased`, `StateBoundWork`,
 `NestedBorrowBundle`); or a per-thread pool (`PerCorePool`, the TLS session cache, `HttpServer`
@@ -625,13 +642,13 @@ stay on one thread belongs on `PerCoreAsyncRuntime`.
 | `StagedHandler` | Yes as a value. Its ops hold op ids. | Done in step 9: its ops (`AsyncOp.start`, `AsyncOp.poll`) take a `ReactorHandle`. |
 | `TaskContext` | No. It holds a worker address and a reactor address. | Not allowed in a task. |
 | `MorselStepCtx`, `MorselStepDriver`, `ParkedMorselSlab` | No. They borrow the worker's reactor and keep per-worker state. | Not used. |
-| `JoinHandle`, `_SpawnSlot` | The slot is cross-thread safe: the result is written, then the atomic word is stored. But `join()` blocks the thread. | Join from outside the runtime as today. Inside a task, a join waits on a completion entry (NEW). |
+| `JoinHandle`, `_SpawnSlot` | The slot is cross-thread safe: the result is written, then the atomic word is stored. But `join()` blocks the thread. | Join from outside the runtime as today. Done in step 11: inside a task, a join waits on a completion entry: `TaskJoin` (`src/async_rt/work_stealing/task_join.mojo`), which `spawn_with_task_join` gives in place of a handle. It names the task by its outcome type, so a body can hold the join of a task of its own type. |
 | `CancellationToken` | Yes, through `clone()`. One token value is not shared between threads. | Each task holds its own clone. |
-| `mpsc` channel | The producer side, yes. The consumer side is single-consumer (`try_recv` loads and stores `dequeue_pos` with no compare-and-swap), which is right for one task at a time. | A receive that waits on a completion entry instead of polling (NEW). |
+| `mpsc` channel | The producer side, yes. The consumer side is single-consumer (`try_recv` loads and stores `dequeue_pos` with no compare-and-swap), which is right for one task at a time. | Done in step 11: a receive that waits on a completion entry instead of polling: `task_channel` (`src/async_rt/work_stealing/task_channel.mojo`), whose `TaskReceiver.try_recv` and `park` follow the tick protocol of a descriptor read. |
 | `spsc` channel | Yes, with one producer task and one consumer task. | Nothing. |
 | `oneshot` channel | Yes, since step 8. Before it, `send` set the state with a compare-and-swap before it wrote the slot, so a receiver on another thread could take an empty slot. | Done in step 8: `send` writes the slot first, then publishes the state (`test_oneshot_receiver_never_takes_an_empty_slot`). |
 | `broadcast` channel | Yes, since step 8. Before it, `try_recv` checked the slot's sequence before the copy and not after it, so a producer that lapped could overwrite the value during the copy. | Done in step 8: `try_recv` checks the write position after the copy and reports LAGGED (`test_broadcast_lap_during_copy_is_detected`). |
-| `AsyncMutex`, `AsyncRwLock`, `Semaphore`, `Notify` | The data is safe on any thread. But each blocks the thread in `wait_on_address` with 1 ms waits, which holds a worker. | Versions that wait on a completion entry (NEW), or a call through the blocking pool. |
+| `AsyncMutex`, `AsyncRwLock`, `Semaphore`, `Notify` | The data is safe on any thread. But each blocks the thread in `wait_on_address` with 1 ms waits, which holds a worker. | Versions that wait on a completion entry, or a call through the blocking pool. Done in step 11 for `Notify` and `AsyncMutex`: `TaskNotify` and `TaskMutex` (`src/async_rt/work_stealing/task_notify.mojo`, `task_mutex.mojo`), each with a waiter queue of `max_waiters` places fixed when it is made (`WaiterLimitError` past it). `AsyncRwLock` and `Semaphore` have none yet (NEW). |
 | The logger's worker id (`src/log/src/log/engine/worker_id_tls.mojo`) | Yes, if each runtime thread binds its id at start, as `PerCoreAsyncRuntime` does. A record then goes to the ring of the thread that wrote it. | Bind it on every worker and blocking thread. |
 
 ### The cooperative budget
@@ -795,11 +812,11 @@ change, or must stay off the new runtime, before a service uses it there.
 
 | Site | The assumption | On the new runtime |
 |---|---|---|
-| `src/http_client/pool.mojo`, `PerCorePool` ("per-pthread, lock-free"; "NO atomics. NO locks") | A connection checked out on one thread is checked back in on the same thread. | Add a `SharedPool` (named in the file but not built), and select it with a new `comptime if` on `RT.RUNTIME_MODEL` where the client declares `_h1_pool` (`src/http_client/client.mojo`). The comment in `pool.mojo` (section 7) says this branch exists; it does not. |
+| `src/http_client/pool.mojo`, `PerCorePool` ("per-pthread, lock-free"; "NO atomics. NO locks") | A connection checked out on one thread is checked back in on the same thread. | Done in step 12: `SharedPool` (`src/http_client/shared_pool.mojo`), a `ConnectionPool` under one spin lock whose clones share it, with `max_hosts` places of fixed size made at start. `HttpClient` selects it with `comptime if` on `RT.RUNTIME_MODEL` (`_note_h1_dial`); `share_h1_pool` gives it the program's pool. |
 | `src/http_client/session_cache.mojo` (per-pthread TLS session cache) and the HTTP/2 client pool in `src/http_client/client.mojo` | The same: one thread per cache and per pool. | Shared with a lock, or one per task. |
-| `src/http_server/server.mojo`, `HttpServer` (one `Reactor[NoopSink]`, the connection slab and the descriptor map, "per-pthread state") | One thread owns the reactor and every connection on it. Its generic dispatch also asserts `RT.Sink == NoopSink`. | A server shape on the shared reactor, with one task per connection. |
+| `src/http_server/server.mojo`, `HttpServer` (one `Reactor[NoopSink]`, the connection slab and the descriptor map, "per-pthread state") | One thread owns the reactor and every connection on it. Its generic dispatch also asserts `RT.Sink == NoopSink`. | Done in step 12, beside `HttpServer`: `HttpTask` (`src/http_server/task_server.mojo`), a stealable task that is an acceptor (`HttpTask.acceptor`, which finishes with its listener and the sockets it took) or one connection (`HttpTask.connection`), on the shared reactor. The program spawns the connections, since a library names no runtime; `max_tasks` bounds them. |
 | `src/async_rt/runtime/tcp_stream.mojo` and `src/db_postgres/wire/pg_tls.mojo` (`poll_completions(-1)`), and `IoOp.wait` in `src/async_rt/ops/io_op.mojo` (`run_once`) | A wait drives the thread's own reactor and blocks the thread until the descriptor is ready. | A blocked worker cannot run other tasks. Such calls run on the blocking pool until they are step machines. |
-| The `BlockingRuntime` per call or per client (for example `src/db/blocking.mojo`, `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo`) | The call parks its own thread, and the library picks its own runtime. | Until its step in the order of work (step 15), the call runs on the blocking pool, whose threads are not marked, so `NestedRuntimeError` does not fire there. Then it takes the reactor handle from its caller. On the engine (`PerCoreAsyncRuntime`) there is no blocking pool: an S3 read builds the `aws_core` transport, and with it the `BlockingRuntime`, on the worker itself (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`), and a Postgres scan starts one there too (`src/db_source_postgres/postgres_scan_kind.mojo`). So the engine's workers are not marked until the steps for `aws_core` and `db_source_postgres`. |
+| The `BlockingRuntime` per call or per client (for example `src/db/blocking.mojo`, `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo`) | The call parks its own thread, and the library picks its own runtime. | Until its step in the order of work (step 15), the call runs on the blocking pool, whose threads are not marked, so `NestedRuntimeError` does not fire there. Then it takes the reactor handle from its caller. On the engine (`PerCoreAsyncRuntime`) there is no blocking pool: a call there takes the engine's reactor instead, as an S3 read does (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`, each store on a reactor from the factory libkomira passes). The engine's workers are not marked until the step for `aws_core`. |
 | `src/async_rt/runtime/worker.mojo`, `Worker._ready_cache`; `src/async_rt/runtime/morsel_step_driver.mojo`; `src/async_rt/runtime/parked_morsel_slab.mojo` | A completion is routed only to the worker that owns the reactor. | Not used. The registration table replaces them. |
 | `src/async_rt/runtime/task_context.mojo`, `TaskContext` | A task holds its worker's address and its reactor's address. | Not allowed in a stealable task. |
 | `src/azure_blob/azure_fs.mojo`, `src/gcp_firestore/firestore_watch_source.mojo`, `src/http_client/response_body.mojo`, `src/objectstore_gcs/grpc_backend.mojo` | Name `PerCoreAsyncRuntime` in library code. | Made generic over `[RT: Runtime]` (step 14). |
@@ -847,10 +864,18 @@ That is what the OS does to the thread when it gives the core to another process
 | blocking pool | `test_blocking_result_wakes_its_task` | A job's result wakes the task that waits on it; the task reads the result. |
 | blocking pool | `test_blocking_job_of_cancelled_task_does_not_run` | A queued job whose task is cancelled is dropped, not run. |
 | blocking pool | `test_late_blocking_result_does_not_reach_a_reused_entry` | A running job's task is cancelled and its entry is taken by another task; the job's result is dropped and the new owner sees none. |
+| waits | `test_task_join_wakes_the_joining_task_with_the_outcome` | A task that joins a running task parks, and the other task's completion wakes it once with the value. |
+| waits | `test_late_outcome_does_not_reach_a_reused_entry` | A dropped join's entry is taken by another join; the first task's outcome does not reach it. |
+| waits | `test_task_receive_parks_until_a_send_from_outside_wakes_it` | With every worker parked, a send from outside the runtime wakes the receiving task. |
+| waits | `test_send_between_the_empty_check_and_the_park_is_not_lost` | A send after the receive found the ring empty and before the park makes the park refuse; the value is taken. |
+| waits | `test_notify_one_wakes_the_first_parked_task_only` | One `notify_one` wakes the first parked task and no other. |
+| waits | `test_dropped_notified_passes_its_notify_one_on` | A wait woken by `notify_one` and dropped before a poll saw it hands the notification on. |
+| waits | `test_mutex_hands_the_lock_to_parked_tasks_in_order` | Each unlock hands the lock to the next parked task, in the order they asked. |
+| waits | `test_dropped_lock_wait_passes_a_handed_lock_on` | A wait handed the lock and dropped before a poll saw it hands the lock on. |
 | thread safety | `test_every_step_on_a_new_thread` | Each `StealableTask` in `async_rt` gives the same result when each step runs on a different thread. |
 | thread safety | the negative cases of `//:steal_lint` | A `StealableTask` with each denied field type fails the lint. |
 | channels | `test_oneshot_receiver_never_takes_an_empty_slot`, `test_broadcast_lap_during_copy_is_detected` | The two cross-thread races in the channel table above. |
-| runtime choice | `test_blocking_runtime_on_a_worker_thread_raises_nested_runtime_error` | A shard on a worker of `PerCoreAsyncRuntime` that the shard marks itself (the engine's workers are not marked until the steps of step 15 for `aws_core` and `db_source_postgres`, because an S3 read and a Postgres scan build a `BlockingRuntime` on the worker), and from step 4 a task on `WorkStealingRuntime`, that build a `BlockingRuntime` get `NestedRuntimeError` with the full message. |
+| runtime choice | `test_blocking_runtime_on_a_worker_thread_raises_nested_runtime_error` | A shard on a worker of `PerCoreAsyncRuntime` that the shard marks itself (the engine's workers are not marked until the step of step 15 for `aws_core` has landed), and from step 4 a task on `WorkStealingRuntime`, that build a `BlockingRuntime` get `NestedRuntimeError` with the full message. |
 | runtime choice | `test_a_task_that_starts_a_blocking_runtime_gets_nested_runtime_error` | From step 4 (EXISTS, `src/async_rt/tests/test_work_stealing_runtime.mojo`): every worker of `WorkStealingRuntime` marks itself at start, so a task that builds a `BlockingRuntime` fails with `NestedRuntimeError` and its full message; the thread that spawns and joins is not marked. |
 | runtime choice | the negative cases of `//:runtime_choice_lint`, and `test_known_use_row_for_a_clean_package_fails` | A library that names each runtime type fails the lint; a known-uses row for a package that no longer breaks the rule fails it too. |
 | runtime choice | `a row added to the known-uses file is refused, naming the row, and nothing is written` (`//tools/build/ci:change_unit`) | The pull request's check refuses a known-uses row for a package the change base's copy has no row for; a removed row and a reordered file pass. |
@@ -903,8 +928,14 @@ Each step is one pull request in this repository. Each lists its first tests fro
 10. **`//:steal_lint`.**
     Tests: its negative cases.
 11. **`async_rt`: waits on a completion entry.** Join, `mpsc` receive, notify and mutex for tasks.
+    Tests: the waits tests above, in `src/async_rt/tests/test_work_stealing_task_join_and_receive.mojo`
+    and `src/async_rt/tests/test_work_stealing_task_notify_and_mutex.mojo`.
 12. **`http_client`: `SharedPool` and the model branch.** Then an HTTP server shape with one task
     per connection on the shared reactor.
+    Tests: `src/async_rt/tests/test_work_stealing_accept.mojo` (for `Registration.try_accept`,
+    which the acceptor uses), `src/http_client/tests/test_http_client_model_branch.mojo`,
+    `src/http_client/tests/test_shared_pool.mojo`, and
+    `src/http_server/tests/test_task_server.mojo`.
 
 13. **`//:runtime_choice_lint`, its known-uses file, and the run-time `NestedRuntimeError`
     check.** The file lists every package of the two lists in [A library never picks or starts a
@@ -925,11 +956,25 @@ Each step is one pull request in this repository. Each lists its first tests fro
     caller instead, and the package removes its row. A synchronous caller passes the reactor of the
     `BlockingRuntime` its program built.
     These libraries take the same step:
-    - `db_source_postgres`
+    - `db_source_postgres` (EXISTS: its scan kinds, writer and sink take the reactor of the runtime
+      their caller drives, `[RT: Runtime]`; `sdk_exec`'s `EngineDatabaseRuntime` is the engine's
+      choice; `test_postgres_scan_on_work_stealing` reads and writes from a task on
+      `WorkStealingRuntime`)
+    - `objectstore_s3` (EXISTS: `S3Store`, `S3ConditionalStore`, `S3Fs`, `S3ScanFs` and
+      `S3Streams` are generic over `[RT: Runtime]` and take a factory of the caller's reactors
+      beside the connector factory, one reactor per store, so per worker of a concurrent read;
+      libkomira passes the engine's runtime and `engine_reactor`;
+      `test_s3_on_work_stealing` reads from tasks on `WorkStealingRuntime`)
     - `relay_sdk`
+    - `secret_store` (EXISTS: `SecretStore.resolve` is generic over `[RT: Runtime]` and takes
+      the caller's `Reactor[RT.Sink]`, the shape the stores of `gcp_secret_store`,
+      `secrets_azure` and `secrets_conjur` took in their steps, so the three conform to it;
+      the in-memory stores leave the reactor untouched, and `aws_secret_store`'s sends on it;
+      `komira_secret_store_conformance` resolves with each of the three through the trait,
+      from a task on `WorkStealingRuntime` among others)
 
-    Once the steps for `aws_core` and `db_source_postgres` have landed, the worker threads of
-    `PerCoreAsyncRuntime` start setting the "drives a runtime" mark.
+    Once the step for `aws_core` has landed, the worker threads of `PerCoreAsyncRuntime` start
+    setting the "drives a runtime" mark.
     Tests: each package's existing tests, run with a caller-supplied runtime; for each, a case
     that calls it from a task on `WorkStealingRuntime` and finishes without `NestedRuntimeError`.
 
@@ -977,6 +1022,7 @@ traffic runs on the shared reactor. After step 15 no library picks a runtime.
 - Whether the blocking pool needs a second lane, so long remote calls do not hold up short file work.
 - Whether a task in the LIFO slot of a worker that the OS holds off its CPU waits too long in practice (tokio does not steal the slot); the outside measurement shows it.
 - How the service publishes the metrics snapshot: series metrics, a log line, or both.
-- Whether the server shape on the shared reactor replaces `HttpServer` or sits beside it.
+- Whether the server shape on the shared reactor replaces `HttpServer`; since step 12 it sits
+  beside it.
 - Whether `service_worker_count` should follow a quota change while the service runs (it reads the quota on each call, and the runtime calls it once, at start).
 - Whether cgroup v1 quotas need support.

@@ -46,8 +46,9 @@ Everything is exported from `webpush`:
 
 Sending:
 
-- `WebPushProvider[C, K](http, key, subject, clock, endpoints)`: a
-  `PushDeliveryProvider` that serves `webpush` credentials. One wake is a
+- `WebPushProvider[C, K](http, key, subject, clock, endpoints)`: the
+  provider of `webpush` credentials. It is not a `PushDeliveryProvider`
+  itself: `on_reactor` gives the one that is (below). One wake is a
   POST to the endpoint with `TTL: 3600`, `Urgency: high`,
   `Content-Encoding: aes128gcm` and `Authorization: vapid t=<JWT>, k=<key>`,
   whose body is `webpush_encrypt` of `wake_data(id, kind)`. The answer is
@@ -58,6 +59,13 @@ Sending:
   the clock reads 0 or less (no token can be signed), and when the
   connector and the endpoints' scheme disagree (`HttpError[URL_INVALID]`).
   The deadline of a send is the request timeout of `http`.
+- `send_one[RT](credential, id, kind, reactor)`: the send runs on the
+  caller's `reactor`, of the runtime `RT` the program picked; the provider
+  starts no runtime of its own. A synchronous program passes the reactor of
+  the `BlockingRuntime` it built. `on_reactor[RT](reactor)` binds the
+  provider to that reactor as a `WebPushOnReactor`, the
+  `PushDeliveryProvider` a `ProviderRegistry` takes; the borrow of the
+  reactor lasts as long as it does.
 - `VapidKey`: the application server's P-256 key pair
   (`VapidKey.from_base64url`, or the scalar as an `Array[UInt8, 32]`); a key
   that is not base64url, not 32 bytes or not in [1, n-1] raises.
@@ -311,4 +319,68 @@ try:
 except e:
     refused = String(e)
 assert_equal(refused, "webpush: the endpoint's host is not a DNS name")
+```
+
+A provider sends on the reactor of the runtime its program built. A
+subscription that can never be sent to is DEAD, with nothing sent:
+
+```mojo module
+from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_client.client import HttpClient
+from http_core.transport.kernel_tcp import KernelTcpConnector
+from push_provider import DeviceCredential, DeviceTransport
+from webpush import SystemVapidClock, VapidKey, WebPushProvider
+
+
+def main() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    var provider = WebPushProvider[KernelTcpConnector, SystemVapidClock](
+        HttpClient[KernelTcpConnector].with_defaults(KernelTcpConnector.new()),
+        VapidKey.from_base64url("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"),
+        String("mailto:push-ops@example.com"),
+        SystemVapidClock(),
+    )
+    var local = DeviceCredential(
+        DeviceTransport.webpush(), String("https://localhost/push"), String("BCVx"), String("BTBZMqHH6r4Tts7J_aSIgg")
+    )
+    var outcome = provider.send_one[BlockingRuntime[NoopSink]](
+        local, String("evt-0001"), String("job.failed"), rt.reactor()
+    )
+    assert_equal(outcome.name(), "dead")
+```
+
+`on_reactor` binds the provider to the reactor its sends run on, as a
+`WebPushOnReactor`, the `PushDeliveryProvider` a `ProviderRegistry` takes.
+A credential that no provider of the registry serves is DEAD, and nothing is
+sent:
+
+```mojo module
+from std.testing import assert_false, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_client.client import HttpClient
+from http_core.transport.kernel_tcp import KernelTcpConnector
+from push_provider import DeviceCredential, DeviceTransport, ProviderRegistry
+from webpush import SystemVapidClock, VapidKey, WebPushProvider
+
+
+def main() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    var provider = WebPushProvider[KernelTcpConnector, SystemVapidClock](
+        HttpClient[KernelTcpConnector].with_defaults(KernelTcpConnector.new()),
+        VapidKey.from_base64url("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"),
+        String("mailto:push-ops@example.com"),
+        SystemVapidClock(),
+    )
+    assert_true(provider.serves(DeviceTransport.webpush()))
+    var registry = ProviderRegistry(
+        provider^.on_reactor[BlockingRuntime[NoopSink]](rt.reactor())
+    )
+    var outcome = registry.send_via(
+        DeviceCredential.fcm(String("f00d")), String("evt-0001"), String("job.failed")
+    )
+    assert_true(outcome.is_dead())
+    assert_false(outcome.is_accepted())
 ```

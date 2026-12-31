@@ -16,6 +16,8 @@
 # API date prefix), the Host the endpoint ruleset resolved, the content
 # type of a request with a body, and the SigV4 scope (signing name
 # `lambda`).
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_lambda.aws_lambda import (
     LambdaAddPermissionRequest,
     LambdaCreateFunctionRequest,
@@ -42,6 +44,8 @@ from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from std.testing import assert_equal, assert_raises, assert_true
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 comptime _IMAGE = "123456789012.dkr.ecr.us-east-1.amazonaws.com/jobs@sha256:0f1e2d3c"
@@ -212,14 +216,16 @@ def _invoke() -> LambdaInvocationRequest:
 
 def test_get_function_answered() raises:
     var client = _client(_mk_function)
-    var out = client.get_function(LambdaGetFunctionRequest(String("jobs")))
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var out = client.get_function[_Rt](LambdaGetFunctionRequest(String("jobs")), rt.reactor())
     assert_equal(out.configuration.value().last_update_status.value(), "Successful")
     assert_equal(out.code.value().image_uri.value(), _IMAGE)
 
 
 def test_invoke_answered() raises:
     var client = _client(_mk_invoked)
-    var out = client.invoke(_invoke())
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var out = client.invoke[_Rt](_invoke(), rt.reactor())
     assert_equal(out.status_code.value(), Int32(200))
     assert_equal(out.executed_version.value(), "$LATEST")
     var payload = out.payload.value().copy()
@@ -232,7 +238,8 @@ def test_invoke_of_a_function_that_failed_returns() raises:
     # with `function_error` set and the error payload intact, and does not
     # raise.
     var client = _client(_mk_function_failed)
-    var out = client.invoke(_invoke())
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var out = client.invoke[_Rt](_invoke(), rt.reactor())
     assert_equal(out.status_code.value(), Int32(200))
     assert_equal(out.function_error.value(), "Unhandled")
     var payload = out.payload.value().copy()
@@ -247,70 +254,81 @@ comptime _MISSING = " failed: HTTP 404 ResourceNotFoundException Function not fo
 
 def test_add_permission_conflict() raises:
     var client = _client(_mk_conflict)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("AddPermission") + _CONFLICT):
-        _ = client.add_permission(_permission())
+        _ = client.add_permission[_Rt](_permission(), rt.reactor())
 
 
 def test_create_function_conflict() raises:
     var client = _client(_mk_conflict)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("CreateFunction") + _CONFLICT):
-        _ = client.create_function(_create())
+        _ = client.create_function[_Rt](_create(), rt.reactor())
 
 
 def test_create_function_url_config_conflict() raises:
     var client = _client(_mk_conflict)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("CreateFunctionUrlConfig") + _CONFLICT):
-        _ = client.create_function_url_config(LambdaCreateFunctionUrlConfigRequest(String("jobs"), String("AWS_IAM")))
+        _ = client.create_function_url_config[_Rt](LambdaCreateFunctionUrlConfigRequest(String("jobs"), String("AWS_IAM")), rt.reactor())
 
 
 def test_update_function_code_conflict() raises:
     var client = _client(_mk_conflict)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("UpdateFunctionCode") + _CONFLICT):
-        _ = client.update_function_code(_code())
+        _ = client.update_function_code[_Rt](_code(), rt.reactor())
 
 
 def test_update_function_configuration_conflict() raises:
     var client = _client(_mk_conflict)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("UpdateFunctionConfiguration") + _CONFLICT):
-        _ = client.update_function_configuration(_configuration())
+        _ = client.update_function_configuration[_Rt](_configuration(), rt.reactor())
 
 
 def test_get_function_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("GetFunction") + _MISSING):
-        _ = client.get_function(LambdaGetFunctionRequest(String("jobs")))
+        _ = client.get_function[_Rt](LambdaGetFunctionRequest(String("jobs")), rt.reactor())
 
 
 def test_get_function_url_config_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("GetFunctionUrlConfig") + _MISSING):
-        _ = client.get_function_url_config(LambdaGetFunctionUrlConfigRequest(String("jobs")))
+        _ = client.get_function_url_config[_Rt](LambdaGetFunctionUrlConfigRequest(String("jobs")), rt.reactor())
 
 
 def test_update_function_url_config_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("UpdateFunctionUrlConfig") + _MISSING):
-        _ = client.update_function_url_config(_url_update())
+        _ = client.update_function_url_config[_Rt](_url_update(), rt.reactor())
 
 
 def test_invoke_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("Invoke") + _MISSING):
-        _ = client.invoke(_invoke())
+        _ = client.invoke[_Rt](_invoke(), rt.reactor())
 
 
 def test_delete_function_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("DeleteFunction") + _MISSING):
-        _ = client.delete_function(LambdaDeleteFunctionRequest(String("jobs")))
+        _ = client.delete_function[_Rt](LambdaDeleteFunctionRequest(String("jobs")), rt.reactor())
 
 
 def test_put_function_concurrency_invalid() raises:
     var client = _client(_mk_invalid)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(
         contains="PutFunctionConcurrency failed: HTTP 400 InvalidParameterValueException Specified ReservedConcurrentExecutions"
     ):
-        _ = client.put_function_concurrency(LambdaPutFunctionConcurrencyRequest(String("jobs"), Int32(990)))
+        _ = client.put_function_concurrency[_Rt](LambdaPutFunctionConcurrencyRequest(String("jobs"), Int32(990)), rt.reactor())
 
 
 # ---- each verb on the wire ---------------------------------------------------
@@ -318,7 +336,7 @@ def test_put_function_concurrency_invalid() raises:
 
 def _wire_of(text: String, op: String) raises -> String:
     var marker = op + " failed: HTTP 400 " + AWS_ECHO_CODE + " "
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     assert_true(at >= 0, text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
 
@@ -332,9 +350,9 @@ def _check(wire: String, line: String, content_type: String) raises:
     if content_type.byte_length() > 0:
         want.append("content-type: " + content_type)
     for i in range(len(want)):
-        assert_true(wire.find(want[i]) >= 0, want[i] + " is not in " + wire)
+        assert_true(wire.find(want[i]).or_else(-1) >= 0, want[i] + " is not in " + wire)
     if content_type.byte_length() == 0:
-        assert_true(wire.find("content-type") < 0, wire)
+        assert_true(wire.find("content-type").or_else(-1) < 0, wire)
 
 
 comptime _JSON = "application/json"
@@ -342,8 +360,9 @@ comptime _JSON = "application/json"
 
 def test_add_permission_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.add_permission(_permission())
+        _ = client.add_permission[_Rt](_permission(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "AddPermission"), "post /2015-03-31/functions/jobs/policy", _JSON)
@@ -351,8 +370,9 @@ def test_add_permission_on_the_wire() raises:
 
 def test_create_function_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.create_function(_create())
+        _ = client.create_function[_Rt](_create(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "CreateFunction"), "post /2015-03-31/functions", _JSON)
@@ -360,8 +380,9 @@ def test_create_function_on_the_wire() raises:
 
 def test_create_function_url_config_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.create_function_url_config(LambdaCreateFunctionUrlConfigRequest(String("jobs"), String("AWS_IAM")))
+        _ = client.create_function_url_config[_Rt](LambdaCreateFunctionUrlConfigRequest(String("jobs"), String("AWS_IAM")), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "CreateFunctionUrlConfig"), "post /2021-10-31/functions/jobs/url", _JSON)
@@ -369,8 +390,9 @@ def test_create_function_url_config_on_the_wire() raises:
 
 def test_delete_function_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.delete_function(LambdaDeleteFunctionRequest(String("jobs")))
+        _ = client.delete_function[_Rt](LambdaDeleteFunctionRequest(String("jobs")), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "DeleteFunction"), "delete /2015-03-31/functions/jobs", "")
@@ -378,10 +400,11 @@ def test_delete_function_on_the_wire() raises:
 
 def test_get_function_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var input = LambdaGetFunctionRequest(String("jobs"))
     input.set_qualifier(String("live"))
     try:
-        _ = client.get_function(input)
+        _ = client.get_function[_Rt](input, rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "GetFunction"), "get /2015-03-31/functions/jobs?qualifier=live", "")
@@ -389,8 +412,9 @@ def test_get_function_on_the_wire() raises:
 
 def test_get_function_url_config_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.get_function_url_config(LambdaGetFunctionUrlConfigRequest(String("jobs")))
+        _ = client.get_function_url_config[_Rt](LambdaGetFunctionUrlConfigRequest(String("jobs")), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "GetFunctionUrlConfig"), "get /2021-10-31/functions/jobs/url", "")
@@ -398,20 +422,22 @@ def test_get_function_url_config_on_the_wire() raises:
 
 def test_invoke_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.invoke(_invoke())
+        _ = client.invoke[_Rt](_invoke(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         var wire = _wire_of(String(e), "Invoke")
         _check(wire, "post /2015-03-31/functions/jobs/invocations", "application/octet-stream")
-        assert_true(wire.find("x-amz-invocation-type: requestresponse") >= 0, wire)
-        assert_true(wire.find("signedheaders=content-type;host;x-amz-date;x-amz-invocation-type,") >= 0, wire)
+        assert_true(wire.find("x-amz-invocation-type: requestresponse").or_else(-1) >= 0, wire)
+        assert_true(wire.find("signedheaders=content-type;host;x-amz-date;x-amz-invocation-type,").or_else(-1) >= 0, wire)
 
 
 def test_put_function_concurrency_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.put_function_concurrency(LambdaPutFunctionConcurrencyRequest(String("jobs"), Int32(5)))
+        _ = client.put_function_concurrency[_Rt](LambdaPutFunctionConcurrencyRequest(String("jobs"), Int32(5)), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "PutFunctionConcurrency"), "put /2017-10-31/functions/jobs/concurrency", _JSON)
@@ -419,8 +445,9 @@ def test_put_function_concurrency_on_the_wire() raises:
 
 def test_update_function_code_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.update_function_code(_code())
+        _ = client.update_function_code[_Rt](_code(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "UpdateFunctionCode"), "put /2015-03-31/functions/jobs/code", _JSON)
@@ -428,8 +455,9 @@ def test_update_function_code_on_the_wire() raises:
 
 def test_update_function_configuration_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.update_function_configuration(_configuration())
+        _ = client.update_function_configuration[_Rt](_configuration(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(
@@ -441,8 +469,9 @@ def test_update_function_configuration_on_the_wire() raises:
 
 def test_update_function_url_config_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.update_function_url_config(_url_update())
+        _ = client.update_function_url_config[_Rt](_url_update(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "UpdateFunctionUrlConfig"), "put /2021-10-31/functions/jobs/url", _JSON)

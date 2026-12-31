@@ -74,6 +74,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN2,
     EXPR_REGEXP,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SORT_KEY,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -86,6 +87,7 @@ from plan_expr.expr import (
     EXPR_UNARY_OP,
     EXPR_WHEN,
     EXPR_WINDOW_FN,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_ir.plan_helpers import _expr_fingerprint
@@ -222,6 +224,9 @@ def collect_udf_calls(
     if tag == EXPR_DATE_ADD:
         collect_udf_calls(expr.date_add_child_ref(), out, refuse_correlated_subquery)
         return
+    if tag == EXPR_ZONE_CONVERT:
+        collect_udf_calls(expr.zone_convert_child_ref(), out, refuse_correlated_subquery)
+        return
     if tag == EXPR_MATH_FN:
         collect_udf_calls(expr.math_fn_child_ref(), out, refuse_correlated_subquery)
         return
@@ -294,6 +299,14 @@ def collect_udf_calls(
         for i in range(expr.string_fn_n_num_args()):
             collect_udf_calls(
                 expr.string_fn_n_arg_ref(i), out, refuse_correlated_subquery
+            )
+        return
+    if tag == EXPR_ROW_SAMPLE:
+        # One child (KEY, IN_RANGE) or two (MIX); a registered call may sit in
+        # any of them, in order.
+        for i in range(expr.row_sample_num_children()):
+            collect_udf_calls(
+                expr.row_sample_child_ref(i), out, refuse_correlated_subquery
             )
         return
     if tag == EXPR_UDF_APPLY:

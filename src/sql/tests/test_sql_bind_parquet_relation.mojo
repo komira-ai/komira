@@ -31,6 +31,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from plan_expr.fs_descriptor_pod import FS_SCHEME_S3, FsDescriptorPod
 from scan_source.parquet_source import ParquetSource
 from sql.sql_ast import (
@@ -40,7 +41,6 @@ from sql.sql_ast import (
 )
 from sql.sql_bind_parquet import (
     ParquetFacts,
-    SqlParquetFooters,
     collect_parquet_facts,
     parquet_relation_schema,
 )
@@ -90,7 +90,7 @@ def _bad_source() raises -> ParquetSource:
     )
 
 
-struct _Footers(SqlParquetFooters):
+struct _Footers(ParquetFooterReader):
     def __init__(out self):
         pass
 
@@ -216,21 +216,21 @@ def test_null_free_needs_every_file_and_no_partition_column() raises:
         " (SELECT k FROM read_parquet('hive/*.parquet'))",
         cat,
     )
-    assert_false(free.find("kind=2") >= 0)
+    assert_false(free.find("kind=2").or_else(-1) >= 0)
     # One file of the two holds NULLs in `k`: the checks stay.
     var some = _plan(
         "SELECT k FROM read_parquet('one.parquet') WHERE k NOT IN"
         " (SELECT k FROM read_parquet('bad/*.parquet'))",
         cat,
     )
-    assert_true(some.find("kind=2") >= 0)
+    assert_true(some.find("kind=2").or_else(-1) >= 0)
     # A partition column is never known NULL-free.
     var part = _plan(
         "SELECT k FROM read_parquet('one.parquet') WHERE k NOT IN"
         " (SELECT y FROM read_parquet('hive/*.parquet'))",
         cat,
     )
-    assert_true(part.find("kind=2") >= 0)
+    assert_true(part.find("kind=2").or_else(-1) >= 0)
 
 
 def test_a_table_on_s3_records_no_null_count() raises:
@@ -276,19 +276,19 @@ def test_add_parquet_source_registers_data_then_partition_columns() raises:
         " (SELECT k FROM hc)",
         cat,
     )
-    assert_false(free.find("kind=2") >= 0)
+    assert_false(free.find("kind=2").or_else(-1) >= 0)
     var some = _plan(
         "SELECT k FROM read_parquet('one.parquet') WHERE k NOT IN"
         " (SELECT k FROM bc)",
         cat,
     )
-    assert_true(some.find("kind=2") >= 0)
+    assert_true(some.find("kind=2").or_else(-1) >= 0)
     var part = _plan(
         "SELECT k FROM read_parquet('one.parquet') WHERE k NOT IN"
         " (SELECT y FROM hc)",
         cat,
     )
-    assert_true(part.find("kind=2") >= 0)
+    assert_true(part.find("kind=2").or_else(-1) >= 0)
 
 
 def main() raises:

@@ -11,19 +11,22 @@
 # describe (a table of no pages is one split; test_postgres_scan_split reads
 # more).
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db_postgres.wire.pg_copy_types import I128
 from db_source_postgres.postgres_sql import (
     pg_copy_query_sql,
     pg_table_pages_sql,
 )
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
     POSTGRES_SCAN_BATCH_ROWS,
-    PgLogin,
-    PgLoginSource,
     PostgresScanResolver,
     postgres_query_kind_id,
     postgres_query_resolver,
@@ -60,7 +63,7 @@ comptime _DAYS_2000: Int32 = 10957
 comptime _MICROS_2000: Int64 = 946684800000000
 
 
-struct StaticPgLogins(PgLoginSource):
+struct StaticPgLogins(DbLoginSource):
     """The logins of a test: one sealed credential, the user and password it
     holds. Any other name is the message a session gives for a credential it
     holds no value for."""
@@ -76,14 +79,14 @@ struct StaticPgLogins(PgLoginSource):
         self.user = user^
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.credential:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(self.user.copy(), SecretValue.from_string(self.password))
+        return DbLogin(self.user.copy(), SecretValue.from_string(self.password))
 
 
 struct _Body(FakePgClient):
@@ -141,11 +144,12 @@ struct _Body(FakePgClient):
 
     def run(mut self, port: UInt16) raises:
         self.port = port
-        var resolver = PostgresScanResolver[StaticPgLogins](
+        var resolver = PostgresScanResolver[StaticPgLogins, BlockingRuntime[NoopSink]](
             self.query, StaticPgLogins(String(_CRED), String(_USER), String(_PASSWORD))
         )
         try:
-            var b = resolver.learn_binding(self.params(), String(_CRED))
+            var reactor = _reactor()
+            var b = resolver.learn_binding(self.params(), String(_CRED), reactor)
             self.learned = b.schema.copy()
             self.name = b.name.copy()
             self.credential = b.credential.copy()
@@ -153,9 +157,17 @@ struct _Body(FakePgClient):
                 var req = ScanRequest(
                     b^, self.projection.copy(), None, self.limit
                 )
-                self.opened = resolver.open_scan(req)
+                self.opened = resolver.open_scan(req, reactor)
         except e:
             self.error = String(e)
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
 
 
 def _script(
@@ -625,10 +637,11 @@ struct _ErasedBody(FakePgClient):
 
     def run(mut self, port: UInt16) raises:
         self.port = port
-        var table = postgres_table_resolver(
+        var table = postgres_table_resolver[StaticPgLogins, BlockingRuntime[NoopSink]](
             StaticPgLogins(String(_CRED), String(_USER), String(_PASSWORD))
         )
         try:
+            var reactor = _reactor()
             var learned = postgres_table_binding(
                 "127.0.0.1",
                 Int64(port),
@@ -642,7 +655,7 @@ struct _ErasedBody(FakePgClient):
                     Field('no"te', ArrowType.STRING, True),
                 ),
             )
-            var opened = table.open_scan(ScanRequest(learned^))
+            var opened = table.open_scan(ScanRequest(learned^), reactor)
             self.rows = opened.num_rows()
         except e:
             self.error = String(e)
@@ -678,8 +691,9 @@ def test_the_erased_resolver_opens_a_binding_and_builds_none_without_a_credentia
     assert_equal(body.error, "")
     assert_equal(body.rows, 1)
     assert_equal(log.connections(), 1)
-    # `build_binding` is the trait's params-only entry: it has no credential,
-    # and the login source refuses the empty name before any connection.
+    # `build_binding` is the trait's params-only entry: it has no credential
+    # and no reactor, and the login source refuses the empty name before any
+    # connection.
     assert_equal(
         body.build_error,
         "CREDENTIAL_UNBOUND: credential= has no sealed value on this session",
@@ -687,10 +701,14 @@ def test_the_erased_resolver_opens_a_binding_and_builds_none_without_a_credentia
 
 
 def test_the_erased_resolvers_serve_the_facts_of_their_kinds() raises:
-    var table = postgres_table_resolver(
+    var table = postgres_table_resolver[
+        StaticPgLogins, BlockingRuntime[NoopSink]
+    ](
         StaticPgLogins(String(_CRED), String(_USER), String(_PASSWORD))
     )
-    var query = postgres_query_resolver(
+    var query = postgres_query_resolver[
+        StaticPgLogins, BlockingRuntime[NoopSink]
+    ](
         StaticPgLogins(String(_CRED), String(_USER), String(_PASSWORD))
     )
     assert_equal(table.kind_id(), postgres_table_kind_id())
@@ -704,7 +722,7 @@ def test_the_erased_resolvers_serve_the_facts_of_their_kinds() raises:
         String(_CRED), Schema(),
     )
     assert_equal(table.resolve_snapshot(binding), UInt64(0))
-    var concrete = PostgresScanResolver[StaticPgLogins](
+    var concrete = PostgresScanResolver[StaticPgLogins, BlockingRuntime[NoopSink]](
         True,
         StaticPgLogins(String(_CRED), String(_USER), String(_PASSWORD)),
     )

@@ -20,6 +20,8 @@
 
 from std.tempfile import mkdtemp
 from std.testing import assert_equal, assert_raises, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from http_core.codec.types import HTTP_METHOD_GET
 
@@ -41,6 +43,9 @@ from oci.oci_pull_manifest import (
 )
 from oci.oci_ref import MEDIA_TYPE_OCI_MANIFEST
 from oci.oci_transport import OciRequest, OciResponse, ScriptedOciTransport
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "registry.example.com"
 comptime _REPO: String = "team/app"
@@ -100,12 +105,13 @@ def _basic(user: String, password: String) -> String:
 
 
 def test_a_bearer_challenge_is_answered() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var reg = _signed_in_registry(String("https://registry.example.com/token"))
     var digest = _seed_image(reg)
     var puller = OciPuller[FakeOciRegistry](reg^, String(_HOST), String(_REPO), OciAuth.none())
-    var m = puller.fetch_manifest(digest, _kind())
-    _ = puller.fetch_config(m, _kind())
-    puller.fetch_blob(m.layers[0], mkdtemp() + String("/layer"))
+    var m = puller.fetch_manifest[_RT](digest, _kind(), rt.reactor())
+    _ = puller.fetch_config[_RT](m, _kind(), rt.reactor())
+    puller.fetch_blob[_RT](m.layers[0], mkdtemp() + String("/layer"), rt.reactor())
     ref seen = puller.transport()
     assert_equal(seen.call_count(), 5, "manifest, token, manifest again, config, blob")
     assert_equal(seen.call_auth(0), String(""), "the first GET is anonymous")
@@ -122,6 +128,7 @@ def test_a_bearer_challenge_is_answered() raises:
 
 
 def test_credentials_go_only_to_the_registrys_own_realm() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var basic = _basic(String("puller"), String("secret"))
     var reg = _signed_in_registry(String("https://registry.example.com/token"))
     reg.token_required_authorization = basic.copy()
@@ -129,7 +136,7 @@ def test_credentials_go_only_to_the_registrys_own_realm() raises:
     var puller = OciPuller[FakeOciRegistry](
         reg^, String(_HOST), String(_REPO), OciAuth.basic(String("puller"), String("secret"))
     )
-    _ = puller.fetch_manifest(digest, _kind())
+    _ = puller.fetch_manifest[_RT](digest, _kind(), rt.reactor())
     assert_equal(puller.transport().call_auth(1), basic, "the own realm gets the credentials")
     assert_equal(puller.transport().call_auth(2), String("Bearer ") + _TOKEN, "the manifest gets only the token")
 
@@ -139,13 +146,14 @@ def test_credentials_go_only_to_the_registrys_own_realm() raises:
         away^, String(_HOST), String(_REPO), OciAuth.basic(String("puller"), String("secret"))
     )
     with assert_raises(contains="the token realm on auth.example.net answered 404"):
-        _ = elsewhere.fetch_manifest(d2, _kind())
+        _ = elsewhere.fetch_manifest[_RT](d2, _kind(), rt.reactor())
     assert_equal(elsewhere.transport().call_host(1), String("auth.example.net"))
     assert_equal(elsewhere.transport().call_auth(1), String(""), "a realm elsewhere is asked anonymously")
     print("  test_credentials_go_only_to_the_registrys_own_realm: PASS")
 
 
 def test_a_challenge_without_scope_or_service_asks_for_the_pull_scope() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var t = ScriptedOciTransport()
     var challenge = OciResponse(401)
     challenge.with_header(String("www-authenticate"), String("Bearer realm=https://registry.example.com/token"))
@@ -156,7 +164,7 @@ def test_a_challenge_without_scope_or_service_asks_for_the_pull_scope() raises:
     t.queue(OciResponse(404))
     var puller = OciPuller[ScriptedOciTransport](t^, String(_HOST), String(_REPO), OciAuth.none())
     with assert_raises(contains="answered 404"):
-        _ = puller.fetch_manifest(digest_of_bytes(Span(_bytes(String("m")))), _kind())
+        _ = puller.fetch_manifest[_RT](digest_of_bytes(Span(_bytes(String("m")))), _kind(), rt.reactor())
     assert_equal(
         puller.transport().call_path(1), String("/token?scope=repository:team/app:pull")
     )
@@ -165,6 +173,7 @@ def test_a_challenge_without_scope_or_service_asks_for_the_pull_scope() raises:
 
 
 def test_a_401_from_another_host_is_not_a_challenge() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var t = ScriptedOciTransport()
     var moved = OciResponse(307)
     moved.with_header(String("location"), String("https://cdn.example.net/blob"))
@@ -176,7 +185,7 @@ def test_a_401_from_another_host_is_not_a_challenge() raises:
     t.queue(foreign^)
     var puller = OciPuller[ScriptedOciTransport](t^, String(_HOST), String(_REPO), OciAuth.none())
     with assert_raises(contains="(last answered by cdn.example.net) answered 401"):
-        _ = puller.fetch_manifest(digest_of_bytes(Span(_bytes(String("m")))), _kind())
+        _ = puller.fetch_manifest[_RT](digest_of_bytes(Span(_bytes(String("m")))), _kind(), rt.reactor())
     assert_equal(puller.transport().call_count(), 2, "no token is asked of the other host")
     print("  test_a_401_from_another_host_is_not_a_challenge: PASS")
 
@@ -184,15 +193,16 @@ def test_a_401_from_another_host_is_not_a_challenge() raises:
 def _refused_with(var reg: FakeOciRegistry, needle: String) raises -> Int:
     """Pull an image `reg` holds; it must be refused naming `needle`. The
     number of calls sent."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var digest = _seed_image(reg)
     var puller = OciPuller[FakeOciRegistry](reg^, String(_HOST), String(_REPO), OciAuth.none())
     var said = String("")
     try:
-        _ = puller.fetch_manifest(digest, _kind())
+        _ = puller.fetch_manifest[_RT](digest, _kind(), rt.reactor())
     except e:
         said = String(e)
     assert_true(
-        said.find(needle) >= 0,
+        said.find(needle).or_else(-1) >= 0,
         String("must be refused naming '") + needle + String("', got: '") + said + String("'"),
     )
     return puller.transport().call_count()

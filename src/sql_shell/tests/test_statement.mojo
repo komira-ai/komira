@@ -20,12 +20,18 @@
 #     step `bind` with the binder's message after `bind: `, and no place.
 #   * test_create_table_as_is_refused_word_for_word: CREATE TABLE AS is refused
 #     at `bind` with the exact text the engine's SQL door refuses it with.
-#   * test_a_partitioned_copy_is_refused_by_name: COPY with PARTITION_BY is
-#     refused at `bind` by name, with the exact message.
-#   * test_csv_options_are_refused_by_name: COPY to CSV with HEADER false, with
-#     another delimiter, with no quote, with no escape, with a NULL text and
-#     with a date or a timestamp format is each refused at `bind` by name,
-#     with the exact message.
+#   * test_a_partitioned_copy_carries_its_columns: COPY with PARTITION_BY is a
+#     plan whose write target names the directory and the partition columns
+#     in their order, to Parquet and to CSV, and a bare `PARTITION_BY s`
+#     names one column. Catches the columns dropped (one file written where a
+#     tree was asked for) and their order changed.
+#   * test_csv_options_reach_the_write_target: COPY to CSV with HEADER false,
+#     another delimiter (DELIM '\t' read as a tab), no quote, no escape, a
+#     NULL text, a date and a timestamp format, each alone and several
+#     together, and with PARTITION_BY and gzip, is a plan whose decoded write
+#     target holds exactly those options. Catches an option dropped on the way
+#     to the plan (the file then written in DuckDB's defaults) and one option
+#     read as another.
 #   * test_a_from_less_select_encodes_as_a_plan: SELECT 1 AS n, a UNION ALL
 #     of two literal rows and a COPY of one each encode: the decoded plan
 #     answers the literal columns with their types (INT32 `n`, STRING `s`) and
@@ -47,8 +53,6 @@ from parquet_footers.parquet_footers import ParquetFooters
 from plan_wire import plan_envelope_from_bytes
 from sql.sql_catalog import SqlCatalog
 from sql_shell import (
-    COPY_CSV_OPTIONS_UNSERVED,
-    COPY_PARTITION_BY_UNSERVED,
     STEP_BIND,
     STEP_PARSE,
     ShellPlan,
@@ -143,38 +147,70 @@ def test_create_table_as_is_refused_word_for_word() raises:
     )
 
 
-def test_a_partitioned_copy_is_refused_by_name() raises:
-    var r = _refusal("COPY (SELECT k, s FROM t) TO 'by_k' (FORMAT parquet, PARTITION_BY (k))")
-    assert_equal(r.step, String(STEP_BIND))
+def _target(sql: String) raises -> String:
+    """The decoded write target of the COPY `sql`, as `WriteTarget.describe`
+    spells it."""
+    var plan = _plan(sql)
+    assert_true(plan.writes, sql)
+    var decoded = plan_envelope_from_bytes(plan.bytes.copy())
+    return decoded.write_target.value().describe()
+
+
+def test_a_partitioned_copy_carries_its_columns() raises:
+    var plan = _plan("COPY (SELECT k, s FROM t) TO 'by_k' (FORMAT parquet, PARTITION_BY (k))")
+    assert_true(plan.writes)
+    var target = plan_envelope_from_bytes(plan.bytes.copy()).write_target.value().copy()
+    assert_equal(target.path, "by_k")
+    assert_equal(target.fmt, WFMT_PARQUET)
+    assert_equal(len(target.partition_by), 1)
+    assert_equal(target.partition_by[0], "k")
     assert_equal(
-        r.message,
-        "bind: " + String(COPY_PARTITION_BY_UNSERVED)
-        + ": COPY ... TO 'by_k' (PARTITION_BY ...): the plan's write target"
-        " holds a path, a format and a codec, and no partition columns",
+        _target("COPY (SELECT k, s, k + 1 AS j FROM t) TO 'by_j_k' (FORMAT csv, PARTITION_BY (j, k))"),
+        "'by_j_k' (FORMAT 'csv', COMPRESSION 'uncompressed', PARTITION_BY (j, k))",
+    )
+    assert_equal(
+        _target("COPY (SELECT k, s FROM t) TO 'by_s' (FORMAT parquet, PARTITION_BY s)"),
+        "'by_s' (FORMAT 'parquet', COMPRESSION 'snappy', PARTITION_BY (s))",
     )
 
 
-def test_csv_options_are_refused_by_name() raises:
+def test_csv_options_reach_the_write_target() raises:
     var options = [
         "HEADER false",
         "DELIMITER ';'",
+        "DELIM '\\t'",
         "QUOTE ''",
         "ESCAPE ''",
-        "NULLSTR 'NA'",
+        "NULLSTR 'N''A'",
         "DATEFORMAT '%d/%m/%Y'",
         "TIMESTAMPFORMAT '%d/%m/%Y %H:%M'",
+        "SEP '|', QUOTE '''', ESCAPE '\\', NULL 'NA', HEADER false",
+    ]
+    var described = [
+        "HEADER false",
+        "DELIMITER ';'",
+        "DELIMITER '\t'",
+        "QUOTE ''",
+        "ESCAPE ''",
+        "NULL 'N''A'",
+        "DATEFORMAT '%d/%m/%Y'",
+        "TIMESTAMPFORMAT '%d/%m/%Y %H:%M'",
+        "DELIMITER '|', QUOTE '''', ESCAPE '\\', NULL 'NA', HEADER false",
     ]
     for i in range(len(options)):
-        var r = _refusal(String("COPY (SELECT k FROM t) TO 'out.csv' (") + String(options[i]) + ")")
-        assert_equal(r.step, String(STEP_BIND))
         assert_equal(
-            r.message,
-            "bind: " + String(COPY_CSV_OPTIONS_UNSERVED)
-            + ": COPY ... TO 'out.csv' (FORMAT csv, ...): the plan's write"
-            " target writes CSV with DuckDB's default delimiter, quote,"
-            " escape, NULL text, header and formats only",
+            _target(String("COPY (SELECT k FROM t) TO 'out.csv' (") + String(options[i]) + ")"),
+            String("'out.csv' (FORMAT 'csv', COMPRESSION 'uncompressed', ")
+            + String(described[i]) + ")",
             msg=String(options[i]),
         )
+    assert_equal(
+        _target(
+            "COPY (SELECT k, s FROM t) TO 'by_k' (FORMAT csv, PARTITION_BY (k),"
+            " DELIMITER ';', COMPRESSION gzip)"
+        ),
+        "'by_k' (FORMAT 'csv', COMPRESSION 'gzip', DELIMITER ';', PARTITION_BY (k))",
+    )
 
 
 def test_a_from_less_select_encodes_as_a_plan() raises:
@@ -186,8 +222,8 @@ def test_a_from_less_select_encodes_as_a_plan() raises:
     assert_equal(logical.output_schema.num_columns(), 1)
     assert_equal(logical.output_schema.field_name(0), "n")
     assert_true(logical.output_schema.field_arrow_type(0) == ArrowType.INT32)
-    var union = _plan("SELECT 1 AS n, 'x' AS s UNION ALL SELECT 2, 'y'")
-    var union_envelope = plan_envelope_from_bytes(union.bytes.copy())
+    var `union` = _plan("SELECT 1 AS n, 'x' AS s UNION ALL SELECT 2, 'y'")
+    var union_envelope = plan_envelope_from_bytes(`union`.bytes.copy())
     var both = union_envelope.take_plan()
     assert_equal(both.output_schema.num_columns(), 2)
     assert_equal(both.output_schema.field_name(0), "n")
@@ -240,8 +276,8 @@ def main() raises:
     suite.test[test_a_parse_refusal_names_where_the_text_stopped]()
     suite.test[test_a_bind_refusal_keeps_the_binder_text]()
     suite.test[test_create_table_as_is_refused_word_for_word]()
-    suite.test[test_a_partitioned_copy_is_refused_by_name]()
-    suite.test[test_csv_options_are_refused_by_name]()
+    suite.test[test_a_partitioned_copy_carries_its_columns]()
+    suite.test[test_csv_options_reach_the_write_target]()
     suite.test[test_a_from_less_select_encodes_as_a_plan]()
     suite.test[test_a_table_from_memory_is_still_refused_at_bind]()
     suite.test[test_a_from_less_star_is_refused_word_for_word]()

@@ -31,7 +31,9 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from http_core.transport.io_stream import (
     Connector,
@@ -48,6 +50,7 @@ from iceberg_catalog.iceberg_rest_transport import (
 )
 
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _HOST: String = "192.0.2.1"
 comptime _STALL_PENDING_READS: Int = 200_000
 comptime _BUDGET_US: Int = 150_000
@@ -235,7 +238,7 @@ def _request(path: String, port: UInt16) -> IcebergRestRequest:
 
 
 def _has(haystack: String, needle: String) -> Bool:
-    return haystack.find(needle) >= 0
+    return haystack.find(needle).or_else(-1) >= 0
 
 
 # =============================================================================
@@ -255,8 +258,12 @@ def _assert_echoed_request(body: String, path: String, host: String) raises:
 
 
 def test_plaintext_get_sends_path_headers_and_returns_body() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var tr = HttpIcebergRestTransport[_EchoConnector](_echo_200_plain)
-    var resp = tr.send(_request(String("/v1/p/namespaces/db/tables/t"), 8181))
+    var resp = tr.send[_RT](
+        reactor, _request(String("/v1/p/namespaces/db/tables/t"), 8181)
+    )
     assert_equal(resp.status, 200)
     _assert_echoed_request(
         resp.body, String("/v1/p/namespaces/db/tables/t"), String("192.0.2.1:8181")
@@ -264,23 +271,27 @@ def test_plaintext_get_sends_path_headers_and_returns_body() raises:
 
 
 def test_tls_get_uses_https() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     # Over a plaintext URL the HTTP client refuses a TLS connector; that this
     # call succeeds is the scheme proof. Port 443 is https's default, so the
     # Host header carries no port.
     var tr = HttpIcebergRestTransport[_EchoConnector](_echo_200_tls)
-    var resp = tr.send(_request(String("/v1/config"), 443))
+    var resp = tr.send[_RT](reactor, _request(String("/v1/config"), 443))
     assert_equal(resp.status, 200)
     _assert_echoed_request(resp.body, String("/v1/config"), String("192.0.2.1"))
     assert_true(not _has(resp.body, String("192.0.2.1:")), resp.body)
 
 
 def test_non_200_is_returned_not_raised() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var tls = HttpIcebergRestTransport[_EchoConnector](_echo_404_tls)
-    var r404 = tls.send(_request(String("/v1/config"), 9443))
+    var r404 = tls.send[_RT](reactor, _request(String("/v1/config"), 9443))
     assert_equal(r404.status, 404)
     assert_true(r404.body.startswith(String("GET /v1/config HTTP/1.1 | ")))
     var plain = HttpIcebergRestTransport[_EchoConnector](_echo_503_plain)
-    var r503 = plain.send(_request(String("/v1/x"), 80))
+    var r503 = plain.send[_RT](reactor, _request(String("/v1/x"), 80))
     assert_equal(r503.status, 503)
     assert_true(_has(r503.body, String(" | Host: 192.0.2.1")), r503.body)
     assert_true(not _has(r503.body, String("192.0.2.1:")), r503.body)
@@ -303,11 +314,13 @@ def _post_request(
 
 
 def test_plaintext_post_sends_request_line_headers_and_exact_body() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     # The body has a multi-byte character, quotes and a blank line, so a
     # transport that re-encoded, trimmed or truncated it differs.
     var body = String('{"name":"té","note":"a\r\n\r\nb"}')
     var tr = HttpIcebergRestTransport[_EchoConnector](_echo_body_200_plain)
-    var resp = tr.send(
+    var resp = tr.send[_RT](reactor,
         _post_request(String("/v1/p/namespaces/db/tables/t"), 8181, body.copy())
     )
     assert_equal(resp.status, 200)
@@ -328,15 +341,17 @@ def test_plaintext_post_sends_request_line_headers_and_exact_body() raises:
     # The body is echoed once, right after the head.
     assert_equal(
         resp.body.byte_length(),
-        resp.body.find(_BODY_MARKER)
+        resp.body.find(_BODY_MARKER).or_else(-1)
         + _BODY_MARKER.byte_length()
         + body.byte_length(),
     )
 
 
 def test_tls_post_uses_https_and_sends_the_body() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var tr = HttpIcebergRestTransport[_EchoConnector](_echo_body_200_tls)
-    var resp = tr.send(
+    var resp = tr.send[_RT](reactor,
         _post_request(String("/v1/namespaces/db/tables"), 443, String("{}"))
     )
     assert_equal(resp.status, 200)
@@ -350,27 +365,33 @@ def test_tls_post_uses_https_and_sends_the_body() raises:
 
 
 def test_get_sends_no_body() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var tr = HttpIcebergRestTransport[_EchoConnector](_echo_body_200_plain)
-    var resp = tr.send(_request(String("/v1/config"), 8181))
+    var resp = tr.send[_RT](reactor, _request(String("/v1/config"), 8181))
     assert_true(resp.body.startswith(String("GET /v1/config HTTP/1.1 | ")))
     assert_true(resp.body.endswith(_BODY_MARKER), resp.body)
 
 
 def test_each_call_dials_a_fresh_connector() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     # Two GETs through one transport: the echo stream answers once, so a
     # transport that reused one stream would read nothing on the second.
     var tr = HttpIcebergRestTransport[_EchoConnector](_echo_200_plain)
-    var a = tr.send(_request(String("/v1/a"), 8181))
-    var b = tr.send(_request(String("/v1/b"), 8181))
+    var a = tr.send[_RT](reactor, _request(String("/v1/a"), 8181))
+    var b = tr.send[_RT](reactor, _request(String("/v1/b"), 8181))
     assert_true(a.body.startswith(String("GET /v1/a ")), a.body)
     assert_true(b.body.startswith(String("GET /v1/b ")), b.body)
 
 
 def test_connector_factory_failure_propagates() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var tr = HttpIcebergRestTransport[_EchoConnector](_refusing)
     var msg = String("")
     try:
-        var _r = tr.send(_request(String("/v1/config"), 8181))
+        var _r = tr.send[_RT](reactor, _request(String("/v1/config"), 8181))
     except e:
         msg = String(e)
     assert_equal(msg, String("connector setup failed"))
@@ -394,13 +415,15 @@ def _clocked_refusing(clock: ArcPointer[Int]) raises -> ScriptedConnector:
 
 
 def test_clocked_connector_factory_failure_propagates() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var clock = ArcPointer[Int](_CLOCK_START_US)
     var tr = HttpIcebergRestTransport[ScriptedConnector].with_test_clock(
         _clocked_refusing, clock, request_timeout_us=_BUDGET_US
     )
     var msg = String("")
     try:
-        var _r = tr.send(_request(String("/v1/config"), 8181))
+        var _r = tr.send[_RT](reactor, _request(String("/v1/config"), 8181))
     except e:
         msg = String(e)
     assert_equal(msg, String("clocked connector setup failed"))
@@ -408,6 +431,8 @@ def test_clocked_connector_factory_failure_propagates() raises:
 
 
 def test_request_timeout_bounds_a_stalled_peer() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     # ScriptedStream.advance_clock_on_read adds the step only on reads that
     # answer Pending (data_step_us defaults to 0; EOF and errors add nothing).
     # The transport's request deadline reads a manual clock that only the
@@ -421,7 +446,7 @@ def test_request_timeout_bounds_a_stalled_peer() raises:
     )
     var msg = String("")
     try:
-        var _r = tr.send(_request(String("/v1/config"), 8181))
+        var _r = tr.send[_RT](reactor, _request(String("/v1/config"), 8181))
     except e:
         msg = String(e)
     assert_true(_has(msg, String("TIMEOUT")), msg)

@@ -69,7 +69,11 @@ A write that would block keeps the rest in the connection's entry, and the next 
 
 HTTP/2 is served only after TLS negotiates `h2` by ALPN, inside `serve_one_iteration`. The connection gets an `H2ConnectionState`, and `serve_read_round_h2` (`src/http_server/serve_h2.mojo`) checks the 24-byte client preface, sends its SETTINGS (at most 50 concurrent streams), decodes frames and validates request headers. There is no cleartext HTTP/2 (h2c) server.
 
-A request whose content type `is_grpc_content_type` accepts goes to the server's `G`. `GrpcDispatch.dispatch_grpc(path, content_type, request_body) -> GrpcResponse` handles unary calls, and `GrpcStreamDispatch.dispatch_grpc_stream` handles streaming ones, whose `GrpcStreamResponse.messages` is a complete `List[List[UInt8]]`. `emit_grpc_response` and `emit_grpc_stream_response` (`src/http_core/transport/grpc_emit.mojo`) write the result.
+A request whose content type `is_grpc_content_type` accepts goes to the server's `G`. `GrpcDispatch.dispatch_grpc(path, content_type, metadata, request_body) -> GrpcResponse` handles unary calls, and `GrpcStreamDispatch.dispatch_grpc_stream` handles streaming ones, whose `GrpcStreamResponse.messages` is a complete `List[List[UInt8]]`. `emit_grpc_response` and `emit_grpc_stream_response` (`src/http_core/transport/grpc_emit.mojo`) write the result.
+
+`metadata` is a `GrpcMetadata` (`src/http_core/transport/grpc_metadata.mojo`): every request header field except the pseudo headers, in the order sent, read with `get` (the first value) and `get_all`. The transport's own fields (`content-type`, `te`, `grpc-timeout`) are in it as sent, and a `-bin` value is the client's base64 text. A unary `GrpcResponse` may carry `grpc_status_details`, the serialized `google.rpc.Status` bytes, which go out as the `grpc-status-details-bin` trailer field in unpadded standard base64. A response without them sends the trailer as before: `grpc-status` and, when set, `grpc-message`. A streaming response carries no details.
+
+The HTTP/2 path runs no middleware chain, for gRPC or any other request: an installed `MiddlewareChain` and its user middleware run on the HTTP/1.1 rounds only. A gRPC service checks the caller's credentials from `metadata` and refuses with a gRPC status, `UNAUTHENTICATED` (16), in its `GrpcResponse`.
 
 Any other HTTP/2 request is matched against the server's `Router`: a match answers `200 Hello from HTTP/2!` and a miss answers 404.
 
@@ -100,7 +104,7 @@ The main calls:
 - `send_grpc_pooled` multiplexes HTTPS gRPC calls on a pooled HTTP/2 connection, and `send_grpc_pooled_h2c` does the same over cleartext HTTP/2 with prior knowledge.
 - `call`, from the `HttpService` trait (`src/http_client/service.mojo`), is the buffered surface that `HttpLayer` wrappers such as `RetryLayer`, `TimeoutLayer` and `RedirectLayer` wrap.
 
-Errors raise `HttpError` (`src/http_client/error.mojo`) with a kind such as `HTTP_ERROR_CONNECT_FAILED`, `HTTP_ERROR_TLS_VERIFY_FAILED`, `HTTP_ERROR_RETRYABLE_TRANSPORT`, `HTTP_ERROR_EOF_MID_RESPONSE`, `HTTP_ERROR_BODY_TOO_LARGE` or `HTTP_ERROR_TIMEOUT`. `HttpTransport` (`src/http_client/http_transport.mojo`) is a smaller seam: one request with a single auth header and a string body. Its production conformer is `TlsHttpTransport`, and `ScriptedTransport` records calls for tests.
+Errors raise `HttpError` (`src/http_client/error.mojo`) with a kind such as `HTTP_ERROR_CONNECT_FAILED`, `HTTP_ERROR_TLS_VERIFY_FAILED`, `HTTP_ERROR_RETRYABLE_TRANSPORT`, `HTTP_ERROR_EOF_MID_RESPONSE`, `HTTP_ERROR_BODY_TOO_LARGE` or `HTTP_ERROR_TIMEOUT`. `HttpTransport` (`src/http_client/http_transport.mojo`) is a smaller seam: one request with a single auth header and a string body, on the reactor of the caller's runtime (`request[RT](..., reactor)`). Its production conformer is `TlsHttpTransport`, which starts no runtime of its own, and `ScriptedTransport` records calls for tests.
 
 ### How are client connections pooled and reused?
 
@@ -217,9 +221,9 @@ The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_part
 
 ### Why is the gRPC seam a trait over plain types?
 
-**Decision.** `GrpcDispatch` takes a path, a content type and a byte body, and returns a `GrpcResponse`.
+**Decision.** `GrpcDispatch` takes a path, a content type, the request metadata and a byte body, and returns a `GrpcResponse`.
 
-**Because.** A gRPC service library depends on `http_server`, so `http_server` cannot import that library's types without a cycle. A trait over strings and bytes lets the serve loop call any gRPC service.
+**Because.** A gRPC service library depends on `http_server`, so `http_server` cannot import that library's types without a cycle. A trait over strings, bytes and a plain list of header fields (`GrpcMetadata`, defined in `http_core`) lets the serve loop call any gRPC service.
 
 **Alternatives weighed.**
 
@@ -235,6 +239,7 @@ The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_part
 - **A reused connection re-sends a request at most once, and only under the three terms.** Enforced by `test_h1_pool_stale_conn_retry_safety`, including `test_stale_reuse_retry_is_at_most_once` and `test_idempotency_key_licenses_a_put_replay`.
 - **A default budget never exceeds the serving ceiling minus 5 s.** Enforced by `test_outbound_budget_rule`.
 - **A dispatcher's `RT.Sink` is the server's `NoopSink`.** Enforced at compile time by the `comptime assert` in `serve_one_iteration_dispatch`.
+- **A gRPC answer without status details sends no `grpc-status-details-bin`.** Its trailer is `grpc-status` and, when set, `grpc-message`, as before the field existed. Enforced by `test_no_details_leave_the_trailer_as_it_was` in http_core's `test_grpc_metadata_and_details`, and over a live TLS connection by leg E of grpc's `test_e2e_grpc_metadata_details`.
 - **s2n is initialized once per process, including in a forked child.** Enforced by `test_tls_init_guard_is_process_local_not_env_inherited`.
 - **An s2n config outlives every connection bound to it.** s2n reads the config through its raw pointer on the send path, so each `TlsConnection` holds a clone of its `TlsConfig`. Enforced by `test_bug_tls_config_lifetime_uaf_after_connector_drop` in `test_L1_tls_config_lifetime_uaf`, which drops the caller's `TlsConfig` and sends through the live connection.
 - **A server, a client and their pools are used from one thread.** They hold no locks or atomics. Not enforced: nothing stops a caller from sharing one across threads through its own synchronization.
@@ -250,6 +255,7 @@ The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_part
 | `src/http_server/round_write.mojo` | Write helpers the h1 rounds share: park a tail, carry requests, refuse a head | `carry_or_refuse_head`, `HEAD_KEPT` |
 | `src/http_server/serve_h2.mojo` | HTTP/2 serve round | `serve_read_round_h2`, `build_initial_server_settings` |
 | `src/http_core/transport/grpc_emit.mojo` | gRPC seam and emitters | `GrpcDispatch`, `GrpcStreamDispatch`, `NoopGrpcDispatch`, `emit_grpc_response` |
+| `src/http_core/transport/grpc_metadata.mojo` | The request metadata a gRPC handler is given | `GrpcMetadata` |
 | `src/http_core/transport/io_stream.mojo`, `kernel_tcp.mojo`, `scripted.mojo` | Stream and connector traits and conformers | `IoStream`, `Connector`, `KernelTcpConnector`, `ScriptedConnector` |
 | `src/http_core/transport/stream_park.mojo` | The one park primitive for stream drivers | `park_on_pending` |
 | `src/http_core/codec/h1/` | HTTP/1.1 parser, limits, chunked codec | `parse_request_head`, `ParseLimits`, `ChunkedDecoder`, `append_chunked_body` |
@@ -261,6 +267,7 @@ The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_part
 | `src/http_client/client.mojo` | The client | `HttpClient`, `HttpClientConfig` |
 | `src/http_client/state_machine.mojo`, `h2_client.mojo` | HTTP/1.1 and HTTP/2 drivers | `OutboundDriver`, `drive_h2_streams_to_completion` |
 | `src/http_client/pool.mojo`, `h2_pool.mojo`, `session_cache.mojo` | Pools and TLS session cache | `PerCorePool`, `PoolKey`, `H2ClientPool`, `SessionCache` |
+| `src/http_client/pool_conn.mojo`, `pool_key.mojo` | The h1 pool's connection, waiter, bucket and key types, imported by `pool.mojo` | `ClientConn`, `PendingCheckout`, `CheckoutOutcome`, `PoolKey`, `PoolSizingKnobs` |
 | `src/http_client/outbound_budget.mojo` | Budget rule | `outbound_budget_us`, `serving_request_ceiling_us` |
 | `src/http_client/retry.mojo`, `timeout.mojo`, `redirect.mojo`, `redirect_policy.mojo` | Layers and redirect rules | `RetryLayer`, `TimeoutLayer`, `RedirectLayer`, `resolve_redirect_location` |
 | `src/http_client/tls_connector.mojo` | TLS client connector | `TlsConnector`, `TlsClientStream` |
@@ -276,7 +283,7 @@ Entry points:
 
 ## How is it tested?
 
-Each package welds its own tests: `http_core` 36, `http_client` 105 and `http_server` 25, 166 in all. Each runs as a build action, so a library cannot build while one of its tests fails. Run: `./buck2 build //src/http_core:http_core //src/http_client:http_client //src/http_server:http_server`.
+Each package welds its own tests, the `test_srcs` of its `BUCK`. Each runs as a build action, so a library cannot build while one of its tests fails. Run: `./buck2 build //src/http_core:http_core //src/http_client:http_client //src/http_server:http_server`.
 
 - TLS tests link the vendored s2n-tls and AWS-LC archives and read the certificates in `src/http_core/tests/fixtures/`.
 - `ScriptedStream` and `ScriptedConnector` feed byte scripts to the client, and `ScriptedTransport` records calls through the `HttpTransport` seam, so most client tests open no socket.

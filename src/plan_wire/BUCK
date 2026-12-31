@@ -41,6 +41,7 @@ mojo_library(
         "tests/test_plan_wire_rel_goldens_join.mojo",
         "tests/test_plan_wire_round_digits.mojo",
         "tests/test_plan_wire_round_trip_ir.mojo",
+        "tests/test_plan_wire_row_sample.mojo",
         "tests/test_plan_wire_scan_access.mojo",
         "tests/test_plan_wire_scan_variant_tag.mojo",
         "tests/test_plan_wire_udf_tier.mojo",
@@ -54,7 +55,9 @@ mojo_library(
         "tests/test_plan_wire_values_gate_arms.mojo",
         "tests/test_plan_wire_vocabulary.mojo",
         "tests/test_plan_wire_vocabulary_names.mojo",
+        "tests/test_plan_wire_write_csv_options.mojo",
         "tests/test_plan_wire_write_partition.mojo",
+        "tests/test_plan_wire_zone_convert.mojo",
     ],
     # Declared data is staged at its repository path, and each test opens it
     # by that path: the test runs with the staged data as its current

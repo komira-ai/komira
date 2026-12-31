@@ -52,9 +52,13 @@
 # SECRETS: the credential is attached to each request and appears in no result
 # or error text.
 #
+# Every request runs on the reactor the caller passes to `push` or
+# `push_by_digest`; the pusher starts no runtime of its own.
 # Encapsulation: owned values only; the transport is held by value.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.types import (
     HTTP_METHOD_GET,
     HTTP_METHOD_HEAD,
@@ -200,7 +204,7 @@ def validate_oci_tag(tag: String) raises:
             String("oci: the tag is ") + String(n) + String(" bytes; the limit is 128")
         )
     for i in range(n):
-        var c = UInt8(ord(tag[byte=i]))
+        var c = tag.as_bytes()[i]
         var alnum = (
             (c >= UInt8(48) and c <= UInt8(57))
             or (c >= UInt8(65) and c <= UInt8(90))
@@ -223,10 +227,10 @@ def _validate_repository(repository: String) raises:
         raise Error(String("oci: the repository is empty"))
     if repository.startswith(String("/")) or repository.endswith(String("/")):
         raise Error(String("oci: the repository '") + repository + String("' has a leading or trailing '/'"))
-    if repository.find(String("//")) >= 0 or repository.find(String("..")) >= 0:
+    if repository.find(String("//")).or_else(-1) >= 0 or repository.find(String("..")).or_else(-1) >= 0:
         raise Error(String("oci: the repository '") + repository + String("' has an empty or '..' segment"))
     for i in range(n):
-        var c = UInt8(ord(repository[byte=i]))
+        var c = repository.as_bytes()[i]
         var ok = (
             (c >= UInt8(97) and c <= UInt8(122))
             or (c >= UInt8(48) and c <= UInt8(57))
@@ -246,7 +250,7 @@ def _validate_repository(repository: String) raises:
 def _validate_registry(registry: String) raises:
     if registry.byte_length() == 0:
         raise Error(String("oci: the registry host is empty"))
-    if registry.find(String("/")) >= 0 or registry.find(String(":")) >= 0:
+    if registry.find(String("/")).or_else(-1) >= 0 or registry.find(String(":")).or_else(-1) >= 0:
         raise Error(
             String("oci: the registry '")
             + registry
@@ -308,7 +312,7 @@ def _printable(text: String, limit: Int) -> String:
     if n > limit:
         n = limit
     for i in range(n):
-        var c = UInt8(ord(text[byte=i]))
+        var c = text.as_bytes()[i]
         if c >= UInt8(32) and c < UInt8(127):
             out += String(text[byte = i : i + 1])
     return out^
@@ -401,30 +405,34 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
     # -------------------------------------------------------------------------
     # push
     # -------------------------------------------------------------------------
-    def push(
+    def push[RT: Runtime](
         mut self,
         layout: OciLayout,
         registry: String,
         repository: String,
         tag: String,
+        mut reactor: Reactor[RT.Sink],
     ) -> PushResult:
-        """Push `layout` to `registry`/`repository` and tag it `tag`. Never
-        raises: every end state is a `PushResult.outcome`."""
-        return self._push(layout, registry, repository, tag, False)
+        """Push `layout` to `registry`/`repository` and tag it `tag`, every
+        request on the caller's `reactor`. Never raises: every end state is a
+        `PushResult.outcome`."""
+        return self._push[RT](layout, registry, repository, tag, False, reactor)
 
-    def push_by_digest(
+    def push_by_digest[RT: Runtime](
         mut self,
         layout: OciLayout,
         registry: String,
         repository: String,
         expected_digest: String,
+        mut reactor: Reactor[RT.Sink],
     ) -> PushResult:
         """Push `layout` to `registry`/`repository@<expected_digest>` with NO
         tag. `expected_digest` is the digest the caller pinned (a
         `repo@sha256:...` destination); it is checked against the layout's own
         root BEFORE any request is made, because a push cannot change a digest
         and a mismatch is a wrong destination, not a transport problem. The
-        image is read back by digest. Never raises."""
+        image is read back by digest. Every request runs on the caller's
+        `reactor`. Never raises."""
         var r = PushResult(
             registry.copy(),
             repository.copy(),
@@ -451,15 +459,16 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
                 )
             )
             return r^
-        return self._push(layout, registry, repository, String(""), True)
+        return self._push[RT](layout, registry, repository, String(""), True, reactor)
 
-    def _push(
+    def _push[RT: Runtime](
         mut self,
         layout: OciLayout,
         registry: String,
         repository: String,
         tag: String,
         by_digest: Bool,
+        mut reactor: Reactor[RT.Sink],
     ) -> PushResult:
         var r = PushResult(
             registry.copy(),
@@ -481,7 +490,7 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
         # 1. the tag, before anything is sent (a digest-only push has none).
         var tag0 = _TagRead(_TAG_ABSENT, String(""), String(""))
         if not by_digest:
-            tag0 = self._read_tag(registry, repository, tag)
+            tag0 = self._read_tag[RT](registry, repository, tag, reactor)
         if tag0.state == _TAG_UNREADABLE:
             r.outcome = PUSH_FAILED
             r.detail = String("could not read the tag before pushing: ") + tag0.note
@@ -506,7 +515,7 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
         # 2. is the manifest already there (the tag is absent)?
         var manifest_present = False
         try:
-            var head = self._head_manifest(registry, repository, layout.manifest_digest)
+            var head = self._head_manifest[RT](registry, repository, layout.manifest_digest, reactor)
             if head.status == 200:
                 manifest_present = True
             elif head.status != 404:
@@ -524,15 +533,15 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
         if not manifest_present:
             var blobs = layout.push_blobs()
             for i in range(len(blobs)):
-                var step = self._ensure_blob(layout, registry, repository, blobs[i], r)
+                var step = self._ensure_blob[RT](layout, registry, repository, blobs[i], r, reactor)
                 if not step.ok:
                     r.outcome = step.outcome
                     r.detail = step.detail.copy()
                     return r^
 
             # 4. manifest by digest.
-            var mstep = self._put_manifest(
-                layout, registry, repository, layout.manifest_digest
+            var mstep = self._put_manifest[RT](
+                layout, registry, repository, layout.manifest_digest, reactor
             )
             if not mstep.ok:
                 r.outcome = mstep.outcome
@@ -542,14 +551,16 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
         if by_digest:
             # No tag to add. The manifest was already there, or we just PUT it.
             r.outcome = PUSH_NOOP if manifest_present else PUSH_UPLOADED
-            var rb0 = self._read_back(registry, repository, String(""), layout.manifest_digest)
+            var rb0 = self._read_back[RT](
+                registry, repository, String(""), layout.manifest_digest, reactor
+            )
             if not rb0.ok:
                 r.outcome = rb0.outcome
                 r.detail = rb0.detail.copy()
             return r^
 
         # 5. the tag.
-        var tstep = self._put_tag(layout, registry, repository, tag)
+        var tstep = self._put_tag[RT](layout, registry, repository, tag, reactor)
         if not tstep.ok:
             r.outcome = tstep.outcome
             r.detail = tstep.detail.copy()
@@ -562,7 +573,7 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
             r.outcome = PUSH_UPLOADED
 
         # 6. read back.
-        var rb = self._read_back(registry, repository, tag, layout.manifest_digest)
+        var rb = self._read_back[RT](registry, repository, tag, layout.manifest_digest, reactor)
         if not rb.ok:
             r.outcome = rb.outcome
             r.detail = rb.detail.copy()
@@ -581,8 +592,8 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
             except:
                 pass
 
-    def _call(
-        mut self, template: OciRequest, retry_403: Bool = True
+    def _call[RT: Runtime](
+        mut self, template: OciRequest, mut reactor: Reactor[RT.Sink], retry_403: Bool = True
     ) raises -> OciResponse:
         """Send `template` (copied per attempt, so it must be small), retrying
         5xx and transport faults up to `MAX_SEND_ATTEMPTS`, and 403 up to
@@ -597,7 +608,7 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
             self._auth.apply(req)
             var resp = OciResponse(0)
             try:
-                resp = self._transport.send(req^)
+                resp = self._transport.send[RT](req^, reactor)
             except e:
                 if attempts >= MAX_SEND_ATTEMPTS:
                     raise e^
@@ -629,21 +640,21 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
             req.with_header(String("accept"), manifest_accept_header())
         return req^
 
-    def _head_manifest(
-        mut self, registry: String, repository: String, reference: String
+    def _head_manifest[RT: Runtime](
+        mut self, registry: String, repository: String, reference: String, mut reactor: Reactor[RT.Sink]
     ) raises -> OciResponse:
-        return self._call(
-            self._manifest_request(HTTP_METHOD_HEAD, registry, repository, reference)
+        return self._call[RT](
+            self._manifest_request(HTTP_METHOD_HEAD, registry, repository, reference), reactor
         )
 
     # -------------------------------------------------------------------------
     # reading a tag — by DIGEST, from the registry's own header or the bytes
     # -------------------------------------------------------------------------
-    def _read_tag(
-        mut self, registry: String, repository: String, tag: String
+    def _read_tag[RT: Runtime](
+        mut self, registry: String, repository: String, tag: String, mut reactor: Reactor[RT.Sink]
     ) -> _TagRead:
         try:
-            var head = self._head_manifest(registry, repository, tag)
+            var head = self._head_manifest[RT](registry, repository, tag, reactor)
             if head.status == 404:
                 return _TagRead(_TAG_ABSENT, String(""), String(""))
             if head.status != 200:
@@ -667,8 +678,8 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
                     return _TagRead(_TAG_UNREADABLE, String(""), String(e))
             # No digest header: GET the manifest and hash the bytes. The digest
             # is then OURS, computed — not the registry's assertion.
-            var get = self._call(
-                self._manifest_request(HTTP_METHOD_GET, registry, repository, tag)
+            var get = self._call[RT](
+                self._manifest_request(HTTP_METHOD_GET, registry, repository, tag), reactor
             )
             if get.status == 404:
                 return _TagRead(_TAG_ABSENT, String(""), String(""))
@@ -685,13 +696,14 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
     # -------------------------------------------------------------------------
     # blobs
     # -------------------------------------------------------------------------
-    def _ensure_blob(
+    def _ensure_blob[RT: Runtime](
         mut self,
         layout: OciLayout,
         registry: String,
         repository: String,
         blob: LayoutBlob,
         mut result: PushResult,
+        mut reactor: Reactor[RT.Sink],
     ) -> _Step:
         var head = OciRequest(
             HTTP_METHOD_HEAD,
@@ -699,7 +711,7 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
             String("/v2/") + repository + String("/blobs/") + blob.digest,
         )
         try:
-            var hr = self._call(head)
+            var hr = self._call[RT](head, reactor)
             if hr.status == 200:
                 result.blobs_skipped += 1
                 return _Step()
@@ -726,7 +738,7 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
                     registry.copy(),
                     String("/v2/") + repository + String("/blobs/uploads/"),
                 )
-                var sr = self._call(start)
+                var sr = self._call[RT](start, reactor)
                 if sr.status != 202:
                     var why = String("")
                     if _is_auth_refusal(sr.status):
@@ -772,7 +784,7 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
             var confirmed = String("")
             var refusal = String("")
             try:
-                var pr = self._transport.send(put^)
+                var pr = self._transport.send[RT](put^, reactor)
                 status = pr.status
                 confirmed = pr.header(String("docker-content-digest"))
                 if _is_auth_refusal(status):
@@ -827,18 +839,19 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
     # -------------------------------------------------------------------------
     # manifest by digest
     # -------------------------------------------------------------------------
-    def _put_manifest(
+    def _put_manifest[RT: Runtime](
         mut self,
         layout: OciLayout,
         registry: String,
         repository: String,
         reference: String,
+        mut reactor: Reactor[RT.Sink],
     ) -> _Step:
         var req = self._manifest_request(HTTP_METHOD_PUT, registry, repository, reference)
         req.with_header(String("content-type"), layout.manifest_media_type.copy())
         req.with_body(layout.manifest_raw.copy())
         try:
-            var resp = self._call(req)
+            var resp = self._call[RT](req, reactor)
             if not _is_2xx_created(resp.status):
                 return _Step.stop(
                     PUSH_FAILED,
@@ -871,12 +884,13 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
     # -------------------------------------------------------------------------
     # the tag: PUT, and on ANY failure classify by a READ
     # -------------------------------------------------------------------------
-    def _put_tag(
+    def _put_tag[RT: Runtime](
         mut self,
         layout: OciLayout,
         registry: String,
         repository: String,
         tag: String,
+        mut reactor: Reactor[RT.Sink],
     ) -> _Step:
         var transient_used = 0
         var forbidden_used = 0
@@ -888,7 +902,7 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
             var status = -1
             var confirmed = String("")
             try:
-                var resp = self._transport.send(req^)
+                var resp = self._transport.send[RT](req^, reactor)
                 status = resp.status
                 confirmed = resp.header(String("docker-content-digest"))
             except e:
@@ -901,7 +915,7 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
                     )
                 return _Step()
             # Failed (any status): the READ decides, never the status.
-            var now = self._read_tag(registry, repository, tag)
+            var now = self._read_tag[RT](registry, repository, tag, reactor)
             if now.state == _TAG_PRESENT:
                 if now.digest == layout.manifest_digest:
                     return _Step()
@@ -946,15 +960,16 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
     # -------------------------------------------------------------------------
     # read-back
     # -------------------------------------------------------------------------
-    def _read_back(
+    def _read_back[RT: Runtime](
         mut self,
         registry: String,
         repository: String,
         tag: String,
         digest: String,
+        mut reactor: Reactor[RT.Sink],
     ) -> _Step:
         try:
-            var head = self._head_manifest(registry, repository, digest)
+            var head = self._head_manifest[RT](registry, repository, digest, reactor)
             if head.status != 200:
                 return _Step.stop(
                     PUSH_INDETERMINATE,
@@ -972,7 +987,7 @@ struct LayoutPusher[T: OciTransport, S: Sleeper = SystemSleeper](
             )
         if tag.byte_length() == 0:
             return _Step()
-        var t = self._read_tag(registry, repository, tag)
+        var t = self._read_tag[RT](registry, repository, tag, reactor)
         if t.state != _TAG_PRESENT or t.digest != digest:
             return _Step.stop(
                 PUSH_INDETERMINATE,

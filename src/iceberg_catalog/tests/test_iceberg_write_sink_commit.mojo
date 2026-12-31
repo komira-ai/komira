@@ -37,6 +37,8 @@ from objectstore.shared_in_memory_conditional_store import (
     SharedInMemoryConditionalStore,
 )
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from iceberg_catalog.iceberg_commit import ManualCommitClock, SequenceCommitIds
 from iceberg_catalog.iceberg_rest_catalog_client import (
     COMMIT_APPLIED,
@@ -65,6 +67,7 @@ from iceberg_catalog.iceberg_write_sink import write_table
 comptime _Client = IcebergRestCatalog[
     InMemoryIcebergRestCatalog, StaticBearerToken
 ]
+comptime _Rt = BlockingRuntime[NoopSink]
 comptime _Files = TableFiles[SharedInMemoryConditionalStore]
 
 comptime _T0: Int64 = 1795132800000
@@ -109,7 +112,10 @@ def _create_table(
 ) raises:
     """A staged create, then the commit that makes the table appear. `props`
     is [name, value, name, value, ...]."""
-    var staged = client.create_table(
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var staged = client.create_table[_Rt](
+        reactor,
         String("db"),
         CreateTableRequest(
             String(name), _schema_value(fields), stage_create=True
@@ -140,7 +146,8 @@ def _create_table(
             names.append(String(props[i]))
             values.append(String(props[i + 1]))
         ups.append(TableUpdate.set_properties(names^, values^))
-    var resp = client.commit_table(
+    var resp = client.commit_table[_Rt](
+        reactor,
         String("db"), name, commit_table_body(reqs, ups), String("")
     )
     assert_equal(resp.kind, COMMIT_APPLIED)
@@ -287,11 +294,14 @@ def test_a_409_rebuilds_the_list_on_the_new_base_and_keeps_the_manifest_once() r
     var store = SharedInMemoryConditionalStore()
     var files = _Files(store.clone(), String("s3://wh"))
     var client = _new_client()
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     _plain_table(client, String("t"))
     var clock = ManualCommitClock(_T0)
     var ids = _ids(101, 102, 103)
-    var first = write_table(
+    var first = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -322,8 +332,9 @@ def test_a_409_rebuilds_the_list_on_the_new_base_and_keeps_the_manifest_once() r
     client.transport_ref().before_next_commit(_other_body(101, 2, 8001, other_list))
     var puts_before = store.n_put()
 
-    var o = write_table(
+    var o = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -361,12 +372,15 @@ def test_a_statement_that_read_its_target_deletes_its_files_on_conflict() raises
     var store = SharedInMemoryConditionalStore()
     var files = _Files(store.clone(), String("s3://wh"))
     var client = _new_client()
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     _plain_table(client, String("t"))
     var clock = ManualCommitClock(_T0)
     var ids = _ids(101, 102, 103)
     assert_true(
-        write_table(
+        write_table[_Rt](
             client,
+            reactor,
             files,
             clock,
             ids,
@@ -384,8 +398,9 @@ def test_a_statement_that_read_its_target_deletes_its_files_on_conflict() raises
     var pins = List[Int64]()
     pins.append(101)
 
-    var o = write_table(
+    var o = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -419,12 +434,15 @@ def test_an_unknown_outcome_deletes_nothing() raises:
     var store = SharedInMemoryConditionalStore()
     var files = _Files(store.clone(), String("s3://wh"))
     var client = _new_client()
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     _plain_table(client, String("t"))
     var clock = ManualCommitClock(_T0)
     var ids = _ids(101, 102, 103)
     assert_true(
-        write_table(
+        write_table[_Rt](
             client,
+            reactor,
             files,
             clock,
             ids,
@@ -446,8 +464,9 @@ def test_an_unknown_outcome_deletes_nothing() raises:
         )
     )
 
-    var o = write_table(
+    var o = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -466,10 +485,10 @@ def test_an_unknown_outcome_deletes_nothing() raises:
             + _uuid(4)
             + String(", manifest list ")
             + _list_uri(String("t"), 102, 0, 3)
-        )
+        ).or_else(-1)
         >= 0
     )
-    assert_true(o.message.find(String("main moved from 101 to 8001")) >= 0)
+    assert_true(o.message.find(String("main moved from 101 to 8001")).or_else(-1) >= 0)
     assert_equal(len(o.deleted), 0)
     assert_equal(len(o.delete_failures), 0)
     # The statement's data file, manifest and list are all still there.
@@ -480,6 +499,8 @@ def test_a_foreign_base_list_refuses_an_append_and_not_an_overwrite() raises:
     var store = SharedInMemoryConditionalStore()
     var files = _Files(store.clone(), String("s3://wh"))
     var client = _new_client()
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     _plain_table(client, String("t"))
     var foreign = String("s3://wh/db/t/metadata/snap-8001-0-foreign.avro")
     var junk = List[UInt8]()
@@ -495,7 +516,8 @@ def test_a_foreign_base_list_refuses_an_append_and_not_an_overwrite() raises:
     )
     ups.append(TableUpdate.add_snapshot(snap^))
     ups.append(TableUpdate.set_branch(String("main"), 8001))
-    var landed = client.commit_table(
+    var landed = client.commit_table[_Rt](
+        reactor,
         String("db"),
         String("t"),
         commit_table_body(List[TableRequirement](), ups),
@@ -506,8 +528,9 @@ def test_a_foreign_base_list_refuses_an_append_and_not_an_overwrite() raises:
     var ids = _ids(101, 102, 103)
     var before = _object_count(store)
 
-    var refused = write_table(
+    var refused = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,
@@ -533,8 +556,9 @@ def test_a_foreign_base_list_refuses_an_append_and_not_an_overwrite() raises:
     assert_equal(refused.deleted[0], _data_uri(String("t"), 1, 0))
     assert_equal(_object_count(store), before)
 
-    var over = write_table(
+    var over = write_table[_Rt](
         client,
+        reactor,
         files,
         clock,
         ids,

@@ -24,6 +24,8 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.scripted import ScriptedStream
 from smtp_client import (
     NoWaitHook,
@@ -37,7 +39,9 @@ from smtp_client import (
     send_via_session,
 )
 
-comptime _Sess = SmtpSession[ScriptedStream, NoWaitHook]
+comptime _Sess = SmtpSession[
+    ScriptedStream, NoWaitHook, BlockingRuntime[NoopSink]
+]
 
 comptime _G = "220 mail.test ESMTP ready\r\n"
 comptime _EHLO = "250-mail.test\r\n250 SIZE 100000\r\n"
@@ -61,10 +65,17 @@ def _config() -> SmtpClientConfig:
 
 struct _Rig(Movable):
     var session: _Sess
+    var rt: BlockingRuntime[NoopSink]
     var wire: ArcPointer[List[UInt8]]
 
-    def __init__(out self, var session: _Sess, wire: ArcPointer[List[UInt8]]):
+    def __init__(
+        out self,
+        var session: _Sess,
+        var rt: BlockingRuntime[NoopSink],
+        wire: ArcPointer[List[UInt8]],
+    ):
         self.session = session^
+        self.rt = rt^
         self.wire = wire
 
     def sent(self) -> String:
@@ -86,13 +97,14 @@ def _open(
     if cell:
         s.advance_clock_on_read(cell.value(), 1000)
     var session = _Sess.new(s^, NoWaitHook(), cfg, False)
-    return _Rig(session^, wire)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    return _Rig(session^, rt^, wire)
 
 
 def _ready(script: String) raises -> _Rig:
     var rig = _open(String(_G) + _EHLO + script, _config(), 0, None)
-    assert_equal(rig.session.read_greeting().code, 220)
-    assert_equal(rig.session.ehlo().code, 250)
+    assert_equal(rig.session.read_greeting(rig.rt.reactor()).code, 220)
+    assert_equal(rig.session.ehlo(rig.rt.reactor()).code, 250)
     return rig^
 
 
@@ -109,20 +121,22 @@ def test_data_answered_2xx() raises:
     var msg = String("")
     try:
         _ = rig.session.send(
+            rig.rt.reactor(),
             String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
         )
     except e:
         msg = String(e)
     assert_true(msg.startswith("SmtpProtocol: DATA"), msg)
-    assert_true(msg.find("not 354") >= 0, msg)
+    assert_true(msg.find("not 354").or_else(-1) >= 0, msg)
     assert_false(error_is_retryable(msg))
     assert_true(rig.session.is_closed())
-    assert_false(rig.sent().find("Subject") >= 0)
+    assert_false(rig.sent().find("Subject").or_else(-1) >= 0)
 
 
 def test_421_mid_rcpt() raises:
     var rig = _ready(String("250 ok\r\n250 ok\r\n421 4.3.2 shutting down\r\n"))
     var r = rig.session.send(
+        rig.rt.reactor(),
         String("a@sender.test"),
         _rcpts("x@example.com", "y@example.com"),
         Span(_b(_MSG)),
@@ -137,8 +151,8 @@ def test_421_mid_rcpt() raises:
     assert_equal(r.recipients[1].code, 421)
     assert_false(r.all_accepted())
     assert_true(rig.session.is_closed())
-    assert_false(rig.sent().find("DATA") >= 0)
-    assert_false(rig.sent().find("RSET") >= 0)
+    assert_false(rig.sent().find("DATA").or_else(-1) >= 0)
+    assert_false(rig.sent().find("RSET").or_else(-1) >= 0)
 
 
 def _budget_rig(script: String, command_us: Int, data_us: Int, stall: Int) raises -> _Rig:
@@ -148,14 +162,15 @@ def _budget_rig(script: String, command_us: Int, data_us: Int, stall: Int) raise
     cfg.command_budget_us = command_us
     cfg.data_budget_us = data_us
     var rig = _open(script, cfg, stall, Optional[ArcPointer[Int]](cell))
-    assert_equal(rig.session.read_greeting().code, 220)
-    assert_equal(rig.session.ehlo().code, 250)
+    assert_equal(rig.session.read_greeting(rig.rt.reactor()).code, 220)
+    assert_equal(rig.session.ehlo(rig.rt.reactor()).code, 250)
     return rig^
 
 
 def _send_error(mut rig: _Rig) -> String:
     try:
         _ = rig.session.send(
+            rig.rt.reactor(),
             String("a@sender.test"), _rcpts("bob@example.com"), Span(_b(_MSG))
         )
     except e:
@@ -174,7 +189,7 @@ def test_end_of_data_warning() raises:
     )
     var m1 = _send_error(stall)
     assert_true(m1.startswith("SmtpTimeout: end-of-data"), m1)
-    assert_true(m1.find(warn) >= 0 and m1.find(twice) >= 0, m1)
+    assert_true(m1.find(warn).or_else(-1) >= 0 and m1.find(twice).or_else(-1) >= 0, m1)
     assert_true(error_is_retryable(m1))
 
     var gone = _budget_rig(
@@ -185,14 +200,14 @@ def test_end_of_data_warning() raises:
     )
     var m2 = _send_error(gone)
     assert_true(m2.startswith("SmtpTransport: end-of-data"), m2)
-    assert_true(m2.find(twice) >= 0, m2)
+    assert_true(m2.find(twice).or_else(-1) >= 0, m2)
 
     var rcpt = _budget_rig(
         String(_G) + _EHLO + "250 ok\r\n", 5000, 1_000_000_000_000, 1000
     )
     var m3 = _send_error(rcpt)
     assert_true(m3.startswith("SmtpTimeout: RCPT TO"), m3)
-    assert_false(m3.find(twice) >= 0, m3)
+    assert_false(m3.find(twice).or_else(-1) >= 0, m3)
 
 
 def test_size_refusal_quits() raises:
@@ -202,10 +217,12 @@ def test_size_refusal_quits() raises:
     var s = ScriptedStream.from_read_script_with_capture(_b(script), wire)
     s.set_max_read_per_call(1)
     var session = _Sess.new(s^, NoWaitHook(), cfg, False)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     var msg = String("")
     try:
         _ = send_via_session(
             session^,
+            rt.reactor(),
             cfg,
             None,
             String("a@sender.test"),
@@ -222,6 +239,7 @@ def test_size_refusal_quits() raises:
 def test_all_accepted() raises:
     var part = _ready(String("250 ok\r\n250 ok\r\n550 5.1.1 no\r\n354 go\r\n250 2.0.0 q\r\n"))
     var r = part.session.send(
+        part.rt.reactor(),
         String("a@sender.test"),
         _rcpts("x@example.com", "y@example.com"),
         Span(_b(_MSG)),
@@ -231,6 +249,7 @@ def test_all_accepted() raises:
     assert_false(r.all_accepted())
     var full = _ready(String("250 ok\r\n250 ok\r\n250 ok\r\n354 go\r\n250 2.0.0 q\r\n"))
     var f = full.session.send(
+        full.rt.reactor(),
         String("a@sender.test"),
         _rcpts("x@example.com", "y@example.com"),
         Span(_b(_MSG)),

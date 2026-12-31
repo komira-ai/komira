@@ -65,13 +65,13 @@ def test_aes_gcm_short_buffer() raises:
         cipher.seal_in_place(nonce, Span(aad), Span(short))
     except err:
         e = String(err)
-    assert_true(e.find("AesGcm.seal_in_place: buffer too small") >= 0, "seal: " + e)
+    assert_true(e.find("AesGcm.seal_in_place: buffer too small").or_else(-1) >= 0, "seal: " + e)
     e = String("no error")
     try:
         cipher.open_in_place(nonce, Span(aad), Span(short))
     except err:
         e = String(err)
-    assert_true(e.find("AesGcm.open_in_place: buffer too small") >= 0, "open: " + e)
+    assert_true(e.find("AesGcm.open_in_place: buffer too small").or_else(-1) >= 0, "open: " + e)
     var tag_only = _l(16, 0)
     cipher.seal_in_place(nonce, Span(aad), Span(tag_only))
     cipher.open_in_place(nonce, Span(aad), Span(tag_only))
@@ -87,13 +87,13 @@ def test_chacha_short_buffer() raises:
         cipher.seal_in_place(nonce, Span(aad), Span(short))
     except err:
         e = String(err)
-    assert_true(e.find("ChaCha20Poly1305.seal_in_place: buffer too small") >= 0, "seal: " + e)
+    assert_true(e.find("ChaCha20Poly1305.seal_in_place: buffer too small").or_else(-1) >= 0, "seal: " + e)
     e = String("no error")
     try:
         cipher.open_in_place(nonce, Span(aad), Span(short))
     except err:
         e = String(err)
-    assert_true(e.find("ChaCha20Poly1305.open_in_place: buffer too small") >= 0, "open: " + e)
+    assert_true(e.find("ChaCha20Poly1305.open_in_place: buffer too small").or_else(-1) >= 0, "open: " + e)
     var tag_only = _l(16, 0)
     cipher.seal_in_place(nonce, Span(aad), Span(tag_only))
     cipher.open_in_place(nonce, Span(aad), Span(tag_only))
@@ -142,12 +142,12 @@ def _label_err(context_len: Int, out_len: Int) -> String:
 def test_hkdf_expand_label_limits() raises:
     assert_equal(_label_err(255, 32), String("no error"), "255-byte context")
     var e = _label_err(256, 32)
-    assert_true(e.find("context exceeds 255 bytes") >= 0, "256-byte context: " + e)
+    assert_true(e.find("context exceeds 255 bytes").or_else(-1) >= 0, "256-byte context: " + e)
     e = _label_err(0, 65536)
-    assert_true(e.find("output length exceeds u16 limit") >= 0, "65536 bytes: " + e)
+    assert_true(e.find("output length exceeds u16 limit").or_else(-1) >= 0, "65536 bytes: " + e)
     # 65535 passes the u16 check and is refused by HKDF-Expand's 255 * HashLen.
     e = _label_err(0, 65535)
-    assert_true(e.find("exceeds 255 * HashLen") >= 0, "65535 bytes: " + e)
+    assert_true(e.find("exceeds 255 * HashLen").or_else(-1) >= 0, "65535 bytes: " + e)
 
 
 # -----------------------------------------------------------------------------
@@ -251,7 +251,7 @@ def test_ecdh_ffi_peer_length() raises:
         except err:
             e = String(err)
         assert_true(
-            e.find("peer public key must be 65 bytes, got " + String(n)) >= 0,
+            e.find("peer public key must be 65 bytes, got " + String(n)).or_else(-1) >= 0,
             String(n) + "-byte peer: " + e,
         )
 

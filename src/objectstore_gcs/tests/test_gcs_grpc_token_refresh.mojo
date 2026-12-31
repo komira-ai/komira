@@ -18,8 +18,13 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     DEFAULT_REFRESH_BEFORE_MS,
     AccessToken,
@@ -60,7 +65,7 @@ struct SeqFetcher(AccessTokenFetcher, Movable, Deinitable):
     def __init__(out self):
         self._n = 0
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[R: Runtime](mut self, now_ms: Int64, mut reactor: Reactor[R.Sink]) raises -> AccessToken:
         self._n += 1
         return AccessToken.expiring_in(String("tok-") + String(self._n), now_ms, _HOUR_S)
 
@@ -71,7 +76,7 @@ struct ShortFetcher(AccessTokenFetcher, Movable, Deinitable):
     def __init__(out self):
         pass
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[R: Runtime](mut self, now_ms: Int64, mut reactor: Reactor[R.Sink]) raises -> AccessToken:
         return AccessToken.expiring_in(String("short"), now_ms, 60)
 
 
@@ -88,10 +93,11 @@ def _caching() raises -> Caching:
 
 
 def test_cached_token_is_reused_while_fresh() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var src = _caching()
-    var first = src.access_token()
+    var first = src.access_token[_RT](rt.reactor())
     src.clock().advance(Int64(_HOUR_S * 1000) - DEFAULT_REFRESH_BEFORE_MS - 1)
-    var second = src.access_token()
+    var second = src.access_token[_RT](rt.reactor())
     assert_equal(first, "tok-1")
     assert_equal(second, "tok-1")
     assert_equal(src.fetches(), 1)
@@ -100,30 +106,33 @@ def test_cached_token_is_reused_while_fresh() raises:
 def test_token_near_expiry_is_refetched() raises:
     """At the refresh margin the cache fetches again: a token is never handed
     out with less than `refresh_before_ms` to live."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var src = _caching()
-    _ = src.access_token()
+    _ = src.access_token[_RT](rt.reactor())
     src.clock().advance(Int64(_HOUR_S * 1000) - DEFAULT_REFRESH_BEFORE_MS)
-    assert_equal(src.access_token(), "tok-2")
+    assert_equal(src.access_token[_RT](rt.reactor()), "tok-2")
     assert_equal(src.fetches(), 2)
 
 
 def test_endpoint_token_already_stale_is_refused() raises:
     """A fetched token shorter-lived than the margin is an error, not a token
     to serve (and not a reason to fetch in a loop)."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var src = CachingTokenSource[ShortFetcher, ManualClock](ShortFetcher(), ManualClock(0))
     var msg = String()
     try:
-        _ = src.access_token()
+        _ = src.access_token[_RT](rt.reactor())
     except e:
         msg = String(e)
-    assert_true(msg.find("unusable") >= 0, msg)
-    assert_false(msg.find("short") >= 0, String("the token's bytes leaked: ") + msg)
+    assert_true(msg.find("unusable").or_else(-1) >= 0, msg)
+    assert_false(msg.find("short").or_else(-1) >= 0, String("the token's bytes leaked: ") + msg)
 
 
 def test_static_source_never_changes() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var src = StaticTokenSource(String("fixed-token"))
-    assert_equal(src.access_token(), "fixed-token")
-    assert_equal(src.access_token(), "fixed-token")
+    assert_equal(src.access_token[_RT](rt.reactor()), "fixed-token")
+    assert_equal(src.access_token[_RT](rt.reactor()), "fixed-token")
 
 
 def test_static_source_refuses_an_empty_token() raises:
@@ -231,11 +240,20 @@ def _bearers(capture: ArcPointer[List[UInt8]]) raises -> List[String]:
     return out^
 
 
-comptime CachingBackend = StorageGrpcBackend[ScriptedConnector, Caching, ManualClock]
+comptime _RT = BlockingRuntime[NoopSink]
+"""The test's runtime, a synchronous caller's: it hands each backend a reactor."""
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    var backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
+
+comptime CachingBackend = StorageGrpcBackend[_RT, ScriptedConnector, Caching, ManualClock]
 
 
 def _caching_backend(var script: List[UInt8], capture: ArcPointer[List[UInt8]]) raises -> CachingBackend:
-    return CachingBackend(_connector(script^, capture), _caching(), ManualClock(0), HttpClientConfig.defaults())
+    return CachingBackend(_connector(script^, capture), _caching(), ManualClock(0), _reactor(), HttpClientConfig.defaults())
 
 
 def test_backend_refetches_a_token_near_expiry() raises:
@@ -288,10 +306,11 @@ def test_backend_refetches_after_invalidate() raises:
 
 def test_backend_with_a_static_source_sends_the_same_token() raises:
     var capture = ArcPointer[List[UInt8]](List[UInt8]())
-    var backend = StorageGrpcBackend[ScriptedConnector, StaticTokenSource, ManualClock](
+    var backend = StorageGrpcBackend[_RT, ScriptedConnector, StaticTokenSource, ManualClock](
         _connector(_two_calls(0), capture),
         StaticTokenSource(String("fixed-token")),
         ManualClock(0),
+        _reactor(),
         HttpClientConfig.defaults(),
     )
     _ = backend.get_object("acme", "k")

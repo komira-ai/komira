@@ -4,8 +4,12 @@
 # of its own (every answer closes its connection), so each test's connector
 # is armed with one answer per request, in order.
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
@@ -15,7 +19,16 @@ from retry import Backoff, Jitter, RetryPolicy
 
 
 comptime _T0 = 1790000000
-comptime _Cond = S3ConditionalStore[ScriptedConnector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+comptime _Cond = S3ConditionalStore[_RT, ScriptedConnector, StaticCredsSource, FixedClock]
 
 
 def _config() raises -> S3Config:
@@ -65,7 +78,7 @@ def _head(size: Int) -> ScriptedStream:
 
 
 def _store(mk: def () raises thin -> ScriptedConnector) raises -> _Cond:
-    return _Cond.built("b", _config(), mk, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    return _Cond.built("b", _config(), mk, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
 
 
 def _error_of(store: _Cond, source: String) raises -> String:

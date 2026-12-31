@@ -25,6 +25,7 @@ from containers.slab import Slab
 from arrow.arrow_types import ArrowType
 from plan_expr.scalar_value import ScalarValue
 from plan_expr.render_text import write_escaped, write_quoted
+from plan_expr.zone_policy import ZONE_FOLD_ERROR, ZONE_GAP_ERROR
 # `PartitionFrame` comes from the ZERO-IMPORT leaf `partition_frame.mojo`, NOT
 # from `partition_expr.mojo`. Same type (that file re-exports this one); the
 # difference is the CLOSURE — `partition_expr` also declares
@@ -406,6 +407,33 @@ comptime EXPR_DATE_ADD: UInt8 = 29
 # one takes a position in a list.
 comptime EXPR_LIST_GET: UInt8 = 30
 
+# The expansion of a row sample: `{op, seed, lo, hi, has_hi, sample_version,
+# children}`. `op` is an `RSM_*` member. `RSM_KEY` answers INT64, the sort key
+# of the row's hash (`row_sample_key(seed, id)`); `RSM_IN_RANGE` answers
+# BOOLEAN, whether that hash lies in `[lo, hi)` (`has_hi` False means no upper
+# bound); `RSM_MIX` answers INT64, a hash of two INT64 values
+# (`row_sample_mix(a, b)`). A NULL operand answers NULL.
+#
+# ⛔ OPTIMIZED PLAN ONLY, AND PLAN IDENTITY. Only the optimizer produces this
+# node, and a RAW plan never holds it. Every field, the seed included, is in
+# the render, so two samples that differ in any one never share a compiled
+# plan.
+comptime EXPR_ROW_SAMPLE: UInt8 = 31
+
+# A timestamp read or written in a time zone (docs/design/time_zone_conversion.md,
+# section 2). Payload `ZoneConvertData{child, zone, result_tz, gap, fold}`.
+# The child's type and `result_tz` pick one of three shapes:
+#   * naive child, `result_tz` non-empty: LOCALIZE. The child is a wall clock
+#     in `zone`; the result is the instant, tagged `result_tz`.
+#   * zoned child, `result_tz` empty: TO LOCAL. The result is the naive wall
+#     clock in `zone` that shows the child's instant.
+#   * zoned child, `result_tz` non-empty, `zone` empty: RETAG. The same ticks
+#     under another zone tag.
+# Every other combination is refused when the plan is checked
+# (`zone_convert.zone_convert_shape`). `gap` and `fold` are
+# `ZONE_GAP_*` / `ZONE_FOLD_*` (`zone_policy.mojo`) and are read by a
+# localize only. The result keeps the child's timestamp unit.
+comptime EXPR_ZONE_CONVERT: UInt8 = 32
 
 
 # =============================================================================
@@ -426,7 +454,7 @@ comptime EXPR_LIST_GET: UInt8 = 30
 # Adding an `EXPR_*` constant above means bumping the count and adding one arm
 # below.
 
-comptime EXPR_TAG_COUNT: Int = 31
+comptime EXPR_TAG_COUNT: Int = 33
 """One past the highest `EXPR_*` tag id.
 
 Every `EXPR_*` constant is declared in this file, so this covers the whole
@@ -534,6 +562,12 @@ def _write_expr_tag_name[W: Writer](mut writer: W, tag: UInt8):
         return
     if tag == EXPR_LIST_GET:
         writer.write(String("EXPR_LIST_GET"))
+        return
+    if tag == EXPR_ROW_SAMPLE:
+        writer.write(String("EXPR_ROW_SAMPLE"))
+        return
+    if tag == EXPR_ZONE_CONVERT:
+        writer.write(String("EXPR_ZONE_CONVERT"))
         return
     writer.write(String("tag#") + String(Int(tag)))
     return
@@ -2300,6 +2334,38 @@ struct ExtractData(Movable):
         pass
 
 
+struct ZoneConvertData(Movable):
+    """Payload for `EXPR_ZONE_CONVERT` (tag 32).
+
+    `child` evaluates to a TIMESTAMP_* column; `zone` names the zone whose
+    wall clock is read or written (empty only for a retag); `result_tz` is the
+    result's `Field._tz` (empty for a naive result); `gap` and `fold` are the
+    `ZONE_GAP_*` / `ZONE_FOLD_*` policies a localize settles a skipped or a
+    repeated wall clock by. Constructed via `Expr.zone_convert(...)`.
+    """
+    var child: OwnedPointer[Expr]
+    var zone: String
+    var result_tz: String
+    var gap: UInt8
+    var fold: UInt8
+
+    def __init__(
+        out self, var child: Expr, zone: String, result_tz: String, gap: UInt8, fold: UInt8
+    ):
+        self.child = OwnedPointer(child^)
+        self.zone = zone
+        self.result_tz = result_tz
+        self.gap = gap
+        self.fold = fold
+
+    def copy(self) -> Self:
+        return Self(self.child[].copy(), self.zone, self.result_tz, self.gap, self.fold)
+
+    # PORT(1.0.0): explicit destructor, as on `ExtractData`.
+    def __deinit__(deinit self):
+        pass
+
+
 struct StringFnData(Movable):
     """Payload for `EXPR_STRING_FN` (tag 24).
 
@@ -2471,6 +2537,20 @@ comptime RDG_OP_COUNT: Int = 3
 """One past the highest `RDG_*` op."""
 
 
+comptime RSM_KEY: UInt8 = 0
+"""`row_sample_key(seed, id)`: the sort key of the row's hash, INT64."""
+
+comptime RSM_IN_RANGE: UInt8 = 1
+"""`row_sample_in_range(seed, lo, hi, id)`: whether the row's hash lies in
+`[lo, hi)` (no upper bound when `has_hi` is False), BOOLEAN."""
+
+comptime RSM_MIX: UInt8 = 2
+"""`row_sample_mix(a, b)`: a hash of two INT64 values, INT64."""
+
+comptime RSM_OP_COUNT: Int = 3
+"""One past the highest `RSM_*` op."""
+
+
 struct RoundDigitsData(Movable):
     """Payload for `EXPR_ROUND_DIGITS` (tag 28): round `child` to `digits`
     decimal places by the rule `op` (`RDG_*`) names.
@@ -2513,6 +2593,58 @@ struct DateAddData(Movable):
         return Self(self.child[].copy(), self.months, self.days)
 
     # PORT(1.0.0): explicit destructor, as on `ExtractData`.
+    def __deinit__(deinit self):
+        pass
+
+
+struct RowSampleData(Movable):
+    """Payload for `EXPR_ROW_SAMPLE` (tag 31): the operation `op` (`RSM_*`)
+    over `children` (one id for `RSM_KEY` and `RSM_IN_RANGE`, two values for
+    `RSM_MIX`). `seed`, `lo`, `hi` and `has_hi` are plan constants; `hi` means
+    something only when `has_hi` is True, because 0 is a real bound.
+    `sample_version` names the hash the plan was written for."""
+
+    var op: UInt8
+    var seed: UInt64
+    var lo: UInt64
+    var hi: UInt64
+    var has_hi: Bool
+    var sample_version: UInt32
+    var children: List[Expr]
+
+    def __init__(
+        out self,
+        op: UInt8,
+        seed: UInt64,
+        lo: UInt64,
+        hi: UInt64,
+        has_hi: Bool,
+        sample_version: UInt32,
+        var children: List[Expr],
+    ):
+        self.op = op
+        self.seed = seed
+        self.lo = lo
+        self.hi = hi
+        self.has_hi = has_hi
+        self.sample_version = sample_version
+        self.children = children^
+
+    def copy(self) -> Self:
+        var new_children = List[Expr](capacity=len(self.children))
+        for i in range(len(self.children)):
+            new_children.append(self.children[i].copy())
+        return Self(
+            self.op,
+            self.seed,
+            self.lo,
+            self.hi,
+            self.has_hi,
+            self.sample_version,
+            new_children^,
+        )
+
+    # PORT(1.0.0): explicit destructor, as on `UdfApplyData`.
     def __deinit__(deinit self):
         pass
 
@@ -2576,6 +2708,29 @@ WRONG IS RIGHT ON THE TEXTBOOK EXAMPLES:
     together pin the gate from both sides.
 
 ⚠ THE PREFIX IS COUNTED IN BYTES, like the matching."""
+
+comptime STRFNN_TRIM: UInt8 = 14
+"""`trim(s, characters)` — EXACTLY 2 args, Utf8 -> Utf8. Removes every leading
+and trailing CHARACTER of `s` that is a member of `characters`, which is a SET
+of code points (order and repeats do not matter). DuckDB's documented
+two-argument form; the ONE-argument `trim(s)` is the separate `STRFN_TRIM`,
+which strips ASCII spaces only, and is unchanged.
+
+⛔ CHARACTER-BASED, like `STRFNN_TRANSLATE`: the set and the edge are read as
+whole UTF-8 code points, so `U+00A0` (C2 A0) and `U+3000` match as one unit
+and a set member can never match the lead byte of a different code point
+(`rtrim('èé', 'é')` is 'è', never a lone C3).
+
+An empty `characters` returns `s` unchanged; a `s` made only of set members
+returns ''. NULL in either operand -> NULL out."""
+
+comptime STRFNN_LTRIM: UInt8 = 15
+"""`ltrim(s, characters)` — EXACTLY 2 args, Utf8 -> Utf8. `STRFNN_TRIM`
+restricted to the LEFT edge: set members at the right edge are kept."""
+
+comptime STRFNN_RTRIM: UInt8 = 16
+"""`rtrim(s, characters)` — EXACTLY 2 args, Utf8 -> Utf8. `STRFNN_TRIM`
+restricted to the RIGHT edge: set members at the left edge are kept."""
 
 comptime STRFNN_JACCARD: UInt8 = 13
 """`jaccard(a, b)` — EXACTLY 2 args, Utf8 -> FLOAT64. The Jaccard index of the
@@ -2736,6 +2891,13 @@ def string_fn_n_arity(op: UInt8) -> Int:
         return 2
     if op == STRFNN_JACCARD:
         return 2
+    # Exactly two: `trim(s, characters)`; the one-argument form is `STRFN_TRIM`.
+    if op == STRFNN_TRIM:
+        return 2
+    if op == STRFNN_LTRIM:
+        return 2
+    if op == STRFNN_RTRIM:
+        return 2
     return 0
 
 
@@ -2792,6 +2954,12 @@ def string_fn_n_name(op: UInt8) -> String:
         return String("jaro_winkler_similarity")
     if op == STRFNN_JACCARD:
         return String("jaccard")
+    if op == STRFNN_TRIM:
+        return String("trim")
+    if op == STRFNN_LTRIM:
+        return String("ltrim")
+    if op == STRFNN_RTRIM:
+        return String("rtrim")
     return String("strfnn#") + String(Int(op))
 
 
@@ -2831,7 +2999,7 @@ struct UdfCallData(Movable):
       `EXPR_UDF_CALL`; nesting is the whole reason this is a tag.
 
     ⚠ THE THUNK IS NOT A FIELD, AND IT MUST NOT BECOME ONE. `UdfRunBatchThunk`
-    is a function type over `UnsafePointer[..., MutExternalOrigin]`, so putting
+    is a function type over `Pointer[..., MutExternalOrigin]`, so putting
     it here would (a) put a wildcard-origin pointer in a plan-IR field, (b)
     make the plan packages depend on the engine's operators (not in this tree)
     — a package CYCLE, since those depend on the plan compiler, which depends
@@ -3057,6 +3225,10 @@ struct Expr(Movable, Writable):
     # A DATE shifted by constant months and days. Populated when
     # tag == EXPR_DATE_ADD.
     var _date_add: Optional[DateAddData]
+    # tag == EXPR_ROW_SAMPLE.
+    var _row_sample: Optional[RowSampleData]
+    # A time zone conversion. Populated when tag == EXPR_ZONE_CONVERT.
+    var _zone_convert: Optional[ZoneConvertData]
 
     # --- Private constructor (all fields) ---
 
@@ -3092,6 +3264,8 @@ struct Expr(Movable, Writable):
         self._udf_apply = None
         self._round_digits = None
         self._date_add = None
+        self._row_sample = None
+        self._zone_convert = None
 
     def copy(self) -> Self:
         """Deep copy of the expression tree.
@@ -3164,6 +3338,10 @@ struct Expr(Movable, Writable):
             e._date_add = self._date_add.value().copy()
         elif self.tag == EXPR_LIST_GET:
             e._list_get = self._list_get.value().copy()
+        elif self.tag == EXPR_ROW_SAMPLE:
+            e._row_sample = self._row_sample.value().copy()
+        elif self.tag == EXPR_ZONE_CONVERT:
+            e._zone_convert = self._zone_convert.value().copy()
         # else: unknown tag — return placeholder Expr(tag) as-is.
         return e^
 
@@ -3846,6 +4024,57 @@ struct Expr(Movable, Writable):
         Requires tag == EXPR_EXTRACT."""
         return self._extract.value().unit
 
+    # --- Time zone conversion ---
+
+    @staticmethod
+    @always_inline
+    def zone_convert(
+        var child: Expr,
+        zone: String,
+        result_tz: String,
+        gap: UInt8 = ZONE_GAP_ERROR,
+        fold: UInt8 = ZONE_FOLD_ERROR,
+    ) -> Expr:
+        """Create an `EXPR_ZONE_CONVERT` node (see the tag's comment for the
+        three shapes). `gap` and `fold` default to `ZONE_GAP_ERROR` and
+        `ZONE_FOLD_ERROR`. The shape is checked when the plan is
+        checked, not here."""
+        var e = Expr(EXPR_ZONE_CONVERT)
+        e._zone_convert = ZoneConvertData(child^, zone, result_tz, gap, fold)
+        return e^
+
+    @always_inline
+    def is_zone_convert(self) -> Bool:
+        """True if tag == EXPR_ZONE_CONVERT."""
+        return self.tag == EXPR_ZONE_CONVERT
+
+    @always_inline
+    def zone_convert_child_ref(self) -> ref [origin_of(self._zone_convert.value().child[])] Expr:
+        """Reference to the timestamp child. Requires tag == EXPR_ZONE_CONVERT."""
+        return self._zone_convert.value().child[]
+
+    @always_inline
+    def zone_convert_zone(self) -> String:
+        """The zone whose wall clock is read or written ("" for a retag).
+        Requires tag == EXPR_ZONE_CONVERT."""
+        return self._zone_convert.value().zone
+
+    @always_inline
+    def zone_convert_result_tz(self) -> String:
+        """The result's zone tag ("" for a naive result). Requires
+        tag == EXPR_ZONE_CONVERT."""
+        return self._zone_convert.value().result_tz
+
+    @always_inline
+    def zone_convert_gap(self) -> UInt8:
+        """The `ZONE_GAP_*` policy. Requires tag == EXPR_ZONE_CONVERT."""
+        return self._zone_convert.value().gap
+
+    @always_inline
+    def zone_convert_fold(self) -> UInt8:
+        """The `ZONE_FOLD_*` policy. Requires tag == EXPR_ZONE_CONVERT."""
+        return self._zone_convert.value().fold
+
     # --- Scalar math factories + accessors ---
 
     @staticmethod
@@ -4424,6 +4653,114 @@ struct Expr(Movable, Writable):
         """The days added after the months (negative to go back). Requires
         tag == EXPR_DATE_ADD."""
         return self._date_add.value().days
+
+    # -- row sampling (EXPR_ROW_SAMPLE) ---------------------------------------
+
+    @staticmethod
+    def row_sample_key(seed: UInt64, var id: Expr) -> Expr:
+        """Create an `RSM_KEY` node: the sort key of `id`'s hash under
+        `seed`, INT64."""
+        var children = List[Expr]()
+        children.append(id^)
+        return Expr.row_sample(
+            RSM_KEY, seed, UInt64(0), UInt64(0), False, UInt32(1), children^
+        )
+
+    @staticmethod
+    def row_sample_in_range(
+        seed: UInt64, lo: UInt64, hi: UInt64, has_hi: Bool, var id: Expr
+    ) -> Expr:
+        """Create an `RSM_IN_RANGE` node: whether `id`'s hash under `seed`
+        lies in `[lo, hi)`, or `[lo, ...)` when `has_hi` is False."""
+        var children = List[Expr]()
+        children.append(id^)
+        return Expr.row_sample(
+            RSM_IN_RANGE, seed, lo, hi, has_hi, UInt32(1), children^
+        )
+
+    @staticmethod
+    def row_sample_mix(var a: Expr, var b: Expr) -> Expr:
+        """Create an `RSM_MIX` node: a hash of the two INT64 values."""
+        var children = List[Expr]()
+        children.append(a^)
+        children.append(b^)
+        return Expr.row_sample(
+            RSM_MIX, UInt64(0), UInt64(0), UInt64(0), False, UInt32(1), children^
+        )
+
+    @staticmethod
+    def row_sample(
+        op: UInt8,
+        seed: UInt64,
+        lo: UInt64,
+        hi: UInt64,
+        has_hi: Bool,
+        sample_version: UInt32,
+        var children: List[Expr],
+    ) -> Expr:
+        """Create an `EXPR_ROW_SAMPLE` node from every payload field, the
+        form a decoder builds from the bytes it read. The three factories
+        above write sample version 1, the version of
+        `hashing.row_sample.ROW_SAMPLE_VERSION`.
+
+        The node is taken as given: `children` must hold one id for
+        `RSM_KEY` and `RSM_IN_RANGE` and two for `RSM_MIX`, which the
+        evaluators index without a check. The plan-wire decoder refuses any
+        other arity before it calls this; a caller that builds the node itself
+        uses the three factories, which cannot get it wrong."""
+        var e = Expr(EXPR_ROW_SAMPLE)
+        e._row_sample = RowSampleData(
+            op, seed, lo, hi, has_hi, sample_version, children^
+        )
+        return e^
+
+    @always_inline
+    def is_row_sample(self) -> Bool:
+        """True if tag == EXPR_ROW_SAMPLE."""
+        return self.tag == EXPR_ROW_SAMPLE
+
+    @always_inline
+    def row_sample_op(self) -> UInt8:
+        """The `RSM_*` op. Requires tag == EXPR_ROW_SAMPLE."""
+        return self._row_sample.value().op
+
+    @always_inline
+    def row_sample_seed(self) -> UInt64:
+        """The seed. Requires tag == EXPR_ROW_SAMPLE."""
+        return self._row_sample.value().seed
+
+    @always_inline
+    def row_sample_lo(self) -> UInt64:
+        """The inclusive lower bound. Requires tag == EXPR_ROW_SAMPLE."""
+        return self._row_sample.value().lo
+
+    @always_inline
+    def row_sample_hi(self) -> UInt64:
+        """The exclusive upper bound, meaningful only when
+        `row_sample_has_hi()`. Requires tag == EXPR_ROW_SAMPLE."""
+        return self._row_sample.value().hi
+
+    @always_inline
+    def row_sample_has_hi(self) -> Bool:
+        """Whether there is an upper bound. Requires tag == EXPR_ROW_SAMPLE."""
+        return self._row_sample.value().has_hi
+
+    @always_inline
+    def row_sample_version(self) -> UInt32:
+        """The sample version. Requires tag == EXPR_ROW_SAMPLE."""
+        return self._row_sample.value().sample_version
+
+    @always_inline
+    def row_sample_num_children(self) -> Int:
+        """How many operands the node holds. Requires tag == EXPR_ROW_SAMPLE."""
+        return len(self._row_sample.value().children)
+
+    @always_inline
+    def row_sample_child_ref(
+        self, i: Int
+    ) -> ref [self._row_sample.value().children[i]] Expr:
+        """The `i`-th operand. Requires tag == EXPR_ROW_SAMPLE."""
+        return self._row_sample.value().children[i]
 
     @staticmethod
     @always_inline
@@ -5454,6 +5791,16 @@ struct Expr(Movable, Writable):
             writer.write("Extract(unit=", Int(ed.unit), ", ")
             ed.child[].write_to(writer)
             writer.write(")")
+        elif self.tag == EXPR_ZONE_CONVERT:
+            # Plan identity: every part, the zone names quoted.
+            ref zc = self._zone_convert.value()
+            writer.write("ZoneConvert(")
+            zc.child[].write_to(writer)
+            writer.write(", zone=")
+            write_quoted(writer, zc.zone)
+            writer.write(", result_tz=")
+            write_quoted(writer, zc.result_tz)
+            writer.write(", gap=", Int(zc.gap), ", fold=", Int(zc.fold), ")")
         elif self.tag == EXPR_MATH_FN:
             # Surface for EXPLAIN.
             ref mf = self._math_fn.value()
@@ -5554,6 +5901,26 @@ struct Expr(Movable, Writable):
                 "DateAdd(months=", Int(da.months), ", days=", Int(da.days), ", "
             )
             da.child[].write_to(writer)
+            writer.write(")")
+        elif self.tag == EXPR_ROW_SAMPLE:
+            # ⛔ PLAN IDENTITY: every payload field and every child, with the
+            # count, so that two samples differing in the seed, a bound, the
+            # op, the version or an operand never share a compiled plan. The
+            # unsigned fields are written as they are: `Int(...)` would turn a
+            # value of 2^63 or more negative. A missing upper bound prints
+            # `none`, so `hi=0` with no bound and with a bound differ.
+            ref rs = self._row_sample.value()
+            writer.write(
+                "RowSample(op=", Int(rs.op), ", seed=", rs.seed, ", lo=", rs.lo
+            )
+            if rs.has_hi:
+                writer.write(", hi=", rs.hi)
+            else:
+                writer.write(", hi=none")
+            writer.write(", v=", rs.sample_version, ", n=", len(rs.children))
+            for i in range(len(rs.children)):
+                writer.write(", ")
+                rs.children[i].write_to(writer)
             writer.write(")")
         elif self.tag == EXPR_MATH_FN2:
             ref mf2 = self._math_fn2.value()

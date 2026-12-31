@@ -189,12 +189,13 @@ _LINUX_NATIVE_FILES = _NATIVE_FILES | _UDF_RUNTIME
 _MACOS_NATIVE_FILES = _NATIVE_FILES | _UDF_RUNTIME_MACOS
 
 # The Mojo runtime libraries, as libkomira's NEEDED entries and their own name
-# them: libkomira needs the first, which needs the other two (the order of
-# komira/_runtime.py's RUNTIME_LIBRARIES).
+# them: libkomira needs the first, which needs the next two, and all three
+# need the last (the order of komira/_runtime.py's RUNTIME_LIBRARIES).
 _RUNTIME = [
     "libKGENCompilerRTShared.so",
     "libAsyncRTRuntimeGlobals.so",
     "libMSupportGlobals.so",
+    "libLLVMSupport.so",
 ]
 
 # The files of `[dist]` one by one, by file name: the files the refusing cases
@@ -490,8 +491,10 @@ wheel_install_test(
 # run by the komira/python runtime the wheel carries when the frame is
 # collected; each answer equals polars' answer for the same program over the
 # same rows, which the test holds as data (no polars runs), with skip_nulls
-# both ways, map_batches over a whole column of many row groups, and the
-# engine's refusal of a call under + and in a filter.
+# both ways, map_batches over a whole column of many row groups, frames of no
+# rows and a batch of no rows among batches with rows (the answer's dtypes, and
+# no call of the function), and the engine's refusal of a call under + and in a
+# filter.
 wheel_install_test(
     name = "pl_udf_installed_test",
     python = "komira//third_party/python:cpython",
@@ -829,8 +832,9 @@ wheel_file(
 
 _RUNTIME_MACOS = [
     "libKGENCompilerRTShared.dylib",
-    "libAsyncRTRuntimeGlobals.dylib",
+    "libAsyncRTRuntimeGlobals.so",
     "libMSupportGlobals.dylib",
+    "libLLVMSupport.dylib",
 ]
 
 wheel_libs_check(

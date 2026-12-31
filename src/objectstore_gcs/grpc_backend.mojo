@@ -1,6 +1,6 @@
 # =============================================================================
 # objectstore_gcs/grpc_backend.mojo
-#   StorageGrpcBackend[C, T, K] — the google.storage.v2 conformer of the
+#   StorageGrpcBackend[RT, C, T, K] — the google.storage.v2 conformer of the
 #   GcsStorageBackend seam, over the generated gcp_storage client.
 # =============================================================================
 #
@@ -86,17 +86,20 @@
 # the peer proved it did not process). A conditional write that may have
 # landed is not resent; a caller that retries decides that itself.
 #
+# THE RUNTIME (docs/design/work_stealing_runtime.md, "A library never picks
+# or starts a runtime"). The backend is generic over its caller's
+# `RT: Runtime` and builds no reactor: the caller hands it a
+# `Reactor[RT.Sink]` when it builds the backend, and every call drives that
+# reactor. Nothing here names a concrete runtime type.
+#
 # Ownership: the generated client owns its GrpcClient, which owns the
-# HttpClient through an OwnedPointer; the reactor, clock and token are owned
-# fields. No UnsafePointer in any signature.
+# HttpClient through an OwnedPointer; the reactor (moved in by the caller),
+# clock and token are owned fields. No Pointer in any signature.
 # =============================================================================
 
-from std.sys.info import CompilationTarget
-
 from async_rt.cancellation.token import CancellationToken
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
-from async_rt.runtime.runtime import PerCoreAsyncRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from gcp_core import (
     CODE_ABORTED,
@@ -194,8 +197,6 @@ comptime GcsTlsConnector = TlsConnector[KernelTcpConnector]
 """The connector type of every TLS dial: TLS over kernel TCP, ALPN h2. Its
 trust is its `TlsConfig`'s: the system CA store from `build_gcs_tls_connector`,
 the caller's root alone from `build_gcs_tls_connector_trusting`."""
-
-comptime _RT = PerCoreAsyncRuntime[NoopSink]
 
 comptime _SVC = "/google.storage.v2.Storage/"
 
@@ -465,12 +466,6 @@ def _zero[M: Serializable & Movable]() raises -> M:
     return M.decode(dec)
 
 
-def _make_reactor() raises -> Reactor[NoopSink]:
-    comptime if CompilationTarget.is_linux():
-        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
-    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
-
-
 def _expected_read_len(
     bucket: String,
     key: String,
@@ -519,22 +514,24 @@ def _expected_read_len(
 # =============================================================================
 
 
-struct StorageGrpcBackend[C: Connector, T: GcpTokenSource, K: MonotonicClock](
-    GcsStorageBackend, Movable, Deinitable
-):
+struct StorageGrpcBackend[
+    RT: Runtime, C: Connector, T: GcpTokenSource, K: MonotonicClock
+](GcsStorageBackend, Movable, Deinitable):
     """The google.storage.v2 `GcsStorageBackend`: the seam's object verbs over
     the generated `StorageClient[C, T]`.
 
-    `C` is the connector (`GcsTlsConnector` in production), `T` where each
+    `RT` is the caller's runtime: the backend drives the `Reactor[RT.Sink]`
+    its caller hands to `__init__`, and picks no runtime of its own. `C` is
+    the connector (`GcsTlsConnector` in production), `T` where each
     call's bearer token comes from, `K` the monotonic clock the per-call
     deadline is read from (retry's `SystemClock` in production).
 
-    One backend per worker: it owns its HTTP pool, reactor and clock, and is
-    not shared between threads.
+    One backend per worker: it owns its HTTP pool, the reactor its caller
+    moved in, and its clock, and is not shared between threads.
     """
 
     var _stub: StorageClient[Self.C, Self.T]
-    var _reactor: Reactor[NoopSink]
+    var _reactor: Reactor[Self.RT.Sink]
     var _clock: Self.K
     var _call_deadline_us: Int
     var _cancel: CancellationToken
@@ -544,12 +541,16 @@ struct StorageGrpcBackend[C: Connector, T: GcpTokenSource, K: MonotonicClock](
         var connector: Self.C,
         var token_source: Self.T,
         var clock: Self.K,
+        var reactor: Reactor[Self.RT.Sink],
         config: HttpClientConfig,
         host: String = String(GCS_GRPC_HOST),
         port: UInt16 = GCS_GRPC_PORT,
         call_deadline_ms: Int = GCS_DEFAULT_CALL_DEADLINE_MS,
     ) raises:
         """A backend calling `https://<host>:<port>` over `connector`.
+
+        `reactor` is the caller's, of its runtime `RT`: every call drives it,
+        and the backend builds none.
 
         `config` is the transport's: its `request_timeout_us` is the bound on
         any one request whose peer stops answering, so a caller running
@@ -565,7 +566,7 @@ struct StorageGrpcBackend[C: Connector, T: GcpTokenSource, K: MonotonicClock](
         var http = HttpClient[Self.C](config=config, connector=connector^)
         var grpc = GrpcClient[Self.C](http^, Url.https(host, port, String("/")))
         self._stub = StorageClient[Self.C, Self.T](grpc^, token_source^)
-        self._reactor = _make_reactor()
+        self._reactor = reactor^
         self._clock = clock^
         self._call_deadline_us = call_deadline_ms * 1000
         self._cancel = CancellationToken.new()
@@ -697,7 +698,7 @@ struct StorageGrpcBackend[C: Connector, T: GcpTokenSource, K: MonotonicClock](
         var token = self._cancel.child()
         var resp: WriteObjectResponse
         try:
-            resp = self._stub.write_object[_RT](
+            resp = self._stub.write_object[Self.RT](
                 encoder^, opts^, now, self._reactor, token
             )
         except e:
@@ -759,7 +760,7 @@ struct StorageGrpcBackend[C: Connector, T: GcpTokenSource, K: MonotonicClock](
         var token = self._cancel.child()
         var decoder: ServerStreamDecoder[ProtocolGrpcProto]
         try:
-            decoder = self._stub.read_object[_RT](
+            decoder = self._stub.read_object[Self.RT](
                 req, opts^, now, self._reactor, token
             )
         except e:
@@ -848,7 +849,7 @@ struct StorageGrpcBackend[C: Connector, T: GcpTokenSource, K: MonotonicClock](
         var token = self._cancel.child()
         var obj: Object
         try:
-            obj = self._stub.get_object[_RT](
+            obj = self._stub.get_object[Self.RT](
                 req, opts^, now, self._reactor, token
             )
         except e:
@@ -869,7 +870,7 @@ struct StorageGrpcBackend[C: Connector, T: GcpTokenSource, K: MonotonicClock](
         var opts = self._opts(now)
         var token = self._cancel.child()
         try:
-            _ = self._stub.delete_object[_RT](
+            _ = self._stub.delete_object[Self.RT](
                 req, opts^, now, self._reactor, token
             )
         except e:
@@ -896,7 +897,7 @@ struct StorageGrpcBackend[C: Connector, T: GcpTokenSource, K: MonotonicClock](
         var token = self._cancel.child()
         var resp: ListObjectsResponse
         try:
-            resp = self._stub.list_objects[_RT](
+            resp = self._stub.list_objects[Self.RT](
                 req, opts^, now, self._reactor, token
             )
         except e:

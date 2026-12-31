@@ -49,12 +49,14 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_CAST,
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
     EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
+    EXPR_ZONE_CONVERT,
     BIN_ADD,
     BIN_SUB,
     BIN_MUL,
@@ -529,6 +531,19 @@ def _is_nested_extract_output(imm e: Expr) -> Bool:
     return False
 
 
+def _is_zone_convert_output(imm e: Expr) -> Bool:
+    """True iff `e` is an `EXPR_ZONE_CONVERT` under any number of aliases.
+
+    The walkers have no node for it, so it goes to the column evaluator, which
+    keeps the operand's ticks (only "UTC" is served). The declared field
+    carries the result time zone, so the route reads it from `out_schema`."""
+    if e.tag == EXPR_ZONE_CONVERT:
+        return True
+    if e.tag == EXPR_ALIAS:
+        return _is_zone_convert_output(e.alias_child_ref())
+    return False
+
+
 def _is_extract_output(imm e: Expr) -> Bool:
     """True iff `e` is an `EXPR_EXTRACT` (`extract(<field> FROM x)`, `year(x)`,
     the `date_trunc(<unit>, x)` family) under any number of aliases.
@@ -557,4 +572,17 @@ def _is_date_add_output(imm e: Expr) -> Bool:
         return True
     if e.tag == EXPR_ALIAS:
         return _is_date_add_output(e.alias_child_ref())
+    return False
+
+
+def _is_row_sample_output(imm e: Expr) -> Bool:
+    """True iff `e` is an `EXPR_ROW_SAMPLE` (the sort key, the in-range test or
+    the pair mix of INT64 id columns), under any number of aliases.
+
+    The walkers have no node for the seeded hash, so the column evaluator
+    serves it: INT64 for the key and the mix, BOOLEAN for the in-range test."""
+    if e.tag == EXPR_ROW_SAMPLE:
+        return True
+    if e.tag == EXPR_ALIAS:
+        return _is_row_sample_output(e.alias_child_ref())
     return False

@@ -24,7 +24,9 @@
 # writes (`source_url.source_scheme_for_url`: `gs://` and `az://`). It runs
 # the same SQL over the local tables through `run_sql` and over the remote
 # ones through `run_sql_with` and a `GcsScanFs` or an `AzureScanFs` over the
-# fake, and compares the answers. Two workers, so the scan's per-worker file
+# fake, and compares the answers. `run_sql` and `run_sql_with` are `sql_run`'s:
+# each binds the SQL against the `SqlEngine`'s own catalog and runs the plan
+# with sdk_exec's `run_plan_with`. Two workers, so the scan's per-worker file
 # systems each build their own backend or client.
 #
 # What each test proves, for GCS and for Azure alike:
@@ -54,6 +56,7 @@
 # =============================================================================
 
 from std.os import makedirs
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -67,6 +70,9 @@ from arrow.schema import (
     SchemaBuilder,
 )
 from arrow.string_array import StringArray
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.runtime import PerCoreAsyncRuntime
 from azure_blob import AzureClientSpec, AzureConfig, AzureCredential, AzureScanFs
 from azure_core import AzureSharedKey
 from objectstore_gcs import (
@@ -82,17 +88,17 @@ from parquet_writer.record_batch_writer import (
 from plan_expr.fs_descriptor_pod import FsDescriptorPod
 from runtime_paths import test_tmpdir
 from scan_source.parquet_source import ParquetSource
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import (
+from source_url.source_url import source_scheme_for_url
+from sql_run.sql_run import (
     STEP_EXECUTE,
+    SqlEngine,
     SqlOutcome,
     SqlRefusal,
+    register_parquet,
     run_sql,
     run_sql_with,
 )
-from source_url.source_url import source_scheme_for_url
 
 from komira_test_fake_azure import FakeAzureConnector
 
@@ -135,7 +141,7 @@ def _write(dir: String, name: String, bytes: List[UInt8]) raises -> String:
     var path = dir + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -276,12 +282,24 @@ def _mk_azure_refusing_a() raises -> FakeAzureConnector:
     return _seeded(FakeAzureConnector(trap="t/a.parquet"))
 
 
-def _azure(mk: def () raises thin -> FakeAzureConnector) raises -> AzureScanFs[FakeAzureConnector]:
-    return AzureScanFs[FakeAzureConnector](
-        AzureClientSpec[FakeAzureConnector](
+comptime RT = PerCoreAsyncRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+def _azure(
+    mk: def () raises thin -> FakeAzureConnector,
+) raises -> AzureScanFs[RT, FakeAzureConnector]:
+    return AzureScanFs[RT, FakeAzureConnector](
+        AzureClientSpec[RT, FakeAzureConnector](
             AzureConfig.azurite(String(_ACCOUNT)),
             AzureCredential.shared_key(AzureSharedKey(String(_ACCOUNT), String(_FAKE_KEY))),
             mk,
+            _reactor,
         )
     )
 
@@ -293,13 +311,13 @@ def _store(url: String) raises -> FsDescriptorPod:
     """The store of `<scheme>://<bucket>/...`: its scheme code as source_url
     maps the URL's prefix, and its bucket (container)."""
     var scheme = source_scheme_for_url(url)
-    var start = url.find("://") + 3
-    var end = url.find("/", start)
+    var start = url.find("://").or_else(-1) + 3
+    var end = url.find("/", start).or_else(-1)
     return FsDescriptorPod.cloud(scheme, String(url[byte=start:end]), 0)
 
 
 def _add_remote(
-    mut ctx: EngineContext,
+    mut ctx: SqlEngine,
     name: String,
     var keys: List[String],
     schema_of: String,
@@ -322,11 +340,11 @@ def _keys(a: String, b: String = "") -> List[String]:
     return out^
 
 
-def _context(name: String) raises -> EngineContext:
+def _context(name: String) raises -> SqlEngine:
     """Local tables local_a, local_b and local_ab (a directory of both
     files); remote tables gcs_a (gs://raw/t/a.parquet) and az_a
     (az://box/t/a.parquet)."""
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     var dir = test_tmpdir() + "/gcs_azure_" + name
     register_parquet(ctx, "local_a", _write(dir + "/a", "a.parquet", _bytes_a()))
     register_parquet(ctx, "local_b", _write(dir + "/b", "b.parquet", _bytes_b()))
@@ -350,15 +368,15 @@ def _ok(var out: SqlOutcome, sql: String) raises -> SqlOutcome:
     return out^
 
 
-def _local(mut ctx: EngineContext, sql: String) raises -> SqlOutcome:
+def _local(mut ctx: SqlEngine, sql: String) raises -> SqlOutcome:
     return _ok(run_sql(ctx, sql), sql)
 
 
-def _on_gcs(mut ctx: EngineContext, sql: String) raises -> SqlOutcome:
+def _on_gcs(mut ctx: SqlEngine, sql: String) raises -> SqlOutcome:
     return _ok(run_sql_with(ctx, sql, _gcs()), sql)
 
 
-def _on_azure(mut ctx: EngineContext, sql: String) raises -> SqlOutcome:
+def _on_azure(mut ctx: SqlEngine, sql: String) raises -> SqlOutcome:
     return _ok(run_sql_with(ctx, sql, _azure(_mk_azure)), sql)
 
 

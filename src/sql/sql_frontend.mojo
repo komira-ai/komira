@@ -23,9 +23,9 @@
 # tokenizer and parser, `SQL bind error ...` or `SQL not supported ...` from the
 # binder, and `STATEMENT_NOT_A_QUERY: ...` from `plan_from_sql`.
 
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from plan_ir.logical_plan import LogicalPlan
 from sql.sql_ast import STMT_QUERY
-from sql.sql_bind_parquet import SqlParquetFooters
 from sql.sql_binder import BoundStatement, bind_statement
 from sql.sql_catalog import SqlCatalog
 from sql.sql_parser import parse_sql
@@ -36,7 +36,7 @@ comptime STATEMENT_NOT_A_QUERY = "STATEMENT_NOT_A_QUERY"
 binds to a write, where a query plan was asked for."""
 
 
-def statement_from_sql[P: SqlParquetFooters](
+def statement_from_sql[P: ParquetFooterReader](
     sql: String, catalog: SqlCatalog, footers: P
 ) raises -> BoundStatement:
     """Tokenize, parse and bind `sql` against `catalog`.
@@ -65,7 +65,7 @@ def query_plan(var bound: BoundStatement) raises -> LogicalPlan:
     return bound.take_plan()
 
 
-def plan_from_sql[P: SqlParquetFooters](
+def plan_from_sql[P: ParquetFooterReader](
     sql: String, catalog: SqlCatalog, footers: P
 ) raises -> LogicalPlan:
     """Tokenize, parse and bind the query `sql` against `catalog` and return

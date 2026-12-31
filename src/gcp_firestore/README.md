@@ -30,13 +30,18 @@ The package's `__init__.mojo` exports nothing: import from its modules.
 - `firestore_client`: `FirestoreClient[C, S]`, with `get_document`,
   `create_document`, `patch_document`, `delete_document`, `run_query`, and the
   two atomic conditional writes `create_if_absent` and `update_if_unchanged`.
+  Each of these sends on the caller's reactor: it is generic over
+  `[RT: Runtime]` and takes `mut reactor: Reactor[RT.Sink]` first, as in
+  `client.get_document[RT](reactor, ...)`; the client starts no runtime of its own.
   A failure a caller acts on is typed: `is_not_found_error`,
   `is_already_exists_error`, `is_precondition_failed_error` (a lost
   compare-and-set: re-read and retry), `is_database_precondition_error` (a
   missing composite index: never retry) and `is_database_absent_error` (the
   database does not exist: a configuration fault, never "no data"). Production
   auth is gcp_core's Application Default Credentials
-  (`firestore_adc_token_source`, `firestore_cloud_client`).
+  (`firestore_adc_token_source[RT](http_config, reactor)`,
+  `firestore_cloud_client[RT](project, database, http_config, reactor)`),
+  which start no runtime and take the reactor of the caller's runtime.
 - `firestore_endpoint`: where the client dials, the public endpoint or an
   emulator (`parse_firestore_endpoint`, `FirestoreEndpoint`).
 - `document_store`: the key-value `DocumentStore` trait (get, put, delete,
@@ -96,10 +101,14 @@ document, `get` one BatchGetDocuments, and a key that is not there reads as
 
 ```mojo module
 from std.testing import assert_equal, assert_false, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_firestore.firestore_value import FsValue
 from gcp_firestore.document_store import FirestoreDocumentStore
 from gcp_firestore.firestore_scripted import ScriptedFirestore
 from http_core.transport.scripted import ScriptedConnector
+
+comptime RT = BlockingRuntime[NoopSink]
 
 
 def profile(var email: String, var visits: String) -> FsValue:
@@ -119,6 +128,8 @@ def document_store(mut script: ScriptedFirestore) raises -> FirestoreDocumentSto
 
 
 def main() raises:
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var script = ScriptedFirestore()
     script.queue_response(200, '{"writeResults":[{"updateTime":"2026-10-01T00:00:01Z"}]}')
     script.queue_response(
@@ -129,11 +140,11 @@ def main() raises:
     script.queue_response(200, '[{"missing":"projects/demo-project/databases/(default)/documents/profiles/bob"}]')
     var store = document_store(script)
 
-    store.put(String("profiles"), String("ada"), profile(String("ada@example.com"), String("3")))
-    var ada = store.get(String("profiles"), String("ada"))
+    store.put[RT](reactor, String("profiles"), String("ada"), profile(String("ada@example.com"), String("3")))
+    var ada = store.get[RT](reactor, String("profiles"), String("ada"))
     assert_true(Bool(ada))
     assert_equal(ada.value().map_get(String("email")).as_string(), "ada@example.com")
-    assert_false(Bool(store.get(String("profiles"), String("bob"))))
+    assert_false(Bool(store.get[RT](reactor, String("profiles"), String("bob"))))
 
     assert_equal(script.call_count(), 3)
     assert_equal(script.call_method(0), "POST")
@@ -148,9 +159,13 @@ fields; the structured query is read strictly before anything is sent:
 
 ```mojo module
 from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_firestore.document_store import FirestoreDocumentStore
 from gcp_firestore.firestore_scripted import ScriptedFirestore
 from http_core.transport.scripted import ScriptedConnector
+
+comptime RT = BlockingRuntime[NoopSink]
 
 
 def document_store(mut script: ScriptedFirestore) raises -> FirestoreDocumentStore[ScriptedConnector]:
@@ -160,6 +175,8 @@ def document_store(mut script: ScriptedFirestore) raises -> FirestoreDocumentSto
 
 
 def main() raises:
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var script = ScriptedFirestore()
     script.queue_response(
         200,
@@ -169,7 +186,7 @@ def main() raises:
         + '"fields":{"email":{"stringValue":"bob@example.com"}}},"readTime":"2026-10-01T00:00:01Z"}]',
     )
     var store = document_store(script)
-    var entries = store.query(String("profiles"), String('{"from":[{"collectionId":"profiles"}]}'))
+    var entries = store.query[RT](reactor, String("profiles"), String('{"from":[{"collectionId":"profiles"}]}'))
     assert_equal(entries[0].key, "ada")
     assert_equal(entries[1].key, "bob")
     assert_equal(entries[1].fields.map_get(String("email")).as_string(), "bob@example.com")
@@ -177,7 +194,7 @@ def main() raises:
 
     var refused = False
     try:
-        _ = store.query(String("profiles"), String('{"form":[{"collectionId":"profiles"}]}'))
+        _ = store.query[RT](reactor, String("profiles"), String('{"form":[{"collectionId":"profiles"}]}'))
     except:
         refused = True
     assert_true(refused)
@@ -190,10 +207,14 @@ without reading the message:
 
 ```mojo module
 from std.testing import assert_equal, assert_false, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from gcp_firestore.firestore_value import FsValue
 from gcp_firestore.firestore_scripted import ScriptedFirestore
 from http_core.transport.scripted import ScriptedConnector
 from gcp_firestore.firestore_client import FirestoreClient, is_already_exists_error, is_not_found_error
+
+comptime RT = BlockingRuntime[NoopSink]
 
 
 def profile(var email: String, var visits: String) -> FsValue:
@@ -207,6 +228,8 @@ def profile(var email: String, var visits: String) -> FsValue:
 
 
 def main() raises:
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var script = ScriptedFirestore()
     script.queue_response(
         409, '{"error":{"code":409,"status":"ALREADY_EXISTS","message":"Document already exists: ..."}}'
@@ -216,12 +239,54 @@ def main() raises:
     )
     var failure = String()
     try:
-        _ = client.create_document(String("profiles"), String("ada"), profile(String("ada@example.com"), String("1")))
+        _ = client.create_document[RT](reactor, String("profiles"), String("ada"), profile(String("ada@example.com"), String("1")))
     except e:
         failure = String(e)
     assert_true(is_already_exists_error(failure))
     assert_false(is_not_found_error(failure))
     assert_equal(client.document_name(String("profiles"), String("ada")), "projects/demo-project/databases/(default)/documents/profiles/ada")
+```
+
+The objectstore conditional-write store takes the caller's reactor once, at
+construction, because objectstore's verbs take none; every verb sends on it.
+A create-if-absent put is one Commit with `currentDocument.exists = false`,
+and the update time it answers is the object's etag:
+
+```mojo module
+from std.sys.info import CompilationTarget
+from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from objectstore.path import Path
+from objectstore.types import WritePrecondition
+from gcp_firestore.firestore_client import FirestoreClient
+from gcp_firestore.firestore_conditional_store import FirestoreConditionalStore, document_text_to_bytes
+from gcp_firestore.firestore_scripted import ScriptedFirestore
+from http_core.transport.scripted import ScriptedConnector
+
+comptime RT = BlockingRuntime[NoopSink]
+
+
+def program_reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+def main() raises:
+    var script = ScriptedFirestore()
+    script.queue_response(200, '{"writeResults":[{"updateTime":"2026-10-01T00:00:01Z"}]}')
+    var client = FirestoreClient[ScriptedConnector](
+        script.take_connector(), String("demo-project"), String("(default)"), String("test-bearer")
+    )
+    var store = FirestoreConditionalStore[RT, ScriptedConnector](client^, program_reactor(), String("(default)"))
+    var meta = store.conditional_put(
+        Path.parse(String("items/a")), document_text_to_bytes(String("hello")), WritePrecondition.if_none_match_star()
+    )
+    assert_equal(meta.etag, "2026-10-01T00:00:01Z")
+    assert_equal(script.call_path(0), "/v1/projects/demo-project/databases/%28default%29/documents:commit")
+    assert_true('"exists":false' in script.call_body(0))
 ```
 
 Where the client dials: an empty override is the public endpoint over TLS,

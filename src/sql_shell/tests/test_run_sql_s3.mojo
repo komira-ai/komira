@@ -17,8 +17,10 @@
 # as catalog tables whose `ParquetSource` names the bucket (the plan carries
 # the bucket and the keys; `S3ScanFs` reaches the store), runs the same SQL
 # over the local tables through `run_sql` and over the remote ones through
-# `run_sql_with` and an `S3ScanFs` over the fake, and compares the answers. Two workers, so
-# the scan's per-worker file systems each build their own store.
+# `run_sql_with` and an `S3ScanFs` over the fake, and compares the answers.
+# `run_sql` and `run_sql_with` are `sql_run`'s: each binds the SQL against the
+# `SqlEngine`'s own catalog and runs the plan with sdk_exec's `run_plan_with`.
+# Two workers, so the scan's per-worker file systems each build their own store.
 #
 # What each test proves:
 #   * test_a_filter_and_a_projection_answer_what_the_local_file_answers: a
@@ -48,6 +50,7 @@
 # =============================================================================
 
 from std.os import makedirs
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -61,6 +64,9 @@ from arrow.schema import (
     SchemaBuilder,
 )
 from arrow.string_array import StringArray
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.runtime import PerCoreAsyncRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from objectstore_s3 import S3Config, S3ScanFs
@@ -74,20 +80,27 @@ from plan_expr.fs_descriptor_pod import (
 )
 from runtime_paths import test_tmpdir
 from scan_source.parquet_source import ParquetSource
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import (
+from sql_run.sql_run import (
     STEP_EXECUTE,
+    SqlEngine,
     SqlOutcome,
     SqlRefusal,
+    register_parquet,
     run_sql,
     run_sql_with,
 )
 
 from komira_test_fake_s3 import FakeS3Connector
 
-comptime _Opener = S3ScanFs[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _RT = PerCoreAsyncRuntime[NoopSink]
+comptime _Opener = S3ScanFs[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 # ---- the data: two files, the same bytes on disk and in the store ----------
@@ -128,7 +141,7 @@ def _write(dir: String, name: String, bytes: List[UInt8]) raises -> String:
     var path = dir + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -167,6 +180,7 @@ def _opener(mk: def () raises thin -> FakeS3Connector) raises -> _Opener:
     return _Opener(
         S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
         mk,
+        _reactor,
         HttpClientConfig.defaults(),
         _creds(),
         FixedClock(1790000000),
@@ -176,13 +190,13 @@ def _opener(mk: def () raises thin -> FakeS3Connector) raises -> _Opener:
 # ---- the context -----------------------------------------------------------
 
 
-def _file_schema(ctx: EngineContext, local_table: String) raises -> Schema:
+def _file_schema(ctx: SqlEngine, local_table: String) raises -> Schema:
     """The file schema the footer of a registered local table gave."""
     return ctx.catalog.table_of(local_table).source._parquet.value().schema()
 
 
 def _add_remote(
-    mut ctx: EngineContext,
+    mut ctx: SqlEngine,
     name: String,
     var keys: List[String],
     schema_of: String,
@@ -209,10 +223,10 @@ def _lake() -> FsDescriptorPod:
     return FsDescriptorPod.cloud(FS_SCHEME_S3, "lake", 0)
 
 
-def _context(name: String) raises -> EngineContext:
+def _context(name: String) raises -> SqlEngine:
     """Local tables local_a, local_b and local_ab (a directory of both
     files), and the remote table remote_a (lake's t/a.parquet)."""
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     var dir = test_tmpdir() + "/s3_" + name
     register_parquet(ctx, "local_a", _write(dir + "/a", "a.parquet", _bytes_a()))
     register_parquet(ctx, "local_b", _write(dir + "/b", "b.parquet", _bytes_b()))
@@ -235,11 +249,11 @@ def _ok(var out: SqlOutcome, sql: String) raises -> SqlOutcome:
     return out^
 
 
-def _local(mut ctx: EngineContext, sql: String) raises -> SqlOutcome:
+def _local(mut ctx: SqlEngine, sql: String) raises -> SqlOutcome:
     return _ok(run_sql(ctx, sql), sql)
 
 
-def _remote(mut ctx: EngineContext, sql: String) raises -> SqlOutcome:
+def _remote(mut ctx: SqlEngine, sql: String) raises -> SqlOutcome:
     return _ok(run_sql_with(ctx, sql, _opener(_mk_store)), sql)
 
 

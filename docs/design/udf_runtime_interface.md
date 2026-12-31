@@ -119,11 +119,11 @@ Decisions this document makes that go beyond the language rulings it implements:
 
 **Part of the data plane exists.**
 
-- Arrow C Data structs with release callbacks: `CArrowSchema` and `CArrowArray` (`src/arrow_ipc/c_data_interface.mojo:136`, `:234`), under an `FFI-BOUNDARY` header (`:1-25`). That exporter *borrows*: "Caller promises the Mojo-owned backing buffers outlive the consumer's reads", and its release never frees the buffer bytes (`:17-20`). It cannot back an array whose release runs after the call returns.
-- The C Stream interface, `CArrowArrayStream` (`src/arrow_ipc/c_data_stream.mojo:247`).
+- Arrow C Data structs with release callbacks: `CArrowSchema` and `CArrowArray` (`src/arrow_ipc/src/arrow_ipc/c_data_interface.mojo:136`, `:234`), under an `FFI-BOUNDARY` header (`:1-25`). That exporter *borrows*: "Caller promises the Mojo-owned backing buffers outlive the consumer's reads", and its release never frees the buffer bytes (`:17-20`). It cannot back an array whose release runs after the call returns.
+- The C Stream interface, `CArrowArrayStream` (`src/arrow_ipc/src/arrow_ipc/c_data_stream.mojo:247`).
   - Export makes no copy, and each exported column holds a shared reference on its buffer (`c_data_stream.mojo:402-424`). This is the model the UDF exporter reuses (§4.4).
   - Import copies: "buffers are COPIED" (`drain_record_batch_stream`, `:3007-3012`; `drain_c_abi_record_batch_stream`, `:3188-3205`).
-- Arrow IPC can decode from mapped memory without copying: `decode_record_batch_message_mmap` (`src/arrow_ipc/ipc_decoder_dispatch.mojo:4088`) and `borrow_from_mmap` (`src/byte_buffer/src/byte_buffer/shared_aligned_buffer.mojo:467`).
+- Arrow IPC can decode from mapped memory without copying: `decode_record_batch_message_mmap` (`src/arrow_ipc/src/arrow_ipc/ipc_decoder_dispatch.mojo:4088`) and `borrow_from_mmap` (`src/byte_buffer/src/byte_buffer/shared_aligned_buffer.mojo:467`).
 - Missing:
   - import of a foreign array without a copy, with validation of its layout;
   - the Arrow C Device structs;
@@ -606,7 +606,7 @@ The host serializes the calls on one frame and one groups object, in every mode;
 
 ### 4.4 Data, zero copy and ownership
 
-Every pointer that crosses the ABI has exactly one named owner. The Mojo binding states each owner in an `# FFI-BOUNDARY:` comment. It keeps every `UnsafePointer` private to the binding, and its public API takes and returns values (`docs/design/mojo_safety_and_idioms.md`).
+Every pointer that crosses the ABI has exactly one named owner. The Mojo binding states each owner in an `# FFI-BOUNDARY:` comment. It keeps every `Pointer` private to the binding, and its public API takes and returns values (`docs/design/mojo_safety_and_idioms.md`).
 
 | Object | Owner | Rule |
 |---|---|---|

@@ -68,7 +68,7 @@
 #       `TLS_OUTCOME_BLOCKED_ON_READ` and the ERROR lands on trip 2 ⇒ RED on
 #       the trip-count assertion.
 #
-# Pointer discipline: UnsafePointer use is confined to the socketpair / recv /
+# Pointer discipline: Pointer use is confined to the socketpair / recv /
 # s2n out-param FFI thunks (concrete or untracked origin AT the FFI boundary,
 # never crossing a non-FFI module) — the same carve-out as the two fixtures
 # whose harness this clones.
@@ -122,9 +122,9 @@ comptime _POST_DEPARTURE_PROBES: Int = 64
 
 def _socketpair() raises -> Tuple[Int32, Int32]:
     var sv = Array[Int32, 2](fill=Int32(-1))
-    var sv_ptr = UnsafePointer(to=sv).unsafe_origin_cast[
+    var sv_ptr = Pointer(to=sv).unsafe_origin_cast[
         MutUntrackedOrigin
-    ]().bitcast[Int32]()
+    ]().unsafe_bitcast[Int32]()
     var rc = external_call["socketpair", Int32](
         _AF_UNIX, _SOCK_STREAM, Int32(0), sv_ptr,
     )
@@ -221,9 +221,9 @@ def _drain_peer(peer_fd: Int32) raises -> Int:
     var buf = Array[UInt8, 4096](fill=UInt8(0))
     # SAFETY: `buf` is a stack local that outlives every `recv` below; the
     # pointer is handed to libc for the length of `buf` and goes no further.
-    var buf_ptr = UnsafePointer(to=buf).unsafe_origin_cast[
+    var buf_ptr = Pointer(to=buf).unsafe_origin_cast[
         MutUntrackedOrigin
-    ]().bitcast[UInt8]()
+    ]().unsafe_bitcast[UInt8]()
     var total = 0
     while True:
         var n = external_call["recv", Int64](
@@ -335,7 +335,7 @@ def test_s2n_negotiate_answers_departed_peer_with_blocked_status() raises:
             # external_call writes it once before returning and we read it
             # immediately. `raw` is the live s2n connection, alive for the call.
             var blocked_local = Int32(0)
-            var blocked_ptr = UnsafePointer(to=blocked_local).unsafe_mut_cast[
+            var blocked_ptr = Pointer(to=blocked_local).unsafe_mut_cast[
                 False
             ]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
             var rc = s2n_negotiate(raw, blocked_ptr)

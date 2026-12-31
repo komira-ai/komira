@@ -59,6 +59,8 @@
 from std.sys.info import CompilationTarget
 from std.ffi import external_call
 from std.testing import assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from clock import now_ns
 
@@ -77,6 +79,8 @@ from http_core.transport.kernel_tcp import TcpIoStream
 from gcp_firestore.firestore_client import FirestoreClient
 from gcp_firestore.firestore_endpoint import FirestoreEndpoint
 from gcp_firestore.firestore_value import FsValue
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 # socketpair(2) constants (Linux + Darwin agree on these values).
@@ -105,14 +109,14 @@ comptime _MUST_HAVE_WAITED_AT_LEAST_US: Int = 1_000_000  # 1s
 def _socketpair() -> SIMD[DType.int32, 2]:
     """libc socketpair(2): connected AF_UNIX SOCK_STREAM pair, (a_fd, b_fd).
     SAFETY: stack-local SIMD pair; libc writes 2 int32 into it; never escapes —
-    the UnsafePointer is confined to this FFI thunk per the encapsulation
+    the Pointer is confined to this FFI thunk per the encapsulation
     rule."""
     var fds = SIMD[DType.int32, 2](-1, -1)
     var rc = external_call["socketpair", Int32](
         _AF_UNIX,
         _SOCK_STREAM,
         Int32(0),
-        UnsafePointer(to=fds).bitcast[UInt8](),
+        Pointer(to=fds).unsafe_bitcast[UInt8](),
     )
     if rc < 0:
         return SIMD[DType.int32, 2](-1, -1)
@@ -264,10 +268,12 @@ def test_a_read_is_bound_by_its_authored_deadline() raises:
     # h1 has no handshake: the peer simply never sends a response head.
     var client = _client(client_fd)
 
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t0 = now_ns()
     var raised = False
     try:
-        _ = client.get_document(String("c"), String("d"))
+        _ = client.get_document[_RT](reactor, String("c"), String("d"))
     except e:
         _ = e
         raised = True
@@ -294,10 +300,13 @@ def test_a_write_is_bound_by_the_same_authored_deadline() raises:
     _set_nonblocking(client_fd)
     var client = _client(client_fd)
 
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var t0 = now_ns()
     var raised = False
     try:
-        _ = client.create_if_absent(
+        _ = client.create_if_absent[_RT](
+            reactor,
             String("c"), String("d"), FsValue.map_of(List[String](), List[FsValue]())
         )
     except e:

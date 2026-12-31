@@ -41,7 +41,7 @@
 #      cross-core step needs no rewrite.
 #
 # ── ENCAPSULATION ───────────────────────────────────────────────────────────
-# ZERO UnsafePointer in any public signature. ZERO wildcard origin. ZERO
+# ZERO Pointer in any public signature. ZERO wildcard origin. ZERO
 # unsafe_from_address. The reactor is threaded per-call as `mut reactor: RH`, a
 # `ReactorHandle` (never stored as a field — no borrow held across the worker
 # loop).
@@ -66,6 +66,7 @@ from async_rt.ops.waker_sink import WakerSink
 from async_rt.reactor.completion_queue import Completion
 from async_rt.reactor.reactor import Reactor
 from async_rt.reactor.reactor_handle import ReactorHandle
+from async_rt.reactor.socket_io import msg_dontwait
 from async_rt.runtime.parked_morsel_slab import ParkedMorselSlab
 
 from containers.slab import Slab
@@ -290,7 +291,7 @@ struct PollPgRead(Movable, Deinitable):
       take_result()         — move the drained bytes out (caller checks
                               is_ready()).
 
-    ENCAPSULATION: no UnsafePointer in any signature; the fd is a plain Int32;
+    ENCAPSULATION: no Pointer in any signature; the fd is a plain Int32;
     the reactor is threaded per-call. destroy-recreate: `_result` is a plain List[UInt8]
     field on a stack/heap value, never in a byte-slab.
     """
@@ -366,17 +367,19 @@ struct PollPgRead(Movable, Deinitable):
         retain the pointer. No pointer crosses any module boundary."""
         from std.ffi import external_call
 
-        # MSG_DONTWAIT = 0x40 on Linux: a non-blocking recv regardless of the
-        # socket's blocking mode (a socketpair is blocking by default).
-        var msg_dontwait: Int32 = Int32(0x40)
-        var guard = 0
-        while len(self._result) < self._want_bytes and guard < 1_000_000:
+        # MSG_DONTWAIT makes the recv non-blocking whatever the socket's mode
+        # (a socketpair is blocking). Its value differs by OS (0x40 on Linux,
+        # 0x80 on macOS, where 0x40 is MSG_WAITALL and would block until
+        # every byte asked for has come), so it comes from `msg_dontwait`.
+        var flags = msg_dontwait()
+        var `guard` = 0
+        while len(self._result) < self._want_bytes and `guard` < 1_000_000:
             var scratch = Array[UInt8, 4096](fill=UInt8(0))
             var want = self._want_bytes - len(self._result)
             if want > 4096:
                 want = 4096
             var got = external_call["recv", Int](
-                self._fd, scratch.unsafe_ptr(), UInt(want), msg_dontwait,
+                self._fd, scratch.unsafe_ptr(), UInt(want), flags,
             )
             if got > 0:
                 for i in range(Int(got)):
@@ -393,7 +396,7 @@ struct PollPgRead(Movable, Deinitable):
                 # path EWOULDBLOCK-only.
                 self._state = PG_READ_PENDING
                 return
-            guard += 1
+            `guard` += 1
         if len(self._result) >= self._want_bytes:
             self._state = PG_READ_READY
 
@@ -544,7 +547,7 @@ struct SuspendedFrame[H: SuspendableHandler](Movable, Deinitable):
     var _request_id: Int64
 
     def __init__(out self, var sm: Self.H, request_id: Int64):
-        self._sm = OwnedPointer[Self.H](value=sm^)
+        self._sm = OwnedPointer[Self.H](sm^)
         self._parked_op_id = Int64(0)
         self._request_id = request_id
 
@@ -830,9 +833,9 @@ struct SuspendableHandlerDriver[
         reactor for any completion, resume the matching frame. Uses a blocking
         poll (timeout_us=-1): there IS at least one parked frame so a completion
         WILL arrive."""
-        var guard = 0
-        while self._parked.len() > 0 and guard < 1_000_000:
+        var `guard` = 0
+        while self._parked.len() > 0 and `guard` < 1_000_000:
             var completions = reactor.poll_completions(Int32(-1))
             for ci in range(len(completions)):
                 self.resume(completions[ci].op_id, reactor)
-            guard += 1
+            `guard` += 1

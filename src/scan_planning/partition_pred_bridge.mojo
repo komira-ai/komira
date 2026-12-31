@@ -27,7 +27,7 @@
 #   * `col` / `arrow_type` copy verbatim.
 #
 # Pointer discipline: pure value functions;
-# no UnsafePointer in any signature; no pointer crosses a module boundary.
+# no Pointer in any signature; no pointer crosses a module boundary.
 # =============================================================================
 
 from plan_expr.partition_pred_pod import (

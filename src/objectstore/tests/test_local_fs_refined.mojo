@@ -204,14 +204,14 @@ def test_io_failures_are_not_store_answers() raises:
     var store = LocalFsConditionalStore(root.copy())
     _ = LocalFsConditionalStore(root + "/d")  # the directory `<root>/d`
     var msg = get_error(store, "d")
-    assert_true(msg.find("EISDIR") >= 0, msg)
+    assert_true(msg.find("EISDIR").or_else(-1) >= 0, msg)
     assert_equal(Int(StoreError.kind_of(msg)), 0)
     msg = String("")
     try:
         store.delete_if_match(Path.parse("d"), String('"x"'))
     except e:
         msg = String(e)
-    assert_true(msg.find("EISDIR") >= 0, msg)
+    assert_true(msg.find("EISDIR").or_else(-1) >= 0, msg)
     assert_equal(Int(StoreError.kind_of(msg)), 0)
     var body = Body(bytes_of(2))
     msg = String("")
@@ -219,7 +219,7 @@ def test_io_failures_are_not_store_answers() raises:
         _ = store.put_stream(Path.parse("d"), WritePrecondition.none(), 2, body)
     except e:
         msg = String(e)
-    assert_true(msg.find("rename") >= 0, msg)
+    assert_true(msg.find("rename").or_else(-1) >= 0, msg)
     assert_equal(Int(StoreError.kind_of(msg)), 0)
     assert_equal(put_kind(store, "d", WritePrecondition.if_none_match_star()), Int(STORE_ERR_ALREADY_EXISTS))
     assert_equal(len(_list_dir_fnames(root + "/%staging")), 0)

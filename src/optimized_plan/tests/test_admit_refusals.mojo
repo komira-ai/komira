@@ -13,7 +13,7 @@
 #   A raw logical plan is refused
 #   test_raw_envelope_is_refused_by_its_format_version: the bytes of
 #     `plan_to_bytes` (a `WirePlanEnvelope`, format_version 4) are refused
-#     OPTIMIZED_PLAN_VERSION_UNSUPPORTED naming the accepted set {1}.
+#     OPTIMIZED_PLAN_VERSION_UNSUPPORTED naming the accepted set {1, 2}.
 #   test_a_body_that_is_a_raw_envelope_is_refused: an OptimizedPlan whose body
 #     is a raw envelope is OPTIMIZED_PLAN_BODY_MALFORMED (its field 1 is a
 #     varint, not the plan).
@@ -213,7 +213,7 @@ def test_raw_envelope_is_refused_by_its_format_version() raises:
     var raw = plan_to_bytes(_scan("/d/l.parquet", "a", "b"))
     assert_equal(
         _refusal(raw^),
-        OPTIMIZED_PLAN_VERSION_UNSUPPORTED + ": format_version 4 is not in this reader's accepted set {1}",
+        OPTIMIZED_PLAN_VERSION_UNSUPPORTED + ": format_version 4 is not in this reader's accepted set {1, 2}",
     )
 
 
@@ -263,7 +263,7 @@ def test_declared_runtimes_are_refused() raises:
     assert_equal(
         m,
         OPTIMIZED_FIELD_UNSUPPORTED
-        + ": needs names 1 runtimes; format_version 1 of this reader carries no UDF, so no runtime",
+        + ": needs names 1 runtimes; format_versions 1 and 2 of this reader carry no UDF, so no runtime",
     )
 
 
@@ -390,10 +390,10 @@ def test_a_changed_body_byte_is_refused() raises:
 
 def test_digest_covers_the_header_fields() raises:
     var body = _good_body()
-    var write = WireWriteTarget(WriteFormat(1), WriteCompression(3), List[String](), 1, Optional(String("out/")), None)
+    var write = WireWriteTarget(WriteFormat(1), WriteCompression(3), List[String](), None, 1, Optional(String("out/")), None)
     var sealed = _sealed(body, _needs(), Optional(write^))
     var tampered = sealed.copy()
-    tampered.write_target = Optional(WireWriteTarget(WriteFormat(1), WriteCompression(3), List[String](), 1, Optional(String("other/")), None))
+    tampered.write_target = Optional(WireWriteTarget(WriteFormat(1), WriteCompression(3), List[String](), None, 1, Optional(String("other/")), None))
     var want = optimized_plan_digest(Span(body), tampered)
     assert_equal(
         _refusal(encode_canonical(tampered)),
@@ -403,7 +403,7 @@ def test_digest_covers_the_header_fields() raises:
     var scoped = _sealed(body, _needs())
     scoped.needs = Optional(DeclaredNeeds([], [String("orders")], False, []))
     assert_true(_refusal(encode_canonical(scoped)).startswith(OPTIMIZED_PLAN_DIGEST_MISMATCH))
-    var untouched = _sealed(body, _needs(), Optional(WireWriteTarget(WriteFormat(1), WriteCompression(3), List[String](), 1, Optional(String("out/")), None)))
+    var untouched = _sealed(body, _needs(), Optional(WireWriteTarget(WriteFormat(1), WriteCompression(3), List[String](), None, 1, Optional(String("out/")), None)))
     var admitted = admit_optimized_plan(encode_canonical(untouched), _no_revocations())
     assert_equal(admitted.header.write_target.value().path.value(), "out/")
 
@@ -414,7 +414,7 @@ def test_needs_unbounded_must_match_the_body() raises:
     assert_equal(
         m,
         OPTIMIZED_NEEDS_UNBOUNDED_MISMATCH
-        + ": needs.unbounded is True, and format_version 1 bodies hold only bounded scans, so the header must say false",
+        + ": needs.unbounded is True, and format_version 1 and 2 bodies hold only bounded scans, so the header must say false",
     )
 
 

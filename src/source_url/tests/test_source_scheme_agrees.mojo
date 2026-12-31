@@ -15,6 +15,7 @@
 from std.testing import assert_equal, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.runtime import PerCoreAsyncRuntime
 from aws_core import ProcessCredsSource, StaticCredsSource, SystemAwsClock
 from azure_blob import AzureFs
 from fs.local_fs import LocalFs
@@ -37,8 +38,8 @@ def test_local() raises:
 
 
 def test_s3() raises:
-    comptime prod = S3Fs[KernelSchemeConnector, ProcessCredsSource, SystemAwsClock].SCHEME
-    comptime scripted = S3Fs[ScriptedConnector, StaticCredsSource, SystemAwsClock].SCHEME
+    comptime prod = S3Fs[PerCoreAsyncRuntime[NoopSink], KernelSchemeConnector, ProcessCredsSource, SystemAwsClock].SCHEME
+    comptime scripted = S3Fs[PerCoreAsyncRuntime[NoopSink], ScriptedConnector, StaticCredsSource, SystemAwsClock].SCHEME
     assert_equal(source_scheme_for_url("s3://lake/a.parquet"), prod)
     assert_equal(source_scheme_for_url("s3a://lake/a.parquet"), prod)
     assert_equal(scripted, prod)
@@ -51,14 +52,14 @@ def test_gcs() raises:
 
 
 def test_azure() raises:
-    comptime prod = AzureFs[KernelSchemeConnector].SCHEME
+    comptime prod = AzureFs[PerCoreAsyncRuntime[NoopSink], KernelSchemeConnector].SCHEME
     assert_equal(source_scheme_for_url("az://lake/a.parquet"), prod)
     assert_equal(source_scheme_for_url("abfs://lake/a.parquet"), prod)
     assert_equal(source_scheme_for_url("abfss://lake@myacct.dfs.core.windows.net/a"), prod)
     assert_equal(
         source_scheme_for_url("https://myacct.blob.core.windows.net/lake/a.parquet"), prod
     )
-    assert_equal(AzureFs[ScriptedConnector].SCHEME, prod)
+    assert_equal(AzureFs[PerCoreAsyncRuntime[NoopSink], ScriptedConnector].SCHEME, prod)
 
 
 def test_the_codes_are_distinct_wire_codes() raises:
@@ -68,9 +69,9 @@ def test_the_codes_are_distinct_wire_codes() raises:
     assert_equal(Int(FS_SCHEME_AZURE), 3)
     var codes: List[UInt8] = [
         LocalFs[NoopSink].SCHEME,
-        S3Fs[KernelSchemeConnector, ProcessCredsSource, SystemAwsClock].SCHEME,
+        S3Fs[PerCoreAsyncRuntime[NoopSink], KernelSchemeConnector, ProcessCredsSource, SystemAwsClock].SCHEME,
         GcsFs[FakeGcsStorageBackend].SCHEME,
-        AzureFs[KernelSchemeConnector].SCHEME,
+        AzureFs[PerCoreAsyncRuntime[NoopSink], KernelSchemeConnector].SCHEME,
     ]
     for i in range(len(codes)):
         for j in range(i + 1, len(codes)):

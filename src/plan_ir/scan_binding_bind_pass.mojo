@@ -203,11 +203,13 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_ir.logical_plan import (
@@ -601,6 +603,12 @@ def bind_expr_inmem_payloads(
         return bind_expr_inmem_payloads(
             registry, expr._date_add.value().child[]
         )
+    if tag == EXPR_ZONE_CONVERT:
+        if not expr._zone_convert:
+            return 0
+        return bind_expr_inmem_payloads(
+            registry, expr._zone_convert.value().child[]
+        )
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:
             return 0
@@ -640,6 +648,16 @@ def bind_expr_inmem_payloads(
         return bind_expr_inmem_payloads(
             registry, expr._udf_call.value().child[]
         )
+    if tag == EXPR_ROW_SAMPLE:
+        # One child (KEY, IN_RANGE) or two (MIX); every one is walked.
+        if not expr._row_sample:
+            return 0
+        var sample_bound = 0
+        for i in range(expr.row_sample_num_children()):
+            sample_bound += bind_expr_inmem_payloads(
+                registry, expr._row_sample.value().children[i]
+            )
+        return sample_bound
     if tag == EXPR_UDF_APPLY:
         # N children, the call's arguments, all ordinary expressions.
         if not expr._udf_apply:

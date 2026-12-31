@@ -162,7 +162,7 @@ def _load_goldens() raises -> Goldens:
         start = i + 1
         if line.byte_length() == 0 or line.startswith("#"):
             continue
-        var sp = line.find(" ")
+        var sp = line.find(" ").or_else(-1)
         if sp <= 0:
             raise Error("chat golden: a line without `<name> <json>`: " + line)
         g.names.append(String(line[byte=0:sp]))
@@ -553,7 +553,7 @@ def test_every_message_has_a_golden_and_a_corpus_field() raises:
 def test_protoc_accepted_the_corpus() raises:
     var report = _read(_PROTOC_REPORT)
     assert_true(
-        report.find("\nPASS corpus komira.chat.v1.corpus.ChatCorpus: ") >= 0,
+        report.find("\nPASS corpus komira.chat.v1.corpus.ChatCorpus: ").or_else(-1) >= 0,
         "protoc's corpus check report: " + report,
     )
 

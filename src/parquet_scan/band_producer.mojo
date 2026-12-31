@@ -39,7 +39,7 @@
 
 from atomic_alias import AtomicI64
 from std.builtin.swap import swap
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.arrow_types import ArrowType
 from arrow.band_view import BandView
@@ -375,7 +375,7 @@ struct _BandAggTask[FS: FileSystem, SINK: BandSink](Segment):
         # with the same parameters on both, and the pool monomorphizes the
         # pair together, so `state` is a `_BandAggState[Self.FS, Self.SINK]`.
         # The pointer is to the whole state and stays in this call.
-        var sp = UnsafePointer(to=state).bitcast[_BandAggState[Self.FS, Self.SINK]]()
+        var sp = Pointer(to=state).unsafe_bitcast[_BandAggState[Self.FS, Self.SINK]]()
         var wid = Int(task_id)
         sp[].worker_locals[wid] = Optional[Self.SINK.WorkerLocal](sp[].sink.init_worker_state())
         ref local = sp[].worker_locals[wid].value()

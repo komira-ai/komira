@@ -153,9 +153,9 @@ def _open_for_read(path: String) raises -> Optional[_OpenFile]:
     # locals the shim writes through during this synchronous call only.
     var rc = external_call["komira_objstore_open_for_read", Int32](
         p.as_c_string_span().ptr(),
-        UnsafePointer(to=fd),
-        UnsafePointer(to=size),
-        UnsafePointer(to=stage),
+        Pointer(to=fd),
+        Pointer(to=size),
+        Pointer(to=stage),
     )
     if rc != 0:
         if stage == _STAGE_OPEN and rc == _enoent():
@@ -171,7 +171,7 @@ def _read_some[o: Origin[mut=True]](fd: Int32, buf: Span[UInt8, o], path: String
     # synchronous call; the shim writes at most `len(buf)` bytes into it and
     # `got` is a local out-param. C keeps neither pointer.
     var rc = external_call["komira_objstore_read_some", Int32](
-        fd, buf.unsafe_ptr(), Int64(len(buf)), UnsafePointer(to=got)
+        fd, buf.unsafe_ptr(), Int64(len(buf)), Pointer(to=got)
     )
     if rc != 0:
         raise _io_error(path, _STAGE_READ, rc)

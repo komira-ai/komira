@@ -16,9 +16,9 @@
 # directory; a spill directory that cannot be made fails the spilling plan at
 # execute and the context runs the next plan.
 #
-# Each plan is bound from SQL on an authoring context (`plan_from_sql`, which
-# is not the SQL door) and run by `run_plan` on a second context, built with the
-# options under test, that has no table registered. The expected answers are
+# Each plan is bound from SQL against a catalog and footer reader this file
+# owns (`plan_from_sql`, which is not the SQL door) and run by `run_plan` on a
+# context, built with the options under test, that has no table registered. The expected answers are
 # computed in this file from the row formulas, never from the engine.
 #
 # What each test proves:
@@ -70,6 +70,7 @@ from arrow.schema import (
     SchemaBuilder,
 )
 from bench_corpus.catalog import find_query
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
@@ -90,7 +91,6 @@ from pipeline_exec.tpch_q6 import (
 from plan_ir.logical_plan import LogicalPlan
 from runtime_paths import test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
-from sdk_exec.engine_catalog import register_parquet
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import (
@@ -98,7 +98,9 @@ from sdk_exec.engine_plan import (
     SqlOutcome,
     run_plan,
 )
+from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
+from sql_parquet_catalog.catalog_tables import register_parquet_table
 
 comptime GROUPS = 60_000
 comptime ROWS = 2 * GROUPS
@@ -116,14 +118,25 @@ def _q6() raises -> String:
     return find_query(String("tpch/q6")).text
 
 
-def _plan(ctx: EngineContext, sql: String) raises -> LogicalPlan:
-    return plan_from_sql(sql, ctx.catalog, ctx.footers)
+struct _Authoring(Movable):
+    """The catalog and footer reader the plans of a test are bound against."""
+
+    var catalog: SqlCatalog
+    var footers: ParquetFooters
+
+    def __init__(out self):
+        self.catalog = SqlCatalog()
+        self.footers = ParquetFooters()
+
+
+def _plan(authoring: _Authoring, sql: String) raises -> LogicalPlan:
+    return plan_from_sql(sql, authoring.catalog, authoring.footers)
 
 
 def _write_bytes(path: String, bytes: List[UInt8]) raises:
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 def _write_lineitem(name: String, ref t: LineitemTable) raises -> String:
@@ -155,10 +168,10 @@ def _revenue(ref t: LineitemTable) -> Int:
     return sum
 
 
-def _authoring(path: String) raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    register_parquet(ctx, "lineitem", path)
-    return ctx^
+def _authoring(path: String) raises -> _Authoring:
+    var a = _Authoring()
+    register_parquet_table(a.catalog, "lineitem", path, a.footers)
+    return a^
 
 
 def _expect_revenue(ref outcome: SqlOutcome, want: Int) raises:
@@ -264,7 +277,7 @@ def test_a_tiny_memory_budget_is_refused_at_execute() raises:
     var out = run_plan(ctx, _plan(authoring, _q6()))
     assert_false(out.ok(), "Q6 fit a budget of one byte")
     assert_equal(out.refusal.value().step, String(STEP_EXECUTE))
-    assert_true(out.refusal.value().reason.find("was denied") >= 0)
+    assert_true(out.refusal.value().reason.find("was denied").or_else(-1) >= 0)
     assert_true(
         out.refusal.value().reason.startswith(
             "[Processor] MEMORY_BUDGET_EXCEEDED: "
@@ -361,10 +374,10 @@ def _table_path(name: String) raises -> String:
     return path^
 
 
-def _authoring_t(name: String) raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    register_parquet(ctx, "t", _table_path(name))
-    return ctx^
+def _authoring_t(name: String) raises -> _Authoring:
+    var a = _Authoring()
+    register_parquet_table(a.catalog, "t", _table_path(name), a.footers)
+    return a^
 
 
 def _spill_context(
@@ -475,11 +488,11 @@ def test_the_same_budget_without_a_spill_directory_is_refused_at_execute() raise
     assert_true(
         out.refusal.value().reason.find(
             "the grouped aggregation sink of segment"
-        )
+        ).or_else(-1)
         >= 0,
         out.refusal.value().reason,
     )
-    assert_true(out.refusal.value().reason.find("was denied") >= 0)
+    assert_true(out.refusal.value().reason.find("was denied").or_else(-1) >= 0)
     assert_true(
         out.refusal.value().reason.startswith(
             "[Processor] MEMORY_BUDGET_EXCEEDED: "
@@ -510,7 +523,7 @@ def test_a_spill_directory_that_cannot_be_made_fails_the_plan_at_execute() raise
     var file = test_tmpdir() + "/run_plan_context_spill_a_file"
     var fh = open(file, "w")
     fh.write("not a directory")
-    fh.close()
+    fh^.close()
     var ctx = _spill_context(1, BUDGET, file + "/spill")
     var out = run_plan(ctx, _plan(authoring, GROUP_QUERY))
     assert_true(out.refusal, "a spill under a regular file succeeded")

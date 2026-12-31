@@ -31,7 +31,9 @@ it is given, retries as botocore's standard mode does (EC2's
 `RequestLimitExceeded` throttle included), and returns the decoded result or
 raises `EC2.<Operation> failed: HTTP <status> <code> <message>`. When a
 `RunInstances` caller leaves `ClientToken` unset, the client fills it with a
-fresh UUID once per call, so a retried launch does not launch twice.
+fresh UUID once per call, so a retried launch does not launch twice. Each
+call takes the caller's runtime type and its reactor:
+`client.describe_instances[Rt](input, rt.reactor())`.
 
 One departure from botocore: a 200 with an empty body parses as a result
 with no members set. The package reads no environment variable and no
@@ -321,10 +323,15 @@ memory. A real program passes a connector that dials the network instead.
 
 ```mojo module
 from std.testing import assert_equal, assert_raises
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource
 from aws_ec2.aws_ec2 import EC2Client, EC2DescribeInstancesRequest, EC2EndpointConfig, EC2TerminateInstancesRequest
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
+
+comptime Rt = BlockingRuntime[NoopSink]
 
 
 def _answer(status: Int, reason: String, body: String) -> ScriptedStream:
@@ -380,8 +387,9 @@ def _ec2(mk: def () raises thin -> ScriptedConnector) raises -> EC2Client[Script
 
 
 def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _ec2(_running_answer)
-    var out = client.describe_instances(EC2DescribeInstancesRequest())
+    var out = client.describe_instances[Rt](EC2DescribeInstancesRequest(), rt.reactor())
     var instances = out.reservations.value()[0].instances.value().copy()
     assert_equal(instances[0].instance_id.value(), "i-0123456789abcdef0")
     assert_equal(instances[0].state.value().name.value(), "running")
@@ -389,5 +397,5 @@ def main() raises:
     var missing = _ec2(_missing_answer)
     var ids: List[String] = ["i-0fedcba9876543210"]
     with assert_raises(contains="EC2.TerminateInstances failed: HTTP 400 InvalidInstanceID.NotFound"):
-        _ = missing.terminate_instances(EC2TerminateInstancesRequest(ids^))
+        _ = missing.terminate_instances[Rt](EC2TerminateInstancesRequest(ids^), rt.reactor())
 ```

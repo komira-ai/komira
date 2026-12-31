@@ -78,7 +78,7 @@ The golden (`src/so/abi/komira.tsv`) holds both.
   is partly built, and libkomira does not call that library.
 - **EXISTS** The Arrow C stream exporter
   `arrow_ipc.build_record_batch_stream(batches, schema, out_stream)`
-  (`src/arrow_ipc/c_data_stream.mojo`).
+  (`src/arrow_ipc/src/arrow_ipc/c_data_stream.mojo`).
   - It fills a caller-allocated `CArrowArrayStream` and takes ownership of the
     batches.
   - The exported arrays share column buffers by reference count, so the arrays
@@ -134,7 +134,7 @@ int32_t komira_plan_stream(komira_handle ctx, const uint8_t *plan,
 **PROPOSED, golden tool.** `ArrowStream` is a new named type in the golden's type
 map.
 - It is declared in `_c_abi.mojo` as
-  `comptime ArrowStream = UnsafePointer[CArrowArrayStream, ...]`, and spelt
+  `comptime ArrowStream = Pointer[CArrowArrayStream, ...]`, and spelt
   `struct ArrowArrayStream *` in the header. This is the way `CStr` and
   `ConstBytes` are handled today.
 - The header defines `ArrowSchema`, `ArrowArray` and `ArrowArrayStream` exactly as

@@ -20,7 +20,7 @@
 # parameter), NOT via a ref-return through self.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 # =============================================================================
@@ -72,7 +72,9 @@ struct ClientRequest[B: RequestBody = EmptyBody](
       url           — for log lines, Host header injection, and the
                       writer's request-target.
       headers       — caller-supplied headers (Host / Content-Length /
-                      User-Agent injected by the writer if absent).
+                      User-Agent injected by the writer if absent; no
+                      User-Agent when the config's `default_user_agent`
+                      is `None`).
       request_bytes — pre-serialized request head + body, ready for the
                       state machine to drain.
       body          — Optional[B] body conformer. For buffered

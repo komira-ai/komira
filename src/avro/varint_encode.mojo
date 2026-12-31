@@ -16,7 +16,7 @@
 #   - union tag             : a `long` zigzag of the selected branch index.
 #
 # Encapsulation: every writer appends into a borrowed `mut List[UInt8]` output
-# buffer (the canonical owned byte sink). No UnsafePointer crosses any module
+# buffer (the canonical owned byte sink). No Pointer crosses any module
 # boundary. The encoders are free functions (like the OcfHeader `_read_long`
 # named-result discipline) — a
 # cursor struct buys nothing on the write side because a `List[UInt8]` already

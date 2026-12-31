@@ -43,7 +43,7 @@ Parquet files, so they cannot run until the middle exists.
 | Step | State on `main` | This document |
 |---|---|---|
 | Parse | `sql`: `tokenize`, `parse_sql`, `SqlCatalog` | none |
-| Bind | open draft, komira#1216: `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` holding a `LogicalPlan`; footers come from a caller-supplied `SqlParquetFooters` | the caller (§6.2) |
+| Bind | open draft, komira#1216: `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` holding a `LogicalPlan`; footers come from a caller-supplied `ParquetFooterReader` | the caller (§6.2) |
 | Optimize | `optimizer.optimizer_driver.optimize` | called, not changed (§6.1) |
 | **Lower** | `physical_plan` holds the IR (`SegmentDescPod`, version 25); `lowering_rules` holds one rule (`derive_payload_narrow`); `engine_runtime.record_segment_morsel_rows` sizes morsels; **no function produces segments from a plan** | §2, new `lowering` |
 | **Drive** | `morsel` holds the source, operator and sink traits and `PipelineExecution`; `engine_runtime` holds the segment execution context; `async_api.ParallelDispatch` holds the fork-join surface; **no function runs a segment** | §3, new `pipeline_exec` |
@@ -511,7 +511,7 @@ and not a parallel API. A SQL plan has N operators and a sink chosen at run time
 concrete types in a type. It uses **closed variants**: a struct per role (`SourceVariant`, `OpVariant`, `PipelineSink`) that holds exactly one of a fixed, compile-time list of
 concrete types and a `UInt8` tag, and implements the trait by testing the tag and calling the member. The cost is one
 tag test per morsel per role, which is the same order as the virtual call it replaces and well below the cost of the
-morsel's work. There is no function-pointer table, no erased box, no `UnsafePointer` in a signature and no
+morsel's work. There is no function-pointer table, no erased box, no `Pointer` in a signature and no
 `MutExternalOrigin`. How a variant holds its member (the standard library's `Variant`, or one `Optional` per member
 with the tag as the discriminator) is an implementation choice for the Mojo review; either keeps the pointer rules.
 
@@ -749,11 +749,11 @@ merged has no row in the capability table, and a plan that needs it is refused a
 
 - A sink owns its per-worker (or per-grain) states in a slab the driver or the sink creates before the workers start,
   indexed by worker id; `consume` takes `self` and writes only the caller's slot, and anything shared is atomic. This is
-  the shape the traits of `morsel` document. Those traits hold the slab behind an `UnsafePointer`; that pointer
+  the shape the traits of `morsel` document. Those traits hold the slab behind a `Pointer`; that pointer
   stays private to the sink's module under a `# SAFETY:` comment, and no signature of either package exposes it.
 - No partial move through a pointer: a state is taken out with `Optional.take()`, `OwnedPointer.into_inner()`, `swap` or
   `List.pop()`, and the slab is emptied explicitly after `combine`.
-- No public function of either package takes or returns an `UnsafePointer`. A concrete-origin pointer inside a kernel
+- No public function of either package takes or returns a `Pointer`. A concrete-origin pointer inside a kernel
   body carries a `# SAFETY:` comment. FFI stays in the module that owns the foreign resource.
 - Nothing in the packages uses `MutAnyOrigin`, `ImmutAnyOrigin` or `MutExternalOrigin`.
 - `MemoryReservation` is a plain tally (`mut self`), not an atomic. A sink calls `try_grow` at morsel boundaries, on
@@ -853,7 +853,7 @@ first rejects.
 ### 6.2 `read_parquet` and the footer reader
 
 `read_parquet('path')` binds off the file's own footer, as `sql_tvf_bind` documents. The binder takes that footer
-through the `SqlParquetFooters` trait, which a caller implements (`footer_schema(path)`, `column_null_count(path,
+through the `ParquetFooterReader` trait (`file_binding`), which a caller implements (`footer_schema(path)`, `column_null_count(path,
 column)`, `parquet_relation(path, hive_partitioning)`). The engine supplies one, `ParquetFooters`. It lives in `parquet_footers`, a package of its own, because `EngineContext` (which would hold it in `sdk_exec`) is not written yet; the context will hold the package's `FooterCache`:
 
 - `footer_schema` reads the footer of one file through the `FooterCache` (a glob is refused by name there). The cache is `parquet_footers`' own, which never

@@ -473,7 +473,7 @@ struct ResumableColumnCursor(Movable, Deinitable):
         # SAFETY: `dst`'s length holds `dst_offset + slots` Int32 slots
         # (checked above); `dv` borrows `dst` for the rest of this call.
         var codes_out = Span[Int32, dv.origin](
-            unsafe_ptr=dv._unsafe_ptr().bitcast[Int32]() + dst_offset,
+            unsafe_ptr=dv._unsafe_ptr().unsafe_bitcast[Int32]() + dst_offset,
             length=slots,
         )
         var written = 0

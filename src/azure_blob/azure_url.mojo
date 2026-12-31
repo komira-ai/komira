@@ -21,6 +21,10 @@
 # URL cannot send the caller's credential to a host the configuration does
 # not name.
 #
+# THE RUNTIME. `azure_fs_for` and `azure_prod_fs` are generic over the
+# caller's runtime `RT` and take the factory of its reactor: the AzureFs
+# drives its requests on that reactor and picks no runtime of its own.
+#
 # THE URLS `parse_azure_url` accepts (each scheme compared ASCII
 # case-insensitively, RFC 3986 section 3.1):
 #
@@ -58,9 +62,11 @@
 # emulator), and so is any query or fragment: a SAS token is a credential,
 # not part of the URL, and the refusal does not echo it.
 #
-# No UnsafePointer, no wildcard origin.
+# No Pointer, no wildcard origin.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.scheme_connector import (
     KernelSchemeConnector,
     kernel_plain_scheme_connector,
@@ -176,7 +182,7 @@ def _account_of_host(host: String, allow_dfs: Bool) raises -> String:
     `allow_dfs`, `<account>.dfs.core.windows.net`), compared
     case-insensitively."""
     var h = _ascii_lower(host)
-    var dot = h.find(".")
+    var dot = h.find(".").or_else(-1)
     var svc = String("")
     # The first dot must come before the suffix: on the bare service host
     # (`blob.core.windows.net`) it is the suffix's own, and there is no
@@ -297,7 +303,7 @@ def _percent_decode_path(path: String, url: String) raises -> String:
 
 def _split_first(s: String) -> Tuple[String, String]:
     """`s` split at its first `/`: (before, after), after "" when none."""
-    var at = s.find("/")
+    var at = s.find("/").or_else(-1)
     if at < 0:
         return (s, String(""))
     return (_slice(s, 0, at), _slice(s, at + 1, s.byte_length()))
@@ -307,12 +313,12 @@ def parse_azure_url(url: String) raises -> AzureUrl:
     """The account, container, path and endpoint `url` names (module
     header for the accepted forms). Raises `azure_url: ...` naming the
     form expected for anything else; see the header for each refusal."""
-    if url.find("?") >= 0 or url.find("#") >= 0:
+    if url.find("?").or_else(-1) >= 0 or url.find("#").or_else(-1) >= 0:
         raise Error(
             "azure_url: an Azure URL must not carry a query or fragment"
             " (a SAS token is a credential, not part of the URL)"
         )
-    var sep = url.find("://")
+    var sep = url.find("://").or_else(-1)
     var scheme = String("")
     if sep > 0:
         scheme = _ascii_lower(_slice(url, 0, sep))
@@ -329,7 +335,7 @@ def parse_azure_url(url: String) raises -> AzureUrl:
     var endpoint = String("")
     var path_style = False
     if scheme == "az" or scheme == "abfs" or scheme == "abfss":
-        var at = authority.find("@")
+        var at = authority.find("@").or_else(-1)
         if at >= 0:
             container = _slice(authority, 0, at)
             account = _account_of_host(
@@ -339,7 +345,7 @@ def parse_azure_url(url: String) raises -> AzureUrl:
             if scheme != "az":
                 path = _percent_decode_path(tail, url)
             names_endpoint = True
-        elif authority.find(".") >= 0:
+        elif authority.find(".").or_else(-1) >= 0:
             account = _account_of_host(authority, True)
             var p = _split_first(tail)
             container = p[0]
@@ -356,7 +362,7 @@ def parse_azure_url(url: String) raises -> AzureUrl:
         names_endpoint = True
     elif scheme == "http":
         var host = authority
-        var colon = authority.find(":")
+        var colon = authority.find(":").or_else(-1)
         if colon >= 0:
             host = _slice(authority, 0, colon)
         if _ascii_lower(host).endswith(_AZURE_SUFFIX):
@@ -502,7 +508,7 @@ def azure_config_for(config: AzureFsConfig) raises -> AzureConfig:
     )
     if authority.endswith("/"):
         authority = _slice(authority, 0, authority.byte_length() - 1)
-    if authority.find("/") >= 0:
+    if authority.find("/").or_else(-1) >= 0:
         raise Error(
             "azure_url: an Azure endpoint is scheme://host[:port] with no"
             " path, got '"
@@ -511,7 +517,7 @@ def azure_config_for(config: AzureFsConfig) raises -> AzureConfig:
         )
     var host = authority
     var port = 0
-    var colon = authority.find(":")
+    var colon = authority.find(":").or_else(-1)
     if colon >= 0:
         host = _slice(authority, 0, colon)
         var digits = _slice(authority, colon + 1, authority.byte_length())
@@ -554,39 +560,47 @@ def azure_connector_factory[
 
 
 def azure_fs_for[
-    C: Connector
+    RT: Runtime, C: Connector
 ](
     var container: String,
     config: AzureFsConfig,
     credential: AzureCredential,
     mk_plain: def () raises thin -> C,
     mk_tls: def () raises thin -> C,
-) raises -> AzureFs[C]:
-    """The AzureFs on `container` over connector `C`: `mk_plain` makes its
-    connectors when `config.endpoint` is `http://`, `mk_tls` otherwise.
-    Builds no client and dials nothing here (AzureFs builds its client on
-    the first verb)."""
+    mk_reactor: def () raises thin -> Reactor[RT.Sink],
+) raises -> AzureFs[RT, C]:
+    """The AzureFs on `container` over connector `C`, on the caller's
+    runtime `RT`: `mk_plain` makes its connectors when `config.endpoint` is
+    `http://`, `mk_tls` otherwise, and `mk_reactor` the reactor of each
+    client it builds. Builds no client and dials nothing here (AzureFs
+    builds its client on the first verb)."""
     _check_container(container)
-    var spec = AzureClientSpec[C](
+    var spec = AzureClientSpec[RT, C](
         azure_config_for(config),
         credential,
         azure_connector_factory[C](config.endpoint, mk_plain, mk_tls),
+        mk_reactor,
     )
-    return AzureFs[C](container^, spec^)
+    return AzureFs[RT, C](container^, spec^)
 
 
-def azure_prod_fs(
+def azure_prod_fs[
+    RT: Runtime
+](
     var container: String,
     config: AzureFsConfig,
     credential: AzureCredential,
-) raises -> AzureFs[KernelSchemeConnector]:
+    mk_reactor: def () raises thin -> Reactor[RT.Sink],
+) raises -> AzureFs[RT, KernelSchemeConnector]:
     """The production AzureFs on `container`, over http_client's
     `KernelSchemeConnector`: plaintext for an `http://` endpoint, TLS with
-    public CA roots otherwise. Dials nothing here."""
-    return azure_fs_for[KernelSchemeConnector](
+    public CA roots otherwise, on the caller's runtime `RT` (`mk_reactor`
+    makes each client's reactor). Dials nothing here."""
+    return azure_fs_for[RT, KernelSchemeConnector](
         container^,
         config,
         credential,
         kernel_plain_scheme_connector,
         kernel_tls_scheme_connector,
+        mk_reactor,
     )

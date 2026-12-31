@@ -37,10 +37,10 @@ def _i64s(a: Int, b: Int, c: Int) -> List[Int64]:
     return out^
 
 
-def _bytes(mut vals: List[Int64]) -> Span[UInt8, origin_of(vals)]:
+def _bytes(mut vals: List[Int64]) -> Span[UInt8, type_of(Span(vals)).origin]:
     """The value column's data buffer, as the kernels take it: bytes."""
-    return Span[UInt8, origin_of(vals)](
-        unsafe_ptr=vals.unsafe_ptr().bitcast[UInt8](), length=len(vals) * 8
+    return Span(
+        unsafe_ptr=vals.unsafe_ptr().unsafe_bitcast[UInt8](), length=len(vals) * 8
     )
 
 
@@ -187,7 +187,7 @@ struct _TokenAcc(Accumulator):
         col_offset: Int,
         n: Int,
     ) raises:
-        var data = col_data.unsafe_ptr().bitcast[Int64]()
+        var data = col_data.unsafe_ptr().unsafe_bitcast[Int64]()
         for i in range(n):
             self.total += Int(data[col_offset + i])
 

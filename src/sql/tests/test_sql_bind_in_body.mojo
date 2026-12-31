@@ -37,11 +37,12 @@ from arrow.arrow_types import ArrowType
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, Schema, SchemaBuilder
 
+from file_binding.parquet_footer_reader import ParquetFooterReader
 from sql.sql_token import tokenize
 from sql.sql_parser import parse_sql
 from sql.sql_catalog import SqlCatalog
 from scan_source.parquet_source import ParquetSource
-from sql.sql_bind_parquet import NoParquetFooters, SqlParquetFooters
+from sql.sql_bind_parquet import NoParquetFooters
 from sql.sql_binder import bind_statement
 from plan_expr.expr import EXPR_BINARY_OP
 from plan_ir.corr_subquery import corr_data_inner_plan_ref
@@ -102,7 +103,7 @@ def _kv() -> Schema:
 
 
 @fieldwise_init
-struct _Footers(SqlParquetFooters):
+struct _Footers(ParquetFooterReader):
     """A footer reader with fixed answers: every path but `missing.parquet`
     has schema (k INT64, v FLOAT64); `k` holds no NULL and `v` holds 3; a
     path named `bad.parquet` raises for null counts."""
@@ -177,9 +178,9 @@ def _check_body(sql: String, fragments: List[String]) raises:
         "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n")
     var inner = _member_body(sql)
     assert_true(inner.startswith("Filter(predicate=BinaryOp(EQ, ColRef(__in_y), "), inner)
-    assert_true(inner.find("\"__in_y\")") >= 0, inner)
+    assert_true(inner.find("\"__in_y\")").or_else(-1) >= 0, inner)
     for i in range(len(fragments)):
-        assert_true(inner.find(fragments[i]) >= 0, fragments[i] + " in " + inner)
+        assert_true(inner.find(fragments[i]).or_else(-1) >= 0, fragments[i] + " in " + inner)
 
 
 def test_in_over_a_general_body_is_a_semi_subquery() raises:
@@ -216,7 +217,7 @@ def test_not_in_over_a_general_body_keeps_both_null_checks() raises:
         "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n")
     var inner = _member_body("SELECT k FROM t WHERE k NOT IN (SELECT DISTINCT k FROM u)")
     assert_true(inner.startswith("Filter(predicate=BinaryOp(EQ, ColRef(__in_y), "), inner)
-    assert_true(inner.find("Distinct(") >= 0, inner)
+    assert_true(inner.find("Distinct(").or_else(-1) >= 0, inner)
     _check(
         "SELECT k FROM t WHERE k NOT IN (SELECT k FROM u GROUP BY k HAVING count(*) > 1)",
         "Project(exprs=[ColRef(k)])\n"

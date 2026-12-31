@@ -182,7 +182,7 @@
 # format. The check the door needs is unconditional, at the boundary, in the
 # layer that owns the bytes. That is this file.
 #
-# Encapsulation: no UnsafePointer anywhere; borrowed `LogicalPlan` / `Schema` /
+# Encapsulation: no Pointer anywhere; borrowed `LogicalPlan` / `Schema` /
 # `Expr` throughout, no allocation except the error text on the refusal path.
 # =============================================================================
 
@@ -243,7 +243,11 @@ from plan_expr.expr import (
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
+    EXPR_ZONE_CONVERT,
 )
+from plan_expr.expr_walk import PlanColRefFields, walk_expr_field
+from plan_expr.zone_convert import zone_convert_shape
 from plan_expr.agg_expr import (
     AGG_SUM,
     AGG_COUNT,
@@ -2215,6 +2219,14 @@ def _check_expr(
             expr.round_digits_child_ref(), schema, left, right, sided_scope,
             where, _child_pos(pos, expr, False),
         )
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # Each child is a row id the sample reads; the seed and the range are
+        # constants of the node, not expressions.
+        for i in range(expr.row_sample_num_children()):
+            _check_expr(
+                expr.row_sample_child_ref(i), schema, left, right, sided_scope,
+                where, _child_pos(pos, expr, False),
+            )
     elif expr.tag == EXPR_EXTRACT:
         _check_expr(
             expr.extract_child_ref(), schema, left, right, sided_scope,
@@ -2225,6 +2237,28 @@ def _check_expr(
             expr.date_add_child_ref(), schema, left, right, sided_scope,
             where, _child_pos(pos, expr, False),
         )
+    elif expr.tag == EXPR_ZONE_CONVERT:
+        _check_expr(
+            expr.zone_convert_child_ref(), schema, left, right, sided_scope,
+            where, _child_pos(pos, expr, False),
+        )
+        # The shape (localize, to-local, retag) needs the child's type, so it
+        # is checked here, where the schema is, and not by the codec. A child
+        # the walk cannot type in this scope (a sided reference of a join
+        # residual) has been resolved above against its own side and is left
+        # to the evaluator's own check.
+        var zc_missing = String("")
+        var zc_child = walk_expr_field[PlanColRefFields](
+            expr.zone_convert_child_ref(), schema, zc_missing
+        )
+        if zc_missing.byte_length() == 0:
+            _ = zone_convert_shape(
+                zc_child,
+                expr.zone_convert_zone(),
+                expr.zone_convert_result_tz(),
+                expr.zone_convert_gap(),
+                expr.zone_convert_fold(),
+            )
     elif expr.tag == EXPR_MATH_FN:
         _check_expr(
             expr.math_fn_child_ref(), schema, left, right, sided_scope,

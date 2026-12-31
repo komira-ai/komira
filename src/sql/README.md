@@ -23,7 +23,8 @@ name tables that say which identifiers the grammar claims
 kinds (`TVF_PARQUET`, `TVF_CSV`, `TVF_JSON`, `TVF_AVRO`, `TVF_ICEBERG`, `TVF_ORC`), `TvfOptions` (the
 `all_varchar`, `header`, `delim` and `hive_partitioning` options of a `read_*` call,
 the `allow_moved_paths` and `snapshot_from_id` options of `iceberg_scan`,
-and the `HIVE_PARTITIONING_*` modes), and the extension rules of the
+and the `HIVE_PARTITIONING_*` modes, all `file_binding.read_options`' under SQL's
+name: `TvfOptions` is `FileReadOptions`), and the extension rules of the
 `FROM '<path>'` replacement scan (`_replacement_scan_kind`, `_file_stem`).
 `sql_ast` and `sql_parser` import them back, so the old import paths still work.
 
@@ -100,7 +101,9 @@ name, refuses a name the grammar or a lowering builtin already claims, and
 replaces an earlier declaration of the same name.
 
 `sql.sql_tvf_bind` gives the `read_csv`, `read_json`, `read_avro` and `read_orc`
-table functions their schema at bind time and builds their scan leaf. A CSV
+table functions their schema at bind time and builds their scan leaf; the CSV,
+JSON and ORC schemas and sources are `file_binding.file_sources`', which
+libkomira's CSV, JSON and ORC calls use too. A CSV
 schema is inferred from a bounded prefix with the call's `delimiter`,
 `has_header` and `skip` (`all_varchar` then types every column STRING); a JSONL schema is
 inferred from a newline-snapped 256 KiB prefix; an Avro schema is read from the
@@ -111,13 +114,13 @@ decompressed whole first (`parquet_codec.text_decompress`). An inference
 that finds no column raises an `Error` naming the file. `tvf_relation_scan`
 returns a lazy row-oriented scan whose source carries the dialect and the
 file's mtime, so two dialects of one file are two different sources.
-`orc_file_source` is the source of an ORC file's scan leaf; libkomira's
+`file_binding`'s `orc_file_source` is the source of an ORC file's scan leaf; libkomira's
 `komira_orc_binding` answers the binding of the same source.
 `read_json` takes `format` = `'auto'` (the default), `'array'` or
 `'newline_delimited'` (`'nd'`); any other value is refused by name, and the
 choice is `TvfOptions.json_format`. A JSON file whose first non-whitespace
 byte is `[` is one array of records and reads like the JSON Lines file of the
-same records: `json_tvf_bind` reads it whole, converts it with
+same records: `file_binding`'s `json_file_bind` reads it whole, converts it with
 `jsonl.json_array_to_lines`, and infers over the same bounded prefix of the
 lines; it returns the schema and whether the file is an array, and the scan's
 `JsonSource` carries that. `format='array'` on a file that is not an array,
@@ -250,7 +253,8 @@ the construct, for what it does not bind. The parquet facts a binding needs
 (the `ParquetSource` a `read_parquet('path')` relation scans, which may be
 several files and carry Hive partition columns after the data columns, and
 per-file null counts that let a NOT IN drop its run-time NULL checks) come
-from the `SqlParquetFooters` the caller passes (`sql.sql_bind_parquet`), so no
+from the `ParquetFooterReader` the caller passes (`file_binding.parquet_footer_reader`;
+`sql.sql_bind_parquet` collects the facts), so no
 parquet file is opened while binding; `NoParquetFooters` serves a statement
 with no `read_parquet` relation. `read_parquet('path', hive_partitioning =
 true|false)` sets the mode the reader resolves the path under (no option is
@@ -272,7 +276,7 @@ the other readers. `SqlCatalog.add_source` registers any resolved
 `SqlCatalog.add_sources` the sources of several files as one table, whose scan
 is their UNION ALL. A `read_csv`, `read_json`, `read_avro` or
 `read_orc` relation gets its schema from `sql_tvf_bind`, which reads the file. A CSV or
-JSON name may be a glob pattern: `sql_tvf_files` lists its files (sorted;
+JSON name may be a glob pattern: `file_binding.matched_files` lists its files (sorted;
 `CSV_GLOB_NO_MATCH` / `JSON_GLOB_NO_MATCH` for none) and merges their schemas
 (`CSV_FILES_SCHEMA_MISMATCH` for other columns; JSON keys, and a STRUCT key's
 fields, united, `JSON_FILES_SCHEMA_MISMATCH` naming a key or `key.field` two
@@ -384,7 +388,7 @@ before it raises the tokenizer's or parser's own `Error` unchanged, sets
 characters) to the start of the token the tokenizer was lexing or the parser was
 looking at; `position_of(text, offset)` is that mapping from a byte offset.
 
-`sql.sql_url_path` holds the rule that tells a URL from a local path
+`file_binding.url_path` holds the rule that tells a URL from a local path
 (`url_scheme`: `<letter>[letters, digits, + . -]*://` at the start, so
 `dir/a://b` is a path) and `refuse_url_path(path, format)`, which raises
 `STORAGE_URL_REFUSED` for a URL given to a `read_parquet`, `read_csv`,

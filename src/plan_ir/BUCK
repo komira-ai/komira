@@ -32,6 +32,7 @@ mojo_library(
         "tests/test_plan_helpers_fingerprint.mojo",
         "tests/test_plan_udf_nodes.mojo",
         "tests/test_plan_union_copy.mojo",
+        "tests/test_row_sample_render_identity.mojo",
         "tests/test_scan_binding_arrow_arm.mojo",
         "tests/test_scan_binding_bind_pass.mojo",
         "tests/test_scan_binding_csv_arm.mojo",
@@ -45,6 +46,7 @@ mojo_library(
         "tests/test_udf_data_carrier.mojo",
         "tests/test_udf_handle_identity.mojo",
         "tests/test_udf_sites_correlated_subquery.mojo",
+        "tests/test_zone_convert_walks.mojo",
     ],
     visibility = ["PUBLIC"],
 )

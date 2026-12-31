@@ -9,13 +9,14 @@
 #   test_size_limit: OPTIMIZED_PLAN_LIMIT_EXCEEDED one byte over
 #     OPTIMIZED_PLAN_MAX_BYTES, and a header of exactly that size decodes.
 #     Catches `>=` for `>`, a smaller budget, and a size check after parsing.
-#   test_format_version_not_accepted: an absent version (0) and version 2 are
+#   test_format_version_not_accepted: an absent version (0) and version 3 are
 #     refused, OPTIMIZED_PLAN_VERSION_UNSUPPORTED. Catches `>=` membership.
 #   test_understated_fields: the whole version-1 field table. In each of the
 #     seven header messages, every number from 1 to one above the highest
 #     declared or held number that version 1 does not include (held,
-#     reserved, never declared, and DeclaredNeeds.udfs and
-#     WireWriteTarget.partition_by, declared but outside version 1) is refused
+#     reserved, never declared, and DeclaredNeeds.udfs,
+#     WireWriteTarget.partition_by and WireWriteTarget.csv, declared but
+#     outside version 1) is refused
 #     as understated, naming it.
 #     Catches a walk that skips unknown fields, proto3-style, and any one
 #     held or reserved row made known.
@@ -282,16 +283,16 @@ def test_size_limit() raises:
 def test_format_version_not_accepted() raises:
     var absent = List[UInt8]()
     _lf(absent, 2, _stamp(_e()))
-    _understated(absent^, "format_version 0 is not in this reader's accepted set {1}", "absent version")
+    _understated(absent^, "format_version 0 is not in this reader's accepted set {1, 2}", "absent version")
     var two = List[UInt8]()
-    _vf(two, 1, 2)
+    _vf(two, 1, 3)
     _lf(two, 5, _needs(_e(), _runtime(_e())))
-    _understated(two^, "format_version 2 is not in this reader's accepted set {1}", "version 2")
-    # Version 2 is refused even when it carries a field version 1 lacks.
+    _understated(two^, "format_version 3 is not in this reader's accepted set {1, 2}", "version 3")
+    # Version 3 is refused even when it carries a field version 1 lacks.
     var two_more = List[UInt8]()
-    _vf(two_more, 1, 2)
+    _vf(two_more, 1, 3)
     two_more.extend(_one(9, 0))
-    _understated(two_more^, "format_version 2 is not in", "version 2 with field 9")
+    _understated(two_more^, "format_version 3 is not in", "version 3 with field 9")
 
 
 def _in_message(m: String, extra: List[UInt8]) -> List[UInt8]:
@@ -320,7 +321,7 @@ def test_understated_fields() raises:
         "ProducerStamp",  # 1, 2, 3, 5 declared; 4 reserved
         "DeclaredNeeds",  # 1, 4, 10 held; 3, 6, 7 reserved; 2 declared, not in v1; 5, 8, 9 in v1
         "RuntimeNeed",  # 1, 2 declared
-        "WireWriteTarget",  # 1, 2, 3 in v1; 5 (partition_by) and 14 (the database arm) declared, not in v1; 4, 10, 11, 12, 13 held
+        "WireWriteTarget",  # 1, 2, 3 in v1; 5 (partition_by), 6 (csv) and 14 (the database arm) declared, not in v1; 4, 10, 11, 12, 13 held
         "PlanAdvice",  # 1, 3, 4 held; 2 declared
         "ScanStats",  # 3, 4 held; 1, 2 declared
     ]
@@ -380,9 +381,9 @@ def test_malformed_fields() raises:
     var stamp = List[UInt8]()
     _vf(stamp, 1, 7)
     _malformed(_with_stamp(stamp), "ProducerStamp.engine_build (field 1) arrives with wire type 0", "engine_build as varint")
-    # Two versions, the last not accepted: last-one-wins would read 2.
+    # Two versions, the last not accepted: last-one-wins would read 3.
     var twice = List[UInt8]()
-    _vf(twice, 1, 2)
+    _vf(twice, 1, 3)
     _malformed(_cat(_plan(), twice), "OptimizedPlan.format_version occurs twice", "format_version twice")
     var producer_twice = List[UInt8]()
     _lf(producer_twice, 2, _stamp(_e()))
@@ -390,10 +391,10 @@ def test_malformed_fields() raises:
     var path_twice = List[UInt8]()
     _sf(path_twice, 1, "elsewhere/")
     _malformed(_with_write(_write(path_twice, 1, 3)), "WireWriteTarget.path occurs twice", "path twice")
-    # 2^32 + 2 truncates to 2, which a 32-bit read would refuse as a version instead.
+    # 2^32 + 3 truncates to 3, which a 32-bit read would refuse as a version instead.
     var wide = List[UInt8]()
-    _vf(wide, 1, UInt64(4294967296) + 2)
-    _malformed(wide^, "OptimizedPlan.format_version is 4294967298, above the uint32 range", "format_version above uint32")
+    _vf(wide, 1, UInt64(4294967296) + 3)
+    _malformed(wide^, "OptimizedPlan.format_version is 4294967299, above the uint32 range", "format_version above uint32")
     # Both sides of the uint32 bound: 2^32 is malformed, 2^32-1 is a uint32
     # that is not an accepted version.
     var just_over = List[UInt8]()

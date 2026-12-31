@@ -30,6 +30,7 @@ from http_core.transport.grpc_emit import (
     emit_grpc_response,
     is_grpc_content_type,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 
 from connect.codec_grpc import (
     GRPC_CONTENT_TYPE_PROTO,
@@ -279,6 +280,7 @@ def test_dispatch_grpc_ok() raises:
     var resp = svc.dispatch_grpc(
         String("/test.Service/Echo"),
         String("application/grpc+proto"),
+        GrpcMetadata(),
         req_body^,
     )
     assert_equal(Int(resp.http_status), 200)
@@ -311,6 +313,7 @@ def test_dispatch_grpc_error() raises:
     var resp = svc.dispatch_grpc(
         String("/test.Service/Fail"),
         String("application/grpc+proto"),
+        GrpcMetadata(),
         req_body^,
     )
     # Erroring handler -> HTTP 200 + non-zero grpc-status (never an h2 error).
@@ -338,6 +341,7 @@ def test_dispatch_grpc_unregistered() raises:
     var resp = svc.dispatch_grpc(
         String("/test.Service/DoesNotExist"),
         String("application/grpc+proto"),
+        GrpcMetadata(),
         req_body^,
     )
     assert_equal(Int(resp.http_status), 200)

@@ -54,7 +54,7 @@ const out = await k.scanParquet("trips.parquet")
   .collect();
 ```
 
-Mojo. `LazyFrame` (`src/komira/frame.mojo`), as today, with the missing verbs added. Today it has
+Mojo. `LazyFrame` (`src/komira/src/komira/frame.mojo`), as today, with the missing verbs added. Today it has
 `filter`, `select`, `with_columns`, `group_by`, `sort`, `head` and `collect`.
 
 ```mojo
@@ -154,7 +154,8 @@ SQL library is Mojo and lives in this repository ([decision 1](#4-decisions)).
 | Parquet footers at bind time | read inside the engine | the SQL process reads them with the same `parquet_footers` library |
 | object-store and HTTP sources | bound by name through `komira_add_sql_binding`, whose input `WireBoundSource` (`src/plan_proto/bound_source.proto`) holds a location and a `WireSourceAccess` and is never part of a plan; the plan codec refuses a non-local file system at encode (`PLAN_WIRE_UNSUPPORTED_REMOTE_FS`) | the plan scan carries the location and a `WireSourceAccess` (credential name, endpoint, region), never a session binding name; the codec accepts it; the session holds the credentials by name ([decision 2](#4-decisions)) |
 | Hive-partitioned Parquet | the codec carries partition columns resolved up front, and refuses a lazy Hive scan (a directory scan or a Hive predicate) at encode (`PLAN_WIRE_UNSUPPORTED_HIVE_PARQUET`) | the codec accepts the lazy scan, using `komira_parquet_source` facts |
-| `COPY ... TO ... PARTITION_BY` | the partitioned write in `src/sdk_exec/engine_write_partitioned.mojo`, reached only from `run_sql`; `WireWriteTarget` holds a path, a format and a codec | add partition columns to `WireWriteTarget`; the engine writes them |
+| `COPY ... TO ... PARTITION_BY` | `WireWriteTarget.partition_by` (field 5, format version 7) carries the columns, the engine's `run_plan_write` writes the tree (`src/sdk_exec/engine_write_partitioned.mojo`), and komira-sql binds them | done |
+| `COPY ... TO` a CSV file with DuckDB's CSV options (DELIMITER, QUOTE, ESCAPE, NULL, HEADER, DATEFORMAT, TIMESTAMPFORMAT) | `WireWriteTarget.csv` (`WireCsvWriteOptions`, field 6, format version 9) carries them, `run_plan_write` writes the file in that dialect, and komira-sql binds them | done |
 | `CREATE TABLE AS` | the binder accepts it and records the table name, and `run_sql` refuses it at step `bind` (`STATEMENT_NOT_A_QUERY`): nothing registers the table; the plan has no create arm | runs in the SQL process, with no engine change and no create arm in the plan ([decision 6](#4-decisions)); how the process holds the table is defined by the endpoint design |
 | in-memory tables from Arrow | `komira_register_arrow_stream` | dropped, not replaced ([decision 5](#4-decisions)) |
 | scalar subqueries that need running first | the engine refuses at step `optimize` (`OPTIMIZE_UNRESOLVED_SCALAR`) | the conformance pass decides whether the binder avoids this; if not, the SQL process runs the inner plan and inlines the value |
@@ -199,7 +200,8 @@ Other SQL-driven suites move with their subject:
   says of each test file which of the two it can be.
 - The end-to-end SQL suite (`src/sql_shell/sql_e2e`) runs through two doors, a library each: the
   shell door (`sql_e2e_shell`) calls the SQL library and the plan door, and the run_sql door
-  (`sql_e2e_run_sql`) calls `so.sql_result`; the cases the shell does not answer yet are listed in
+  (`sql_e2e_run_sql`) calls `sql_run`'s `run_sql` (bound in process, the plan run by sdk_exec's
+  plan door); the cases the shell does not answer yet are listed in
   its `shell_gaps.tsv`, which the shell door holds to the shell's refusal, and only those run through
   the run_sql door. Both doors read the same DuckDB answer files, so no target holds libkomira's directory and the engine. Its case
   list and DuckDB answers are unchanged.

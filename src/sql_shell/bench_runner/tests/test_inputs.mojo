@@ -229,7 +229,7 @@ def test_settings_are_checked() raises:
 def test_there_is_no_warmup_flag() raises:
     with assert_raises():
         _ = parse_flags(_words(_required() + String(" --warmup-runs 5")))
-    assert_true(usage().find(String("warmup")) < 0)
+    assert_true(usage().find(String("warmup")).or_else(-1) < 0)
     # the other flags are untouched
     var f = parse_flags(_words(_required() + String(" --warm-sweeps 4 --warm-reps 9")))
     assert_equal(f.warm_sweeps, 4)
@@ -246,7 +246,7 @@ def test_the_stored_plans_directory_is_a_flag_the_komira_arm_needs() raises:
     assert_equal(plans_dir_of(given), String("plans/dir"))
     with assert_raises(contains="--plans given twice"):
         _ = parse_flags(_words(_required() + String(" --plans a --plans b")))
-    assert_true(usage().find("--plans DIR") >= 0)
+    assert_true(usage().find("--plans DIR").or_else(-1) >= 0)
 
 
 def main() raises:

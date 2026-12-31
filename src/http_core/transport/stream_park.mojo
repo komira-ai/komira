@@ -197,7 +197,7 @@ def park_on_pending[S: IoStream, RT: Runtime](
     caller's bounded busy-loop is the contract, which is byte-for-byte the
     prior behaviour for those conformers.
 
-    Encapsulation: no `UnsafePointer`, no wildcard origin. Returns a POD
+    Encapsulation: no `Pointer`, no wildcard origin. Returns a POD
     `Bool`.
 
     ⚠ `stream` is `ref`, NOT `mut` — WAITING DOES NOT MUTATE THE STREAM, and

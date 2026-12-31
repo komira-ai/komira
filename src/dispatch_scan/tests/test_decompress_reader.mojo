@@ -369,7 +369,7 @@ def test_the_file_entry_reads_the_file_and_decodes_it() raises:
     var path = test_tmpdir() + "/decompress_reader_file.csv.gz"
     var fh = open(path, "w")
     fh.write_bytes(Span(gz))
-    fh.close()
+    fh^.close()
     var out = decompress_text_file_to_buffer(path)
     _assert_bytes(out, src)
 

@@ -65,7 +65,7 @@ struct SummaryCounts(Copyable, Movable, Equatable):
 
 def _unescape(s: String) -> String:
     """The text of an XML attribute value as Go's encoding/xml escapes it."""
-    if s.find("&") < 0:
+    if s.find("&").or_else(-1) < 0:
         return s
     var out = s.replace("&quot;", '"').replace("&#34;", '"')
     out = out.replace("&#39;", "'").replace("&apos;", "'")
@@ -77,11 +77,11 @@ def _unescape(s: String) -> String:
 def _attr(tag: String, name: String) raises -> String:
     """The value of attribute `name` in the open tag `tag` (`<x a="v" ...>`)."""
     var key = " " + name + '="'
-    var at = tag.find(key)
+    var at = tag.find(key).or_else(-1)
     if at < 0:
         raise Error("h2spec report: no " + name + " attribute in " + tag)
     var start = at + key.byte_length()
-    var end = tag.find('"', start)
+    var end = tag.find('"', start).or_else(-1)
     if end < 0:
         raise Error("h2spec report: unterminated " + name + " attribute in " + tag)
     return _unescape(String(tag[byte=start:end]))
@@ -103,11 +103,11 @@ def _skip_space(s: String, var at: Int) -> Int:
 
 def _child_text(body: String, open: String, close: String) -> String:
     """The text between `open`'s tag end and `close` in `body`, or empty."""
-    var at = body.find(open)
+    var at = body.find(open).or_else(-1)
     if at < 0:
         return String("")
-    var gt = body.find(">", at)
-    var end = body.find(close, gt)
+    var gt = body.find(">", at).or_else(-1)
+    var end = body.find(close, gt).or_else(-1)
     if gt < 0 or end < 0:
         return String("")
     return String(body[byte = gt + 1 : end])
@@ -123,17 +123,17 @@ def parse_junit(xml: String) raises -> List[CaseResult]:
     var out = List[CaseResult]()
     var at = 0
     while True:
-        var suite_at = xml.find("<testsuite ", at)
-        var stray = xml.find("<testcase ", at)
+        var suite_at = xml.find("<testsuite ", at).or_else(-1)
+        var stray = xml.find("<testcase ", at).or_else(-1)
         if stray >= 0 and (suite_at < 0 or stray < suite_at):
             raise Error("h2spec report: a <testcase> outside a <testsuite>")
         if suite_at < 0:
             break
-        var suite_gt = xml.find(">", suite_at)
+        var suite_gt = xml.find(">", suite_at).or_else(-1)
         if suite_gt < 0:
             raise Error("h2spec report: unterminated <testsuite> tag")
         var suite_tag = String(xml[byte=suite_at : suite_gt + 1])
-        var suite_end = xml.find("</testsuite>", suite_gt)
+        var suite_end = xml.find("</testsuite>", suite_gt).or_else(-1)
         if suite_end < 0:
             raise Error("h2spec report: unterminated <testsuite>")
         var group = _attr(suite_tag, "package")
@@ -141,11 +141,11 @@ def parse_junit(xml: String) raises -> List[CaseResult]:
         var n = 0
         var c = suite_gt + 1
         while True:
-            var case_at = xml.find("<testcase ", c)
+            var case_at = xml.find("<testcase ", c).or_else(-1)
             if case_at < 0 or case_at > suite_end:
                 break
-            var case_gt = xml.find(">", case_at)
-            var case_end = xml.find("</testcase>", case_gt)
+            var case_gt = xml.find(">", case_at).or_else(-1)
+            var case_end = xml.find("</testcase>", case_gt).or_else(-1)
             if case_gt < 0 or case_end < 0 or case_end > suite_end:
                 raise Error("h2spec report: unterminated <testcase> in " + group)
             var tag = String(xml[byte=case_at : case_gt + 1])
@@ -199,7 +199,7 @@ def count(results: List[CaseResult]) -> SummaryCounts:
 
 def _int_before(line: String, word: String) raises -> Int:
     """The integer just before ` <word>` in `line`."""
-    var at = line.find(" " + word)
+    var at = line.find(" " + word).or_else(-1)
     if at < 0:
         raise Error("h2spec summary: no '" + word + "' in: " + line)
     var b = line.as_bytes()
@@ -218,7 +218,7 @@ def parse_summary(stdout: String) raises -> SummaryCounts:
     var counts = SummaryCounts(total=0, passed=0, skipped=0, failed=0)
     for line in stdout.split("\n"):
         var l = String(line)
-        if l.find(" tests, ") >= 0 and l.find(" passed, ") >= 0 and l.find(" skipped, ") >= 0 and l.find(" failed") >= 0:
+        if l.find(" tests, ").or_else(-1) >= 0 and l.find(" passed, ").or_else(-1) >= 0 and l.find(" skipped, ").or_else(-1) >= 0 and l.find(" failed").or_else(-1) >= 0:
             counts = SummaryCounts(
                 total=_int_before(l, "tests,"),
                 passed=_int_before(l, "passed,"),

@@ -65,7 +65,7 @@ in the root [`BUCK`](../BUCK): `src/plan_ir/logical_plan.mojo`
 kinds), `src/plan_expr/expr.mojo` (`EXPR_`, the expression kinds),
 `src/plan_expr/fs_descriptor_pod.mojo` (`FS_SCHEME_`, the remote
 prefixes), `src/plan_expr/udf_data.mojo` (`UDF_KIND_`) and
-`src/arrow/write_target.mojo` (`WFMT_`, the formats a result is
+`src/arrow/src/arrow/write_target.mojo` (`WFMT_`, the formats a result is
 written in). Every constant of a family must be named by a capability or a
 `NOT_CAPABILITIES` row, so a new plan node, expression kind, join kind,
 source kind or write format fails the build until it is classified. A
@@ -140,7 +140,9 @@ The constants that are no capability:
 | `PLAN_MAP_BATCHES` | a user function over batches or groups of its child, named by its `UdfRef`; made only by the plan-wire decoder, so no surface builds it; lowering cuts an ungrouped one, and nothing in this tree runs it yet |
 | `PLAN_STEP` | a user function as a childless source run once per run, named by its `UdfRef`; made only by the plan-wire decoder, so no surface builds it; lowering cuts it, and nothing in this tree runs it yet |
 | `EXPR_AGG_FN` | an aggregate inside an expression, made and consumed by the optimizer's scalar-broadcast rewrite; a surface's aggregates are the aggregate and group_by capabilities |
+| `EXPR_ROW_SAMPLE` | the sampling hash of the optimizer's expansion of a row sample (the key, the range test and the mix of two ids); made only by the optimizer and read from an OPTIMIZED plan by the plan-wire decoder, so no surface builds it |
 | `EXPR_UDF_APPLY` | any runtime's user function inside an expression, keyed by content (`UdfRef`), not the registered Mojo function of `udf_map`; made by the plan-wire decoder, and built by the pandas skin's `Series.map` and `Series.apply` and the polars skin's `map_elements` and `map_batches`; lowering cuts a call that is a whole projection column, which `OP_UDF_APPLY` evaluates |
+| `EXPR_ZONE_CONVERT` | a zone-aware timestamp converted between zones (localize, to-local, retag), with UTC the only zone served; made only by the plan-wire decoder, so no surface builds it, and it gets a capability when a surface's door produces it |
 | `SOURCE_BINDING` | the open arm: a source kind named by its binding, not by this enum; a kind gets a capability when a surface reaches it |
 | `SOURCE_KIND_COLUMNAR`, `SOURCE_KIND_ROW`, `SOURCE_KIND_UNSET` | the layout a source format derives, which picks a reader; not something a query asks for |
 | `JOIN_ALGO_AUTO`, `JOIN_ALGO_HASH`, `JOIN_ALGO_SORT_MERGE` | the join algorithm, a physical choice with the same result |

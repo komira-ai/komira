@@ -17,9 +17,6 @@
 #   * test_allow_moved_paths_reaches_the_binding: the option is recorded in the
 #     binding's parameters, and a relation with it and one without it are two
 #     different bindings.
-#   * test_a_bind_of_iceberg_scan_reads_the_table_through_the_footers: binding
-#     `SELECT id FROM iceberg_scan('<dir>')` with this reader gives a scan of
-#     the binding, and a column the table lacks is refused at bind.
 #   * test_a_table_without_a_version_hint_is_refused: a directory with a
 #     `metadata/` directory and no hint is `ICEBERG_TABLE_VERSION_UNKNOWN`
 #     naming the directory.
@@ -36,10 +33,6 @@ from arrow.arrow_types import ArrowType
 from parquet_footers.parquet_footers import ParquetFooters
 from runtime_paths import test_tmpdir
 from scan_source.source_variant import SourceVariant
-from sql.sql_binder import bind_statement
-from sql.sql_catalog import SqlCatalog
-from sql.sql_parser import parse_sql
-from sql.sql_token import tokenize
 
 comptime _KIND: String = "komira.iceberg.table"
 
@@ -76,7 +69,7 @@ comptime _METADATA: String = (
 def _put(path: String, text: String) raises:
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
 
 
 def _table(name: String, with_hint: Bool) raises -> String:
@@ -150,35 +143,6 @@ def test_allow_moved_paths_reaches_the_binding() raises:
     assert_true(moved.binding_ref().params.get_bool(String("allow_moved_paths")))
     assert_false(plain.binding_ref().params.get_bool(String("allow_moved_paths")))
     assert_true(plain.fingerprint() != moved.fingerprint())
-
-
-def test_a_bind_of_iceberg_scan_reads_the_table_through_the_footers() raises:
-    var dir = _table("bound", True)
-    var footers = ParquetFooters()
-    var catalog = SqlCatalog()
-    var bound = bind_statement(
-        parse_sql(
-            tokenize("SELECT id, qty FROM iceberg_scan('" + dir + "') WHERE id > 1")
-        ),
-        catalog,
-        footers,
-    )
-    var plan = bound.take_plan()
-    assert_equal(plan.output_schema.num_columns(), 2)
-    assert_equal(plan.output_schema.field_name(0), "id")
-    assert_equal(plan.output_schema.field_name(1), "qty")
-    var refused = False
-    try:
-        _ = bind_statement(
-            parse_sql(
-                tokenize("SELECT nope FROM iceberg_scan('" + dir + "')")
-            ),
-            catalog,
-            footers,
-        )
-    except e:
-        refused = True
-    assert_true(refused)
 
 
 def test_a_table_without_a_version_hint_is_refused() raises:

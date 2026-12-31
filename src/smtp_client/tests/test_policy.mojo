@@ -27,6 +27,8 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.scripted import ScriptedStream
 from smtp_client import (
     NoWaitHook,
@@ -38,7 +40,9 @@ from smtp_client import (
     send_via_session,
 )
 
-comptime _Sess = SmtpSession[ScriptedStream, NoWaitHook]
+comptime _Sess = SmtpSession[
+    ScriptedStream, NoWaitHook, BlockingRuntime[NoopSink]
+]
 
 comptime _G = "220 mail.test ESMTP ready\r\n"
 comptime _EHLO = "250-mail.test\r\n250-AUTH PLAIN LOGIN\r\n250 SIZE 100000\r\n"
@@ -88,8 +92,10 @@ def _run(
     var s = ScriptedStream.from_read_script_with_capture(_b(script), wire)
     s.set_max_read_per_call(1)
     var session = _Sess.new(s^, NoWaitHook(), cfg, secure)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     return send_via_session(
         session^,
+        rt.reactor(),
         cfg,
         creds,
         String("a@sender.test"),
@@ -171,7 +177,7 @@ def test_starttls_on_secure_stream() raises:
         wire,
     )
     assert_true(r.is_accepted())
-    assert_false(_text(wire).find("STARTTLS") >= 0, _text(wire))
+    assert_false(_text(wire).find("STARTTLS").or_else(-1) >= 0, _text(wire))
 
 
 def test_starttls_not_offered() raises:
@@ -188,7 +194,7 @@ def test_starttls_not_offered() raises:
     except e:
         msg = String(e)
     assert_true(msg.startswith("SmtpSecurity"), msg)
-    assert_true(msg.find("STARTTLS") >= 0, msg)
+    assert_true(msg.find("STARTTLS").or_else(-1) >= 0, msg)
     assert_equal(_text(wire), "EHLO client.test\r\n")
 
 
@@ -289,7 +295,7 @@ def test_auth_policy() raises:
     assert_equal(r1.stage, "auth")
     assert_equal(r1.code, 535)
     assert_equal(r1.enhanced, "5.7.8")
-    assert_false(_text(w1).find("MAIL") >= 0, _text(w1))
+    assert_false(_text(w1).find("MAIL").or_else(-1) >= 0, _text(w1))
     assert_true(_text(w1).endswith("QUIT\r\n"))
 
     var w2 = _wire()
@@ -338,12 +344,14 @@ def test_envelope_checked_first() raises:
         _b(String(_G) + _EHLO), wire
     )
     var session = _Sess.new(s^, NoWaitHook(), cfg, False)
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     var bad = List[String]()
     bad.append(String("not an address"))
     var msg = String("")
     try:
         _ = send_via_session(
             session^,
+            rt.reactor(),
             cfg,
             None,
             String("a@sender.test"),

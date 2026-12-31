@@ -39,6 +39,9 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from http_core.codec.types import (
     HTTP_METHOD_GET,
     HTTP_METHOD_HEAD,
@@ -56,6 +59,8 @@ from oci.oci_ref import (
 from oci.oci_transport import OciResponse, ScriptedOciTransport
 
 
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _HOST: String = "europe-docker.pkg.dev"
 comptime _SRC_REPO: String = "example-build/images/app"
 comptime _DST_REPO: String = "example-release/images/app"
@@ -134,12 +139,15 @@ def _created(var digest: String) -> OciResponse:
 def _copy(var t: ScriptedOciTransport, root: String) raises -> OciCopier[
     ScriptedOciTransport
 ]:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var copier = OciCopier[ScriptedOciTransport](
         t^, String("src-tok"), String("dst-tok")
     )
     var src_ref = _HOST + String("/") + _SRC_REPO + String("@") + root
     var dst_ref = _HOST + String("/") + _DST_REPO + String("@") + root
-    var confirmed = copier.copy_by_digest(src_ref, dst_ref)
+    var confirmed = copier.copy_by_digest[_RT](
+        src_ref, dst_ref, rt.reactor()
+    )
     assert_equal(confirmed, root, "the root digest is what the copy preserves")
     return copier^
 
@@ -147,7 +155,7 @@ def _copy(var t: ScriptedOciTransport, root: String) raises -> OciCopier[
 def _fetched(log: ScriptedOciTransport, digest: String) -> Bool:
     for i in range(log.call_count()):
         if log.call_method(i) == HTTP_METHOD_GET:
-            if log.call_path(i).find(String("/manifests/") + digest) >= 0:
+            if log.call_path(i).find(String("/manifests/") + digest).or_else(-1) >= 0:
                 return True
     return False
 
@@ -377,11 +385,11 @@ def _untyped_manifest_with_manifests_value(
         log.call_method(1), HTTP_METHOD_HEAD, "the config blob is checked"
     )
     assert_true(
-        log.call_path(1).find(String("/blobs/") + cfg) >= 0,
+        log.call_path(1).find(String("/blobs/") + cfg).or_else(-1) >= 0,
         "the first HEAD is the config blob",
     )
     assert_true(
-        log.call_path(2).find(String("/blobs/") + lay) >= 0,
+        log.call_path(2).find(String("/blobs/") + lay).or_else(-1) >= 0,
         "the second HEAD is the layer blob",
     )
     _assert_put(log, 3, digest, MEDIA_TYPE_OCI_MANIFEST)

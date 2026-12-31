@@ -10,9 +10,11 @@
 # exactly the two cases that judge it, which shows the run judges what the
 # server answers.
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
@@ -45,11 +47,19 @@ comptime _SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
 # The time both sides read: 2026-09-21T14:13:20Z.
 comptime _NOW = 1790000000
 
-comptime _Cond = S3ConditionalStore[KernelTcpConnector, StaticCredsSource, FixedClock]
+comptime _Cond = S3ConditionalStore[
+    BlockingRuntime[NoopSink], KernelTcpConnector, StaticCredsSource, FixedClock
+]
 
 
 def _mk_tcp() raises -> KernelTcpConnector:
     return KernelTcpConnector.new()
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 def _fake(bucket: String) raises -> _Fake:
@@ -70,7 +80,7 @@ def _store(fake: _Fake, bucket: String) raises -> _Cond:
         ),
     )
     var creds = StaticCredsSource(AwsCredential(String(_KEY_ID), String(_SECRET), String("")))
-    return _Cond.built(bucket, config^, _mk_tcp, HttpClientConfig.defaults(), creds^, FixedClock(_NOW))
+    return _Cond.built(bucket, config^, _mk_tcp, _reactor, HttpClientConfig.defaults(), creds^, FixedClock(_NOW))
 
 
 def test_s3_on_the_server_passes_every_case() raises:

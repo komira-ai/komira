@@ -81,7 +81,7 @@ def _text(b: Span[UInt8, _]) -> String:
 
 
 def _json_raw(text: String, key: String) -> Optional[String]:
-    var at = text.find('"' + key + '"')
+    var at = text.find('"' + key + '"').or_else(-1)
     if at < 0:
         return None
     var b = text.as_bytes()
@@ -154,13 +154,13 @@ def _parse_request(text: String) raises -> _Request:
     var b = text.as_bytes()
     var head = text
     var body = String("")
-    var sep = text.find("\n\n")
+    var sep = text.find("\n\n").or_else(-1)
     if sep >= 0:
         head = _text(b[0:sep])
         body = _text(b[sep + 2 : len(b)])
     var lines = head.split("\n")
     var first = String(lines[0])
-    var sp = first.find(" ")
+    var sp = first.find(" ").or_else(-1)
     if sp < 0 or not first.endswith(" HTTP/1.1"):
         raise Error("bad request line: " + first)
     var fb = first.as_bytes()
@@ -173,7 +173,7 @@ def _parse_request(text: String) raises -> _Request:
             # obs-fold: a continuation line joins the value with SP.
             headers[len(headers) - 1].value += " " + line
             continue
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon < 0:
             raise Error("bad header line: " + line)
         var lb = line.as_bytes()
@@ -266,12 +266,12 @@ def _flip_all(
         _expect_refused(c, m, tag + "method byte " + String(i), tally)
     # The target: the path, then the query.
     var tb = r.target.as_bytes()
-    var q = r.target.find("?")
+    var q = r.target.find("?").or_else(-1)
     var path_end = q if q >= 0 else len(tb)
     var token_from = -1
     var token_to = -1
     if c.omit_session_token and q >= 0:
-        var t = r.target.find("X-Amz-Security-Token=")
+        var t = r.target.find("X-Amz-Security-Token=").or_else(-1)
         if t >= 0:
             token_from = t + 21
             token_to = token_from

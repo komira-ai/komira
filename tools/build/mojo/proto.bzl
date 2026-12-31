@@ -35,16 +35,18 @@ same MojoInfo.
     see "mojo_proto_library with test_srcs" below.
 
 The library is built from what the generator writes in the build; nothing
-generated is committed (tools/build/gen/README.md). A library that still commits
-its sources (one listed in tools/build/gen/transition.bzl, or of a mopm package)
-is built from `generated/<name>/` of its package and nothing else: `<name>_gen`
-generates, `<name>_fresh` compares it with the committed files and is the
-library's first gate, and `<name>` is a `mojo_library` over the committed files.
-That form is the welded one below, and takes bundling too. With
-`dir_is_import_name = True`, which only that form takes, the committed directory
-is `generated/<import name>/` instead: the library of a mopm package
-(`[targets] lib`) is a directory named like the module Mojo imports, which the
-target cannot be when the package's own adopted library already has that name.
+generated is committed (tools/build/gen/README.md). A package must not hold
+`generated/<name>/`; with `dir_is_import_name = True` the directory that must
+not be committed is `generated/<import name>/` instead: the library of a mopm
+package (`[targets] lib`) is a directory named like the module Mojo imports,
+which the target cannot be when the package's own adopted library already has
+that name. The generator's output is always `gen/<import name>/`.
+
+A library of built.bzl is always the welded form's two targets, `test_srcs` or
+not, since the checks of every such library (tools/build/gen/built_checks.bzl)
+read `<name>[src]`, `<name>[gen]` and `<name>_gen[inputs]`. A mopm package's
+`mojo_package(generated = ...)` names `<name>_gen`, whose default output is the
+directory its `[generated.<id>]` table's `out` becomes.
 
 Output layout of a target `L` with import name `I`:
 
@@ -71,7 +73,8 @@ load(":defs.bzl", "mojo_library", "mojo_precompile_cmd")
 load(":dlopen.bzl", "merge_opens")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "mojo_pkg_children", "MojoToolchainInfo")
 load(":system_libs.bzl", "dep_system_libs")
-load("@komira//tools/build/gen:defs.bzl", "committed_sources", "declare_fresh", "declare_uncommitted", "generated_state")
+load("@komira//tools/build/gen:built.bzl", "BUILT")
+load("@komira//tools/build/gen:defs.bzl", "generated_target")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
 
@@ -375,7 +378,9 @@ _MOJO_KEYWORDS = [
     "def", "del", "elif", "else",
     "enum",
     "except", "False", "fieldwise_init",
-    "finally", "fn", "for", "from", "global", "if", "import", "in", "is",
+    "finally", "fn", "for", "from", "global",
+    "guard",
+    "if", "import", "in", "is",
     "lambda",
     "match",
     "mut", "None", "nonlocal", "not", "or", "out", "owned", "pass",
@@ -526,8 +531,9 @@ mojo_proto_library_rule = rule(
 #     `test_srcs` gate its `.mojoc` exactly as a hand-written library's do: the
 #     package cannot be built unless every test passes.
 #
-# Without `test_srcs` nothing changes: the call is the single
-# mojo_proto_library rule above. Bundling (`bundle_proto_deps`, `bundle_only`)
+# Without `test_srcs` the call is the single mojo_proto_library rule above,
+# unless tools/build/gen/built.bzl lists the library: the checks of every such
+# library read the two targets, so it is the two with no tests. Bundling (`bundle_proto_deps`, `bundle_only`)
 # is not supported in the welded form yet and is refused at load time, naming
 # the gap, rather than silently generating a different file set.
 
@@ -539,8 +545,7 @@ def _mojo_proto_gen_impl(ctx):
 
     # The macro of a library built from this output named the library's
     # sources before analysis, from the same paths; hold it to what is
-    # generated so the two can never disagree. A library of committed sources
-    # has none: `<name>_fresh` holds its directory to what is generated.
+    # generated so the two can never disagree.
     if ctx.attrs.expected != None and sorted(names) != sorted(ctx.attrs.expected):
         fail("{}: the welded library names {} but the generation writes {}".format(
             ctx.label,
@@ -567,7 +572,7 @@ _mojo_proto_gen = rule(
     # this output (its macro refuses bundling); select_generated reads them.
     attrs = _MOJO_ATTRS | {
         # The `<stem>.mojo` names the macro gave the library built from this
-        # output; none for a library of committed sources.
+        # output. Optional: without it the generated names are not checked.
         "expected": attrs.option(attrs.list(attrs.string()), default = None),
         "import_name": attrs.string(),
         "import_prefix": attrs.string(default = ""),
@@ -595,10 +600,6 @@ _WELDED_KWARGS = [
     "visibility",
 ]
 
-# What a library of committed sources takes beside `_WELDED_KWARGS`: bundling,
-# since `<name>_fresh` holds the generated set to the committed one.
-_COMMITTED_KWARGS = _WELDED_KWARGS + ["bundle_only", "bundle_proto_deps"]
-
 def _src_path(name, s):
     """The path of the `.proto` a `srcs` entry names, as the macro sees it: a source path, or a label's target name (an `export_file` named by the file's path in its package)."""
     if not s.endswith(".proto"):
@@ -619,45 +620,6 @@ def _gen_kwargs(kwargs):
         "strip_import_prefix": kwargs.get("strip_import_prefix", ""),
     }
 
-def _committed_proto_library(name, srcs, state, test_srcs, test_data, test_env, kwargs):
-    """A mojo_proto_library whose generated sources are committed (tools/build/gen/defs.bzl): `<name>_gen`, `<name>_fresh` and the library."""
-    for k in kwargs:
-        if k not in _COMMITTED_KWARGS:
-            fail("//{}:{}: `{}` is not taken by a library of committed sources; it takes {}".format(native.package_name(), name, k, ", ".join(_COMMITTED_KWARGS)))
-    for s in srcs:
-        _src_path(name, s)
-    gen = name + "_gen"
-    vis = {"visibility": kwargs["visibility"]} if kwargs.get("visibility") != None else {}
-    _mojo_proto_gen(
-        name = gen,
-        srcs = srcs,
-        bundle_only = kwargs.get("bundle_only", []),
-        bundle_proto_deps = kwargs.get("bundle_proto_deps", False),
-        import_name = kwargs.get("import_name") or name,
-        **(_gen_kwargs(kwargs) | vis)
-    )
-    declare_fresh(name, ":" + gen, state, kwargs.get("visibility"))
-    committed = committed_sources(state)
-    if not committed:
-        declare_uncommitted(name, ":" + gen, state, kwargs.get("visibility"))
-        return
-    lib = {}
-    if test_data != None:
-        lib["test_data"] = test_data
-    if test_env != None:
-        lib["test_env"] = test_env
-    if "readme" in kwargs:
-        lib["readme"] = kwargs["readme"]
-    mojo_library(
-        name = name,
-        srcs = committed,
-        deps = kwargs.get("deps", []),
-        fresh_gate = ":" + name + "_fresh",
-        import_name = kwargs.get("import_name"),
-        test_srcs = test_srcs,
-        **(vis | lib)
-    )
-
 def _mojo_proto_library(
         name,
         srcs,
@@ -665,21 +627,18 @@ def _mojo_proto_library(
         test_data = None,
         test_env = None,
         **kwargs):
-    # The committed directory is named like the module when the library is a mopm package's
-    # `[targets] lib` (see the docstring). A library built from the generator keeps the keyword in
-    # `kwargs`, where its own forms refuse it as a keyword they do not take.
-    by_import = kwargs.get("dir_is_import_name", False)
-    state = generated_state(name, (kwargs.get("import_name") or name) if by_import else name)
-    if state.committed:
-        kwargs.pop("dir_is_import_name", None)
-        _committed_proto_library(name, srcs, state, test_srcs, test_data, test_env, kwargs)
-        return
+    # The directory that must not be committed is named like the module when the library is a mopm package's
+    # `[targets] lib` (see the docstring).
+    by_import = kwargs.pop("dir_is_import_name", False)
+    target = generated_target(name, (kwargs.get("import_name") or name) if by_import else name)
 
     if not test_srcs:
         if test_data or test_env:
             fail("//{}:{}: `test_data` / `test_env` without `test_srcs`".format(native.package_name(), name))
-        mojo_proto_library_rule(name = name, srcs = srcs, **kwargs)
-        return
+        # A library of built.bzl is the two targets below whatever its tests (the docstring).
+        if target not in BUILT:
+            mojo_proto_library_rule(name = name, srcs = srcs, **kwargs)
+            return
     if kwargs.get("bundle_proto_deps") or kwargs.get("bundle_only"):
         fail("//{}:{}: `test_srcs` with `bundle_proto_deps` / `bundle_only` is not supported yet; the welded form generates only this target's own `srcs`".format(native.package_name(), name))
     for k in kwargs:
@@ -731,8 +690,7 @@ def _mojo_proto_library(
 # ---- mojo_db_proto_library -----------------------------------------------------
 #
 # Two targets, as the welded mojo_proto_library: `<name>_gen` (generation only)
-# and `<name>`, a mojo_library over the generated files (or over the committed
-# ones: tools/build/gen/defs.bzl).
+# and `<name>`, a mojo_library over the generated files.
 
 def _db_checked(ctx):
     """The staged inputs of a db proto library, after its checks: (toolchain, tree, trees, own paths)."""
@@ -795,7 +753,8 @@ def _mojo_db_proto_library(name, srcs, outs, **kwargs):
     for k in kwargs:
         if k not in _DB_KWARGS:
             fail("//{}:{}: `{}` is not taken by a mojo_db_proto_library; it takes {}".format(native.package_name(), name, k, ", ".join(_DB_KWARGS)))
-    state = generated_state(name)
+    # Refuses, at load, a committed `generated/<name>/` directory.
+    generated_target(name)
     import_name = kwargs.get("import_name")
     visibility = kwargs.get("visibility")
     vis = {"visibility": visibility} if visibility != None else {}
@@ -810,22 +769,13 @@ def _mojo_db_proto_library(name, srcs, outs, **kwargs):
         proto_deps = kwargs.get("proto_deps", []),
         **vis
     )
-    if state.committed:
-        declare_fresh(name, ":" + gen, state, visibility)
-        committed = committed_sources(state)
-        if not committed:
-            declare_uncommitted(name, ":" + gen, state, visibility)
-            return
-        lib = {"fresh_gate": ":" + name + "_fresh", "srcs": committed}
-    else:
-        lib = {
-            "gen": ":" + gen,
-            "srcs": [":{}[{}]".format(gen, f) for f in ["__init__.mojo", PARTS_DIR] + outs],
-        }
+    lib = {
+        "gen": ":" + gen,
+        "srcs": [":{}[{}]".format(gen, f) for f in ["__init__.mojo", PARTS_DIR] + outs],
+    }
 
     # No test and no README of its own: its package is gated by the tests of
-    # the packages that use it (and by `<name>_fresh`, when its sources are
-    # committed).
+    # the packages that use it.
     mojo_library(
         name = name,
         deps = kwargs.get("deps", []),

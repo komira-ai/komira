@@ -32,6 +32,10 @@ from std.testing import assert_equal, assert_true, assert_false
 
 from json import JsonValue, parse_json_value
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from iceberg_catalog.iceberg_commit import (
     AppendCommit,
     AppendCommitOutcome,
@@ -69,6 +73,8 @@ from iceberg_catalog.iceberg_table_metadata import (
     TableSchema,
 )
 
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _Client = IcebergRestCatalog[
     InMemoryIcebergRestCatalog, StaticBearerToken
@@ -212,6 +218,7 @@ def _schema_json(cols: List[SchemaField]) raises -> JsonValue:
 
 
 def _create_table(
+    mut reactor: Reactor[_RT.Sink],
     mut client: _Client,
     name: String,
     cols: List[SchemaField],
@@ -223,11 +230,12 @@ def _create_table(
     var req = CreateTableRequest(
         String(name), _schema_json(cols), stage_create=True
     )
-    var staged = client.create_table(String("db"), req)
-    _commit_staged(client, staged, name, cols, format_version, props)
+    var staged = client.create_table[_RT](reactor, String("db"), req)
+    _commit_staged(reactor, client, staged, name, cols, format_version, props)
 
 
 def _commit_staged(
+    mut reactor: Reactor[_RT.Sink],
     mut client: _Client,
     staged: LoadedTable,
     name: String,
@@ -260,14 +268,15 @@ def _commit_staged(
             names.append(String(props[i]))
             values.append(String(props[i + 1]))
         ups.append(TableUpdate.set_properties(names^, values^))
-    var resp = client.commit_table(
+    var resp = client.commit_table[_RT](
+        reactor,
         String("db"), name, commit_table_body(reqs, ups), String("")
     )
     assert_equal(resp.kind, COMMIT_APPLIED)
 
 
-def _plain_table(mut client: _Client) raises:
-    _create_table(client, String("t"), _cols(), 2, _s0())
+def _plain_table(mut reactor: Reactor[_RT.Sink], mut client: _Client) raises:
+    _create_table(reactor, client, String("t"), _cols(), 2, _s0())
 
 
 def _statement(
@@ -398,21 +407,23 @@ def _is_lower_hex(c: UInt8) -> Bool:
 
 
 def test_staged_create_appears_only_at_the_commit() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
     var req = CreateTableRequest(
         String("t"), _schema_json(_cols()), stage_create=True
     )
-    var staged = client.create_table(String("db"), req)
+    var staged = client.create_table[_RT](reactor, String("db"), req)
     assert_equal(staged.metadata_location, String(""))
     assert_equal(staged.metadata.table_uuid, _U1)
     assert_equal(staged.metadata.location, String("s3://wh/db/t"))
     assert_false(client.transport_ref().has_table(String("db"), String("t")))
     assert_equal(client.transport_ref().applied_commits, 0)
 
-    _commit_staged(client, staged, String("t"), _cols(), 2, _s0())
+    _commit_staged(reactor, client, staged, String("t"), _cols(), 2, _s0())
     assert_true(client.transport_ref().has_table(String("db"), String("t")))
     assert_equal(client.transport_ref().applied_commits, 1)
-    var loaded = client.load_table_metadata(String("db"), String("t"))
+    var loaded = client.load_table_metadata[_RT](reactor, String("db"), String("t"))
     assert_equal(
         loaded.metadata_location,
         String("s3://wh/db/t/metadata/v1.metadata.json"),
@@ -427,14 +438,16 @@ def test_staged_create_appears_only_at_the_commit() raises:
 
 
 def test_first_append_lands_snapshot_with_exact_summary_and_request() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
-    _plain_table(client)
+    _plain_table(reactor, client)
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i2(7001, 7002))
     var before = client.transport_ref().request_count()
 
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
 
     _assert_outcome(
         o, True, String(""), 7001, _C1, 7001, _ml(7001, 0), False, _s0(), 1
@@ -502,19 +515,22 @@ def test_first_append_lands_snapshot_with_exact_summary_and_request() raises:
 
 
 def test_second_append_totals_add_to_the_first() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
-    _plain_table(client)
+    _plain_table(reactor, client)
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
-    var first = commit_append(client, writer, clock, ids, _append(_U1))
+    var first = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
     assert_true(first.committed)
 
     var writer2 = _Writer()
     var clock2 = ManualCommitClock(_T0 + 5000)
     var ids2 = SequenceCommitIds(_i1(7002))
-    var o = commit_append(
+    var o = commit_append[_RT](
         client,
+        reactor,
         writer2,
         clock2,
         ids2,
@@ -543,25 +559,27 @@ def test_second_append_totals_add_to_the_first() raises:
 
 
 def test_timestamp_is_the_clock_or_the_parents_plus_one() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
-    _plain_table(client)
+    _plain_table(reactor, client)
     var writer = _Writer()
     var clock = ManualCommitClock(1000)
     var ids = SequenceCommitIds(_i1(7001))
-    assert_true(commit_append(client, writer, clock, ids, _append(_U1)).committed)
+    assert_true(commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1)).committed)
 
     # Equal to the parent's timestamp: one more than it.
     var clock2 = ManualCommitClock(1000)
     var ids2 = SequenceCommitIds(_i1(7002))
-    assert_true(commit_append(client, writer, clock2, ids2, _append(_U1)).committed)
+    assert_true(commit_append[_RT](client, reactor, writer, clock2, ids2, _append(_U1)).committed)
     # Behind the parent's timestamp: one more than it.
     var clock3 = ManualCommitClock(500)
     var ids3 = SequenceCommitIds(_i1(7003))
-    assert_true(commit_append(client, writer, clock3, ids3, _append(_U1)).committed)
+    assert_true(commit_append[_RT](client, reactor, writer, clock3, ids3, _append(_U1)).committed)
     # Ahead of it: the clock's time.
     var clock4 = ManualCommitClock(5000)
     var ids4 = SequenceCommitIds(_i1(7004))
-    assert_true(commit_append(client, writer, clock4, ids4, _append(_U1)).committed)
+    assert_true(commit_append[_RT](client, reactor, writer, clock4, ids4, _append(_U1)).committed)
 
     var md = client.transport_ref().metadata(String("db"), String("t"))
     assert_equal(len(md.snapshots), 4)
@@ -572,14 +590,17 @@ def test_timestamp_is_the_clock_or_the_parents_plus_one() raises:
 
 
 def test_zero_added_files_sends_no_commit() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
-    _plain_table(client)
+    _plain_table(reactor, client)
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
     var before = client.transport_ref().request_count()
-    var o = commit_append(
+    var o = commit_append[_RT](
         client,
+        reactor,
         writer,
         clock,
         ids,
@@ -594,8 +615,10 @@ def test_zero_added_files_sends_no_commit() raises:
 
 
 def test_concurrent_append_rebases_after_wait_and_keeps_both_snapshots() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
-    _plain_table(client)
+    _plain_table(reactor, client)
     client.transport_ref().before_next_commit(
         _other_writer_body(None, 1, 8001, _T0 + 50)
     )
@@ -604,7 +627,7 @@ def test_concurrent_append_rebases_after_wait_and_keeps_both_snapshots() raises:
     var ids = SequenceCommitIds(_i1(7001))
     var before = client.transport_ref().request_count()
 
-    var o = commit_append(client, writer, clock, ids, _append(_U1))
+    var o = commit_append[_RT](client, reactor, writer, clock, ids, _append(_U1))
 
     _assert_outcome(
         o,
@@ -671,34 +694,36 @@ def test_concurrent_append_rebases_after_wait_and_keeps_both_snapshots() raises:
     assert_true(
         first_body.find(
             String('{"type":"assert-ref-snapshot-id","ref":"main","snapshot-id":null}')
-        )
+        ).or_else(-1)
         >= 0
     )
-    assert_true(first_body.find(String('"sequence-number":1,')) >= 0)
-    assert_true(first_body.find(_ml(7001, 0)) >= 0)
+    assert_true(first_body.find(String('"sequence-number":1,')).or_else(-1) >= 0)
+    assert_true(first_body.find(_ml(7001, 0)).or_else(-1) >= 0)
     assert_true(
         retry_body.find(
             String('{"type":"assert-ref-snapshot-id","ref":"main","snapshot-id":8001}')
-        )
+        ).or_else(-1)
         >= 0
     )
     assert_true(
         retry_body.find(
             String('"snapshot-id":7001,"parent-snapshot-id":8001,"sequence-number":2,')
-        )
+        ).or_else(-1)
         >= 0
     )
-    assert_true(retry_body.find(_ml(7001, 1)) >= 0)
-    assert_equal(retry_body.find(_ml(7001, 0)), -1)
+    assert_true(retry_body.find(_ml(7001, 1)).or_else(-1) >= 0)
+    assert_equal(retry_body.find(_ml(7001, 0)).or_else(-1), -1)
 
 
 def test_statement_that_read_its_target_fails_on_conflict() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var client = _new_client(False)
-    _plain_table(client)
+    _plain_table(reactor, client)
     var writer0 = _Writer()
     var clock0 = ManualCommitClock(_T0)
     var ids0 = SequenceCommitIds(_i1(7001))
-    assert_true(commit_append(client, writer0, clock0, ids0, _append(_U1)).committed)
+    assert_true(commit_append[_RT](client, reactor, writer0, clock0, ids0, _append(_U1)).committed)
     client.transport_ref().before_next_commit(
         _other_writer_body(Optional[Int64](7001), 2, 8001, _T0 + 50)
     )
@@ -706,8 +731,9 @@ def test_statement_that_read_its_target_fails_on_conflict() raises:
     var writer = _Writer()
     var clock = ManualCommitClock(_T0 + 100)
     var ids = SequenceCommitIds(_i1(7002))
-    var o = commit_append(
+    var o = commit_append[_RT](
         client,
+        reactor,
         writer,
         clock,
         ids,
@@ -738,24 +764,26 @@ def test_statement_that_read_its_target_fails_on_conflict() raises:
 
 
 def test_idempotency_key_is_sent_only_when_advertised() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var plain = _new_client(False)
-    _plain_table(plain)
+    _plain_table(reactor, plain)
     var writer = _Writer()
     var clock = ManualCommitClock(_T0)
     var ids = SequenceCommitIds(_i1(7001))
     var before = plain.transport_ref().request_count()
-    assert_true(commit_append(plain, writer, clock, ids, _append(_U1)).committed)
+    assert_true(commit_append[_RT](plain, reactor, writer, clock, ids, _append(_U1)).committed)
     ref cat = plain.transport_ref()
     assert_equal(cat.request_methods[before + 1], String("POST"))
     assert_equal(cat.request_keys[before + 1], String(""))
 
     var keyed = _new_client(True)
-    _plain_table(keyed)
+    _plain_table(reactor, keyed)
     var writer2 = _Writer()
     var clock2 = ManualCommitClock(_T0)
     var ids2 = SequenceCommitIds(_i1(7001))
     var before2 = keyed.transport_ref().request_count()
-    assert_true(commit_append(keyed, writer2, clock2, ids2, _append(_U1)).committed)
+    assert_true(commit_append[_RT](keyed, reactor, writer2, clock2, ids2, _append(_U1)).committed)
     ref cat2 = keyed.transport_ref()
     assert_equal(cat2.request_methods[before2 + 1], String("POST"))
     assert_equal(cat2.request_keys[before2 + 1], _C2)

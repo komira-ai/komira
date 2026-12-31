@@ -5,7 +5,7 @@
 # For each thread count: one context (the engine's workers), the lineitem file
 # registered, one discarded run (the page cache and the engine's own caches
 # warm), then `runs` timed runs of the corpus text of tpch/q6 through
-# `run_sql`. Each run is bracketed by `Counters.now()` (page faults, context
+# sql_run's `run_sql`. Each run is bracketed by `Counters.now()` (page faults, context
 # switches) and by the phase timers (phase_timers), which the probe
 # resets before the run and reads after it.
 #
@@ -26,7 +26,7 @@
 #
 # What the JSON reports per thread count, each as median, quartiles and
 # range over the runs:
-#   * total: the wall time of `run_sql`, in the probe's own clock;
+#   * total: the wall time of sql_run's `run_sql`, in the probe's own clock;
 #   * for each phase: `critical_ms` (the largest total of one thread in the
 #     run; for a driver phase that is its time), `sum_ms` (over threads),
 #     `longest_call_ms` (the longest single interval), `calls`, `lanes`
@@ -73,10 +73,8 @@ from phase_timers.phase_timers import (
     pt_ru_available,
 )
 from scalar_arithmetic.decimal_arith import I128
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, register_parquet, run_sql
 
 from .phase_snapshot import PhaseAgg, snapshot_all
 from .plan_render import render_plans
@@ -168,7 +166,7 @@ struct RunRecord(Copyable, Movable):
         self.ok = False
 
 
-def _run_once(mut ctx: EngineContext, text: String) raises -> RunRecord:
+def _run_once(mut ctx: SqlEngine, text: String) raises -> RunRecord:
     var rec = RunRecord()
     pt_reset()
     var census_before = thread_census()
@@ -220,7 +218,7 @@ def _run_once(mut ctx: EngineContext, text: String) raises -> RunRecord:
 def _pad3(n: Int) -> String:
     var s = String(n)
     while s.byte_length() < 3:
-        s = String("0") + s
+        s = String("0") + s.copy()
     return s^
 
 
@@ -232,7 +230,7 @@ def ms_text(ns: Float64) -> String:
         us = -us
     var out = String(us // 1000) + "." + _pad3(us % 1000)
     if neg:
-        out = String("-") + out
+        out = String("-") + out.copy()
     return out^
 
 
@@ -284,10 +282,10 @@ def _series_int(xs: List[Int]) -> String:
     return out^
 
 
-def _host_json(ref ctx: EngineContext) -> String:
+def _host_json(ref ctx: SqlEngine) -> String:
     """What the engine's hardware probe saw on this host: the cores and
     caches the thread counts are to be read against."""
-    ref hw = ctx.host_profile.hardware
+    ref hw = ctx.engine.host_profile.hardware
     return (
         String('{"physical_cores":') + String(hw.physical_cores)
         + ',"logical_cores":' + String(hw.logical_cores)
@@ -644,7 +642,7 @@ def _decode_answer_ok(
 
 
 def _warm_up(
-    mut ctx: EngineContext, text: String, threads: Int
+    mut ctx: SqlEngine, text: String, threads: Int
 ) raises -> WarmupRecord:
     """Discard runs until the page-fault count settles (see the header); keep
     their counters."""
@@ -727,7 +725,7 @@ def run_probe(settings: ProbeSettings) raises -> ProbeResult:
         # thread keeps its lane for the life of the table, and a long ladder
         # of thread counts would otherwise run out of lanes).
         pt_forget_threads()
-        var ctx = EngineContext(
+        var ctx = SqlEngine(
             EngineOptions(
                 worker_count=requested,
                 memory_budget_bytes=settings.memory_budget_bytes,
@@ -771,7 +769,7 @@ def run_probe(settings: ProbeSettings) raises -> ProbeResult:
             configs += _json_config(
                 String(MODE_Q6) if is_q6 else String(MODE_DECODE_ONLY),
                 requested,
-                ctx.host_profile.thread_count,
+                ctx.engine.host_profile.thread_count,
                 runs,
                 warm,
                 _idle_control(runs[len(runs) - 1]),
@@ -798,8 +796,8 @@ def run_probe(settings: ProbeSettings) raises -> ProbeResult:
     makedirs(settings.out_dir, exist_ok=True)
     var jf = open(settings.out_dir + "/phases.json", "w")
     jf.write(json)
-    jf.close()
+    jf^.close()
     var pf = open(settings.out_dir + "/plan.txt", "w")
     pf.write(plan_text)
-    pf.close()
+    pf^.close()
     return ProbeResult(json^, answers_match)

@@ -31,10 +31,10 @@
 # writer race; writer-preference means the writer wins.
 #
 # Pointer discipline:
-#   - ZERO UnsafePointer in any public method signature.
+#   - ZERO Pointer in any public method signature.
 #   - ZERO wildcard origins on public surface.
 #   - ArcPointer encapsulated as `_shared:` internal field.
-#   - UnsafePointer ONLY for in-module Atomic-storage pointer arithmetic.
+#   - Pointer ONLY for in-module Atomic-storage pointer arithmetic.
 #
 # Destructor ordering:
 #   ReadGuard / WriteGuard must NOT hold `Pointer[AsyncRwLock[T], lock_origin]`
@@ -53,7 +53,8 @@
 #   Semaphore's permit).
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32, AtomicI64
 
 from async_rt.runtime.wake_primitives import (
@@ -95,14 +96,14 @@ struct _RwLockShared[
     var _data: Self.T
 
     def __init__(out self, var data: Self.T):
-        var raw_s = alloc[AtomicI64](1)
+        var raw_s = unsafe_alloc[AtomicI64](1)
         # SAFETY: raw_s is a fresh allocation we own. Atomic ctor accepts
         # a Scalar value. Ownership transfers to OwnedPointer.
         raw_s[] = AtomicI64(Int64(0))
         self._state = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=raw_s,
         )
-        var raw_g = alloc[AtomicI32](1)
+        var raw_g = unsafe_alloc[AtomicI32](1)
         # SAFETY: same pattern as _state.
         raw_g[] = AtomicI32(Int32(0))
         self._wake_gen = OwnedPointer[AtomicI32](

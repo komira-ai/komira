@@ -8,7 +8,8 @@
 # and a plan that scans memory is not accepted by libkomira), and a full disk
 # is injected through the file system's test seam, a C function of this
 # process that libkomira, a separate library, does not read. So these cases
-# run through run_sql of an EngineContext, which compiles the engine. The
+# run through run_sql of a sql_run SqlEngine, which binds the SQL against its own
+# catalog and runs the plan on sdk_exec's engine, compiled here. The
 # other COPY cases are in test_run_sql_copy_parquet and test_run_sql_copy_text,
 # which run through libkomira.
 #
@@ -65,16 +66,7 @@ from fs.atomic_write import STORAGE_IO, STORAGE_NOT_FOUND
 from komira_plan_harness import CanonPolicy, render_batch
 from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
 from runtime_paths import test_tmpdir
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import (
-    STATEMENT_NOT_A_QUERY,
-    STEP_BIND,
-    STEP_EXECUTE,
-    STEP_PARSE,
-    run_sql,
-)
 from sdk_exec.engine_write import (
     COPY_COMPRESSION_UNSUPPORTED,
     COPY_COUNT_COLUMN,
@@ -83,6 +75,15 @@ from sdk_exec.engine_write import (
     STORAGE_URL_REFUSED,
 )
 from sql.sql_copy_format import COPY_FORMAT_NOT_INFERRED
+from sql_run.sql_run import (
+    STATEMENT_NOT_A_QUERY,
+    STEP_BIND,
+    STEP_EXECUTE,
+    STEP_PARSE,
+    SqlEngine,
+    register_parquet,
+    run_sql,
+)
 
 comptime _ROWS = 50
 
@@ -129,7 +130,7 @@ def _assert_only(dir: String, want: List[String]) raises:
 def _read(path: String) raises -> List[UInt8]:
     var fh = open(path, "r")
     var bytes = fh.read_bytes()
-    fh.close()
+    fh^.close()
     return bytes^
 
 
@@ -138,8 +139,8 @@ def _file_text(path: String) raises -> String:
 
 
 
-def _new_context() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=2))
+def _new_context() raises -> SqlEngine:
+    return SqlEngine(EngineOptions(worker_count=2))
 
 
 def _parquet_table() raises -> RecordBatch:
@@ -194,12 +195,12 @@ def _put(path: String, batch: RecordBatch, rows_per_group: Int) raises:
     var bytes = write_record_batch_to_parquet_bytes(batch, max_rows_per_rg=rows_per_group)
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 
 
-def _parquet_context() raises -> EngineContext:
+def _parquet_context() raises -> SqlEngine:
     var ctx = _new_context()
     var path = _dir("input") + "/t.parquet"
     _put(path, _parquet_table(), 16)
@@ -207,7 +208,7 @@ def _parquet_context() raises -> EngineContext:
     return ctx^
 
 
-def _ok(mut ctx: EngineContext, sql: String) raises -> RecordBatch:
+def _ok(mut ctx: SqlEngine, sql: String) raises -> RecordBatch:
     var out = run_sql(ctx, sql)
     if out.refusal:
         assert_true(
@@ -219,11 +220,11 @@ def _ok(mut ctx: EngineContext, sql: String) raises -> RecordBatch:
     return out.batches.pop(0)
 
 
-def _query_text(mut ctx: EngineContext, sql: String) raises -> String:
+def _query_text(mut ctx: SqlEngine, sql: String) raises -> String:
     return render_batch(_ok(ctx, sql), CanonPolicy()).to_text()
 
 
-def _copy_parquet(mut ctx: EngineContext, sql: String, rows: Int) raises:
+def _copy_parquet(mut ctx: SqlEngine, sql: String, rows: Int) raises:
     """Run the COPY `sql` and check its answer: one row, one BIGINT NOT NULL
     column `Count` holding `rows`."""
     var batch = _ok(ctx, sql)
@@ -235,7 +236,7 @@ def _copy_parquet(mut ctx: EngineContext, sql: String, rows: Int) raises:
     assert_equal(Int(batch.column_at(0).as_primitive[DType.int64]().get(0)), rows)
 
 
-def _refusal(mut ctx: EngineContext, sql: String, step: String, reason: String) raises:
+def _refusal(mut ctx: SqlEngine, sql: String, step: String, reason: String) raises:
     var out = run_sql(ctx, sql)
     assert_true(Bool(out.refusal), "not refused: " + sql)
     assert_equal(out.refusal.value().step, step, sql)
@@ -303,18 +304,18 @@ def _text_table() raises -> RecordBatch:
 # negation (DuckDB's infinity and -infinity).
 
 
-def _text_context() raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+def _text_context() raises -> SqlEngine:
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     var path = _dir("text_input") + "/t.parquet"
     var bytes = write_record_batch_to_parquet_bytes(_text_table())
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     register_parquet(ctx, "t", path)
     return ctx^
 
 
-def _copy_csv(mut ctx: EngineContext, sql: String, rows: Int) raises:
+def _copy_csv(mut ctx: SqlEngine, sql: String, rows: Int) raises:
     """Run the COPY `sql` and check its answer: one row, one BIGINT NOT NULL
     column `Count` holding `rows`."""
     var out = run_sql(ctx, sql)

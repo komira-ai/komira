@@ -50,6 +50,8 @@
 
 from arrow.schema import RecordBatch
 from arrow.write_target import WriteTarget
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from fs.scan_fs import ScanFsOpener
 from morsel.scan_binding_learn_pass import (
     learn_binding_columns,
@@ -73,6 +75,7 @@ from sql.sql_position import SqlPosition
 from udf_host.runtime import UdfBinding
 
 from .engine_context import EngineContext
+from .engine_database import engine_database_reactor
 from .engine_execute import run_lowered_plan_with
 from .engine_lower import lower_for_context
 from .engine_write import check_copy_target, count_result, write_copy_result
@@ -192,8 +195,10 @@ def run_plan_batch[
     first learns the columns of a scan of such a kind that the plan authored
     with none (`learn_binding_columns`, step `bind`), and after the optimizer
     reads each such scan through its kind (`resolve_plan_binding_leaves`, step
-    `execute`) so lowering sees resident batches. A plan with no scan of a
-    registered kind takes neither step.
+    `execute`) so lowering sees resident batches. Both drive the kind's I/O on
+    one reactor built on this thread (`engine_database_reactor`, which a
+    thread that drives a runtime refuses with `NestedRuntimeError`). A plan
+    with no scan of a registered kind takes neither step and builds none.
     """
     return run_plan_batch(ctx, plan^, opener^, step, control, ArcPointer(UdfBinding()))
 
@@ -211,9 +216,14 @@ def run_plan_batch[
     """`run_plan_batch` for a plan whose UDF calls name the UDFs `udfs`
     holds, by index: lowering cuts each call with its `UdfRef`, and the run
     calls it on the binding's runtime."""
-    if ctx.scan_kinds.num_kinds() > 0:
+    # The reactor a scan kind drives its I/O on (`engine_database_reactor`):
+    # built on this thread for a plan that reads a scan of a registered kind,
+    # and dropped when the run is over.
+    var database = Optional[Reactor[NoopSink]]()
+    if plan_has_served_open_leaf(plan, ctx.scan_kinds):
         step = String(STEP_BIND)
-        _ = learn_binding_columns(plan, ctx.scan_kinds)
+        database = engine_database_reactor()
+        _ = learn_binding_columns(plan, ctx.scan_kinds, database.value())
     step = String(STEP_OPTIMIZE)
     var t_optimize = pt_now()
     var optimized = optimize_for_run(plan^)
@@ -229,9 +239,11 @@ def run_plan_batch[
     # refused by name at `lower` (LOWERING_UNCUTTABLE_NODE).
     if plan_has_served_open_leaf(optimized, ctx.scan_kinds):
         step = String(STEP_EXECUTE)
+        if not database:
+            database = engine_database_reactor()
         var snapshots = List[ResolvedScanSnapshot]()
         _ = resolve_plan_binding_leaves(
-            optimized, ctx.scan_kinds, registry, snapshots
+            optimized, ctx.scan_kinds, database.value(), registry, snapshots
         )
     step = String(STEP_LOWER)
     var t_lower = pt_now()
@@ -365,7 +377,12 @@ def run_plan_write[
     `target.partition_by` is not empty, a Hive-partitioned directory of
     Parquet or CSV files as `COPY ... (PARTITION_BY (...))` writes it
     (`engine_write_partitioned`), answering one batch of one row: the NOT NULL
-    BIGINT column `Count` holding the rows written.
+    BIGINT column `Count` holding the rows written. A CSV file, or each CSV
+    file of a tree, is written in the dialect `target.csv` (DuckDB's CSV
+    options: delimiter, quote, escape, NULL text, header, date and timestamp
+    formats), as `run_sql` writes it for the same COPY; a DATEFORMAT or
+    TIMESTAMPFORMAT a column uses and DuckDB refuses is refused at `execute`
+    (`CSV_DIALECT_INVALID`), writing nothing.
 
     The call is a query of its own (`run_plan_with`). The destination and its
     compression are checked first, at step `bind`, so a refused write runs
@@ -424,11 +441,11 @@ def run_plan_write[
         if partitioned:
             rows = write_partitioned_result(
                 batch^, target.path, target.fmt, target.codec,
-                target.partition_by,
+                target.partition_by, target.csv,
             )
         else:
             rows = write_copy_result(
-                batch^, target.path, target.fmt, target.codec
+                batch^, target.path, target.fmt, target.codec, target.csv
             )
         var outcome = SqlOutcome()
         outcome.batches.append(count_result(rows))

@@ -20,6 +20,7 @@ from mail_address import (
     parse_mailbox_list,
     parse_path,
 )
+from mail_address.chars import is_atom_phrase, is_dot_atom_text
 
 
 def _addr_error(s: String) -> String:
@@ -421,6 +422,45 @@ def test_malformed() raises:
     )
 
 
+def test_comment_and_quoted_string_edges() raises:
+    # A backslash before a control byte is no quoted pair, in a comment and in
+    # a quoted string; a control byte other than CR, LF and NUL is refused.
+    assert_equal(
+        _addr_error(String("a(\\") + chr(1) + ")@example.com"),
+        P + "Syntax: parse_addr_spec: an invalid quoted pair at position 2",
+    )
+    assert_equal(
+        _addr_error(String("a(") + chr(1) + ")@example.com"),
+        P + "Syntax: parse_addr_spec: a control byte in a comment at position 2",
+    )
+    assert_equal(
+        _addr_error(String('"a\\') + chr(1) + '"@example.com'),
+        P + "Syntax: parse_addr_spec: an invalid quoted pair at position 2",
+    )
+    assert_equal(
+        _addr_error(String('"a') + chr(1) + '"@example.com'),
+        P + "Syntax: parse_addr_spec: a control byte in a quoted string at position 2",
+    )
+    # White space or a comment before a '.' of the local part is obsolete.
+    assert_equal(
+        _addr_error("a (c).b@example.com"),
+        P + "Obsolete: parse_addr_spec: white space or a comment before '.' (obsolete syntax) at position 5",
+    )
+    # A group's member list has no empty element either.
+    assert_equal(
+        _list_error("A:,b@example.com;"),
+        P + "Obsolete: parse_address_list: an empty list element (obsolete syntax) at position 2",
+    )
+
+
+def test_text_classifiers_refuse_empty_text() raises:
+    assert_false(is_dot_atom_text(String("").as_bytes()))
+    assert_false(is_dot_atom_text(String(".a").as_bytes()))
+    assert_true(is_dot_atom_text(String("a.b").as_bytes()))
+    assert_false(is_atom_phrase(String("").as_bytes()))
+    assert_true(is_atom_phrase(String("a b").as_bytes()))
+
+
 def test_errors_name_the_kind_and_hold_no_input() raises:
     var msg = _addr_error("secret-user@exa_mple.com")
     assert_false("secret" in msg, msg)
@@ -430,9 +470,12 @@ def test_errors_name_the_kind_and_hold_no_input() raises:
     except e:
         assert_equal(error_kind(e), "Unsupported")
     assert_equal(error_kind(Error("something else")), "")
+    assert_equal(error_kind(Error("mail_address.Syntax")), "")
 
 
 def main() raises:
+    test_comment_and_quoted_string_edges()
+    test_text_classifiers_refuse_empty_text()
     test_cr_lf_nul_are_refused_everywhere()
     test_non_ascii_is_refused_and_a_labels_pass()
     test_one_input_one_address()

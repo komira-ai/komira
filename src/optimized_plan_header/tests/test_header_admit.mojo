@@ -31,7 +31,8 @@
 #   test_contract: contract version 1 passes step 4; 0 and 2 are
 #     OPTIMIZED_PLAN_CONTRACT_UNSUPPORTED naming the accepted set; step 4 on a
 #     header with no producer is OPTIMIZED_PLAN_PRODUCER_MISSING.
-#   test_accepted_sets: the sets a scheduler routes by are {1} and {1}, and
+#   test_accepted_sets: the sets a scheduler routes by are {1, 2} (format) and {1}
+#     (contract), and
 #     a set prints as `{1, 2}`.
 # =============================================================================
 
@@ -81,7 +82,7 @@ def _bytes(n: Int, v: UInt8) -> List[UInt8]:
 def _valid() -> OptimizedPlan:
     var stamp = ProducerStamp(_bytes(32, 0xAB), 1, _bytes(32, 0x11), "komira/mojo-sdk")
     var needs = DeclaredNeeds([], [String("orders")], False, [RuntimeNeed("komira/python", "cp312")])
-    var write = WireWriteTarget(WriteFormat(1), WriteCompression(3), List[String](), 1, Optional(String("out/")), None)
+    var write = WireWriteTarget(WriteFormat(1), WriteCompression(3), List[String](), None, 1, Optional(String("out/")), None)
     var advice = PlanAdvice([ScanStats(0, 10)])
     return OptimizedPlan(1, stamp^, _bytes(32, 0xCD), _bytes(32, 0xEF), needs^, write^, advice^, _bytes(3, 1))
 
@@ -203,7 +204,7 @@ def test_write_target_database_arm_is_understated_not_an_empty_path() raises:
         None,
     )
     h.write_target = Optional(
-        WireWriteTarget(WriteFormat(0), WriteCompression(0), List[String](), 2, None, Optional(table^))
+        WireWriteTarget(WriteFormat(0), WriteCompression(0), List[String](), None, 2, None, Optional(table^))
     )
     # A header the caller built is checked as it is (the decoder refuses the
     # same field in decoded bytes with its own, longer text).
@@ -259,7 +260,7 @@ def test_contract() raises:
 
 
 def test_accepted_sets() raises:
-    assert_equal(version_set_text(optimized_plan_format_versions()), "{1}", "format_version set")
+    assert_equal(version_set_text(optimized_plan_format_versions()), "{1, 2}", "format_version set")
     assert_equal(version_set_text(optimized_plan_contract_versions()), "{1}", "contract set")
     assert_equal(version_set_text([UInt32(1), 2]), "{1, 2}", "a two-member set")
     assert_equal(version_set_text(List[UInt32]()), "{}", "the empty set")

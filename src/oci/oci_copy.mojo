@@ -84,10 +84,12 @@
 # with an upload session instead of 201 — which this code treats as the ordinary
 # fallback path, not as an error.
 #
-# Encapsulation: owned Strings / Lists across every boundary; no UnsafePointer,
+# Encapsulation: owned Strings / Lists across every boundary; no Pointer,
 # no wildcard origin.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from json import parse_json_value, JsonValue
 from http_core.codec.types import (
     HTTP_METHOD_GET,
@@ -203,14 +205,17 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
         return self._transport
 
     # -------------------------------------------------------------------------
-    # The public entry point — deliberately the SAME signature as the release
-    # tool's `ImageStager.copy_by_digest` seam, so the conformer that wires this
-    # into `stage` is a pass-through with no argument reshaping.
+    # The public entry point. Every registry call runs on `reactor`, the
+    # caller's: the copier starts no runtime of its own (a synchronous caller
+    # passes the reactor of the `BlockingRuntime` its program built).
     # -------------------------------------------------------------------------
-    def copy_by_digest(
-        mut self, src_ref: String, dst_ref: String
+    def copy_by_digest[
+        RT: Runtime
+    ](
+        mut self, src_ref: String, dst_ref: String, mut reactor: Reactor[RT.Sink]
     ) raises -> String:
-        """Copy the image at `src_ref` to `dst_ref`, PRESERVING the digest.
+        """Copy the image at `src_ref` to `dst_ref`, PRESERVING the digest,
+        with every registry call on the caller's `reactor`.
 
         Returns the digest that is now resolvable at the destination. RAISES if
         the source is not by-digest, if any fetched bytes fail their
@@ -244,18 +249,18 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
             )
 
         # ---- phase 1: DISCOVER the manifest tree, root first ----------------
-        var found = self._discover(src)
+        var found = self._discover[RT](src, reactor)
 
         # ---- phase 2: copy every BLOB each image manifest references --------
         for i in range(len(found)):
             if found[i].is_index:
                 continue
-            self._copy_blobs_of(src, dst, found[i].raw)
+            self._copy_blobs_of[RT](src, dst, found[i].raw, reactor)
 
         # ---- phase 3: PUT the manifests, LEAVES FIRST (see (3) above) -------
         var confirmed = String("")
         for i in range(len(found) - 1, -1, -1):
-            confirmed = self._put_manifest(dst, found[i])
+            confirmed = self._put_manifest[RT](dst, found[i], reactor)
 
         # `found[0]` is the root, and phase 3 walks backwards, so the LAST PUT is
         # the root — `confirmed` therefore holds the root's confirmed digest.
@@ -279,7 +284,11 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
     # -------------------------------------------------------------------------
     # Phase 1 — DISCOVER.
     # -------------------------------------------------------------------------
-    def _discover(mut self, src: OciImageRef) raises -> List[_DiscoveredManifest]:
+    def _discover[
+        RT: Runtime
+    ](
+        mut self, src: OciImageRef, mut reactor: Reactor[RT.Sink]
+    ) raises -> List[_DiscoveredManifest]:
         """Breadth-first walk of the manifest tree from `src.reference`.
 
         Returned ROOT FIRST: phase 3 reverses it to push leaves first. A visited
@@ -297,7 +306,7 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
             if _contains(out, digest):
                 continue
 
-            var resp = self._get_manifest(src, digest)
+            var resp = self._get_manifest[RT](src, digest, reactor)
             if resp.status != 200:
                 raise Error(
                     String("oci: GET manifest ")
@@ -342,8 +351,10 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
 
         return out^
 
-    def _get_manifest(
-        mut self, src: OciImageRef, digest: String
+    def _get_manifest[
+        RT: Runtime
+    ](
+        mut self, src: OciImageRef, digest: String, mut reactor: Reactor[RT.Sink]
     ) raises -> OciResponse:
         var req = OciRequest(
             HTTP_METHOD_GET,
@@ -352,7 +363,7 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
         )
         req.with_header(String("accept"), manifest_accept_header())
         req.with_bearer(self._src_token)
-        return self._follow_redirects(req, self._src_token.copy())
+        return self._follow_redirects[RT](req, self._src_token.copy(), reactor)
 
     # -------------------------------------------------------------------------
     # Redirect following — see the header note. Lives on the COPIER, not on the
@@ -365,8 +376,13 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
     # Here, a redirect is two queued responses and the assertion is over the
     # real conversation.
     # -------------------------------------------------------------------------
-    def _follow_redirects(
-        mut self, request: OciRequest, var bearer: String
+    def _follow_redirects[
+        RT: Runtime
+    ](
+        mut self,
+        request: OciRequest,
+        var bearer: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> OciResponse:
         """Send `request` (a GET) and follow any redirect chain to its answer.
 
@@ -378,7 +394,7 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
         ORIGINAL request's host. Comparing against the original rather than the
         previous hop is what keeps an `A -> B -> B` chain from walking the
         token onto B."""
-        var resp = self._transport.send(request.copy())
+        var resp = self._transport.send[RT](request.copy(), reactor)
         var host = request.registry.copy()
         var hops = 0
         while is_redirect_status(resp.status):
@@ -422,23 +438,35 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
             if carries_credential(request.registry, target.host):
                 next_req.with_bearer(bearer)
             host = target.host.copy()
-            resp = self._transport.send(next_req^)
+            resp = self._transport.send[RT](next_req^, reactor)
         return resp^
 
     # -------------------------------------------------------------------------
     # Phase 2 — BLOBS.
     # -------------------------------------------------------------------------
-    def _copy_blobs_of(
-        mut self, src: OciImageRef, dst: OciImageRef, manifest_raw: List[UInt8]
+    def _copy_blobs_of[
+        RT: Runtime
+    ](
+        mut self,
+        src: OciImageRef,
+        dst: OciImageRef,
+        manifest_raw: List[UInt8],
+        mut reactor: Reactor[RT.Sink],
     ) raises:
         """Ensure the destination holds the config blob and every layer blob this
         image manifest references."""
         var digests = image_blob_digests(manifest_raw)
         for i in range(len(digests)):
-            self._ensure_blob(src, dst, String(digests[i]))
+            self._ensure_blob[RT](src, dst, String(digests[i]), reactor)
 
-    def _ensure_blob(
-        mut self, src: OciImageRef, dst: OciImageRef, digest: String
+    def _ensure_blob[
+        RT: Runtime
+    ](
+        mut self,
+        src: OciImageRef,
+        dst: OciImageRef,
+        digest: String,
+        mut reactor: Reactor[RT.Sink],
     ) raises:
         # (a) Already there? A HEAD is one round trip and skips everything else.
         # On a re-stage of an unchanged base image this short-circuits nearly
@@ -449,7 +477,7 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
             String("/v2/") + dst.repository + String("/blobs/") + digest,
         )
         head.with_bearer(self._dst_token)
-        var head_resp = self._transport.send(head^)
+        var head_resp = self._transport.send[RT](head^, reactor)
         if head_resp.status == 200:
             return
 
@@ -467,7 +495,7 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
                 + src.repository,
             )
             mount.with_bearer(self._dst_token)
-            var mount_resp = self._transport.send(mount^)
+            var mount_resp = self._transport.send[RT](mount^, reactor)
             if mount_resp.status == 201:
                 # Mounted — zero bytes transferred. The common path for a
                 # cross-PROJECT, same-HOST promote.
@@ -496,7 +524,7 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
                 String("/v2/") + dst.repository + String("/blobs/uploads/"),
             )
             start.with_bearer(self._dst_token)
-            var start_resp = self._transport.send(start^)
+            var start_resp = self._transport.send[RT](start^, reactor)
             if start_resp.status != 202:
                 raise Error(
                     String("oci: opening a blob upload session in ")
@@ -526,7 +554,7 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
         get.with_bearer(self._src_token)
         # FOLLOWS REDIRECTS — a registry answers a blob GET with a 3xx to where
         # the bytes actually live. `verify_digest` below is what makes that safe.
-        var blob = self._follow_redirects(get, self._src_token.copy())
+        var blob = self._follow_redirects[RT](get, self._src_token.copy(), reactor)
         if blob.status != 200:
             raise Error(
                 String("oci: GET blob ")
@@ -551,7 +579,7 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
             String("content-type"), String("application/octet-stream")
         )
         put.with_body(blob.take_body())
-        var put_resp = self._transport.send(put^)
+        var put_resp = self._transport.send[RT](put^, reactor)
         if put_resp.status != 201:
             raise Error(
                 String("oci: PUT blob ")
@@ -567,8 +595,13 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
     # -------------------------------------------------------------------------
     # Phase 3 — MANIFESTS.
     # -------------------------------------------------------------------------
-    def _put_manifest(
-        mut self, dst: OciImageRef, m: _DiscoveredManifest
+    def _put_manifest[
+        RT: Runtime
+    ](
+        mut self,
+        dst: OciImageRef,
+        m: _DiscoveredManifest,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> String:
         """PUT one manifest BY DIGEST, verbatim, and return the digest the
         destination confirms.
@@ -585,7 +618,7 @@ struct OciCopier[T: OciTransport](Movable, Deinitable):
         req.with_bearer(self._dst_token)
         # VERBATIM — see (1) at the top of the file.
         req.with_body(m.raw.copy())
-        var resp = self._transport.send(req^)
+        var resp = self._transport.send[RT](req^, reactor)
         if resp.status != 201 and resp.status != 200:
             raise Error(
                 String("oci: PUT manifest ")

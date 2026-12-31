@@ -54,7 +54,7 @@
 #            (the config-echo + topic-config tagged fields are v5+ flexible —
 #            out of scope; we emit the v2 body for v2..v3).
 #
-# Encapsulation: ZERO UnsafePointer in any signature — a pure wire edge like the
+# Encapsulation: ZERO Pointer in any signature — a pure wire edge like the
 # rest of kafka_server.wire (Span in / owned List[UInt8] out). All structs are stack
 # values with POD / owned-List / owned-String fields — none stored in a
 # byte-slab (no pointer field).

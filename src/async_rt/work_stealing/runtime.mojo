@@ -23,6 +23,7 @@
 #   var pool = rt.blocking_pool()              # for a task to hand jobs to
 #   var handle = rt.spawn(MyTask(...))  # raises TaskLimitError past max_tasks
 #   var outcome = handle^.join()        # from a thread outside the runtime
+#   var join = rt.spawn_with_task_join(MyTask(...))  # for a task to wait on
 #
 # One runtime runs one body type `T: StealableTask`, the type of the queues
 # it is built on, and one job type `J: BlockingJob` for its blocking pool
@@ -48,21 +49,23 @@
 #     queue. A spawn inside a step, to the LIFO slot of its worker, needs a
 #     step that is handed its worker (step 9).
 #   - A join blocks the thread that calls it, so it is for threads outside
-#     the runtime. A step that waits for another task's result waits on a
-#     completion entry (step 11).
+#     the runtime. A task that waits for another task's outcome holds the
+#     `TaskJoin` that `spawn_with_task_join` gives (task_join.mojo) and waits
+#     on its completion entry. A task waits on a channel receive, a notify
+#     or a lock the same way (task_channel.mojo, task_notify.mojo,
+#     task_mutex.mojo); a signal from any thread wakes it (waits.mojo).
 #
 # Bounds. The number of tasks alive is at most `max_tasks`: past it `spawn`
 # raises `TaskLimitError` at once, and nothing is queued. That is the only
 # place the runtime refuses a task; a push to a queue never fails ("Why a
-# wake never fails"). The registrations, timers and blocking-pool completion
-# entries in use are at most `max_registrations` together: past it
-# `register`, making a `Timer`, or `spawn_blocking` raises with
-# `RegistrationLimitError`'s message. The blocking queue holds at most
-# `blocking_queue` jobs: past it `spawn_blocking` raises with
-# `BlockingQueueFullError`'s message. The workers, the rings, the task
+# wake never fails"). The registrations, timers and completion entries (of
+# the blocking pool and of the waits) in use are at most `max_registrations`
+# together: past it `register`, making a `Timer`, `spawn_blocking`, or
+# making a wait raises with `RegistrationLimitError`'s message. The blocking
+# queue holds at most `blocking_queue` jobs: past it `spawn_blocking` raises
+# with `BlockingQueueFullError`'s message. The workers, the rings, the task
 # slots, the registration table, the pool's threads and queue, and the
-# counters are made once, at start, and never
-# grow.
+# counters are made once, at start, and never grow.
 #
 # Shutdown (`signal_shutdown_all`, or dropping the runtime): every pool
 # thread stops after the job it runs and is joined, and the jobs still
@@ -131,10 +134,16 @@ from async_rt.work_stealing.task_cell import (
     TaskOutcome,
     TaskRef,
 )
+from async_rt.work_stealing.task_join import TaskJoin
 from async_rt.work_stealing.timers import (
     _advance_timers,
     _driver_turn,
     _timer_now_ns,
+)
+from async_rt.work_stealing.waits import (
+    _JoinRoute,
+    _ValueSlot,
+    _signal_of,
 )
 from async_rt.work_stealing.worker import (
     _Shared,
@@ -306,7 +315,9 @@ def _queue_woken[T: StealableTask](
     return queued
 
 
-def _claim_task_slot[T: StealableTask](mut shared: ArcPointer[_Shared[T]]) -> Bool:
+def _claim_task_slot[
+    T: StealableTask
+](mut shared: ArcPointer[_Shared[T]]) -> Bool:
     """Count one more task alive if fewer than `max_tasks` are; else count
     the refusal. True when the slot was taken."""
     var limit = Int64(shared[].max_tasks)
@@ -593,19 +604,55 @@ struct WorkStealingRuntime[
         if not _claim_task_slot(self._shared):
             raise TaskLimitError(self._shared[].max_tasks)
         var task = TaskRef[Self.T].new(body^)
-        task._set_waiter(self._shared[].slots.claim(task.clone()))
         var handle = WorkStealingJoinHandle[Self.T](
             task.clone(), ArcPointer[_Shared[Self.T]](copy=self._shared)
         )
+        self._launch(task^)
+        return handle^
+
+    def spawn_with_task_join(
+        mut self, var body: Self.T
+    ) raises -> TaskJoin[Self.T.Output]:
+        """Run `body` as a new task, as `spawn` does, and give the
+        `TaskJoin` a task holds to wait for its outcome (task_join.mojo).
+        There is no `WorkStealingJoinHandle` for it. The join takes a
+        completion entry of the shared reactor.
+
+        Raises with `RegistrationLimitError`'s message when every entry of
+        the registration table is in use, and with `TaskLimitError`'s when
+        `max_tasks` tasks are alive; either way `body` is dropped, no entry
+        is kept and nothing is queued."""
+        var reactor = self._shared[].reactor.clone()
+        var entry = reactor._take_completion()
+        if not _claim_task_slot(self._shared):
+            raise Error(String(TaskLimitError(self._shared[].max_tasks)))
+        var slot = ArcPointer[_ValueSlot[TaskOutcome[Self.T.Output]]](
+            _ValueSlot[TaskOutcome[Self.T.Output]]()
+        )
+        var task = TaskRef[Self.T].new(body^)
+        task._set_join_route(
+            _JoinRoute[TaskOutcome[Self.T.Output]](
+                ArcPointer[_ValueSlot[TaskOutcome[Self.T.Output]]](copy=slot),
+                _signal_of(entry),
+            )
+        )
+        var join = TaskJoin[Self.T.Output](entry^, slot^)
+        self._launch(task^)
+        return join^
+
+    def _launch(mut self, var task: TaskRef[Self.T]):
+        """Give a new task, counted alive, its slot and queue it: on the
+        global queue, waking one parked worker; or, after shutdown, end it
+        CANCELLED at once."""
+        task._set_waiter(self._shared[].slots.claim(task.clone()))
         var woken = task.wake()
         var queued = woken.take()
         if self._stopped:
             _end_cancelled(self._shared, queued^)
-            return handle^
+            return
         queued._mark_queued(now_ns())
         self._global.push(queued^)
         _notify_one(self._idle)
-        return handle^
 
     def reactor(self) -> SharedReactor:
         """A handle to the runtime's shared reactor, to register descriptors

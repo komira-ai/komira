@@ -41,6 +41,10 @@
 #     the catalog statement.
 #   * test_pg_write_target_location: the location a login is asked for.
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -49,9 +53,8 @@ from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.string_builder import ArrowStringBuilder
 from db_postgres.wire.pg_config import PgTlsMode
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
-    PgLogin,
-    PgLoginSource,
     PostgresTableWriter,
     PostgresWriteTarget,
 )
@@ -101,7 +104,18 @@ comptime _DELETE = 'DELETE FROM "public"."t"'
 comptime _COPY = 'COPY "public"."t" ("id", "name") FROM STDIN (FORMAT binary)'
 
 
-struct StaticPgLogins(PgLoginSource):
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
+
+struct StaticPgLogins(DbLoginSource):
     """The logins of a test: one sealed credential, the user and password it
     holds. Any other name is the message a session gives for a credential it
     holds no value for."""
@@ -117,14 +131,14 @@ struct StaticPgLogins(PgLoginSource):
         self.user = user^
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.credential:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(self.user.copy(), SecretValue.from_string(self.password))
+        return DbLogin(self.user.copy(), SecretValue.from_string(self.password))
 
 
 def _schema() raises -> Schema:
@@ -256,8 +270,12 @@ struct _Body(FakePgClient):
         )
         try:
             var first = _batch(self.first, self.rows, self.marker)
-            var writer = PostgresTableWriter[StaticPgLogins].begin(
-                logins, target, self.mode, first.schema.copy()
+            var writer = PostgresTableWriter[StaticPgLogins, _RT].begin(
+                logins,
+                target,
+                self.mode,
+                first.schema.copy(),
+                _reactor(),
             )
             writer.append(first)
             for i in range(1, self.batches):
@@ -620,7 +638,9 @@ def _begin_refused(
     )
     var logins = StaticPgLogins(String("other"), String(_USER), String(_PASSWORD))
     try:
-        _ = PostgresTableWriter[StaticPgLogins].begin(logins, target, mode, frame)
+        _ = PostgresTableWriter[StaticPgLogins, _RT].begin(
+            logins, target, mode, frame, _reactor()
+        )
     except e:
         return String(e)
     return String("")

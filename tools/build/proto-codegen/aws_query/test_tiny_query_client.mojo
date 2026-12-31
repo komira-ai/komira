@@ -15,6 +15,8 @@
 # X-Amz-Date or X-Amz-Security-Token, through a client whose credential
 # source raises when it is read, so neither reads it; Ping through that
 # client raises the source's error.
+#
+# Every call takes the reactor of a BlockingRuntime the test builds.
 from komira_aws_tiny_query_client.komira_aws_tiny_query_client import (
     TinyQueryPingAnonymousRequest,
     TinyQueryPingNoAuthRequest,
@@ -30,10 +32,18 @@ from aws_core import (
     AwsEndpoint,
     StaticCredsSource,
 )
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from std.testing import assert_equal, assert_raises, assert_true
+
+comptime _Rt = BlockingRuntime[NoopSink]
+
+
+def _runtime() raises -> _Rt:
+    return _Rt.new(NoopSink(_placeholder=UInt8(0)))
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -106,19 +116,25 @@ def _client[C: Connector](
 
 def test_send_thing() raises:
     var client = _client(_mk_sent)
-    var out = client.send_thing(TinyQuerySendThingRequest(String("t")))
+    var rt = _runtime()
+    var out = client.send_thing[_Rt](
+        TinyQuerySendThingRequest(String("t")), rt.reactor()
+    )
     assert_equal(out.message_id, "m-1")
 
 
 def test_an_error_is_raised_under_its_code() raises:
     var client = _client(_mk_missing)
+    var rt = _runtime()
     with assert_raises(
         contains=(
             "TinyQuery.SendThing failed: HTTP 400 Tiny.ThingNotFound"
             " no such thing"
         )
     ):
-        _ = client.send_thing(TinyQuerySendThingRequest(String("gone")))
+        _ = client.send_thing[_Rt](
+            TinyQuerySendThingRequest(String("gone")), rt.reactor()
+        )
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -127,13 +143,14 @@ def _mk_echo() raises -> AwsEchoConnector:
 
 def test_ping_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _runtime()
     var wire = String("")
     try:
-        _ = client.ping(TinyQueryPingRequest())
+        _ = client.ping[_Rt](TinyQueryPingRequest(), rt.reactor())
     except e:
         var text = String(e)
         var marker = String("Ping failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-        var at = text.find(marker)
+        var at = text.find(marker).or_else(-1)
         assert_true(at >= 0, text)
         wire = String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
     assert_true(wire.startswith("post / http/1.1 | "), wire)
@@ -142,7 +159,7 @@ def test_ping_on_the_wire() raises:
         "content-type: application/x-www-form-urlencoded; charset=utf-8",
         "/us-east-1/tinyquery/aws4_request, signedheaders=",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
 
 
 struct _NoCreds(AwsCredsSource, Movable, Deinitable):
@@ -170,7 +187,7 @@ def _anonymous_client() raises -> TinyQueryClient[AwsEchoConnector, _NoCreds]:
 def _wire_of(text: String, op: String) raises -> String:
     """The echoed request head in `text`, the error a call to `op` raised."""
     var marker = op + String(" failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     assert_true(at >= 0, text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
 
@@ -181,28 +198,31 @@ def _assert_unsigned_on_the_wire(wire: String) raises:
         "host: 127.0.0.1:4566",
         "content-type: application/x-www-form-urlencoded; charset=utf-8",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
     for absent in ["authorization", "x-amz-date", "x-amz-security-token", "aws4_request"]:
-        assert_true(wire.find(absent) < 0, String(absent) + " is in " + wire)
+        assert_true(wire.find(absent).or_else(-1) < 0, String(absent) + " is in " + wire)
 
 
 def test_anonymous_operations_are_sent_unsigned() raises:
     var client = _anonymous_client()
+    var rt = _runtime()
     var wire = String("")
     try:
-        _ = client.ping_anonymous(TinyQueryPingAnonymousRequest())
+        _ = client.ping_anonymous[_Rt](
+            TinyQueryPingAnonymousRequest(), rt.reactor()
+        )
     except e:
         wire = _wire_of(String(e), String("PingAnonymous"))
     _assert_unsigned_on_the_wire(wire)
     wire = String("")
     try:
-        _ = client.ping_no_auth(TinyQueryPingNoAuthRequest())
+        _ = client.ping_no_auth[_Rt](TinyQueryPingNoAuthRequest(), rt.reactor())
     except e:
         wire = _wire_of(String(e), String("PingNoAuth"))
     _assert_unsigned_on_the_wire(wire)
     # A signed operation of the same client reads the credential source.
     with assert_raises(contains="the credential source was read"):
-        _ = client.ping(TinyQueryPingRequest())
+        _ = client.ping[_Rt](TinyQueryPingRequest(), rt.reactor())
 
 
 def main() raises:

@@ -60,7 +60,7 @@
 #
 # === SAFETY contract ===
 #
-# - No `UnsafePointer` in any public signature.
+# - No `Pointer` in any public signature.
 # - No wildcard origins. `Span[UInt8, _]` is the canonical byte view.
 # - Frame-size accounting is u64-arithmetic-safe (no truncation).
 # - Decoder per-message errors propagate verbatim — caller sees the

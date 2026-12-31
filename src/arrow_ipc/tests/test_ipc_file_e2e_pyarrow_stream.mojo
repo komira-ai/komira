@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # Fixtures (Arrow IPC stream format, written by pyarrow 24.0.0 with
-# `fixtures/arrow_ipc/gen_fixtures.py`):
+# `tools/fixture_gen/arrow_ipc/gen_fixtures.py`):
 #
 #   primitives_int_float.arrow     int32/int64/uint32/uint64/float32/float64,
 #                                  8 rows at the signed and unsigned limits
@@ -103,7 +103,7 @@ def _load(path: String) raises -> SharedAlignedBuffer[HeapRegion]:
     var n = Int(f.seek(0, 1))
     _ = f.seek(0, 0)
     var raw = f.read_bytes(n)
-    f.close()
+    f^.close()
     var out = SharedAlignedBuffer[HeapRegion].heap_owned(max(n, 1))
     out.copy_from_bytes_list(raw)
     return out^

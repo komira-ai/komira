@@ -44,7 +44,7 @@ aws_codegen_golden(
     golden_probe = "//functional/aws_codegen:logs_client_probe_golden",
     model = _LOGS_MODEL.model,
     module = "aws_logs",
-    must_contain = ["return send_sigv4_signed_request[Self.C](\nself._mk_connector,\nself._http_config.copy\n(),"],
+    must_contain = ["return send_sigv4_signed_request[RT](\nself._mk_connector,\nself._http_config.copy\n(),"],
 )
 
 # The module holds this string only as the tail of the line

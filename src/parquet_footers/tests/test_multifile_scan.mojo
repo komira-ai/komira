@@ -3,8 +3,8 @@
 # =============================================================================
 #
 # Real Parquet files written under `test_tmpdir()`, resolved with
-# `resolve_parquet_source` (and `ParquetFooters.parquet_relation`) and
-# registered with `register_parquet_table`.
+# `resolve_parquet_source` (and `ParquetFooters.parquet_relation`). Tables of a
+# SQL catalog over such files are tested in `sql_parquet_catalog`.
 #
 # What each test proves:
 #   * test_a_glob_expands_to_the_sorted_files: `*.parquet` and a brace glob
@@ -42,19 +42,10 @@
 #     `x` is `HIVE_PARTITION_COLUMN_IN_FILE`.
 #   * test_only_directories_make_partitions: a file name holding `=` is ignored,
 #     and a single named file under a `key=value` directory is partitioned.
-#   * test_register_a_directory_and_a_hive_tree: a directory registers its files
-#     and the table checks file by file; a Hive tree adds its partition columns
-#     to the table's schema.
-#   * test_a_disagreeing_second_file_is_refused_by_name: a table whose second
-#     file was rewritten with another schema is refused naming that file, and a
-#     fresh reader names the schema difference.
 #   * test_facts_fold_over_every_file: row count 18, x min -50 and max 104, y
 #     null count 4, f min -50 and max 102, and no bounds for a string column over three
-#     files; one file gives the facts of `add_parquet_scan`; a replaced second
-#     file is refused naming it.
-#   * test_a_scan_of_some_files_of_a_table_checks_and_folds_only_those: a scan
-#     of one file of a table gets that file's facts even when another file of
-#     the table was replaced; a scan of the replaced file is refused naming it.
+#     files; one file gives the facts of `add_parquet_scan`; a replaced file is
+#     refused naming it.
 #   * test_folding_unknown_nulls_distinct_counts_and_missing_bounds: folding
 #     hand-built statistics makes the null count unknown when either side's is,
 #     keeps the largest distinct count, and drops a bound that either side lacks.
@@ -70,11 +61,14 @@ from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Field, SchemaBuilder
 from arrow.string_array import StringArray
+from file_binding.read_options import (
+    HIVE_PARTITIONING_AUTO,
+    HIVE_PARTITIONING_OFF,
+    HIVE_PARTITIONING_ON,
+)
 from lowering.lowered_plan import LoweringInputs
 from parquet_api.types import CompressionCodec
 from parquet_footers.lowering_facts import (
-    add_catalog_scan,
-    add_catalog_table_scan,
     add_parquet_files_scan,
     _fold_into,
     add_parquet_scan,
@@ -88,22 +82,12 @@ from parquet_footers.parquet_files import (
     PARQUET_PATH_IS_DIRECTORY,
     resolve_parquet_source,
 )
-from parquet_footers.parquet_footers import (
-    ParquetFooters,
-    check_catalog_table,
-    register_parquet_table,
-)
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer import write_record_batch_to_parquet_bytes
 from plan_expr.scalar_value import ScalarValue
 from plan_stats.table_stats import ColumnStats, TableStats
 from runtime_paths import test_tmpdir
 from scan_source.parquet_source import ParquetSource
-from sql.sql_ast import (
-    HIVE_PARTITIONING_AUTO,
-    HIVE_PARTITIONING_OFF,
-    HIVE_PARTITIONING_ON,
-)
-from sql.sql_catalog import SqlCatalog
 
 # The shape of a test file's columns.
 comptime _NORMAL = 0
@@ -159,7 +143,7 @@ def _batch(rows: Int, base: Int, shape: Int = _NORMAL) raises -> RecordBatch:
 def _put(path: String, data: List[UInt8]) raises:
     var fh = open(path, "w")
     fh.write_bytes(Span(data))
-    fh.close()
+    fh^.close()
 
 
 def _root(name: String) raises -> String:
@@ -319,7 +303,7 @@ def test_files_with_different_schemas_are_refused_by_name() raises:
         var second = _write(dir, "b.parquet", 3, 0, shapes[i])
         var text = _refusal(dir + "/*.parquet")
         assert_true(text.startswith(PARQUET_FILES_SCHEMA_MISMATCH + ": '" + second))
-        assert_true(text.find("differs from '" + first + "': " + needles[i]) >= 0)
+        assert_true(text.find("differs from '" + first + "': " + needles[i]).or_else(-1) >= 0)
     var ddir = _root("schema_decimal")
     var d1 = _decimal_file(ddir, "a.parquet", 2)
     var d2 = _decimal_file(ddir, "b.parquet", 3)
@@ -452,9 +436,9 @@ def test_hive_values_that_may_be_cast_differently_are_refused() raises:
         _ = _write(root + "/" + bad[i], "f.parquet", 2, 0)
         var text = _refusal(root + "/**/*.parquet")
         assert_true(text.startswith(HIVE_PARTITION_VALUE_UNSUPPORTED + ": "))
-        assert_true(text.find("/f.parquet") >= 0 or text.find(root) >= 0)
+        assert_true(text.find("/f.parquet").or_else(-1) >= 0 or text.find(root).or_else(-1) >= 0)
     var repeated = _refusal(_root("bad_17") + "/**/*.parquet")
-    assert_true(repeated.find("the key 'a' appears twice") >= 0)
+    assert_true(repeated.find("the key 'a' appears twice").or_else(-1) >= 0)
     # With partitioning off, the same values are never read.
     var off_root = _root("bad_off")
     _ = _write(off_root + "/k=NULL", "f.parquet", 2, 0)
@@ -469,12 +453,12 @@ def test_a_column_of_dates_and_timestamps_is_refused() raises:
     _ = _write(first + "/dt=2028-01-02", "f.parquet", 2, 0)
     var text = _refusal(first + "/**/*.parquet")
     assert_true(text.startswith(HIVE_PARTITION_VALUE_UNSUPPORTED + ": "))
-    assert_true(text.find("holds both dates and timestamps") >= 0)
+    assert_true(text.find("holds both dates and timestamps").or_else(-1) >= 0)
     var second = _root("date_ts_b")
     _ = _write(second + "/dt=2028-01-01", "f.parquet", 2, 0)
     _ = _write(second + "/dt=2028-01-02 10:00:00", "f.parquet", 2, 0)
     assert_true(
-        _refusal(second + "/**/*.parquet").find("holds both dates and timestamps")
+        _refusal(second + "/**/*.parquet").find("holds both dates and timestamps").or_else(-1)
         >= 0
     )
 
@@ -552,91 +536,6 @@ def test_only_directories_make_partitions() raises:
         ParquetFooters(), first, HIVE_PARTITIONING_AUTO, False
     )
     assert_equal(len(first_src.partition_cols), 0)
-
-
-def test_register_a_directory_and_a_hive_tree() raises:
-    var dir = _root("register")
-    _ = _write(dir, "a.parquet", 4, 0)
-    _ = _write(dir + "/sub", "b.parquet", 5, 100)
-    var footers = ParquetFooters()
-    var catalog = SqlCatalog()
-    register_parquet_table(catalog, "t", dir, footers)
-    var table = catalog.table_of("t")
-    assert_equal(len(table.source._parquet.value().paths), 2)
-    assert_equal(catalog.schema_of("t").num_columns(), 4)
-    check_catalog_table(catalog, "t", footers)
-    var inputs = LoweringInputs()
-    add_catalog_scan(inputs, catalog, "t", footers)
-    assert_equal(inputs.scans[0].stats.value().row_count, 9)
-
-    var tree = _root("register_hive")
-    _ = _write(tree + "/p=a", "f.parquet", 2, 0)
-    _ = _write(tree + "/p=b", "f.parquet", 3, 10)
-    register_parquet_table(catalog, "h", tree, footers)
-    var schema = catalog.schema_of("h")
-    assert_equal(schema.num_columns(), 5)
-    assert_equal(schema.field_name(4), "p")
-    assert_true(schema.field_arrow_type(4) == ArrowType.STRING)
-    check_catalog_table(catalog, "h", footers)
-    var hive_inputs = LoweringInputs()
-    add_catalog_scan(hive_inputs, catalog, "h", footers)
-    ref hive_stats = hive_inputs.scans[0].stats.value()
-    assert_equal(hive_stats.row_count, 5)
-    assert_equal(hive_stats.find_column("p"), -1)
-
-    var missing = SqlCatalog()
-    with assert_raises(contains=PARQUET_GLOB_NO_MATCH):
-        register_parquet_table(missing, "n", dir + "/*.nothing", footers)
-    assert_false(missing.has("n"))
-
-
-def test_a_disagreeing_second_file_is_refused_by_name() raises:
-    var dir = _root("second_file")
-    _ = _write(dir, "a.parquet", 4, 0)
-    var second = _write(dir, "b.parquet", 4, 10)
-    var footers = ParquetFooters()
-    var catalog = SqlCatalog()
-    register_parquet_table(catalog, "t", dir + "/*.parquet", footers)
-    check_catalog_table(catalog, "t", footers)
-    # Rewritten after registration with another schema (and size).
-    _ = _write(dir, "b.parquet", 7, 10, _RENAMED)
-    var inputs = LoweringInputs()
-    with assert_raises(contains="replaced after its footer was read"):
-        add_catalog_scan(inputs, catalog, "t", footers)
-    assert_equal(len(inputs.scans), 0)
-    with assert_raises(contains=second):
-        check_catalog_table(catalog, "t", footers)
-    # A reader that has not seen the old file names the schema difference.
-    var fresh = ParquetFooters()
-    with assert_raises(
-        contains="the registered schema does not match '" + second
-        + "': column 1 is registered as 'y', the file has 'z'"
-    ):
-        check_catalog_table(catalog, "t", fresh)
-    with assert_raises(contains=second):
-        add_catalog_scan(inputs, catalog, "t", fresh)
-    assert_equal(len(inputs.scans), 0)
-
-
-def test_a_scan_of_some_files_of_a_table_checks_and_folds_only_those() raises:
-    var dir = _root("subset_scan")
-    var a = _write(dir, "a.parquet", 4, 0)
-    var b = _write(dir, "b.parquet", 6, 10)
-    var footers = ParquetFooters()
-    var catalog = SqlCatalog()
-    register_parquet_table(catalog, "t", dir + "/*.parquet", footers)
-    var only_a = footers.parquet_relation(a, HIVE_PARTITIONING_AUTO)
-    var only_b = footers.parquet_relation(b, HIVE_PARTITIONING_AUTO)
-    _ = _write(dir, "b.parquet", 7, 10, _RENAMED)
-    var inputs = LoweringInputs()
-    add_catalog_table_scan(inputs, catalog, "t", footers, only_a)
-    assert_equal(len(inputs.scans), 1)
-    assert_equal(inputs.scans[0].stats.value().row_count, 4)
-    with assert_raises(contains="replaced after its footer was read"):
-        add_catalog_table_scan(inputs, catalog, "t", footers, only_b)
-    assert_equal(len(inputs.scans), 1)
-    with assert_raises(contains="unknown table 'missing'"):
-        add_catalog_table_scan(inputs, SqlCatalog(), "missing", footers, only_a)
 
 
 def test_facts_fold_over_every_file() raises:

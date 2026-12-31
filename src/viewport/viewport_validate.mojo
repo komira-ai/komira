@@ -25,7 +25,7 @@
 # entry point a server calls on the raw request body. Errors are plain `raises`;
 # a server maps them to a 400 (the client sent a bad ticket) — never a 500.
 #
-# Encapsulation: pure value logic. No UnsafePointer crosses the boundary.
+# Encapsulation: pure value logic. No Pointer crosses the boundary.
 # Mojo 1.0.0b2 (def-only).
 # =============================================================================
 

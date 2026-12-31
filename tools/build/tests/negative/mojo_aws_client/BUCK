@@ -11,8 +11,7 @@ _LOGS = botocore_model("logs")
 
 # The model of the fixtures that fail late, in the build, not at analysis
 # (caller_test_red and the env_read_* targets): one tiny model they share,
-# not the botocore model. Each of them is built from a committed
-# generated/<name>/ directory, so the model decides how much text each commits.
+# not the botocore model, so each generates little text.
 # It is a CloudWatch Logs model of the one operation they name (GetLogEvents:
 # a required logStreamName in, a nextForwardToken out), so the names the hand
 # modules and the caller's test import are the ones the botocore model gives.

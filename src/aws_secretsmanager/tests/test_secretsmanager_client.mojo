@@ -26,6 +26,8 @@ from aws_secretsmanager.aws_secretsmanager import (
     SecretsManagerClient,
     parse_create_secret_response,
 )
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AWS_ECHO_CODE,
     AwsClock,
@@ -44,6 +46,9 @@ from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from retry import ManualClock, RecordingSleeper, RetryLoop, SplitMix64Rng
 from std.testing import assert_equal, assert_raises, assert_true
+
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -112,17 +117,19 @@ def _client[C: Connector](
 
 
 def test_get_secret_value() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_ok)
-    var out = client.get_secret_value(SecretsManagerGetSecretValueRequest(String("app/db")))
+    var out = client.get_secret_value[_Rt](SecretsManagerGetSecretValueRequest(String("app/db")), rt.reactor())
     assert_equal(out.name.value(), "app/db")
     assert_equal(out.secret_string.value(), "s3cr3t")
     assert_equal(out.version_stages.value()[0], "AWSCURRENT")
 
 
 def test_an_error_is_raised_under_its_code() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_err)
     with assert_raises(contains="SecretsManager.DescribeSecret failed: HTTP 400 ResourceNotFoundException Secrets Manager can't find the specified secret."):
-        _ = client.describe_secret(SecretsManagerDescribeSecretRequest(String("gone")))
+        _ = client.describe_secret[_Rt](SecretsManagerDescribeSecretRequest(String("gone")), rt.reactor())
 
 
 def _mk_canary() raises -> ScriptedConnector:
@@ -137,18 +144,19 @@ def _mk_canary() raises -> ScriptedConnector:
 
 
 def test_an_error_does_not_carry_the_body() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_canary)
     var text = String("")
     try:
-        _ = client.get_secret_value(SecretsManagerGetSecretValueRequest(String("app/db")))
+        _ = client.get_secret_value[_Rt](SecretsManagerGetSecretValueRequest(String("app/db")), rt.reactor())
     except e:
         text = String(e)
     assert_true(
-        text.find("GetSecretValue failed: HTTP 400 InvalidRequestException The secret is not valid.") >= 0,
+        text.find("GetSecretValue failed: HTTP 400 InvalidRequestException The secret is not valid.").or_else(-1) >= 0,
         text,
     )
-    assert_true(text.find("leak-canary") < 0, text)
-    assert_true(text.find("SecretString") < 0, text)
+    assert_true(text.find("leak-canary").or_else(-1) < 0, text)
+    assert_true(text.find("SecretString").or_else(-1) < 0, text)
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -156,14 +164,15 @@ def _mk_echo() raises -> AwsEchoConnector:
 
 
 def test_create_secret_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_echo)
     var wire = String("")
     try:
-        _ = client.create_secret(SecretsManagerCreateSecretRequest(String("app/db")))
+        _ = client.create_secret[_Rt](SecretsManagerCreateSecretRequest(String("app/db")), rt.reactor())
     except e:
         var text = String(e)
         var marker = String("CreateSecret failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-        var at = text.find(marker)
+        var at = text.find(marker).or_else(-1)
         assert_true(at >= 0, text)
         wire = String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
     assert_true(wire.startswith("post / http/1.1 | "), wire)
@@ -173,9 +182,9 @@ def test_create_secret_on_the_wire() raises:
         "content-type: application/x-amz-json-1.1",
         "/us-east-1/secretsmanager/aws4_request, signedheaders=",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
     # awsJson 1.1 sends no query-mode header: only SQS asks for one.
-    assert_true(wire.find("x-amzn-query-mode") < 0, wire)
+    assert_true(wire.find("x-amzn-query-mode").or_else(-1) < 0, wire)
 
 
 struct _Clock(AwsClock, Movable):
@@ -218,25 +227,26 @@ def _assert_uuid4(tok: String) raises:
         if i == 8 or i == 13 or i == 18 or i == 23:
             assert_equal(ch, "-", tok)
         else:
-            assert_true(hex.find(ch) >= 0, tok)
+            assert_true(hex.find(ch).or_else(-1) >= 0, tok)
     assert_equal(String(tok[byte=14:15]), "4", tok)
-    assert_true(String("89ab").find(String(tok[byte=19:20])) >= 0, tok)
+    assert_true(String("89ab").find(String(tok[byte=19:20])).or_else(-1) >= 0, tok)
 
 
 def _token(req: CredentialHttpRequest) raises -> String:
     """The body's ClientRequestToken, or "" when it carries none."""
     var body = req.body_text()
     var key = String('"ClientRequestToken":"')
-    var at = body.find(key)
+    var at = body.find(key).or_else(-1)
     if at < 0:
         return String("")
     var start = at + key.byte_length()
-    var end = body.find('"', start)
+    var end = body.find('"', start).or_else(-1)
     assert_true(end > start, body)
     return String(body[byte=start:end])
 
 
 def test_create_secret_fills_its_token_once() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     # The model marks ClientRequestToken an idempotency token, and the
     # service refuses a CreateSecret without one. Left unset, the client
     # makes one (a UUID, as botocore does) before the send, so the retry
@@ -262,8 +272,13 @@ def test_create_secret_fills_its_token_once() raises:
     var loop = _loop()
     var quota = AwsRetryQuota()
     var client = _client(_mk_ok)
-    var res = client.create_secret_with(
-        SecretsManagerCreateSecretRequest(String("app/db")), t, clock, loop, quota
+    var res = client.create_secret_with[_Rt](
+        SecretsManagerCreateSecretRequest(String("app/db")),
+        t,
+        clock,
+        loop,
+        quota,
+        rt.reactor(),
     )
     assert_equal(res.status, 200)
     assert_equal(parse_create_secret_response(res^.into_response()).name.value(), "app/db")
@@ -277,8 +292,13 @@ def test_create_secret_fills_its_token_once() raises:
     # Each call makes its own.
     var again = _Recording(ScriptedConnector.with_stream(_answer(200, "OK", "{}", "")))
     var loop2 = _loop()
-    _ = client.create_secret_with(
-        SecretsManagerCreateSecretRequest(String("app/db")), again, clock, loop2, quota
+    _ = client.create_secret_with[_Rt](
+        SecretsManagerCreateSecretRequest(String("app/db")),
+        again,
+        clock,
+        loop2,
+        quota,
+        rt.reactor(),
     )
     assert_equal(len(again.sent), 1)
     _assert_uuid4(_token(again.sent[0]))
@@ -286,6 +306,7 @@ def test_create_secret_fills_its_token_once() raises:
 
 
 def test_a_token_the_caller_set_is_sent_as_set() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var input = SecretsManagerPutSecretValueRequest(String("app/db"))
     input.secret_string = Optional[String](String("s3cr3t"))
     input.client_request_token = Optional[String](
@@ -296,7 +317,9 @@ def test_a_token_the_caller_set_is_sent_as_set() raises:
     var loop = _loop()
     var quota = AwsRetryQuota()
     var client = _client(_mk_ok)
-    _ = client.put_secret_value_with(input, t, clock, loop, quota)
+    _ = client.put_secret_value_with[_Rt](
+        input, t, clock, loop, quota, rt.reactor()
+    )
     assert_equal(len(t.sent), 1)
     assert_equal(_token(t.sent[0]), "EXAMPLE1-90ab-cdef-fedc-ba987EXAMPLE")
 

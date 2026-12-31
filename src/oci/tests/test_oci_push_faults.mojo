@@ -24,6 +24,9 @@ from http_core.codec.types import (
     HTTP_METHOD_PUT,
 )
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from oci.oci_auth import OciAuth
 from oci.oci_fake_registry import (
     FakeOciRegistry,
@@ -54,6 +57,9 @@ from oci.oci_push import (
     PushResult,
     push_outcome_name,
 )
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "us-central1-docker.pkg.dev"
 comptime _REPO: String = "acme-prod/kci-images/orders_image"
@@ -124,11 +130,12 @@ def _push_with_location(mode: Int, name: String) raises -> LayoutPusher[FakeOciR
 
 
 def test_relative_location_with_query_is_followed() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_relq"))
     var reg = FakeOciRegistry(_HOST)
     reg.location_mode = LOCATION_RELATIVE_WITH_QUERY
     var pusher = _pusher(reg^)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_UPLOADED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_UPLOADED)
     # The finalizing `digest=` joined the existing query with '&', not '?'.
     assert_true(
         pusher.transport().count_calls(HTTP_METHOD_PUT, String("?_state=abc&digest=sha256:")) == 3,
@@ -138,11 +145,12 @@ def test_relative_location_with_query_is_followed() raises:
 
 
 def test_absolute_same_host_location_is_followed() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_abs"))
     var reg = FakeOciRegistry(_HOST)
     reg.location_mode = LOCATION_ABSOLUTE_SAME_HOST
     var pusher = _pusher(reg^)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_UPLOADED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_UPLOADED)
     # The PUT went to a PATH, not to the whole URL used as a path.
     ref seen = pusher.transport()
     for i in range(seen.call_count()):
@@ -151,59 +159,64 @@ def test_absolute_same_host_location_is_followed() raises:
 
 
 def test_absolute_other_host_location_is_refused_and_nothing_leaks() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_xhost"))
     var reg = FakeOciRegistry(_HOST)
     reg.location_mode = LOCATION_ABSOLUTE_OTHER_HOST
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED)
-    assert_true(r.detail.find(String("evil.example.net")) >= 0, "names the host: " + r.detail)
+    assert_true(r.detail.find(String("evil.example.net")).or_else(-1) >= 0, "names the host: " + r.detail)
     ref seen = pusher.transport()
     assert_equal(seen.calls_to_other_hosts(), 0)
     assert_equal(seen.count_calls(HTTP_METHOD_PUT, String("")), 0)
     # No credential ever went to another host (there was no call to one).
-    assert_true(r.detail.find(String("secret-token-value")) < 0, "no secret in the message")
+    assert_true(r.detail.find(String("secret-token-value")).or_else(-1) < 0, "no secret in the message")
     print("  test_absolute_other_host_location_is_refused_and_nothing_leaks: PASS")
 
 
 def test_plaintext_location_is_refused() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_plain"))
     var reg = FakeOciRegistry(_HOST)
     reg.location_mode = LOCATION_PLAINTEXT
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED)
-    assert_true(r.detail.find(String("PLAINTEXT")) >= 0, r.detail)
+    assert_true(r.detail.find(String("PLAINTEXT")).or_else(-1) >= 0, r.detail)
     assert_equal(pusher.transport().count_calls(HTTP_METHOD_PUT, String("")), 0)
     print("  test_plaintext_location_is_refused: PASS")
 
 
 def test_empty_location_is_refused() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_noloc"))
     var reg = FakeOciRegistry(_HOST)
     reg.location_mode = LOCATION_EMPTY
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED)
-    assert_true(r.detail.find(String("no Location")) >= 0, r.detail)
+    assert_true(r.detail.find(String("no Location")).or_else(-1) >= 0, r.detail)
     print("  test_empty_location_is_refused: PASS")
 
 
 def test_5xx_is_retried_then_succeeds() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_5xx"))
     var reg = FakeOciRegistry(_HOST)
     reg.add_fault(HTTP_METHOD_HEAD, String("/blobs/"), 503, 2)
     var pusher = _pusher(reg^)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_UPLOADED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_UPLOADED)
     print("  test_5xx_is_retried_then_succeeds: PASS")
 
 
 def test_5xx_retry_limit() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_5xx_limit"))
     var reg = FakeOciRegistry(_HOST)
     reg.add_fault(HTTP_METHOD_HEAD, String("/blobs/"), 502, 100)
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED)
     assert_equal(
         pusher.transport().count_calls(HTTP_METHOD_HEAD, String("/blobs/")), MAX_SEND_ATTEMPTS
@@ -212,11 +225,12 @@ def test_5xx_retry_limit() raises:
 
 
 def test_transport_fault_retry_limit() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_transport"))
     var reg = FakeOciRegistry(_HOST)
     reg.add_fault(HTTP_METHOD_HEAD, String("/blobs/"), -1, 100)
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED)
     assert_equal(
         pusher.transport().count_calls(HTTP_METHOD_HEAD, String("/blobs/")), MAX_SEND_ATTEMPTS
@@ -225,32 +239,35 @@ def test_transport_fault_retry_limit() raises:
 
 
 def test_unauthorized_is_not_retried() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_401"))
     var reg = FakeOciRegistry(_HOST)
     reg.required_authorization = String("Bearer something-else")
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED)
     assert_equal(pusher.transport().call_count(), 1)
     print("  test_unauthorized_is_not_retried: PASS")
 
 
 def test_400_on_blob_put_is_not_retried() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_400"))
     var reg = FakeOciRegistry(_HOST)
     reg.add_fault(HTTP_METHOD_PUT, String("/blobs/uploads/"), 400, 100)
     var pusher = _pusher(reg^)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_FAILED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_FAILED)
     assert_equal(pusher.transport().count_calls(HTTP_METHOD_PUT, String("/blobs/uploads/")), 1)
     print("  test_400_on_blob_put_is_not_retried: PASS")
 
 
 def test_expired_session_gets_a_new_session() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_expired"))
     var reg = FakeOciRegistry(_HOST)
     reg.expire_next_sessions(1)
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_UPLOADED)
     assert_equal(r.blobs_uploaded, 3)
     # One more session was opened than there are blobs.
@@ -261,11 +278,12 @@ def test_expired_session_gets_a_new_session() raises:
 
 
 def test_session_lost_every_time_is_bounded() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_expired_all"))
     var reg = FakeOciRegistry(_HOST)
     reg.expire_next_sessions(100)
     var pusher = _pusher(reg^)
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_FAILED)
     assert_equal(
         pusher.transport().count_calls(HTTP_METHOD_POST, String("/blobs/uploads/")),
@@ -278,31 +296,33 @@ def test_session_lost_every_time_is_bounded() raises:
 
 
 def test_forbidden_after_bootstrap_is_retried_only_with_the_flag() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var layout = _layout(String("faults_403_flag"))
     var reg = FakeOciRegistry(_HOST)
     reg.add_fault(HTTP_METHOD_POST, String("/blobs/uploads/"), 403, 2)
     var pusher = _pusher(reg^, True)
-    _expect(pusher.push(layout, _HOST, _REPO, _TAG), PUSH_UPLOADED)
+    _expect(pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor()), PUSH_UPLOADED)
 
     var layout2 = _layout(String("faults_403_noflag"))
     var reg2 = FakeOciRegistry(_HOST)
     reg2.add_fault(HTTP_METHOD_POST, String("/blobs/uploads/"), 403, 2)
     var pusher2 = _pusher(reg2^, False)
-    _expect(pusher2.push(layout2, _HOST, _REPO, _TAG), PUSH_FAILED)
+    _expect(pusher2.push[_RT](layout2, _HOST, _REPO, _TAG, rt.reactor()), PUSH_FAILED)
     assert_equal(pusher2.transport().count_calls(HTTP_METHOD_POST, String("/blobs/uploads/")), 1)
     print("  test_forbidden_after_bootstrap_is_retried_only_with_the_flag: PASS")
 
 
 def test_blob_changed_after_verification_is_caught_before_send() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var dir = _scratch(String("faults_changed"))
     _ = write_test_layout(dir, _two_layers())
     var layout = read_oci_layout(dir)
     # The file is corrupted AFTER the layout was verified.
     overwrite_layout_blob(dir, layout.layers[1].digest)
     var pusher = _pusher(FakeOciRegistry(_HOST))
-    var r = pusher.push(layout, _HOST, _REPO, _TAG)
+    var r = pusher.push[_RT](layout, _HOST, _REPO, _TAG, rt.reactor())
     _expect(r, PUSH_REFUSED)
-    assert_true(r.detail.find(String("DIGEST MISMATCH")) >= 0, r.detail)
+    assert_true(r.detail.find(String("DIGEST MISMATCH")).or_else(-1) >= 0, r.detail)
     ref seen = pusher.transport()
     assert_equal(seen.count_calls(HTTP_METHOD_PUT, String("/manifests/")), 0)
     assert_true(not seen.has_blob(_REPO, layout.layers[1].digest), "the bad blob never reached the registry")
@@ -322,7 +342,7 @@ def test_over_the_ceiling_layout_makes_no_request() raises:
         var _l = read_oci_layout(dir)
     except e:
         raised = True
-        assert_true(String(e).find(String("Chunked upload is not implemented")) >= 0, String(e))
+        assert_true(String(e).find(String("Chunked upload is not implemented")).or_else(-1) >= 0, String(e))
     assert_true(raised, "the layout is refused before there is anything to push")
     assert_equal(reg.call_count(), 0)
     print("  test_over_the_ceiling_layout_makes_no_request: PASS")

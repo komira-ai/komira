@@ -4,7 +4,7 @@
 #
 # Private to the package (not re-exported). Both legs send exactly one POST
 # with a body, and read the status and the whole body back; this is that, over
-# the `HttpClient[C]` and the `BlockingRuntime` the caller owns. The header
+# the `HttpClient[C]` and the reactor of the caller's runtime. The header
 # set is the point: `Content-Type`, plus `Authorization` only when the caller
 # names one. The client adds `Host` (from the URL), `Content-Length` and
 # `User-Agent`; nothing else is sent.
@@ -14,8 +14,8 @@
 # them), over http or https as the URL says.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.body import BytesBody, EmptyBody
 from http_client.client import HttpClient, build_request_with_body
 from http_client.header_map import HeaderMap
@@ -60,24 +60,19 @@ def check_host(what: String, host: String) raises:
             )
 
 
-def new_runtime() raises -> BlockingRuntime[NoopSink]:
-    """The current-thread runtime each sender drives its client on."""
-    return BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-
-
 def post[
-    C: Connector
+    C: Connector, //, RT: Runtime
 ](
     mut client: HttpClient[C],
-    mut rt: BlockingRuntime[NoopSink],
+    mut reactor: Reactor[RT.Sink],
     host: String,
     path: String,
     content_type: String,
     authorization: String,
     body: String,
 ) raises -> PostReply:
-    """POST `body` to `https://<host><path>`. `authorization` is sent only
-    when it is not empty."""
+    """POST `body` to `https://<host><path>` on `reactor`. `authorization` is
+    sent only when it is not empty."""
     var headers = HeaderMap()
     headers.append(String("Content-Type"), content_type.copy())
     if authorization.byte_length() > 0:
@@ -88,31 +83,30 @@ def post[
         headers^,
         BytesBody.from_str(body),
     )
-    ref reactor = rt.reactor()
-    var resp = client.send_buffered[BlockingRuntime[NoopSink], BytesBody](
+    var resp = client.send_buffered[RT, BytesBody](
         req^, reactor
     )
     return PostReply(Int(resp.status), resp.body.take_bytes())
 
 
 def get[
-    C: Connector
+    C: Connector, //, RT: Runtime
 ](
     mut client: HttpClient[C],
-    mut rt: BlockingRuntime[NoopSink],
+    mut reactor: Reactor[RT.Sink],
     var url: Url,
     header_names: List[String],
     header_values: List[String],
 ) raises -> PostReply:
-    """GET `url` with exactly the headers given (name `i` with value `i`)."""
+    """GET `url` on `reactor` with exactly the headers given (name `i` with
+    value `i`)."""
     var headers = HeaderMap()
     for i in range(len(header_names)):
         headers.append(header_names[i].copy(), header_values[i].copy())
     var req = build_request_with_body[EmptyBody](
         HttpMethod.get(), url^, headers^, EmptyBody.new()
     )
-    ref reactor = rt.reactor()
-    var resp = client.send_buffered[BlockingRuntime[NoopSink], EmptyBody](
+    var resp = client.send_buffered[RT, EmptyBody](
         req^, reactor
     )
     return PostReply(Int(resp.status), resp.body.take_bytes())

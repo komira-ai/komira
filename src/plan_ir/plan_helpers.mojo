@@ -50,6 +50,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -61,6 +62,7 @@ from plan_expr.expr import (
     EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET,
     EXPR_LIST_GET,
+    EXPR_ZONE_CONVERT,
     COL_SIDE_NONE,
     WhenCaseData,
     BIN_AND,
@@ -891,6 +893,36 @@ def _expr_fingerprint(expr: Expr) -> String:
             "DA:" + String(Int(expr.date_add_months())) + ":"
             + String(Int(expr.date_add_days())) + "(" + child_fp + ")"
         )
+    elif expr.tag == EXPR_ROW_SAMPLE:
+        # EVERY payload field is identity: op, seed, lo, hi, has_hi and the
+        # sample version, then every child in order (MIX has two, and
+        # `mix(a, b)` differs from `mix(b, a)`). `has_hi` is its own field
+        # because `hi = 0` is a real bound, not the absence of one. The
+        # integers are UInt64 and are written directly, never through Int.
+        var sample_fp = (
+            "RS:" + String(Int(expr.row_sample_op())) + ":"
+            + String(expr.row_sample_seed()) + ":"
+            + String(expr.row_sample_lo()) + ":"
+            + String(expr.row_sample_hi()) + ":"
+            + ("1" if expr.row_sample_has_hi() else "0") + ":"
+            + String(Int(expr.row_sample_version())) + "("
+        )
+        for i in range(expr.row_sample_num_children()):
+            if i > 0:
+                sample_fp += ","
+            sample_fp += _expr_fingerprint(expr.row_sample_child_ref(i))
+        return sample_fp + ")"
+    elif expr.tag == EXPR_ZONE_CONVERT:
+        # A zone conversion's identity is (zone, result_tz, gap, fold, child).
+        # Any part left out would let two conversions that differ in it
+        # fingerprint equal and Phase A whole-expr dedup collapse them.
+        var child_fp = _expr_fingerprint(expr.zone_convert_child_ref())
+        return (
+            "Z:" + _fp_str(expr.zone_convert_zone())
+            + ":" + _fp_str(expr.zone_convert_result_tz())
+            + ":" + String(Int(expr.zone_convert_gap()))
+            + ":" + String(Int(expr.zone_convert_fold())) + "(" + child_fp + ")"
+        )
     elif expr.tag == EXPR_REGEXP:
         # CSE-FINGERPRINT-COMPLETENESS ★R3: op + pattern +
         # replacement + flags + group + group_name are ALL identity.
@@ -1110,6 +1142,10 @@ def _write_scalar_fingerprint[W: Writer](mut writer: W, sv: ScalarValue):
         return
     elif sv.is_timestamp():
         writer.write(String("L:ts") + String(Int(sv.ts_micros)))
+        # A zoned literal is a different value from the naive one with the same
+        # ticks; the naive fingerprint stays as it was.
+        if sv.ts_tz.byte_length() > 0:
+            writer.write(String("@") + _fp_str(sv.ts_tz))
         return
     # ★★ CSE-FINGERPRINT — EVERY REMAINING VALUE-BEARING `ScalarValue` KIND.
     #

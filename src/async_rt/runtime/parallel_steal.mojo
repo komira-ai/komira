@@ -35,7 +35,8 @@
 # =============================================================================
 
 from async_rt.runtime.sched_trace import SITE_GENERIC_FORK_JOIN
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 
 from async_rt.cancellation.token import CancellationToken
@@ -61,7 +62,7 @@ struct _StealState[
     # `in_o` is CONCRETE (not wildcard); the wake-word barrier in
     # run_with_state guarantees no worker dereferences it after the
     # caller's input could go out of scope. Never exposed publicly.
-    var input_ptr: UnsafePointer[Self.In, Self.in_o]
+    var input_ptr: Pointer[Self.In, Self.in_o]
 
     # OWNED per-worker accumulator Slab (length == n_workers). Worker
     # `wid` mutates ONLY slot `wid` (`worker_states[wid]`) — disjoint
@@ -88,7 +89,7 @@ struct _StealState[
 
     def __init__(
         out self,
-        input_ptr: UnsafePointer[Self.In, Self.in_o],
+        input_ptr: Pointer[Self.In, Self.in_o],
         var worker_states: Slab[Optional[Self.WS]],
         var errors: List[Optional[String]],
         var work: Self.W,
@@ -104,7 +105,7 @@ struct _StealState[
 
         # Shared atomic counter at a stable heap address. Non-Movable
         # inner; in-place init on the `.value` slot (Repro 1b / 8).
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(
             Scalar[DType.int64](0)
         )
@@ -134,7 +135,7 @@ struct _StealTask[
         # SAFETY: parameterized over the concrete
         # (_StealState[W,In,WS,in_o], _StealTask[W,In,WS,in_o]) at the
         # run_with_state[State,T] site; bitcast resolves to concrete.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _StealState[Self.W, Self.In, Self.WS, Self.in_o]
         ]()
         # task_id is this worker's OWN disjoint slot index in [0,n_workers).
@@ -299,7 +300,7 @@ def _parallel_steal_impl[
             var disp = dispatcher_ptr.value()
 
             # Borrow input through its CONCRETE IMMUTABLE origin.
-            var input_ptr = UnsafePointer(to=input).unsafe_origin_cast[in_o]()
+            var input_ptr = Pointer(to=input).unsafe_origin_cast[in_o]()
             var state = _StealState[W, In, WS, in_o](
                 input_ptr,
                 worker_states^,

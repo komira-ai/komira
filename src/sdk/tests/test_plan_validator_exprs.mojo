@@ -100,6 +100,8 @@ def test_one_child_kinds() raises:
     _bad(Expr.upper(_c("nope")), "string_fn")
     _bad(Expr.year(_c("nope")), "extract")
     _bad(Expr.date_add(1, 2, _c("nope")), "date_add")
+    _bad(Expr.zone_convert(_c("nope"), "UTC", "UTC"), "zone_convert")
+    _ok(Expr.zone_convert(_c("a"), "UTC", "UTC"), "zone_convert")
     _bad(Expr.sqrt(_c("nope")), "math_fn")
     _bad(Expr.round_digits(RDG_ROUND, _c("nope"), 2), "round_digits")
     _bad(Expr.round_digits(RDG_TRUNC, _c("nope"), -1), "round_digits (trunc)")
@@ -117,6 +119,22 @@ def test_one_child_kinds() raises:
     _ok(Expr.upper(_c("s")), "string_fn over a known column")
     _ok(Expr.round_digits(RDG_ROUND, _c("a"), 2), "round_digits over a known column")
     _ok(Expr.alias(Expr.sqrt(_c("a")), "r"), "nested one-child kinds")
+
+
+def test_row_sample_checks_every_child() raises:
+    _bad(Expr.row_sample_key(1, _c("nope")), "row_sample_key")
+    _bad(
+        Expr.row_sample_in_range(1, 0, 9, True, _c("nope")),
+        "row_sample_in_range",
+    )
+    _bad(Expr.row_sample_mix(_c("nope"), _c("a")), "row_sample_mix left")
+    _bad(Expr.row_sample_mix(_c("a"), _c("nope")), "row_sample_mix right")
+    _ok(Expr.row_sample_key(1, _c("a")), "row_sample_key over a known column")
+    _ok(
+        Expr.row_sample_in_range(1, 0, 9, True, _c("a")),
+        "row_sample_in_range over a known column",
+    )
+    _ok(Expr.row_sample_mix(_c("a"), _c("b")), "row_sample_mix over known columns")
 
 
 def test_n_argument_string_fn_checks_every_argument() raises:

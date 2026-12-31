@@ -3,10 +3,15 @@
 # logs in, and the statements every split shares.
 # =============================================================================
 #
+# Every call drives its I/O on the reactor its caller passes, of the runtime
+# `RT` the caller drives (docs/design/work_stealing_runtime.md, "A library
+# never picks or starts a runtime"); none starts a runtime. `_rt_reactor`
+# names the `Reactor[NoopSink]` a scan kind is handed as `RT`'s reactor.
+#
 # `_Target` is a binding's validated params: the server, the table or query,
 # and the partition of a query. `_connect` asks the login source for the
 # credential's login and connects; `_connect_as` connects with a login asked
-# for already (a split connection's, asked on the calling thread). Both log in
+# for already (a split connection's, asked before any connection). Both log in
 # with SCRAM-SHA-256 over TLS and reveal the password only to the startup
 # exchange, and raise a failure without the server's text (`pg_remap_error`).
 # `_describe` reads the columns of the target's statement (Parse and Describe,
@@ -17,7 +22,7 @@
 from arrow.record_batch import RecordBatch
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from containers.slab import Slab
 from db_postgres.wire.connection import PgConnection
 from db_postgres.wire.pg_config import PgSite, PgTlsMode
@@ -40,12 +45,13 @@ from db_source import (
     DB_PARAM_SCHEMA,
     DB_PARAM_TABLE,
     DB_PARAM_TLS,
+    DbLogin,
+    DbLoginSource,
 )
 from scan_source.scan_params import ScanParams
 
 from db_source_postgres.postgres_arrow import pg_batch_to_record_batch
 from db_source_postgres.postgres_errors import pg_remap_error, pg_sqlstate_of
-from db_source_postgres.postgres_login import PgLogin, PgLoginSource
 from db_source_postgres.postgres_scan_binding import (
     POSTGRES_QUERY_KIND_NAME,
     _partition_from_params,
@@ -58,8 +64,18 @@ from db_source_postgres.postgres_sql import pg_probe_table_sql
 comptime POSTGRES_SCAN_BATCH_ROWS = 16384
 """The rows of one batch a scan reads."""
 
-comptime _RT = BlockingRuntime[NoopSink]
-comptime _RX = Reactor[NoopSink]
+
+def _rt_reactor[
+    RT: Runtime
+](ref reactor: Reactor[NoopSink]) -> ref [reactor] Reactor[RT.Sink]:
+    """`reactor`, the caller's, as the reactor of `RT`, the runtime the caller
+    drives: the scan kind contract hands a `Reactor[NoopSink]`, and a runtime
+    whose sink is another fails to compile here."""
+    comptime assert (RT.Sink == NoopSink), (
+        "db_source_postgres: the caller's runtime drives a Reactor[NoopSink]"
+    )
+    return rebind[Reactor[RT.Sink]](reactor)
+
 
 # The SQLSTATEs that say a table, or the schema holding it, does not exist.
 comptime _SQLSTATE_UNDEFINED_TABLE = "42P01"
@@ -119,22 +135,24 @@ struct _Target(Copyable, Movable):
 
 
 def _connect[
-    L: PgLoginSource
+    L: DbLoginSource, RT: Runtime
 ](
     logins: L,
-    mut reactor: _RX,
+    mut reactor: Reactor[RT.Sink],
     target: _Target,
     credential: String,
 ) raises -> PgConnection:
     """Connect and log in. The login is asked for first, so a credential with
     no sealed value is refused before any connection is made."""
     var login = logins.login(credential, target.location())
-    return _connect_as(login, reactor, target, credential)
+    return _connect_as[RT](login, reactor, target, credential)
 
 
-def _connect_as(
-    login: PgLogin,
-    mut reactor: _RX,
+def _connect_as[
+    RT: Runtime
+](
+    login: DbLogin,
+    mut reactor: Reactor[RT.Sink],
     target: _Target,
     credential: String,
 ) raises -> PgConnection:
@@ -142,14 +160,14 @@ def _connect_as(
     String that lives only for the startup call."""
     var site = target.site()
     try:
-        var stream = pg_reactor_connect[_RT](
+        var stream = pg_reactor_connect[RT](
             reactor, target.host, target.port, site
         )
         var conn = PgConnection(stream^, site.copy())
         var password = String(
             StringSlice(unsafe_from_utf8=login.password.revealed_bytes())
         )
-        conn.startup_and_auth[_RT](
+        conn.startup_and_auth[RT](
             reactor, login.user, password, target.database
         )
         return conn^
@@ -157,9 +175,11 @@ def _connect_as(
         raise pg_remap_error(String(e), site, String("connect"), credential)
 
 
-def _describe(
+def _describe[
+    RT: Runtime
+](
     mut conn: PgConnection,
-    mut reactor: _RX,
+    mut reactor: Reactor[RT.Sink],
     target: _Target,
     credential: String,
 ) raises -> List[PgCopyColumn]:
@@ -170,7 +190,7 @@ def _describe(
     var site = target.site()
     var described = List[PgCopyColumn]()
     try:
-        var descs = pg_describe_columns[_RT](conn, reactor, target.describe_sql())
+        var descs = pg_describe_columns[RT](conn, reactor, target.describe_sql())
         if len(descs) == 0:
             raise Error(
                 site.message(
@@ -231,9 +251,22 @@ def _projected(
     return out^
 
 
-def _drain(
+def _keep_last(
     mut op: PgCopyOutOp,
-    mut reactor: _RX,
+    columns: List[PgCopyColumn],
+    mut batches: Slab[RecordBatch],
+) raises:
+    """After PG_COPY_READY: append the rows `op` holds still, if any."""
+    var last = op.take_batch()
+    if last.row_count() > 0:
+        batches.append(pg_batch_to_record_batch(last, columns))
+
+
+def _drain[
+    RT: Runtime
+](
+    mut op: PgCopyOutOp,
+    mut reactor: Reactor[RT.Sink],
     first: UInt8,
     columns: List[PgCopyColumn],
     mut batches: Slab[RecordBatch],
@@ -244,22 +277,22 @@ def _drain(
     while True:
         if status == PG_COPY_PENDING:
             _ = reactor.poll_completions(timeout_us=Int32(-1))
-            status = op.poll[_RT](reactor)
+            status = op.poll[RT](reactor)
         elif status == PG_COPY_BATCH:
             batches.append(pg_batch_to_record_batch(op.take_batch(), columns))
-            status = op.poll[_RT](reactor)
+            status = op.poll[RT](reactor)
         elif status == PG_COPY_READY:
-            var last = op.take_batch()
-            if last.row_count() > 0:
-                batches.append(pg_batch_to_record_batch(last, columns))
+            _keep_last(op, columns, batches)
             return
         else:
             raise Error(op.err_text())
 
 
-def _copy_into(
+def _copy_into[
+    RT: Runtime
+](
     var conn: PgConnection,
-    mut reactor: _RX,
+    mut reactor: Reactor[RT.Sink],
     sql: String,
     columns: List[PgCopyColumn],
     mut batches: Slab[RecordBatch],
@@ -268,6 +301,6 @@ def _copy_into(
     `batches` as batches of `POSTGRES_SCAN_BATCH_ROWS`, and hand the
     connection back."""
     var op = PgCopyOutOp(conn^, columns.copy(), POSTGRES_SCAN_BATCH_ROWS)
-    var first = op.start[_RT](reactor, sql)
-    _drain(op, reactor, first, columns, batches)
+    var first = op.start[RT](reactor, sql)
+    _drain[RT](op, reactor, first, columns, batches)
     return op.into_connection()

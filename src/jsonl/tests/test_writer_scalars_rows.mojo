@@ -129,7 +129,7 @@ def test_fast_dtoa_refuses_nan() raises:
 def _pad(v: Int, width: Int) -> String:
     var s = String(v)
     while s.byte_length() < width:
-        s = "0" + s
+        s = "0" + s.copy()
     return s
 
 

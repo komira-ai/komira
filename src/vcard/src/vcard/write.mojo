@@ -88,8 +88,8 @@ struct _Groups(Movable):
         for i in range(len(c.urls)):
             self.used.append(c.urls[i].group.lower())
         for i in range(len(c.extra)):
-            var dot = c.extra[i].find(".")
-            var colon = c.extra[i].find(":")
+            var dot = c.extra[i].find(".").or_else(-1)
+            var colon = c.extra[i].find(":").or_else(-1)
             if dot > 0 and (colon < 0 or dot < colon):
                 self.used.append(String(c.extra[i][byte=0:dot]).lower())
 

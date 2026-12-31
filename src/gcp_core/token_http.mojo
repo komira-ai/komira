@@ -9,10 +9,14 @@
 #   * `GcpConnectorTransport[C]` is the production transport: one
 #     http_client `HttpClient` on the komira_http `Connector` it is
 #     given, built from the CALLER's `HttpClientConfig` (it has no default:
-#     it bounds each exchange and the response body), driven on its own
-#     `BlockingRuntime`, so a fetch blocks its thread. The metadata server is
-#     plain HTTP and the OAuth 2.0 token endpoint is HTTPS, so a caller gives
-#     a plain connector to the one and a TLS connector to the other.
+#     it bounds each exchange and the response body). Each `send` runs on
+#     the reactor its caller passes in (`Reactor[RT.Sink]` of the caller's
+#     runtime `RT`): the transport starts no runtime of its own
+#     (docs/design/work_stealing_runtime.md, "A library never picks or
+#     starts a runtime"). A synchronous caller passes the reactor of the
+#     `BlockingRuntime` its program built. The metadata server is plain HTTP
+#     and the OAuth 2.0 token endpoint is HTTPS, so a caller gives a plain
+#     connector to the one and a TLS connector to the other.
 #   * a test hands the same transport a http_core `ScriptedConnector`
 #     (no socket), or any double of the trait.
 #
@@ -22,8 +26,8 @@
 # response body holds a token. Never log either.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.body import BytesBody
 from http_client.client import (
     HttpClient,
@@ -148,11 +152,16 @@ def _lower(s: String) -> String:
 
 
 trait GcpHttpTransport(Movable, Deinitable):
-    """Sends one request and returns the response. Raises when no response
-    arrives (no route, refused, timed out); the message of a
-    http_client failure starts `HttpError[<kind>]`."""
+    """Sends one request and returns the response, on `reactor`, the
+    reactor of the caller's runtime `RT`. Raises when no response arrives
+    (no route, refused, timed out); the message of a http_client failure
+    starts `HttpError[<kind>]`."""
 
-    def send(mut self, req: TokenHttpRequest) raises -> TokenHttpResponse:
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: TokenHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> TokenHttpResponse:
         ...
 
 
@@ -173,7 +182,7 @@ def _url_of(req: TokenHttpRequest) -> Url:
         host = _sub(req.host, 1, n - 1)
     var path = req.target.copy()
     var query = String("")
-    var q = req.target.find("?")
+    var q = req.target.find("?").or_else(-1)
     if q >= 0:
         path = _sub(req.target, 0, q)
         query = _sub(req.target, q + 1, req.target.byte_length())
@@ -186,21 +195,23 @@ def _url_of(req: TokenHttpRequest) -> Url:
 
 struct GcpConnectorTransport[C: Connector](GcpHttpTransport, Movable, Deinitable):
     """`GcpHttpTransport` over http_client: one `HttpClient` on the
-    connector it is given, built from the caller's `HttpClientConfig`, and
-    driven on its own `BlockingRuntime`."""
+    connector it is given, built from the caller's `HttpClientConfig`. Each
+    `send` runs on the reactor the caller passes in."""
 
     var _client: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
 
     def __init__(out self, config: HttpClientConfig, var connector: Self.C) raises:
         self._client = HttpClient[Self.C](config, connector^)
-        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
 
     def http_config(self) -> HttpClientConfig:
         """The config this transport's HTTP client was built from."""
         return self._client.config()
 
-    def send(mut self, req: TokenHttpRequest) raises -> TokenHttpResponse:
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: TokenHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> TokenHttpResponse:
         var headers = HeaderMap()
         for i in range(len(req.headers)):
             headers.append(req.headers[i].name.copy(), req.headers[i].value.copy())
@@ -210,10 +221,7 @@ struct GcpConnectorTransport[C: Connector](GcpHttpTransport, Movable, Deinitable
             headers^,
             BytesBody.from_bytes(req.body.copy()),
         )
-        ref reactor = self._rt.reactor()
-        var resp = self._client.send_buffered[BlockingRuntime[NoopSink], BytesBody](
-            creq^, reactor
-        )
+        var resp = self._client.send_buffered[RT, BytesBody](creq^, reactor)
         var entries = resp.headers.entries()
         var out = TokenHttpResponse(Int(resp.status), resp.body.take_bytes())
         for i in range(len(entries)):

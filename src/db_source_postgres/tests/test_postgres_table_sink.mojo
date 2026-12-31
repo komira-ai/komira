@@ -16,10 +16,18 @@
 #   * test_a_sink_used_before_init_sink_refuses_by_name: `accept_batch` and
 #     `finish` before `init_sink` raise `PostgresTableSink: init_sink has not
 #     been called`, word for word, with no connection made.
+#   * test_a_second_init_sink_is_refused: after one `init_sink` that
+#     succeeded, a second raises `PostgresTableSink: init_sink has been called
+#     already`, word for word, and the first writer's transaction is not
+#     touched.
 #   * test_init_sink_refuses_with_the_writers_message: a CREATE onto a table
 #     that exists raises the writer's DATABASE_TABLE_EXISTS message
 #     unchanged.
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -28,9 +36,8 @@ from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.string_builder import ArrowStringBuilder
 from db_postgres.wire.pg_config import PgTlsMode
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
-    PgLogin,
-    PgLoginSource,
     PostgresTableWriter,
     PostgresWriteTarget,
 )
@@ -70,7 +77,18 @@ comptime _DELETE = 'DELETE FROM "public"."t"'
 comptime _COPY = 'COPY "public"."t" ("id", "name") FROM STDIN (FORMAT binary)'
 
 
-struct StaticPgLogins(PgLoginSource):
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    """A reactor for the calling thread: epoll on Linux, kqueue on macOS."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+
+
+struct StaticPgLogins(DbLoginSource):
     """The logins of a test: one sealed credential, the user and password it
     holds. Any other name is the message a session gives for a credential it
     holds no value for."""
@@ -86,14 +104,14 @@ struct StaticPgLogins(PgLoginSource):
         self.user = user^
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.credential:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(self.user.copy(), SecretValue.from_string(self.password))
+        return DbLogin(self.user.copy(), SecretValue.from_string(self.password))
 
 
 def _schema() raises -> Schema:
@@ -225,8 +243,12 @@ struct _Body(FakePgClient):
         )
         try:
             var first = _batch(self.first, self.rows, self.marker)
-            var writer = PostgresTableWriter[StaticPgLogins].begin(
-                logins, target, self.mode, first.schema.copy()
+            var writer = PostgresTableWriter[StaticPgLogins, _RT].begin(
+                logins,
+                target,
+                self.mode,
+                first.schema.copy(),
+                _reactor(),
             )
             writer.append(first)
             for i in range(1, self.batches):
@@ -241,16 +263,21 @@ struct _Body(FakePgClient):
 
 struct _SinkBody(FakePgClient):
     """Drives one sink as far as `steps` says: 0 `init_sink`, 1 one batch, 2
-    a second batch, 3 `finish`."""
+    a second batch, 3 `finish`; `twice` calls `init_sink` a second time and
+    keeps its message."""
 
     var steps: Int
     var port: UInt16
     var error: String
     var before: Int
     var after: Int
+    var twice: Bool
+    var second: String
 
-    def __init__(out self, steps: Int):
+    def __init__(out self, steps: Int, twice: Bool = False):
         self.steps = steps
+        self.twice = twice
+        self.second = String("")
         self.port = UInt16(0)
         self.error = String("")
         self.before = -1
@@ -270,11 +297,16 @@ struct _SinkBody(FakePgClient):
         var logins = StaticPgLogins(
             String(_CRED), String(_USER), String(_PASSWORD)
         )
-        var sink = PostgresTableSink[StaticPgLogins](
-            logins, target, DATABASE_WRITE_CREATE
+        var sink = PostgresTableSink[StaticPgLogins, _RT](
+            logins, target, DATABASE_WRITE_CREATE, _reactor()
         )
         try:
             sink.init_sink(_schema())
+            if self.twice:
+                try:
+                    sink.init_sink(_schema())
+                except again:
+                    self.second = String(again)
             if self.steps >= 1:
                 sink.accept_batch(_batch(1, 2))
             if self.steps >= 2:
@@ -337,8 +369,8 @@ def test_a_sink_used_before_init_sink_refuses_by_name() raises:
         String(_CRED),
     )
     var logins = StaticPgLogins(String(_CRED), String(_USER), String(_PASSWORD))
-    var sink = PostgresTableSink[StaticPgLogins](
-        logins, target, DATABASE_WRITE_CREATE
+    var sink = PostgresTableSink[StaticPgLogins, _RT](
+        logins, target, DATABASE_WRITE_CREATE, _reactor()
     )
     var want = String("PostgresTableSink: init_sink has not been called")
     var accepted = String("")
@@ -369,6 +401,18 @@ def test_init_sink_refuses_with_the_writers_message() raises:
         " exists",
     )
     assert_equal(len(log.statements(0)), 3)
+
+
+def test_a_second_init_sink_is_refused() raises:
+    var body = _SinkBody(0, True)
+    var log = run_fake_postgres(_sink_script(), body)
+    assert_equal(body.error, "")
+    assert_equal(
+        body.second, "PostgresTableSink: init_sink has been called already"
+    )
+    var seen = log.statements(0)
+    assert_equal(len(seen), 4)
+    assert_equal(seen[3], String(_ROLLBACK))
 
 
 def main() raises:

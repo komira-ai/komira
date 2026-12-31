@@ -81,7 +81,8 @@ coverage_ci_cases(
 # from action.yml's own scripts with the busybox sh in a HOME of each case's
 # own; its wait for the farm, run on a clock of each case's own
 # (probe_test.zig); and every workflow step that uses the action, which must pass `tls`
-# from the FARM_TLS variable. A build action, so a failing case fails
+# from the FARM_TLS variable, and with the macOS worker set the macOS loopback set
+# (darwin_loopback_test.zig). A build action, so a failing case fails
 # `./buck2 build //...`.
 WORKFLOWS = glob([".github/workflows/*.yml"])
 
@@ -94,9 +95,10 @@ zig_test(
     name = "farm_connect_cases",
     exec_compatible_with = LINUX_X86_64,
     src = ".github/actions/farm-connect/action_test.zig",
-    # The cases of the step that waits for the farm and of the run token, imported by
-    # action_test.zig.
+    # The cases of the macOS loopback set of the workflows, of the step that waits for the farm
+    # and of the run token, imported by action_test.zig.
     imports = [
+        ".github/actions/farm-connect/darwin_loopback_test.zig",
         ".github/actions/farm-connect/probe_test.zig",
         ".github/actions/farm-connect/run_token_test.zig",
     ],
@@ -545,7 +547,7 @@ _TESTS_LINTS = [
     capabilities = CAPABILITIES,
     floor = 86,
     grounding = {
-        "src/arrow/write_target.mojo": ["WFMT_"],
+        "src/arrow/src/arrow/write_target.mojo": ["WFMT_"],
         "src/plan_expr/expr.mojo": ["EXPR_"],
         "src/plan_expr/fs_descriptor_pod.mojo": ["FS_SCHEME_"],
         "src/plan_expr/udf_data.mojo": ["UDF_KIND_"],
@@ -590,12 +592,16 @@ _TESTS_LINTS = [
 # A library never picks or starts a runtime
 # (docs/design/work_stealing_runtime.md; tools/build/lint/runtime_choice_lint.bzl):
 # no library file under src/ names a concrete runtime type in code, outside
-# the packages of tools/build/lint/runtime_choice_known.tsv, which only
-# shrinks. Not read: async_rt, which defines the runtimes; the engine's entry
-# points engine_runtime and sdk_exec, which build one; and app_entry, the komira
-# entry point the build setting drives, which builds the runtime of the place
-# the setting names (komira-ai/mopm docs/design/build-settings.md, "A library
-# stays runtime-neutral").
+# the packages of tests/runtime_choice_known.tsv, which only shrinks. The file
+# sits beside the pointer lint's data files, outside tools/build/ (rules.bzl
+# WIDEN): a change that removes a row selects these two lints and what depends
+# on them, not the whole check set
+# (tools/build/ci/runtime_choice_known_cases.bxl). Not read: async_rt, which
+# defines the runtimes; the engine's entry points engine_runtime and sdk_exec,
+# which build one; and app_entry, the komira entry point the build setting
+# drives, which builds the runtime of the place the setting names
+# (komira-ai/mopm docs/design/build-settings.md, "A library stays
+# runtime-neutral").
 _RUNTIME_ENTRY_POINTS = [
     "app_entry",
     "async_rt",
@@ -605,14 +611,14 @@ _RUNTIME_ENTRY_POINTS = [
 
 [runtime_choice_lint(
     name = "runtime_choice_lint",
-    known = "tools/build/lint/runtime_choice_known.tsv",
+    known = "tests/runtime_choice_known.tsv",
     not_read = _RUNTIME_ENTRY_POINTS,
     tree = ":doc_tree",
 ) for _ in _TESTS_LINTS[:1]]
 
 # The same two lints over the sources no checkout holds: those of each library
 # that is built from its generator's output and commits none (BUILT of
-# tools/build/gen/built.bzl), at the path a library that commits them has. Targets
+# tools/build/gen/built.bzl), each at `<package>/generated/<name>/`. Targets
 # of their own, because a generator is built behind its conformance tests, which
 # build engine libraries: the two lints above read the checkout and wait for
 # nothing.
@@ -630,7 +636,7 @@ _RUNTIME_ENTRY_POINTS = [
     ),
     runtime_choice_lint(
         name = "runtime_choice_lint_generated",
-        known = "tools/build/lint/runtime_choice_known.tsv",
+        known = "tests/runtime_choice_known.tsv",
         not_read = _RUNTIME_ENTRY_POINTS,
         tree = ":mojo_tree",
     ),

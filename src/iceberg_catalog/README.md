@@ -11,8 +11,8 @@ not read a table's data.
 
 ## Resolving a table
 
-One seam, `IcebergCatalog.load_table(namespace, table) -> ResolvedTable`, with
-two implementations:
+One seam, `IcebergCatalog.load_table[RT](reactor, namespace, table) ->
+ResolvedTable`, with two implementations:
 
 - `StorageBasedCatalog`: an in-memory map from a (namespace, table) pair to
   the metadata location the caller registered last for it. Namespace and table
@@ -43,10 +43,10 @@ two implementations:
 
 ## Creating and committing
 
-- `create_table(namespace, CreateTableRequest)` posts a createTable, staged
+- `create_table[RT](reactor, namespace, CreateTableRequest)` posts a createTable, staged
   (`stage_create`: nothing is created, the answer has no `metadata-location`)
   or direct. A 409 is `ICEBERG_TABLE_ALREADY_EXISTS`.
-- `commit_table(namespace, table, body, idempotency_key)` posts a commit
+- `commit_table[RT](reactor, namespace, table, body, idempotency_key)` posts a commit
   (`commit_table_body` builds the body from `TableRequirement`s and
   `TableUpdate`s). Every POST carries `Content-Type: application/json` and,
   when the key is non-empty, `Idempotency-Key`. The answer is a
@@ -54,7 +54,8 @@ two implementations:
   metadata), `COMMIT_CONFLICT` for a 409, `COMMIT_UNKNOWN` for any 5xx, a
   transport error or a 200 whose body cannot be read, `COMMIT_REFUSED` for any
   other status.
-- `commit_append(catalog, writer, clock, ids, AppendCommit)` commits one
+- `commit_append[RT](catalog, reactor, writer, clock, ids, AppendCommit)`
+  commits one
   statement's append, or with `AppendCommit.overwrite` its overwrite of every
   row of `main`: it loads the base, checks the table uuid, format version
   2 and the written columns, has the writer write the manifest list, and posts
@@ -81,8 +82,8 @@ two implementations:
 
 ## Writing a table
 
-`write_table(catalog, files, clock, ids, namespace, table, batches, overwrite,
-pinned_snapshot_ids)` is one statement's write into an existing table. It never
+`write_table[RT](catalog, reactor, files, clock, ids, namespace, table,
+batches, overwrite, pinned_snapshot_ids)` is one statement's write into an existing table. It never
 raises: the `TableWriteOutcome` has `committed`, `message` (starting with its
 token), the rows and files committed, the committer's ids and counts, the
 URIs deleted and the deletes that failed. In order, it:
@@ -181,6 +182,14 @@ column count or column types differ from the table's, and
 write.
 `StorageBasedCatalog` raises its own `IcebergCatalogError`.
 
+Every call that can send a request (`IcebergCatalog.load_table`, the REST
+client's methods, `commit_append`, `write_table`, `IcebergRestTransport.send`)
+is generic over `[RT: Runtime]` and takes the reactor of the runtime its caller
+runs on (`mut reactor: Reactor[RT.Sink]`): the package starts no runtime of its
+own. A synchronous program passes the reactor of the `BlockingRuntime` it
+built, as the examples below do; a task on another runtime passes a reactor
+of its own.
+
 The REST client is generic over a transport (`IcebergRestTransport.send`:
 `HttpIcebergRestTransport[C]` over `http_client`; `ScriptedIcebergRestTransport`,
 which answers from a queue and records each request's method, path, body and
@@ -195,23 +204,30 @@ A storage-based catalog resolves what was registered and refuses anything else:
 
 ```mojo module
 from std.testing import assert_equal, assert_true, assert_false
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from iceberg_catalog import StorageBasedCatalog
 
 
 def main() raises:
+    # The program builds its runtime; every call that can send a request
+    # takes that runtime's reactor.
+    comptime RT = BlockingRuntime[NoopSink]
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var catalog = StorageBasedCatalog()
     catalog.register("db", "orders", "s3://wh/db/orders/metadata/00002.metadata.json")
 
-    var t = catalog.load_table("db", "orders")
+    var t = catalog.load_table[RT](reactor, "db", "orders")
     assert_true(t.has_location())
     assert_equal(t.metadata_location, "s3://wh/db/orders/metadata/00002.metadata.json")
     assert_equal(t.metadata, "")  # a storage-based resolve knows only the location
 
     var refused = False
     try:
-        _ = catalog.load_table("db", "missing")
+        _ = catalog.load_table[RT](reactor, "db", "missing")
     except e:
-        refused = String(e).find("no table registered for 'db.missing'") >= 0
+        refused = String(e).find("no table registered for 'db.missing'").or_else(-1) >= 0
     assert_true(refused)
 ```
 
@@ -221,10 +237,17 @@ token goes on every request, and the location comes back from the response:
 
 ```mojo module
 from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from iceberg_catalog import IcebergRestCatalog, ScriptedIcebergRestTransport, StaticBearerToken
 
 
 def main() raises:
+    # The program builds its runtime; every call that can send a request
+    # takes that runtime's reactor.
+    comptime RT = BlockingRuntime[NoopSink]
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var transport = ScriptedIcebergRestTransport()
     transport.queue_response(
         200, '{"defaults":{"clients":"4"},"overrides":{"prefix":"prod"}}'
@@ -240,10 +263,10 @@ def main() raises:
     var catalog = IcebergRestCatalog[ScriptedIcebergRestTransport, StaticBearerToken](
         "catalog", transport^, StaticBearerToken("token-123")
     )
-    var t = catalog.load_table("db", "orders")
+    var t = catalog.load_table[RT](reactor, "db", "orders")
     assert_equal(t.metadata_location, "s3://wh/prod/db/orders/metadata/00003.metadata.json")
     assert_equal(t.config_value("write.parquet.compression-codec"), "zstd")
-    assert_true(t.metadata.find("format-version") >= 0)
+    assert_true(t.metadata.find("format-version").or_else(-1) >= 0)
     assert_equal(catalog.prefix(), "prod")
     assert_equal(catalog.config_value("clients"), "4")
 
@@ -251,7 +274,7 @@ def main() raises:
     # starts with its token and keeps the catalog's message, not the raw body.
     var not_found = String("")
     try:
-        _ = catalog.load_table("db", "gone")
+        _ = catalog.load_table[RT](reactor, "db", "gone")
     except e:
         not_found = String(e)
     assert_equal(
@@ -273,6 +296,8 @@ ids from `SequenceCommitIds`, so the run is deterministic and sleeps never:
 
 ```mojo module
 from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from json import parse_json_value
 from iceberg_catalog import (
     AppendCommit,
@@ -318,6 +343,11 @@ struct ListPerAttempt(AppendSnapshotWriter, Movable):
 
 
 def main() raises:
+    # The program builds its runtime; every call that can send a request
+    # takes that runtime's reactor.
+    comptime RT = BlockingRuntime[NoopSink]
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var server = InMemoryIcebergRestCatalog("prod", "s3://wh")
     server.create_namespace("db")
     var catalog = IcebergRestCatalog[
@@ -328,8 +358,8 @@ def main() raises:
     var schema = parse_json_value(
         '{"type":"struct","fields":[{"id":1,"name":"id","required":true,"type":"long"}]}'
     )
-    var created = catalog.create_table(
-        "db", CreateTableRequest("orders", schema^, stage_create=False)
+    var created = catalog.create_table[RT](
+        reactor, "db", CreateTableRequest("orders", schema^, stage_create=False)
     )
     assert_equal(created.metadata.location, "s3://wh/db/orders")
     assert_equal(len(created.metadata.snapshots), 0)
@@ -352,7 +382,7 @@ def main() raises:
     var snapshot_ids = List[Int64]()
     snapshot_ids.append(7)
     var ids = SequenceCommitIds(snapshot_ids^)
-    var outcome = commit_append(catalog, writer, clock, ids, commit)
+    var outcome = commit_append[RT](catalog, reactor, writer, clock, ids, commit)
 
     assert_true(outcome.committed)
     assert_equal(outcome.message, "")

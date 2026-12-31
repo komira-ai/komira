@@ -1,4 +1,4 @@
-load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library", "mojo_test")
 
 # A generic job supervisor: it runs one job binary (local, or fetched from an
 # object store and SHA-256 verified, chmod 0o755) through supervisor
@@ -114,8 +114,24 @@ mojo_binary(
     name = "job_supervisor_main",
     srcs = ["main/job_supervisor_main.mojo"],
     main = "main/job_supervisor_main.mojo",
-    deps = [":job_supervisor"],
+    deps = [
+        ":job_supervisor",
+        "//src/async_rt:async_rt",
+    ],
     visibility = ["PUBLIC"],
+)
+
+# The program as a process (tests/standalone/test_job_supervisor_main.mojo):
+# started with arguments the entrypoint refuses, it exits 2 with nothing on
+# stdout and the refusal, exactly, on stderr. Standalone rather than in
+# `test_srcs`: the program imports `:job_supervisor`, which waits for its
+# welded tests, so a welded test that ran it would wait for itself.
+mojo_test(
+    name = "test_job_supervisor_main",
+    srcs = ["tests/standalone/test_job_supervisor_main.mojo"],
+    main = "tests/standalone/test_job_supervisor_main.mojo",
+    data = {"job_supervisor/bin": ":job_supervisor_main[runnable]"},
+    deps = ["//src/supervisor:supervisor"],
 )
 
 # The MinIO end-to-end tests: the supervisor against a real S3-compatible server,
@@ -142,6 +158,7 @@ mojo_binary(
 # test: Linux only (komira_test_s3_adapter's SpawnedProcessRunner).
 _E2E_DEPS = [
     ":job_supervisor",
+    "//src/async_rt:async_rt",
     "//src/crypto:crypto",
     "//src/http_core:http_core",
     "//src/libc:libc",

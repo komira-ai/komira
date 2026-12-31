@@ -4,8 +4,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # secret_store `SecretStore` (GetSecretValue) over the generated
 # aws_secretsmanager `SecretsManagerClient` it is given, and the
 # handle grammar (`parse_aws_secret_ref`). Hand-written; it reads no
-# environment. It has no write verb, so a resolve-only closure
-# holds no writer.
+# environment. It takes the caller's runtime and reactor and passes them to
+# its client, which drives the call on that reactor; it starts no runtime.
+# It has no write verb, so a resolve-only closure holds no writer.
 #
 # The welded test, test_aws_secret_store, sends over http_core's
 # ScriptedConnector or a connector factory that raises if dialled: the
@@ -20,6 +21,7 @@ mojo_library(
     name = "aws_secret_store",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     deps = [
+        "//src/async_rt:async_rt",
         "//src/aws_core:aws_core",
         "//src/aws_secretsmanager:aws_secretsmanager",
         "//src/crypto:crypto",

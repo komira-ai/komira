@@ -239,7 +239,7 @@ def aws_xml_namespace(mut w: XmlWriter, prefix: String, uri: String) raises:
         w.attr("xmlns", uri)
         return
     _check_name(prefix, "namespace prefix")
-    if prefix.find(":") >= 0:
+    if prefix.find(":").or_else(-1) >= 0:
         raise Error("the AWS XML namespace prefix '" + prefix + "' holds ':'")
     if ascii_lower(prefix) == "xml" or ascii_lower(prefix) == "xmlns":
         raise Error("the AWS XML namespace prefix '" + prefix + "' is reserved")
@@ -570,7 +570,7 @@ def aws_xml_get_attr(node: XmlNode, name: String) -> Optional[String]:
     `local` in any namespace."""
     var want_ns = False
     var local = name
-    var colon = name.find(":")
+    var colon = name.find(":").or_else(-1)
     if colon >= 0:
         want_ns = True
         local = String(
@@ -705,7 +705,7 @@ def aws_xml_get_string_map(
 def _request_id_text(v: String) -> String:
     if v.byte_length() > AWS_REQUEST_ID_MAX_BYTES or has_control(v):
         return String("")
-    if v.find(" ") >= 0:
+    if v.find(" ").or_else(-1) >= 0:
         return String("")
     return v
 

@@ -60,6 +60,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN2,
     EXPR_REGEXP,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SORT_KEY,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -72,9 +73,11 @@ from plan_expr.expr import (
     EXPR_UNARY_OP,
     EXPR_WHEN,
     EXPR_WINDOW_FN,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_expr.expr_walk import ordered_name_sink, walk_expr_column_refs
+from plan_expr.zone_convert import check_zone_convert_served
 from plan_ir.logical_plan import LogicalPlan, plan_tag_name
 from plan_ir.udf_ref import (
     UdfRef,
@@ -276,10 +279,21 @@ def _udf_apply_count(e: Expr) raises -> Int:
         return _udf_apply_count(e.extract_child_ref())
     if tag == EXPR_DATE_ADD:
         return _udf_apply_count(e.date_add_child_ref())
+    if tag == EXPR_ZONE_CONVERT:
+        # This walk is lowering's one walk over every expression of a project,
+        # filter and aggregate before any row is read, so a time zone this
+        # engine does not serve is refused here, by name.
+        check_zone_convert_served(e.zone_convert_zone(), e.zone_convert_result_tz())
+        return _udf_apply_count(e.zone_convert_child_ref())
     if tag == EXPR_MATH_FN:
         return _udf_apply_count(e.math_fn_child_ref())
     if tag == EXPR_ROUND_DIGITS:
         return _udf_apply_count(e.round_digits_child_ref())
+    if tag == EXPR_ROW_SAMPLE:
+        var sample_count = 0
+        for i in range(e.row_sample_num_children()):
+            sample_count += _udf_apply_count(e.row_sample_child_ref(i))
+        return sample_count
     if tag == EXPR_AGG_FN:
         return _udf_apply_count(e.agg_fn_child_ref())
     if tag == EXPR_IN_LIST:

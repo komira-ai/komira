@@ -446,7 +446,7 @@ def main() raises:
     var last = String("")
     for i in range(len(L.names)):
         var row = L.names[i]
-        var dot = row.find(".")
+        var dot = row.find(".").or_else(-1)
         var enum_name = String(row[byte=0:dot])
         var value = String(row[byte = dot + 1 : row.byte_length()])
         if enum_name != last:
@@ -511,6 +511,8 @@ ExprTag.EXPR_UDF_APPLY 28
 ExprTag.EXPR_ROUND_DIGITS 29
 ExprTag.EXPR_DATE_ADD 30
 ExprTag.EXPR_LIST_GET 31
+ExprTag.EXPR_ROW_SAMPLE 32
+ExprTag.EXPR_ZONE_CONVERT 33
 AggFn.AGG_WIRE_UNSPECIFIED 0
 AggFn.AGG_SUM 1
 AggFn.AGG_COUNT 2

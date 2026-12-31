@@ -6,34 +6,38 @@ The hash aggregation tables of the engine: `FlatHashAggregator`, a split-index t
 
 `PerfectHashAggregator` keeps one accumulator slot per key of a small dense domain. This folds values into key 1 and key 3, then merges a second table into the first and reads sum, count, min and max back.
 
-```mojo
+```mojo module
 from std.testing import assert_equal
 from op_agg_hash.flat_hash_agg_perfect import PerfectHashAggregator
 
-var left = PerfectHashAggregator(domain_size=4, key_offset=0, num_aggs=1)
-left.update(1, 0, 5.0)
-left.update(1, 0, 2.0)
-left.update(3, 0, 4.0)
-var right = PerfectHashAggregator(domain_size=4, key_offset=0, num_aggs=1)
-right.update(1, 0, 10.0)
-left.merge(right)
-assert_equal(left.get_sum(1, 0), 17.0)
-assert_equal(left.get_count(1, 0), 3)
-assert_equal(left.get_min(1, 0), 2.0)
-assert_equal(left.get_max(1, 0), 10.0)
-assert_equal(left.get_count(3, 0), 1)
-assert_equal(left.get_count(0, 0), 0)
+
+def main() raises:
+    var left = PerfectHashAggregator(domain_size=4, key_offset=0, num_aggs=1)
+    left.update(1, 0, 5.0)
+    left.update(1, 0, 2.0)
+    left.update(3, 0, 4.0)
+    var right = PerfectHashAggregator(domain_size=4, key_offset=0, num_aggs=1)
+    right.update(1, 0, 10.0)
+    left.merge(right)
+    assert_equal(left.get_sum(1, 0), 17.0)
+    assert_equal(left.get_count(1, 0), 3)
+    assert_equal(left.get_min(1, 0), 2.0)
+    assert_equal(left.get_max(1, 0), 10.0)
+    assert_equal(left.get_count(3, 0), 1)
+    assert_equal(left.get_count(0, 0), 0)
 ```
 
 `PartitionedFlatHashAggregator` routes each key to one radix partition, so repeated keys land in the same group.
 
-```mojo
+```mojo module
 from std.testing import assert_equal
 from op_agg_hash.partitioned_flat_hash_agg import PartitionedFlatHashAggregator
 
-var agg = PartitionedFlatHashAggregator(num_keys=1, num_aggs=1)
-agg.insert_1(7, 1.0)
-agg.insert_1(7, 2.0)
-agg.insert_1(8, 3.0)
-assert_equal(agg.num_groups(), 2)
+
+def main() raises:
+    var agg = PartitionedFlatHashAggregator(num_keys=1, num_aggs=1)
+    agg.insert_1(7, 1.0)
+    agg.insert_1(7, 2.0)
+    agg.insert_1(8, 3.0)
+    assert_equal(agg.num_groups(), 2)
 ```
