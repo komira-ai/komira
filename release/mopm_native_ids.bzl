@@ -1,10 +1,15 @@
-"""The static natives each mopm package declares: `[native.<id>]` of its `mopm.toml`, as mopm's unit graph has them.
+"""The natives each mopm package declares: `[native.<id>]` of its `mopm.toml`, as mopm's unit graph has them.
 
 `{package: [id, ...]}` for every package of //release/readme_e2e:packages.bzl. Each package's
 `buildrules.mojo.lock.bzl` is mopm's own output for its manifest (`buildrules mojo sync` writes it, and
 `buildrules check` fails when it differs); a `[native.<id>]` of a workspace member is a unit
 `native:<package>/<id>` of that graph, so the ids here are read from it and nothing re-parses a `mopm.toml`.
 `mopm_artifacts` (mopm_artifacts.bzl) holds its `natives` attribute to this table.
+
+`SHARED_NATIVE_IDS` is the same table for the natives that are shared libraries (a native unit whose
+`soname` is not an archive's `lib<id>.a`, e.g. komira's `libkomira.so`): `mopm stage --artifacts` reads
+those at `lib<id>.so` (linux-64) or `lib<id>.dylib` (osx-arm64), not `lib<id>.a`. It is read from the
+graph too, so no table of kinds is written by hand.
 
 A package of the list needs its `load` below and its row; `mopm_artifacts` refuses a package without a row.
 """
@@ -46,6 +51,7 @@ load("//src/json:buildrules.mojo.lock.bzl", json = "GRAPH")
 load("//src/kafka_server:buildrules.mojo.lock.bzl", kafka_server = "GRAPH")
 load("//src/kg_mode:buildrules.mojo.lock.bzl", kg_mode = "GRAPH")
 load("//src/kg_spec:buildrules.mojo.lock.bzl", kg_spec = "GRAPH")
+load("//src/komira:buildrules.mojo.lock.bzl", komira = "GRAPH")
 load("//src/komira_error:buildrules.mojo.lock.bzl", komira_error = "GRAPH")
 load("//src/libc:buildrules.mojo.lock.bzl", libc = "GRAPH")
 load("//src/log:buildrules.mojo.lock.bzl", log = "GRAPH")
@@ -104,6 +110,16 @@ def declared_natives(graph):
             ids.append(unit["id"][len(prefix):])
     return sorted(ids)
 
+def declared_shared_natives(graph):
+    """The ids of the declared natives of `graph` that are shared libraries (their `soname` does not end in `.a`), sorted."""
+    package = graph["package"].partition("@")[0]
+    prefix = "native:" + package + "/"
+    ids = []
+    for unit in graph["units"]:
+        if unit["kind"] == "native" and unit["package"] == package and unit["id"].startswith(prefix) and not unit["soname"].endswith(".a"):
+            ids.append(unit["id"][len(prefix):])
+    return sorted(ids)
+
 _GRAPHS = {
     "anomaly": anomaly,
     "app_record": app_record,
@@ -142,6 +158,7 @@ _GRAPHS = {
     "kafka_server": kafka_server,
     "kg_mode": kg_mode,
     "kg_spec": kg_spec,
+    "komira": komira,
     "komira_error": komira_error,
     "libc": libc,
     "log": log,
@@ -187,6 +204,9 @@ _GRAPHS = {
 }
 
 NATIVE_IDS = {package: declared_natives(graph) for package, graph in _GRAPHS.items()}
+
+# `{package: [id, ...]}` of the natives of `NATIVE_IDS` that are shared libraries.
+SHARED_NATIVE_IDS = {package: declared_shared_natives(graph) for package, graph in _GRAPHS.items()}
 
 # `{package: unit graph}` of the same packages, for the other checks that read what mopm planned of each
 # (tools/build/gen/mopm_generated.bzl: the libraries that are their generator's output).

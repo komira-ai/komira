@@ -177,7 +177,6 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`kg_llm`](../src/kg_llm/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `kg`, `kg_format` |
 | [`kg_scip`](../src/kg_scip/) | none | every library it imports is published, and its README.md holds 4 examples |
 | [`kg_sources`](../src/kg_sources/) | depends on an unpublished library | imports `kg`, `kg_format`, `objectstore` |
-| [`komira`](../src/komira/) | native dependency pending | opens libkomira, the engine built as a shared library, which a mopm package cannot carry yet (mopm packs only static archives) |
 | [`log_index`](../src/log_index/) | depends on an unpublished library | imports `async_rt`, `log_query`, `objectstore`, `search`, `search_catalog`, `telemetry_store` |
 | [`log_query`](../src/log_query/) | depends on an unpublished library | imports `http_core` |
 | [`login_tokens`](../src/login_tokens/) | none | every library it imports is published, and its README.md holds 3 examples |

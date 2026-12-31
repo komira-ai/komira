@@ -6,10 +6,22 @@ They are compiled in only when the program is built with `-D KOMIRA_PHASE_TIMERS
 
 Import by module name: `from phase_timers.phase_timers import pt_now, pt_record, PH_FILTER`. The package root exports nothing.
 
-```text
-var t0 = pt_now()
-# ... the phase ...
-pt_record[PH_FILTER](t0)
+```mojo module
+from std.testing import assert_equal
+from phase_timers.phase_timers import FIELD_CALLS, PH_FILTER, pt_enabled, pt_get, pt_lane_count, pt_now, pt_record, pt_reset
+
+
+def main() raises:
+    pt_reset()
+    var t0 = pt_now()
+    # ... the phase ...
+    pt_record[PH_FILTER](t0)
+
+    # One interval on this thread's lane when the timers are on; none when off.
+    var calls = 0
+    for lane in range(pt_lane_count()):
+        calls += pt_get(lane, PH_FILTER, FIELD_CALLS)
+    assert_equal(calls, 1 if pt_enabled() else 0)
 ```
 
 When on, the calling thread owns a lane of the process-global slab (found by its thread id: `gettid` on Linux, `pthread_self` elsewhere; `pt_lane_tid` returns it), 4,368 bytes with a cache line of padding at each end, so two threads never write one line. A lane holds, for each phase, the sum of its intervals in nanoseconds, the longest interval, and the number of intervals. Only the owner writes a lane; read after the fork-join that ended the work, with `pt_lane_count` and `pt_get`. Phases nest (decode inside claim); `pt_phase_name` gives each phase's stable name.
@@ -26,8 +38,8 @@ Resource usage per phase: `pt_ru_begin[phase]()` and `pt_ru_end[phase]()` bracke
 
 Record one phase and read it back. The example holds with the timers off (the default build: `pt_now` is 0 and nothing is recorded) and with `KOMIRA_PHASE_TIMERS=1` (the call is counted on this thread's lane):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from phase_timers.phase_timers import (
     FIELD_CALLS,
     FIELD_SUM,
@@ -45,28 +57,30 @@ from phase_timers.phase_timers import (
     pt_reset,
 )
 
-pt_reset()
-var t0 = pt_now()
-pt_record[PH_FILTER](t0)
-pt_record_ns[PH_FILTER](5)
 
-assert_equal(pt_phase_name(PH_PARSE), String("parse"))
-assert_equal(pt_phase_name(PH_FILTER), String("filter_mask"))
-assert_equal(pt_overflow_count(), 0)
-assert_true(pt_lane_count() <= PT_LANES)
+def main() raises:
+    pt_reset()
+    var t0 = pt_now()
+    pt_record[PH_FILTER](t0)
+    pt_record_ns[PH_FILTER](5)
 
-var calls = 0
-var total = 0
-for lane in range(pt_lane_count()):
-    calls += pt_get(lane, PH_FILTER, FIELD_CALLS)
-    total += pt_get(lane, PH_FILTER, FIELD_SUM)
-if pt_enabled():
-    assert_true(pt_lane_count() >= 1)
-    assert_equal(calls, 2)
-    assert_true(total >= 5)
-else:
-    assert_equal(t0, 0)
-    assert_equal(pt_lane_count(), 0)
-    assert_equal(calls, 0)
-    assert_equal(total, 0)
+    assert_equal(pt_phase_name(PH_PARSE), String("parse"))
+    assert_equal(pt_phase_name(PH_FILTER), String("filter_mask"))
+    assert_equal(pt_overflow_count(), 0)
+    assert_true(pt_lane_count() <= PT_LANES)
+
+    var calls = 0
+    var total = 0
+    for lane in range(pt_lane_count()):
+        calls += pt_get(lane, PH_FILTER, FIELD_CALLS)
+        total += pt_get(lane, PH_FILTER, FIELD_SUM)
+    if pt_enabled():
+        assert_true(pt_lane_count() >= 1)
+        assert_equal(calls, 2)
+        assert_true(total >= 5)
+    else:
+        assert_equal(t0, 0)
+        assert_equal(pt_lane_count(), 0)
+        assert_equal(calls, 0)
+        assert_equal(total, 0)
 ```

@@ -59,6 +59,29 @@ def _native_case(case):
         unshipped = unshipped,
     )
 
+# The `shared_native*` cases adopt komira's `:lib`, whose `[native.komira]` is libkomira, a provided shared native the
+# package opens by its bare name: a dependent's link does not take it, so the adopted label must name its directory.
+_KOMIRA_DEPS = [
+    "komira//src/arrow:arrow",
+    "komira//src/arrow_ipc:arrow_ipc",
+    "komira//src/komira_error:komira_error",
+    "komira//src/plan_proto:plan_proto",
+    "komira//src/proto_codec:proto_codec",
+]
+
+def _shared_native_case(lib_dirs):
+    mojo_adopted_library(
+        name = "adopted",
+        c_deps = ["komira//src/komira:komira_mojo_run"],
+        deps = _KOMIRA_DEPS,
+        import_name = "komira",
+        lib = "komira//src/komira:lib",
+        lib_dirs = lib_dirs,
+        srcs = ["resources/__init__.mojo"],
+        test_runs = "komira//src/komira:test",
+        test_srcs = [],
+    )
+
 def adopt_deps_case():
     # Every package declares its doc_tree (tests//:doc_tree collects it), with or without a case.
     package_docs()
@@ -71,6 +94,12 @@ def adopt_deps_case():
         deps = [_RUNTIME_PATHS, _JSON]
     elif case in _NATIVE_CASES:
         _native_case(case)
+        return
+    elif case == "shared_native":
+        _shared_native_case(["komira//src/so:libkomira[mojo_host_dist]"])
+        return
+    elif case == "shared_native_no_lib_dirs":
+        _shared_native_case([])
         return
     elif case:
         fail("adopt_deps.case: unknown case `{}`".format(case))

@@ -22,7 +22,12 @@
 //!             (tools/build/readme_examples, as the README gate of
 //!             tools/build/mojo does), with no relative link
 //!   compile   each program is compiled against the prefix and nothing else
-//!   run       each program is run through the gate that runs every welded test
+//!   run       each program is run through the gate that runs every welded test; when the
+//!             closure ships a shared native library, the gate is given `--lib-dir <prefix>/lib`,
+//!             where the library was unpacked, so a program that opens it by its bare name finds it
+//!   scenario  each scenario the rule was given (a program and the text it must print) is compiled
+//!             and run exactly as an example is, in an empty working directory, and what it printed
+//!             is held to the expected file byte for byte (tools/build/readme_examples, `output`)
 //!
 //! Nothing of the package's source tree is an input: the packages, the README
 //! and the lock all come from the staged set. `mopm sync` installs a lock with
@@ -38,6 +43,7 @@ const conda = @import("conda.zig");
 const plan_mod = @import("plan.zig");
 const offline = @import("offline.zig");
 const native = @import("native.zig");
+const compare_output = @import("output");
 const builtin = @import("builtin");
 
 /// The conda subdir of the host the e2e runs on, as mopm names it, or null when mopm installs no toolchain there.
@@ -58,6 +64,15 @@ pub fn installsOn(subdir: []const u8, host: []const u8) bool {
     return std.mem.eql(u8, subdir, host) or std.mem.eql(u8, subdir, "noarch");
 }
 
+/// A program of the package's user and the text it must print: both are files.
+pub const Scenario = struct {
+    name: []const u8,
+    /// The Mojo source, compiled as an example is.
+    program: []const u8,
+    /// What the program prints to stdout, byte for byte.
+    expected: []const u8,
+};
+
 pub const Options = struct {
     /// The full name, `<namespace>/<name>`.
     package: []const u8,
@@ -73,6 +88,8 @@ pub const Options = struct {
     readme_tool: []const []const u8,
     compile: []const []const u8,
     run: []const []const u8,
+    /// The scenarios that follow the README examples.
+    scenarios: []const Scenario = &.{},
 };
 
 const Verdict = error{ Failed, OutOfMemory };
@@ -207,6 +224,54 @@ fn linkPlan(c: *Ctx, natives: []const native.Native, project_abs: []const u8, pr
     }
     c.say("link: mopm links {d} native librar(ies) with {d} argument(s)", .{ natives.len, args.len });
     return native.forZigLinker(c.a, args);
+}
+
+/// One scenario: its program compiled against the prefix like an example (the same compile command,
+/// the same link words), run through the same gate in an empty working directory with its stdout
+/// kept in a file, and that file held byte for byte to the expected one.
+fn runScenario(c: *Ctx, sc: Scenario, include: []const u8, link_words: []const []const u8, lib_words: []const []const u8) !void {
+    const work = c.opts.work;
+    const cwd = std.fs.cwd();
+    const src_dir = try c.path(&.{ work, "scenarios", "src" });
+    try cwd.makePath(src_dir);
+    const program = try c.path(&.{ src_dir, try std.fmt.allocPrint(c.a, "{s}.mojo", .{sc.name}) });
+    cwd.copyFile(sc.program, cwd, program, .{}) catch |e|
+        return c.fail("scenario", "cannot read the program {s} of scenario {s}: {s}", .{ sc.program, sc.name, @errorName(e) });
+    const want = cwd.readFileAlloc(c.a, sc.expected, 1 << 24) catch |e|
+        return c.fail("scenario", "cannot read the expected output {s} of scenario {s}: {s}", .{ sc.expected, sc.name, @errorName(e) });
+    // The test root `gate mojo` runs: bin/<test> and share/, the empty working directory of the test.
+    const test_root = try c.path(&.{ work, "scenarios", "root", sc.name });
+    const root_bin = try c.path(&.{ test_root, "bin" });
+    try cwd.makePath(root_bin);
+    try cwd.makePath(try c.path(&.{ test_root, "share" }));
+    const stem = try std.fmt.allocPrint(c.a, "scenario_{s}", .{sc.name});
+    const staged_exe = try c.path(&.{ root_bin, stem });
+    const build = try concatArgs(c.a, try withSourceRoot(c.a, c.opts.compile, src_dir), try std.mem.concat(c.a, []const u8, &.{ &.{include}, link_words, &.{ program, "-o", staged_exe } }));
+    const built = try runProcess(c, build, null, null);
+    if (built.code != 0) {
+        return c.fail("scenario", "scenario {s} does not compile against the installed package:\n{s}", .{ sc.name, try tail(c.a, built.output, 30) });
+    }
+    const markers = try c.path(&.{ work, "scenarios", "markers" });
+    try cwd.makePath(markers);
+    const stdout_dir = try c.path(&.{ work, "scenarios", "stdout" });
+    try cwd.makePath(stdout_dir);
+    const stdout_file = try c.path(&.{ stdout_dir, sc.name });
+    const label = try std.fmt.allocPrint(c.a, "{s}:scenario:{s}", .{ c.opts.package, sc.name });
+    const ran = try concatArgs(c.a, c.opts.run, try std.mem.concat(c.a, []const u8, &.{
+        &.{ "--label", label, "--test", staged_exe, "--marker", try c.path(&.{ markers, sc.name }), "--stdout", stdout_file },
+        lib_words,
+    }));
+    const result = try runProcess(c, ran, null, null);
+    if (result.code != 0) {
+        return c.fail("scenario", "scenario {s} fails when run:\n{s}", .{ sc.name, try tail(c.a, result.output, 30) });
+    }
+    const got = cwd.readFileAlloc(c.a, stdout_file, 1 << 24) catch |e|
+        return c.fail("scenario", "scenario {s} left no stdout file {s}: {s}", .{ sc.name, stdout_file, @errorName(e) });
+    const display = try std.fmt.allocPrint(c.a, "scenario {s} stdout", .{sc.name});
+    if (try compare_output.compare(c.a, display, want, got)) |refusal| {
+        return c.fail("scenario", "scenario {s} did not print what {s} holds:\n{s}", .{ sc.name, sc.expected, refusal });
+    }
+    c.say("scenario {s}: compiled, ran, and printed the expected {d} byte(s)", .{ sc.name, want.len });
 }
 
 const project_manifest =
@@ -372,7 +437,9 @@ fn run(c: *Ctx) !void {
         if (lib.len == 0) return c.fail("install", "{s}: {s} is empty", .{ rel, mojoc });
         // What the package says it ships: its metadata (what `mopm build` plans from) and its lock entry.
         var native_why: []const u8 = "";
-        native.collect(c.a, p.name, p.native, &natives, &native_why) catch |e| switch (e) {
+        const natives_before = natives.items.len;
+        const on_macos = std.mem.startsWith(u8, host, "osx");
+        native.collect(c.a, p.name, p.native, on_macos, &natives, &native_why) catch |e| switch (e) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Invalid => return c.fail("install", "mopm.lock: {s}", .{native_why}),
         };
@@ -382,10 +449,19 @@ fn run(c: *Ctx) !void {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.Invalid => return c.fail("install", "{s}: {s}", .{ rel, native_why }),
             };
-            native.collect(c.a, p.name, meta.native, &natives, &native_why) catch |e| switch (e) {
+            native.collect(c.a, p.name, meta.native, on_macos, &natives, &native_why) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.Invalid => return c.fail("install", "{s}: {s}", .{ rel, native_why }),
             };
+        }
+        // A shared library the package declares is a file of the package, unpacked to `lib/<soname>`: the
+        // one mopm pins in the lock and the program opens by its bare name.
+        for (natives.items[natives_before..]) |n| {
+            if (!n.isShared()) continue;
+            const lib_path = try std.fmt.allocPrint(c.a, "lib/{s}", .{n.soname});
+            if (conda.find(files, lib_path) == null) {
+                return c.fail("install", "{s} declares the shared native library {s} and {s} holds no {s}", .{ p.name, n.soname, rel, lib_path });
+            }
         }
         conda.extract(prefix_dir, files) catch |e| return c.fail("install", "cannot unpack {s} into {s}: {s}", .{ rel, prefix, @errorName(e) });
         installed += 1;
@@ -397,6 +473,12 @@ fn run(c: *Ctx) !void {
     // The libraries the closure ships are linked the way `mopm build` links them: its command, asked
     // for with --print-cmd, names them; the compile below takes those words.
     const link_words: []const []const u8 = if (natives.items.len == 0) &.{} else try linkPlan(c, natives.items, project_abs, prefix, &env);
+    // Where a program finds the shared libraries the closure ships when it is run.
+    const lib_words: []const []const u8 = if (natives.items.len == 0) &.{} else blk: {
+        const prefix_abs = cwd.realpathAlloc(c.a, prefix) catch |e|
+            return c.fail("link", "cannot resolve {s}: {s}", .{ prefix, @errorName(e) });
+        break :blk try native.libDirWords(c.a, natives.items, prefix_abs);
+    };
 
     // ---- readme -------------------------------------------------------------
     const readme_dir = try c.path(&.{ opts.work, "readme" });
@@ -460,7 +542,7 @@ fn run(c: *Ctx) !void {
         try cwd.makePath(markers);
         const marker = try c.path(&.{ markers, line });
         const label = try std.fmt.allocPrint(c.a, "{s}:README.md:{s}", .{ opts.package, line });
-        const ran = try concatArgs(c.a, opts.run, &.{ "--label", label, "--test", staged_exe, "--marker", marker });
+        const ran = try concatArgs(c.a, opts.run, try std.mem.concat(c.a, []const u8, &.{ &.{ "--label", label, "--test", staged_exe, "--marker", marker }, lib_words }));
         const result = try runProcess(c, ran, null, null);
         if (result.code != 0) {
             const report = try c.path(&.{ opts.work, "reports", try std.fmt.allocPrint(c.a, "{s}.run.txt", .{line}) });
@@ -468,5 +550,13 @@ fn run(c: *Ctx) !void {
         }
         c.say("example README.md:{s}: compiled and passed", .{line});
     }
-    c.say("PASS {s} {s}: {d} README example(s) compiled and ran against the installed package", .{ opts.package, opts.version, lines.items.len });
+
+    // ---- scenario -----------------------------------------------------------
+    for (opts.scenarios) |sc| try runScenario(c, sc, include, link_words, lib_words);
+
+    if (opts.scenarios.len == 0) {
+        c.say("PASS {s} {s}: {d} README example(s) compiled and ran against the installed package", .{ opts.package, opts.version, lines.items.len });
+    } else {
+        c.say("PASS {s} {s}: {d} README example(s) compiled and ran against the installed package, and {d} scenario(s) printed what was expected", .{ opts.package, opts.version, lines.items.len, opts.scenarios.len });
+    }
 }

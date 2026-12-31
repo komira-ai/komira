@@ -71,7 +71,11 @@ A package that pins system libraries for its tests (its unit graph's `system_lib
 them `MojoInfo.system_libs`, with those of `deps`, and every `mojo_library`, `mojo_test` and adopted package that depends on it carries them on
 (`system_libs.bzl`): the welded tests of such a library, its README examples, its kcov and branch coverage runs and its mutation runs, and a `mojo_test`, are
 given them as `--lib-dir` arguments of the gate, which puts them on the library path. The files are the pinned ones, unpacked from the sha256-pinned
-packages of the graph; a run takes nothing from the worker. A package that pins none changes no command.
+packages of the graph; a run takes nothing from the worker. A package that pins none changes no command. `lib_dirs` adds, ahead of those, directories
+of shared libraries the build makes and the package opens by its bare name, as `mojo_library`'s `lib_dirs` does: a provided shared native
+(`[native.<id>] kind = "shared"`, `mode = "load"`) is found beside the package's own test binaries, and `lib_dirs` gives the same library to the
+README examples and to the runs of every dependent (src/komira names `//src/so:libkomira[mojo_host_dist]`). Such a library is left out of `MojoInfo.c_link`, and
+a `lib` that carries one with no `lib_dirs` is refused.
 
 A package that builds C of its own (`[native.<id>]` in its `mopm.toml`, a static library
 `lib<id>.a`) hands it to its dependents here. buildrules gives its `:lib` `MojoNativeArchiveInfo`: the
@@ -172,18 +176,25 @@ def _native_link(ctx):
     links (`lib<id>.a` of the package's own `[native.<id>]` and of the members and registry packages
     it needs), in the graph's link order, a library before every library it needs. A dependent that
     links through komira's rules takes them from `MojoInfo.c_link`, in that order, as it takes the
-    archive of a `cxx_library` in `deps`. Returns None for a package with none."""
+    archive of a `cxx_library` in `deps`. A shared library among them is not linked: the package opens it, and `lib_dirs` must name
+    its directory. Returns None for a package with no archive."""
     natives = ctx.attrs.lib.get(MojoNativeArchiveInfo)
     if natives == None or not natives.sonames:
         return None
-    if ctx.attrs.cxx_toolchain == None:
-        fail("{}: {} links native libraries ({}); set `c_deps` (the macro then sets `cxx_toolchain`)".format(ctx.label, ctx.attrs.lib.label, ", ".join(natives.sonames)))
-    facts = ctx.attrs.cxx_toolchain[CxxLinkFacts]
-    linkables = []
+    archives = []
     for soname in natives.sonames:
-        if not soname.endswith(".a"):
-            fail("{}: native library {} is not a static archive; only `lib<id>.a` can be taken into a dependent's link".format(ctx.label, soname))
-        linkables.append(ArchiveLinkable(archive = Archive(artifact = natives.archives[soname]), linker_type = facts.linker_type))
+        if soname.endswith(".a"):
+            archives.append(soname)
+        elif not ctx.attrs.lib_dirs:
+            # A provided shared native the package opens by its bare name (`mode = "load"`): no dependent links it, and its
+            # runs load it from the directory `lib_dirs` names.
+            fail("{}: {} carries the shared library {}, which a dependent's link does not take; name the directory that holds it in `lib_dirs`, so the runs of the README and of every dependent load it".format(ctx.label, ctx.attrs.lib.label.raw_target(), soname))
+    if not archives:
+        return None
+    if ctx.attrs.cxx_toolchain == None:
+        fail("{}: {} links native libraries ({}); set `c_deps` (the macro then sets `cxx_toolchain`)".format(ctx.label, ctx.attrs.lib.label, ", ".join(archives)))
+    facts = ctx.attrs.cxx_toolchain[CxxLinkFacts]
+    linkables = [ArchiveLinkable(archive = Archive(artifact = natives.archives[soname]), linker_type = facts.linker_type) for soname in archives]
     infos = LinkInfos(default = LinkInfo(name = str(ctx.label.raw_target()), linkables = linkables))
     merged = create_merged_link_info(
         ctx,
@@ -270,7 +281,7 @@ def _impl(ctx):
     c_link = _native_link(ctx)
     native = native_facts(ctx, import_name, ctx.attrs.c_deps + deps) if ctx.attrs.c_deps or ctx.attrs.native or deps else _NO_NATIVE
     # The pinned system libraries `lib` loads and those of the dependencies (system_libs.bzl): the README's runs are given them, and so is every dependent's.
-    system_libs = merge_system_libs([own_system_libs(ctx.attrs.lib), dep_system_libs(deps)])
+    system_libs = merge_system_libs([list(ctx.attrs.lib_dirs), own_system_libs(ctx.attrs.lib), dep_system_libs(deps)])
     gate = readme_gate(ctx, ctx.attrs.toolchain[MojoToolchainInfo], import_name, pkgs, adopt_link_tail(c_link), run_args([], system_libs), True, adopt_readme_test, owner = bool(native.c_direct), rerun = rerun_env(ctx))
     test_subtargets = {}
     # The graph of the sources and of the test files (graph.bzl), as a mojo_library's.
@@ -322,6 +333,7 @@ _adopted = rule(
         "deps": attrs.list(attrs.dep(), default = []),
         "import_name": attrs.option(attrs.string(), default = None),
         "lib": attrs.dep(),
+        "lib_dirs": attrs.list(attrs.source(), default = []),
         "link_runtime": attrs.option(attrs.dep(providers = [MergedLinkInfo]), default = None),
         "native": attrs.option(attrs.label(), default = None),
         "native_static": attrs.bool(default = False),

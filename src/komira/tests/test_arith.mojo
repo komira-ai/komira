@@ -25,18 +25,20 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from komira import LazyFrame, col, scan_parquet
 from komira.expr import Expr
-from runtime_paths import data_path, read_data
 
 
 def _num() raises -> LazyFrame:
-    return scan_parquet(data_path("frame_verbs/tables/num.parquet"))
+    return scan_parquet("frame_verbs/tables/num.parquet")
 
 
 def _column(answer: String, name: String) raises -> List[String]:
     """The cells of column `name` of the committed answer `answer`, in row
     order; an empty cell is NULL."""
     var rows = List[List[String]]()
-    for line in read_data("frame_verbs/answers/" + answer + ".tsv").split("\n"):
+    var text: String
+    with open("frame_verbs/answers/" + answer + ".tsv", "r") as f:
+        text = f.read()
+    for line in text.split("\n"):
         if line.byte_length() == 0:
             continue
         var cells = List[String]()
