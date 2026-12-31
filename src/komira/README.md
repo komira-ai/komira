@@ -759,9 +759,11 @@ This package is built with buildrules' `mojo_package` and packaged for mopm as `
 `mopm.toml`), so the `.conda` of this package records each as a dependency and holds none of their files. It
 has two native libraries of its own (`[native.<id>]` in `mopm.toml`):
 
-- `komira_mojo_run`: `mojo_package` compiles `native/komira_mojo_run.c` (the helper thread a plan runs on and
-  the SIGINT latch) into `libkomira_mojo_run.a`, links it into every test and every program that imports the
-  package, and packs it into the package under `lib/`.
+- `komira_mojo_run`: `native/komira_mojo_run.c` (the helper thread a plan runs on and the SIGINT latch),
+  compiled into `libkomira_mojo_run.a` by the `native_library` `:mojo_run_native` of `BUCK` (whose archive
+  check allows `pthread_cond_timedwait_relative_np`, a libSystem function its list of libSystem names lacks)
+  and handed to `mojo_package` by the `natives` entry of `BUCK`. `mojo_package` links it into every test and
+  every program that imports the package, and packs it into the package under `lib/`.
 - `komira`: libkomira itself, `kind = "shared"`, `mode = "load"`, `provided = true`. The build makes it
   (`//src/so:libkomira`, the `natives` entry of `BUCK`) and the package opens it by its bare name. Each test
   finds it in `lib/` beside its binary, and the package holds it as `lib/libkomira.so` (`lib/libkomira.dylib`
