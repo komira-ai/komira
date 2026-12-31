@@ -204,7 +204,7 @@ def test_partition_key_grouping_invariant() raises:
     assert_true(k_east_1 != k_west, "us-east and us-west keys DIFFER")
     # the key carries the col=value fragment.
     assert_true(
-        k_east_1.find("region=us-east") >= 0,
+        k_east_1.find("region=us-east").or_else(-1) >= 0,
         "partition key names the col=value fragment",
     )
 
@@ -223,20 +223,20 @@ def test_partition_spec_json_shape() raises:
     spec.add_identity(2, String("region"))
 
     var j = partition_spec_json(spec)
-    assert_true(j.find('"spec-id":0') >= 0, "spec-id present")
-    assert_true(j.find('"source-id":1') >= 0, "bucket source-id")
+    assert_true(j.find('"spec-id":0').or_else(-1) >= 0, "spec-id present")
+    assert_true(j.find('"source-id":1').or_else(-1) >= 0, "bucket source-id")
     assert_true(
-        j.find('"transform":"bucket[16]"') >= 0, "bucket[16] transform"
+        j.find('"transform":"bucket[16]"').or_else(-1) >= 0, "bucket[16] transform"
     )
-    assert_true(j.find('"source-id":2') >= 0, "identity source-id")
+    assert_true(j.find('"source-id":2').or_else(-1) >= 0, "identity source-id")
     assert_true(
-        j.find('"transform":"identity"') >= 0, "identity transform"
+        j.find('"transform":"identity"').or_else(-1) >= 0, "identity transform"
     )
-    assert_true(j.find('"name":"id_bucket"') >= 0, "bucket field name")
-    assert_true(j.find('"name":"region"') >= 0, "identity field name")
+    assert_true(j.find('"name":"id_bucket"').or_else(-1) >= 0, "bucket field name")
+    assert_true(j.find('"name":"region"').or_else(-1) >= 0, "identity field name")
     # partition-field ids assigned 1000-based.
-    assert_true(j.find('"field-id":1000') >= 0, "first partition field-id 1000")
-    assert_true(j.find('"field-id":1001') >= 0, "second partition field-id 1001")
+    assert_true(j.find('"field-id":1000').or_else(-1) >= 0, "first partition field-id 1000")
+    assert_true(j.find('"field-id":1001').or_else(-1) >= 0, "second partition field-id 1001")
 
 
 def main() raises:

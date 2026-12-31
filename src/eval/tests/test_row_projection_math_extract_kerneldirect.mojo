@@ -36,7 +36,7 @@
 # tag mapping (covered by the F64 / passthrough row-projection tests); the
 # EXTRACT LOGIC under test lives entirely in the i64 evaluator arm.
 #
-# Encapsulation: NO UnsafePointer / wildcard origins /
+# Encapsulation: NO Pointer / wildcard origins /
 # unsafe_from_address / take_pointee. eval surface only. `fn` style.
 # =============================================================================
 

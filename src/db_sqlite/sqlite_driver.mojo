@@ -8,12 +8,12 @@
 # test (no docker, no socket): `libsqlite3` is built from source
 # (//third_party/sqlite) and linked statically.
 #
-# ENCAPSULATION: every UnsafePointer / opaque handle lives behind
+# ENCAPSULATION: every Pointer / opaque handle lives behind
 # this struct's private helpers (the FFI declarations are in ffi.mojo,
 # the carve-out). The public surface is exactly `Database`:
 #   execute / query / query_opt / query_one / begin / commit / rollback +
 #   placeholder(i) / now_expr() + claim_pending — all String / List[DbValue]
-#   in, DbRows / DbRow / UInt64 out. ZERO UnsafePointer crosses this boundary.
+#   in, DbRows / DbRow / UInt64 out. ZERO Pointer crosses this boundary.
 #
 # TYPE MAPPING (the DbValue carrier is canonical TEXT, so the
 # driver converts text -> native bind and native column -> canonical text):
@@ -48,7 +48,7 @@
 # cascade (which calls the right getter per field, in field-number order).
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.runtime_trait import Runtime
@@ -129,7 +129,7 @@ from db_sqlite.ffi import (
 # =============================================================================
 struct SqliteDatabase(SqlDatabase):
     """A sqlite-backed `Database`. Owns one `sqlite3*` connection (a single file
-    path or ":memory:"). All UnsafePointer / opaque-handle work is confined to
+    path or ":memory:"). All Pointer / opaque-handle work is confined to
     this struct's private helpers + the ffi.mojo carve-out; the public
     surface is the `Database` trait (String / List[DbValue] in, DbRows out)."""
 
@@ -170,7 +170,7 @@ struct SqliteDatabase(SqlDatabase):
             path_buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
                 _FFI_ORIGIN
             ](),
-            UnsafePointer(to=handle_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+            Pointer(to=handle_local).unsafe_mut_cast[False]().unsafe_origin_cast[
                 _FFI_ORIGIN
             ](),
             SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
@@ -565,7 +565,7 @@ struct SqliteDatabase(SqlDatabase):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
@@ -575,7 +575,7 @@ struct SqliteDatabase(SqlDatabase):
             self,
             reactor,
             table,
-            guard,
+            `guard`,
             updates,
             coalesce,
             bump_version_col,
@@ -647,7 +647,7 @@ struct SqliteDatabase(SqlDatabase):
         )
 
     # =========================================================================
-    # Private FFI helpers — ALL UnsafePointer arithmetic confined here.
+    # Private FFI helpers — ALL Pointer arithmetic confined here.
     # =========================================================================
 
     def _prepare(self, sql: String) raises -> SqliteHandle:
@@ -668,10 +668,10 @@ struct SqliteDatabase(SqlDatabase):
                 _FFI_ORIGIN
             ](),
             Int32(-1),  # read to first NUL
-            UnsafePointer(to=stmt_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+            Pointer(to=stmt_local).unsafe_mut_cast[False]().unsafe_origin_cast[
                 _FFI_ORIGIN
             ](),
-            UnsafePointer(to=tail_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+            Pointer(to=tail_local).unsafe_mut_cast[False]().unsafe_origin_cast[
                 _FFI_ORIGIN
             ](),
         )

@@ -35,7 +35,7 @@ def _column_at_line(err: String, line: Int) raises -> String:
     """The column the parser's message names after `at line <line>, column `,
     its digits."""
     var key = " at line " + String(line) + ", column "
-    var at = err.find(key)
+    var at = err.find(key).or_else(-1)
     if at < 0:
         raise Error("no '" + key + "' in: " + err)
     var digits = String("")

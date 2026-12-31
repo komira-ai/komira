@@ -119,7 +119,8 @@ def _column(columns: List[MysqlColumnInfo], e: Expr) -> Optional[Int]:
 def _pad(n: Int, width: Int) -> String:
     var text = String(n)
     while text.byte_length() < width:
-        text = String("0") + text
+        var padded = String("0") + text
+        text = padded^
     return text^
 
 
@@ -182,10 +183,12 @@ def _decimal_text(value: Scalar[DType.int128], scale: Int) -> String:
         digits = String("0")
     while magnitude > Scalar[DType.int128](0):
         var d = Int(magnitude % Scalar[DType.int128](10))
-        digits = String(d) + digits
+        var longer = String(d) + digits
+        digits = longer^
         magnitude = magnitude // Scalar[DType.int128](10)
     while digits.byte_length() <= scale:
-        digits = String("0") + digits
+        var padded = String("0") + digits
+        digits = padded^
     var text = digits.copy()
     if scale > 0:
         var split = digits.byte_length() - scale

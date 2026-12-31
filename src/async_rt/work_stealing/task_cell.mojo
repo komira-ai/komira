@@ -153,7 +153,7 @@ trait StealableTask(Movable, Deinitable):
     on: a `TaskJoin`, a `TaskSender` or `TaskReceiver`, a `TaskNotify` or
     `TaskNotified`, a `TaskMutex`, `TaskLock` or `TaskMutexGuard`. It holds
     no
-    `UnsafePointer` or `Pointer` borrow, no worker id or reactor address, no
+    `Pointer` borrow, no worker id or reactor address, no
     `Reactor`, and no per-thread pool."""
 
     comptime Output: Movable & Deinitable

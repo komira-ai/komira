@@ -16,7 +16,9 @@ pub const KEYWORDS: &[&str] = &[
     "def", "del", "elif", "else",
     "enum",
     "except", "False", "fieldwise_init",
-    "finally", "fn", "for", "from", "global", "if", "import", "in", "is",
+    "finally", "fn", "for", "from", "global",
+    "guard",
+    "if", "import", "in", "is",
     "lambda",
     "match",
     "mut", "None", "nonlocal", "not", "or", "out", "owned", "pass",
@@ -156,14 +158,15 @@ mod tests {
     }
 
     #[test]
-    fn mojo_1_3_keywords_enum_and_union_are_escaped() {
-        for n in ["enum", "union"] {
+    fn mojo_1_3_keywords_enum_guard_and_union_are_escaped() {
+        for n in ["enum", "guard", "union"] {
             assert_eq!(flatten(&[n.into()]), format!("{n}_"), "flatten({n})");
             assert_eq!(escape_member(n), format!("{n}_"), "escape_member({n})");
         }
         // a name that merely contains one of them is untouched
         assert_eq!(flatten(&["UnionMode".into()]), "UnionMode");
         assert_eq!(escape_member("enum_value"), "enum_value");
+        assert_eq!(escape_member("guard_rail"), "guard_rail");
     }
 
     #[test]

@@ -204,7 +204,7 @@ struct RacingDb(Database, Movable, Deinitable):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
@@ -220,7 +220,7 @@ struct RacingDb(Database, Movable, Deinitable):
             self._run[RT](reactor, stmts)
             for i in range(len(stmts)):
                 self.pending.append(stmts[i].copy())
-        return self.inner.conditional_update[RT](reactor, table, guard, updates, coalesce, bump_version_col, now_cols)
+        return self.inner.conditional_update[RT](reactor, table, `guard`, updates, coalesce, bump_version_col, now_cols)
 
     def delete_where[
         RT: Runtime,
@@ -320,7 +320,7 @@ def _rt() raises -> Rt:
 def _id(n: Int) raises -> Uuid:
     var tail = String(n)
     while tail.byte_length() < 12:
-        tail = "0" + tail
+        tail = "0" + tail.copy()
     return from_hyphenated("019a0000-0000-7000-8000-" + tail)
 
 

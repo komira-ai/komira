@@ -46,8 +46,8 @@
 # _wild_ptr / get_mut_interior -> MutExternalOrigin, and the forbidden raw
 # _unsafe_ptr). So FinalizedIndex stores its COMPACTED arenas as List[Int] /
 # List[UInt8] (NOT Slab) and returns borrowed Spans the established way:
-# `Span[Int, origin_of(self._doc_ids_final)]` — the same constraint as
-# Slab.get returning `ref [self._bytes] T` (origin tied to the INNER field, not
+# `Span[Int, type_of(Span(self._doc_ids_final)).origin]` — the same constraint as
+# Slab.get returning `ref [type_of(Span(self._bytes)).origin] T` (origin tied to the INNER field, not
 # bare self) — the same idiom as a string arena's get_span ->
 # `Span[UInt8, origin_of(self.bytes)]`. The BUILDER keeps Slab + the
 # forward-linked chain for the O(1) streaming append; finalize() compacts the
@@ -56,7 +56,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION / SAFETY (owner re-audit below)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY public (or private) signature.
+#   * ZERO Pointer in ANY public (or private) signature.
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * Every owning field is a Slab[POD] (TermEntry / Int / UInt8), a
@@ -249,7 +249,7 @@ struct FinalizedIndex(Movable, Deinitable):
 
     def term_bytes_at(
         self, ordinal: Int
-    ) raises -> Span[UInt8, origin_of(self._term_bytes_final)]:
+    ) raises -> Span[UInt8, type_of(Span(self._term_bytes_final)).origin]:
         """The interned, lexicographically-sorted term bytes for `ordinal`.
         Borrowed view over the owned _term_bytes_final arena (no copy). The
         origin is tied to the INNER field — NOT bare
@@ -286,10 +286,10 @@ struct FinalizedIndex(Movable, Deinitable):
 
     def posting_doc_ids_at(
         self, ordinal: Int
-    ) raises -> Span[Int, origin_of(self._doc_ids_final)]:
+    ) raises -> Span[Int, type_of(Span(self._doc_ids_final)).origin]:
         """ASCENDING doc-id slice for the term at `ordinal`. The split writer chunks this by
         128, delta-encodes + bitpacks per block, varints the final partial
-        block. Borrowed view (no copy, no UnsafePointer crosses the module
+        block. Borrowed view (no copy, no Pointer crosses the module
         boundary); origin tied to the inner arena field.
 
         Raises on ordinal out of range.
@@ -306,7 +306,7 @@ struct FinalizedIndex(Movable, Deinitable):
 
     def posting_tfs_at(
         self, ordinal: Int
-    ) raises -> Span[Int, origin_of(self._tfs_final)]:
+    ) raises -> Span[Int, type_of(Span(self._tfs_final)).origin]:
         """Parallel per-doc TF slice for the term at `ordinal` (same length as
         posting_doc_ids_at). The split writer bitpacks these directly (no delta). Borrowed
         view; origin tied to the inner arena field.

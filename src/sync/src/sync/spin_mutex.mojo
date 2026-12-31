@@ -18,7 +18,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from atomic_alias import AtomicI32
 
@@ -43,7 +44,7 @@ struct SpinMutex(Movable, Deinitable):
         # SAFETY: `alloc` returns storage for one `AtomicI32`; it is
         # initialised before the `OwnedPointer` takes ownership, and the
         # `OwnedPointer` frees it once, when this struct is destroyed.
-        var raw = alloc[AtomicI32](1)
+        var raw = unsafe_alloc[AtomicI32](1)
         raw[] = AtomicI32(Int32(0))
         self._word = OwnedPointer[AtomicI32](unsafe_from_raw_pointer=raw)
 

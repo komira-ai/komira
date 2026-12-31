@@ -218,9 +218,9 @@ def _rowdict[
     var n = batch.num_rows()
     ref col_ptr = batch.column_at(0)
     var data_view = col_ptr._data.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     var offs_view = col_ptr._offsets.value().view_ro()
-    var offs_ptr = offs_view._unsafe_ptr().bitcast[Scalar[OT]]()
+    var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[OT]]()
     var encoded = List[Int]()
     var rev_starts = List[Int]()
     var rev_lens = List[Int]()
@@ -251,9 +251,9 @@ def _entry(imm batch: RecordBatch) raises -> _Enc:
     var n = batch.num_rows()
     ref col_ptr = batch.column_at(0)
     var data_view = col_ptr._data.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     var offs_view = col_ptr._offsets.value().view_ro()
-    var offs_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var encoded = List[Int]()
     var rev_bytes = List[UInt8]()
     var rev_starts = List[Int]()
@@ -290,9 +290,9 @@ def _serial[OT: DType](imm batch: RecordBatch, imm vals: List[String]) raises ->
         hashes.append(_hash_of(vals[i]))
     ref col_ptr = batch.column_at(0)
     var data_view = col_ptr._data.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     var offs_view = col_ptr._offsets.value().view_ro()
-    var offs_ptr = offs_view._unsafe_ptr().bitcast[Scalar[OT]]()
+    var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[OT]]()
     var encoded = List[Int]()
     var rev_bytes = List[UInt8]()
     var rev_starts = List[Int]()
@@ -533,7 +533,7 @@ def _check_driver(two_keys: Bool) raises:
     for r in range(n):
         var gk = keys[r].copy()
         if two_keys:
-            gk = String(ints[r]) + String("|") + gk
+            gk = String(ints[r]) + String("|") + gk.copy()
         if gk in sets:
             sets[gk].add(vals[r])
         else:
@@ -566,7 +566,7 @@ def _check_driver(two_keys: Bool) raises:
         var gk = sa.get(i)
         if two_keys:
             var pa = got.column_at(0).as_primitive[DType.int64]()
-            gk = String(pa.get(i)) + String("|") + gk
+            gk = String(pa.get(i)) + String("|") + gk.copy()
         assert_true(gk in sets, "row " + String(i) + ": unknown group " + gk)
         assert_false(gk in seen, "row " + String(i) + ": group emitted twice")
         seen.add(gk)

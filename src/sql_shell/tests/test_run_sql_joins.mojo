@@ -317,7 +317,7 @@ def _publish(
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     door.register_parquet(table, path)
 
 

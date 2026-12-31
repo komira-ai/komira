@@ -759,7 +759,7 @@ def test_10_a_non_absence_error_on_a_key_spelling_404_propagates() raises:
 
     var fail_key = lineage + "/manifest/" + _pad20(Int64(1)) + ".chunk"
     assert_true(
-        fail_key.find("404") >= 0,
+        fail_key.find("404").or_else(-1) >= 0,
         "10: PRECONDITION — the failing key must spell 404: " + fail_key,
     )
     var store = FailOneGetStore(inner.clone(), fail_key.copy())
@@ -771,7 +771,7 @@ def test_10_a_non_absence_error_on_a_key_spelling_404_propagates() raises:
     except e:
         err = String(e)
     assert_true(
-        err.find("status=403") >= 0,
+        err.find("status=403").or_else(-1) >= 0,
         "10: a permission error on a manifest chunk must PROPAGATE out of the"
         " replay. It was treated as absence because the key in its message"
         " contains 404, and the replay returned "

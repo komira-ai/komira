@@ -363,7 +363,7 @@ def _verdict(
     if c.length() != rows or c.null_count() != rows:
         bad += " rows " + String(c.length()) + " nulls " + String(c.null_count())
     if bad != "":
-        bad = " [" + String(ptype) + " annotation " + String(ct) + ":" + bad + "]"
+        bad = " [" + String(ptype) + " annotation " + String(ct) + ":" + bad.copy() + "]"
     return bad
 
 
@@ -468,7 +468,7 @@ def _empty(
     if c.length() != 0:
         bad += " rows " + String(c.length())
     if bad != "":
-        bad = " [" + String(ptype) + " annotation " + String(ct) + ":" + bad + "]"
+        bad = " [" + String(ptype) + " annotation " + String(ct) + ":" + bad.copy() + "]"
     return bad
 
 

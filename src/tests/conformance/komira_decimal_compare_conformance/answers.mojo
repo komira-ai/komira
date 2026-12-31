@@ -145,9 +145,9 @@ def judge(
                 + ")"
             )
         elif (
-            got.refusal.find("DECIMAL(") < 0
-            and got.refusal.find("INT") < 0
-            and got.refusal.find("Overflow") < 0
+            got.refusal.find("DECIMAL(").or_else(-1) < 0
+            and got.refusal.find("INT").or_else(-1) < 0
+            and got.refusal.find("Overflow").or_else(-1) < 0
         ):
             problems.append(
                 where_text

@@ -21,15 +21,15 @@
 # NULL); plan and out pointers are never read or written.
 # =============================================================================
 
-comptime _VoidPtr = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _BytesPtr = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime _VoidPtr = Pointer[NoneType, MutUntrackedOrigin]
+comptime _BytesPtr = Pointer[UInt8, MutUntrackedOrigin]
 
 
 def _null_void() -> _VoidPtr:
     # SAFETY: Optional of a pointer has the bare pointer's layout and None is
     # NULL; returned as a C NULL, never dereferenced.
     var none: Optional[_VoidPtr] = None
-    return UnsafePointer(to=none).bitcast[_VoidPtr]()[]
+    return Pointer(to=none).unsafe_bitcast[_VoidPtr]()[]
 
 
 @export
@@ -50,7 +50,7 @@ def komira_ctx_free(ctx: _VoidPtr) abi("C"):
 @export
 def komira_last_error(ctx: _VoidPtr) abi("C") -> _BytesPtr:
     _ = ctx
-    return _null_void().bitcast[UInt8]()
+    return _null_void().unsafe_bitcast[UInt8]()
 
 
 @export

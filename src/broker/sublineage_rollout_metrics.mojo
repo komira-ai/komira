@@ -56,7 +56,7 @@
 #        the `bound_stats()` the fold path already computes for its own
 #        observability (no extra enumeration on the metric account).
 #   (iii) Mojo encapsulation / slab safety:
-#        * ZERO UnsafePointer in any signature; the surface is value / scalar /
+#        * ZERO Pointer in any signature; the surface is value / scalar /
 #          `BoundStatsView` POD / `OwnedPointer[MetricsSet]` held internally.
 #        * ZERO wildcard-origin FIELD: the ONLY field is
 #          `OwnedPointer[MetricsSet]` (the canonical indirection; `MetricsSet`

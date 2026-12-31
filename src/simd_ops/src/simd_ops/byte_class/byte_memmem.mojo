@@ -31,7 +31,7 @@
 # stays rare even on adversarial input.
 #
 # Encapsulation: PUBLIC API takes borrowed `Span[UInt8, _]` views for both
-# haystack and needle — no UnsafePointer crosses the boundary.  The internal
+# haystack and needle — no Pointer crosses the boundary.  The internal
 # `unsafe_ptr()` + `load[width=W]` is confined to the kernel below with a
 # `# SAFETY:` comment, and never escapes.
 #
@@ -167,8 +167,8 @@ def find_needle(haystack: Span[UInt8, _], needle: Span[UInt8, _]) -> Int:
 
     var i = 0
     while i <= simd_last_start:
-        var block_first = hp.load[width=W](i)
-        var block_last = hp.load[width=W](i + nlen - 1)
+        var block_first = hp.unsafe_load[width=W](i)
+        var block_last = hp.unsafe_load[width=W](i + nlen - 1)
         # Candidate bitmask: bit k set iff first byte matches at i+k AND last
         # byte matches at (i+nlen-1)+k == start (i+k) + nlen - 1.
         var eq_first = block_first.eq(first_vec)

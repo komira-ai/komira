@@ -13,7 +13,7 @@
 # Reference: an internal doc §0.
 # =============================================================================
 
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
 from op_agg_state.columnar_acc_typed import (

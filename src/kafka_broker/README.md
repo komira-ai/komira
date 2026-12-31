@@ -58,7 +58,7 @@ def main() raises:
     try:
         _ = decompress_kafka_records(9, Span(records_blob))
     except e:
-        refused = String(e).find("unsupported codec id 9") >= 0
+        refused = String(e).find("unsupported codec id 9").or_else(-1) >= 0
     assert_equal(refused, True)
 ```
 

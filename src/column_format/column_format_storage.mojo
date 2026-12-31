@@ -5,7 +5,7 @@
 # Per-column contiguous hash-slot storage for the Column UNTYPED quadrant.
 # Sister primitive to Row UNTYPED's `RowBlock` at
 # an internal module; mirrors its encapsulation
-# contract (no raw UnsafePointer in any public signature) but differs in
+# contract (no raw Pointer in any public signature) but differs in
 # layout:
 #
 #   RowBlock          : ONE  fixed-row-stride buffer + ONE  var-storage blob.
@@ -43,7 +43,7 @@
 #     for Phase C-G.1.
 #
 # Encapsulation invariants (mirror RowBlock):
-#   * Zero UnsafePointer in any public signature.
+#   * Zero Pointer in any public signature.
 #   * Zero wildcard origins (no MutExternalOrigin / MutAnyOrigin).
 #   * Zero unsafe_from_address.
 #   * Zero ArcPointer.
@@ -725,7 +725,7 @@ struct ColumnFormatStorage(Movable, Deinitable):
 
     Encapsulation:
         - All read/write APIs return / accept typed scalars or refs.
-        - No UnsafePointer in any public signature.
+        - No Pointer in any public signature.
         - Slot index is bounds-checked via `debug_assert` in the read
           path; the write path is bounds-asserted at the cell-byte
           level by MmapAlignedBuffer.set_typed.
@@ -1655,7 +1655,7 @@ struct ColumnFormatStorage(Movable, Deinitable):
         self.reserve_var_bytes(var_idx, length)
         var offset = self.var_data_used[var_idx]
         # `ref` to the heap slot — MmapAlignedBuffer is Movable-not-Copyable;
-        # the Slab.__getitem__ returns `ref [self._bytes] T` per its
+        # the Slab.__getitem__ returns `ref [type_of(Span(self._bytes)).origin] T` per its
         # canonical pattern (slab.mojo:296-313).
         ref heap = self.var_data_heaps[var_idx]
         for i in range(length):
@@ -1784,7 +1784,7 @@ struct ColumnFormatStorage(Movable, Deinitable):
         var offset = Int(desc_cell & UInt64(0xFFFFFFFF))
         var length = Int(desc_cell >> 32)
         # `ref` to read-only access the heap slot — MmapAlignedBuffer is
-        # Movable-not-Copyable; Slab returns `ref [self._bytes] T`.
+        # Movable-not-Copyable; Slab returns `ref [type_of(Span(self._bytes)).origin] T`.
         ref heap = self.var_data_heaps[var_idx]
         var out = List[UInt8]()
         for i in range(length):

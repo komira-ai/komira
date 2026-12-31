@@ -231,7 +231,7 @@ def read_tar(b: List[UInt8]) raises -> List[TarMember]:
         if posix and _is(b, pos + 263, "00"):
             var prefix = _field(b, pos + 345, 155)
             if prefix.byte_length() > 0:
-                m.name = prefix + "/" + m.name
+                m.name = prefix + "/" + m.name.copy()
         if has_long_name:
             m.name = long_name
             has_long_name = False

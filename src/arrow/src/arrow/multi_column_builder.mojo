@@ -44,7 +44,7 @@
 #   - per-slot fan-out by `@parameter for k in range(arity())`.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any signature.
+#   - NO `Pointer` in any signature.
 #   - NO wildcard origins.
 #   - NO byte-erased fn-ptr dispatch — `@parameter for` is comptime-unrolled
 #     direct dispatch.

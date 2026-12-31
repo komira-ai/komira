@@ -37,7 +37,7 @@
 # # Encapsulation invariants
 #
 # Every primitive in this subdirectory MUST satisfy:
-#   * ZERO UnsafePointer in public function signatures.
+#   * ZERO Pointer in public function signatures.
 #   * ZERO wildcard origins in public signatures (FFI carve-out
 #     wildcards are permitted only inside the FFI binding helper
 #     fn at the file scope, with `# SAFETY:` documentation).

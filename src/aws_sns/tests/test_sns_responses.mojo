@@ -191,7 +191,7 @@ def test_the_error_document() raises:
     assert_equal(e.code, "NotFound")
     assert_equal(e.message, "Topic does not exist")
     assert_equal(e.request_id, "0a7e1a7b-0000-4000-8000-1234567890ab")
-    assert_true(String(e.to_error(String("SNS.DeleteTopic"))).find("NotFound") > 0)
+    assert_true(String(e.to_error(String("SNS.DeleteTopic"))).find("NotFound").or_else(-1) > 0)
 
 
 def test_an_authorization_error() raises:

@@ -115,14 +115,14 @@ def _write(dir: String, name: String, first: Int, n: Int, extra: Bool = False) r
     )
     var fh = open(dir + "/" + name, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 def _write_text(dir: String, name: String, text: String) raises:
     makedirs(dir, exist_ok=True)
     var fh = open(dir + "/" + name, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
 
 
 def _run(mut door: SqlDoor, sql: String) raises -> SqlAnswer:
@@ -193,7 +193,7 @@ def _expect_refusal(
     assert_equal(out.step, step)
     var reason = out.reason
     assert_true(
-        reason.find(token) >= 0,
+        reason.find(token).or_else(-1) >= 0,
         "reason '" + reason + "' does not hold '" + token + "'",
     )
     assert_false(Bool(out.table))
@@ -447,7 +447,7 @@ def test_a_glob_with_no_file_is_refused_by_name() raises:
     _write(dir, "part-0.parquet", 1, 2)
     var missing = dir + "/nothing-*.parquet"
     assert_true(
-        _register_error(missing).find(PARQUET_GLOB_NO_MATCH) >= 0,
+        _register_error(missing).find(PARQUET_GLOB_NO_MATCH).or_else(-1) >= 0,
         "register_parquet of a glob that matches no file",
     )
     var door = _new_door()
@@ -476,14 +476,14 @@ def test_files_with_different_schemas_are_refused_by_name() raises:
     _write(dir, "part-0.parquet", 1, 2)
     _write(dir, "part-1.parquet", 3, 2, extra=True)
     var message = _register_error(dir)
-    assert_true(message.find(PARQUET_FILES_SCHEMA_MISMATCH) >= 0, message)
-    assert_true(message.find("part-1.parquet") >= 0, message)
+    assert_true(message.find(PARQUET_FILES_SCHEMA_MISMATCH).or_else(-1) >= 0, message)
+    assert_true(message.find("part-1.parquet").or_else(-1) >= 0, message)
     var door = _new_door()
     var out = door.ask(
         "select * from read_parquet('" + dir + "/part-*.parquet')"
     )
     _expect_refusal(out, String(STEP_BIND), PARQUET_FILES_SCHEMA_MISMATCH)
-    assert_true(out.reason.find("part-1.parquet") >= 0)
+    assert_true(out.reason.find("part-1.parquet").or_else(-1) >= 0)
 
 
 def main() raises:

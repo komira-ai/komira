@@ -300,7 +300,7 @@ def _codes(vals: List[Int], nulls: List[Bool]) raises -> PrimitiveArray[DType.in
     var arr = PrimitiveArray[DType.int32].allocate_nullable(len(vals))
     var p = arr._typed_ptr_mut()
     for i in range(len(vals)):
-        p.store[width=1](i, Int32(vals[i]))
+        p.unsafe_store[width=1](i, Int32(vals[i]))
         if nulls[i]:
             arr._set_null(i)
     arr.null_count = _nulls_in(nulls, 0, len(nulls))

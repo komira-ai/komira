@@ -116,8 +116,8 @@ def test_chunk_prefetch_path_resolves_to_real_file() raises:
     var n = storage.chunk_recorded_length(id0)
     assert_equal(Int(n), 5, "recorded length == 5 written bytes")
     # The path is under the spill root + the chunk_<hex>.bin shape.
-    assert_true(path.find(root) == 0, "prefetch path is under the spill root")
-    assert_true(path.find("chunk_") >= 0, "prefetch path names a chunk file")
+    assert_true(path.find(root).or_else(-1) == 0, "prefetch path is under the spill root")
+    assert_true(path.find("chunk_").or_else(-1) >= 0, "prefetch path names a chunk file")
 
     # The path is the SAME one read_chunk opens: read it back, bytes match.
     var sab = storage.read_chunk(id0)

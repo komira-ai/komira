@@ -323,7 +323,7 @@ def test_default_argument_dial_to_a_closed_port_is_refused() raises:
         "a dial to a closed port must raise a connect refusal; got: " + message,
     )
     assert_false(
-        message.find("timed out") >= 0,
+        message.find("timed out").or_else(-1) >= 0,
         "the refusal was missed and the dial waited out its budget: " + message,
     )
 

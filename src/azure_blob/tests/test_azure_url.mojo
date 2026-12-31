@@ -343,7 +343,7 @@ def test_refused_urls() raises:
     try:
         _ = parse_azure_url("https://myacct.blob.core.windows.net/lake/x?sv=1&sig=SECRETVALUE")
     except e:
-        assert_false(String(e).find("SECRETVALUE") >= 0, String(e))
+        assert_false(String(e).find("SECRETVALUE").or_else(-1) >= 0, String(e))
 
 
 def test_fs_config_for_url() raises:

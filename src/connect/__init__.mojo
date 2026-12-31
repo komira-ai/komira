@@ -15,7 +15,7 @@ Dependency direction (cycle-free):
   connect -> komira_http   (HttpServer and its transport, TLS and
                                    codec layers)
 
-Encapsulation: no UnsafePointer in any public signature, no wildcard
+Encapsulation: no Pointer in any public signature, no wildcard
 origins, no `unsafe_from_address`, no ArcPointer.
 """
 

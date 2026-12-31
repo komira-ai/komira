@@ -204,20 +204,20 @@ def test_a_literal_past_decimal_38_at_the_common_scale_is_refused() raises:
     for op in _ops():
         var label = _name(op)
         # 10^36 as an integer against scale 2 is 10^38 hundredths.
-        assert_true(_refusal(e36, 0, 2, op).find("DECIMAL(38,2)") >= 0, label)
-        assert_true(_refusal(-e36, 0, 2, op).find("DECIMAL(38,2)") >= 0, label)
+        assert_true(_refusal(e36, 0, 2, op).find("DECIMAL(38,2)").or_else(-1) >= 0, label)
+        assert_true(_refusal(-e36, 0, 2, op).find("DECIMAL(38,2)").or_else(-1) >= 0, label)
         assert_equal(_refusal(e36 - I128(1), 0, 2, op), "", label)
         assert_equal(_refusal(-(e36 - I128(1)), 0, 2, op), "", label)
         # Scale 0: 10^38 does not cast to DECIMAL(38, 0); 10^38 - 1 does.
-        assert_true(_refusal(_e38(), 0, 0, op).find("DECIMAL(38,0)") >= 0, label)
-        assert_true(_refusal(-_e38(), 0, 0, op).find("DECIMAL(38,0)") >= 0, label)
+        assert_true(_refusal(_e38(), 0, 0, op).find("DECIMAL(38,0)").or_else(-1) >= 0, label)
+        assert_true(_refusal(-_e38(), 0, 0, op).find("DECIMAL(38,0)").or_else(-1) >= 0, label)
         assert_equal(_refusal(_e38() - I128(1), 0, 0, op), "", label)
         # A literal with more scale than the column compares at its own scale.
-        assert_true(_refusal(_e38(), 3, 2, op).find("DECIMAL(38,3)") >= 0, label)
+        assert_true(_refusal(_e38(), 3, 2, op).find("DECIMAL(38,3)").or_else(-1) >= 0, label)
         assert_equal(_refusal(_e38() - I128(1), 3, 2, op), "", label)
         # A literal with less scale is brought to the column's: 10^36 at scale 1
         # against scale 3 is 10^38 thousandths.
-        assert_true(_refusal(e36, 1, 3, op).find("DECIMAL(38,3)") >= 0, label)
+        assert_true(_refusal(e36, 1, 3, op).find("DECIMAL(38,3)").or_else(-1) >= 0, label)
         assert_equal(_refusal(e36 - I128(1), 1, 3, op), "", label)
         assert_equal(_refusal(pow10_i256(35).cast[DType.int128](), 1, 3, op), "", label)
 
@@ -272,17 +272,17 @@ def test_a_stored_value_past_decimal_38_at_the_common_scale_is_refused() raises:
     # Scale 17 gives 10^37: it fits. Scale 18 gives 10^38: it does not.
     assert_equal(_widening_refused(values, -1, 38, 2, 17), "")
     assert_true(
-        _widening_refused(values, -1, 38, 2, 18).find("DECIMAL(38,18)") >= 0,
+        _widening_refused(values, -1, 38, 2, 18).find("DECIMAL(38,18)").or_else(-1) >= 0,
         "10^22 hundredths at scale 18",
     )
     assert_true(
-        _widening_refused(values, -1, 38, 2, 30).find("DECIMAL(38,30)") >= 0,
+        _widening_refused(values, -1, 38, 2, 30).find("DECIMAL(38,30)").or_else(-1) >= 0,
         "scale 30",
     )
     # The negative edge: -10^22 at scale 18 is -10^38; -10^22 + 1 fits.
     var neg = List[I128]()
     neg.append(-e22)
-    assert_true(_widening_refused(neg, -1, 38, 2, 18).find("DECIMAL(38,18)") >= 0)
+    assert_true(_widening_refused(neg, -1, 38, 2, 18).find("DECIMAL(38,18)").or_else(-1) >= 0)
     var inside = List[I128]()
     inside.append(e22 - I128(1))
     inside.append(-e22 + I128(1))
@@ -305,11 +305,11 @@ def test_a_stored_value_past_decimal_38_at_the_common_scale_is_refused() raises:
     # ... and a DECIMAL(15, 2) widened by 28 digits can overflow.
     var wide15 = List[I128]()
     wide15.append(pow10_i256(14).cast[DType.int128]())
-    assert_true(_widening_refused(wide15, -1, 15, 2, 30).find("DECIMAL(38,30)") >= 0)
+    assert_true(_widening_refused(wide15, -1, 15, 2, 30).find("DECIMAL(38,30)").or_else(-1) >= 0)
     # Scale 0 column: any fraction needs a widening by at least a digit.
     var max38 = List[I128]()
     max38.append(_e38() - I128(1))
-    assert_true(_widening_refused(max38, -1, 38, 0, 1).find("DECIMAL(38,1)") >= 0)
+    assert_true(_widening_refused(max38, -1, 38, 0, 1).find("DECIMAL(38,1)").or_else(-1) >= 0)
     assert_equal(_widening_refused(max38, -1, 38, 0, 0), "")
 
 

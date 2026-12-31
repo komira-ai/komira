@@ -31,7 +31,7 @@
 # types or nullability), `transcode_segments_to_parquet` raises; it never
 # merges them silently. Union-encoding across schema versions is not done.
 #
-# No UnsafePointer in any signature: the surface is List[UInt8], Slab,
+# No Pointer in any signature: the surface is List[UInt8], Slab,
 # RecordBatch and plain values.
 # =============================================================================
 

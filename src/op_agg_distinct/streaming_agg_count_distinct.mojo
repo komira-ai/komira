@@ -68,7 +68,7 @@
 # fixture.
 # =============================================================================
 
-from std.memory import alloc, UnsafePointer
+from std.memory import Pointer
 
 from arrow.schema import RecordBatch
 from agg_api.agg_column_ptrs import ValidityLanes
@@ -766,7 +766,7 @@ struct WorkerCDState(Copyable, Movable):
         # Pre-extract value column pointers.
         # Parent-origin anchoring: value pointers borrow from `batch`.
         comptime bo = origin_of(batch)
-        var val_ptrs = List[UnsafePointer[Scalar[DType.int64], bo]]()
+        var val_ptrs = List[Pointer[Scalar[DType.int64], bo]]()
         var val_offs = List[Int]()
         for a in range(self.num_aggs):
             var vi = val_col_indices[a]
@@ -774,12 +774,12 @@ struct WorkerCDState(Copyable, Movable):
             # Two-step cast: origin_of(vp._data) is a sub-origin of `bo` (vp
             # lives inside batch); the widening tail
             # `unsafe_mut_cast[bo.mut]().unsafe_origin_cast[bo]()` is what lets
-            # the pointer be stored in a `List[UnsafePointer[..., bo]]`.
+            # the pointer be stored in a `List[Pointer[..., bo]]`.
             # SAFETY: vp._data is owned by batch; pointer outlives this scope.
             val_ptrs.append(
                 vp._data.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int64]]()
+                    .unsafe_bitcast[Scalar[DType.int64]]()
                     .unsafe_mut_cast[bo.mut]()
                     .unsafe_origin_cast[bo]()
             )

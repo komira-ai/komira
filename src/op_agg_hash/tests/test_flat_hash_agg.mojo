@@ -13,7 +13,8 @@
 # =============================================================================
 
 from std.testing import assert_equal, assert_true
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from op_agg_hash.flat_hash_agg import FlatHashAggregator
 
 
@@ -151,7 +152,7 @@ def test_n_key() raises:
     var agg = FlatHashAggregator(num_keys=4, num_aggs=2, initial_capacity=16)
 
     # SAFETY: Heap-allocated key buffer for passing to find_or_create_n
-    var keys_buf = alloc[Int64](4)
+    var keys_buf = unsafe_alloc[Int64](4)
 
     # Group (1, 2, 3, 4): value slots [10.0, 5.0]
     keys_buf[] = Int64(1)
@@ -188,7 +189,7 @@ def test_n_key() raises:
     assert_equal(agg.get_key(g1, 2), Int64(3))
     assert_equal(agg.get_key(g1, 3), Int64(4))
 
-    keys_buf.free()
+    keys_buf.unsafe_free()
     _ = agg
     print("  PASS")
 
@@ -371,7 +372,7 @@ def test_two_key_hash_matches_n_key() raises:
     var agg = FlatHashAggregator(num_keys=2, num_aggs=1, initial_capacity=64)
 
     # SAFETY: heap key buffer for _find_or_create_n.
-    var keys_buf = alloc[Int64](2)
+    var keys_buf = unsafe_alloc[Int64](2)
 
     # Insert 50 distinct (k0, k1) pairs via find_or_create_2.
     for i in range(50):
@@ -415,7 +416,7 @@ def test_two_key_hash_matches_n_key() raises:
 
     assert_equal(agg2.num_groups(), 50)
 
-    keys_buf.free()
+    keys_buf.unsafe_free()
     _ = agg
     _ = agg2
     print("  PASS")

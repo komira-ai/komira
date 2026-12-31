@@ -8,7 +8,7 @@
 # names.
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any public surface.
+#   * ZERO Pointer in any public surface.
 #   * ZERO wildcard origins.
 # =============================================================================
 

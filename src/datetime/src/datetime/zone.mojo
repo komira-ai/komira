@@ -144,7 +144,7 @@ def format_local(local: Int) -> String:
     var f = fields_from_seconds(local)
     var y = String(f.year)
     while y.byte_length() < 4:
-        y = "0" + y
+        y = "0" + y.copy()
     return (
         y + "-" + _two(f.month) + "-" + _two(f.day) + "T" + _two(f.hour) + ":"
         + _two(f.minute) + ":" + _two(f.second)

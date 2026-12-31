@@ -99,7 +99,7 @@ def _make_kv_batch(
     var karr = PrimitiveArray[DType.int64].allocate(n)
     var p = karr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, keys[i])
+        p.unsafe_store[width=1](i, keys[i])
     var kcol = Column.from_primitive[DType.int64](karr^)
     var varr = StringArray.from_strings_with_validity(values, valids)
     var vcol = Column.from_string(varr^)
@@ -194,10 +194,10 @@ def _object_exists(store: _Store, key: String) raises -> Bool:
     except e:
         var msg = String(e)
         if (
-            msg.find("not_found") >= 0
-            or msg.find("NotFound") >= 0
-            or msg.find("404") >= 0
-            or msg.find("NoSuchKey") >= 0
+            msg.find("not_found").or_else(-1) >= 0
+            or msg.find("NotFound").or_else(-1) >= 0
+            or msg.find("404").or_else(-1) >= 0
+            or msg.find("NoSuchKey").or_else(-1) >= 0
         ):
             return False
         raise e^

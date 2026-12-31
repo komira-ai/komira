@@ -50,7 +50,7 @@
 #     peer that DOES send a full h2 response must drive to END_STREAM promptly
 #     (no false timeout from the new deadline on a healthy slow RPC).
 #
-# Pointer discipline: the only UnsafePointer use is the socketpair /
+# Pointer discipline: the only Pointer use is the socketpair /
 # send / recv FFI thunk (confined to this file's helpers, concrete origins, no
 # wildcard, no cross-module pointer). Mirrors `test_kqueue_wake.mojo`.
 # =============================================================================
@@ -101,11 +101,11 @@ def _socketpair() -> SIMD[DType.int32, 2]:
     """libc socketpair(2): connected AF_UNIX SOCK_STREAM pair. Returns
     (a_fd, b_fd), or (-1,-1) on failure. Both ends readable + writable.
     SAFETY: stack-local SIMD pair; libc writes 2 int32 into it; never escapes —
-    UnsafePointer confined to this FFI thunk per the encapsulation rule."""
+    Pointer confined to this FFI thunk per the encapsulation rule."""
     var fds = SIMD[DType.int32, 2](-1, -1)
     var rc = external_call["socketpair", Int32](
         _AF_UNIX, _SOCK_STREAM, Int32(0),
-        UnsafePointer(to=fds).bitcast[UInt8](),
+        Pointer(to=fds).unsafe_bitcast[UInt8](),
     )
     if rc < 0:
         return SIMD[DType.int32, 2](-1, -1)

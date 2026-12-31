@@ -118,7 +118,8 @@ from async_rt.runtime.sched_trace import SITE_CD_STRENC
 from counters.keyeq_census import keyeq_record
 from atomic_alias import AtomicI8
 from std.builtin.swap import swap
-from std.memory import alloc, OwnedPointer, UnsafePointer, unsafe_memcpy
+from std.memory import OwnedPointer, Pointer, unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 
 from async_api.worker_pool_traits import KeepAlive, Segment
 
@@ -227,7 +228,7 @@ def _parb_vcache_admit[
     mut vcache: List[UInt8],
     mut vstart: List[Int],
     lid: Int,
-    data_ptr: UnsafePointer[UInt8, data_origin],
+    data_ptr: Pointer[UInt8, data_origin],
     start: Int,
     str_len: Int,
 ):
@@ -247,7 +248,7 @@ def _parb_vcache_admit[
         # is the final buffer. `data_ptr` is batch-rooted, read-only, and
         # cannot alias this shard-local List's allocation.
         unsafe_memcpy(
-            dest=UnsafePointer(to=vcache[base]),
+            dest=Pointer(to=vcache[base]),
             src=data_ptr + start,
             count=str_len,
         )
@@ -262,7 +263,7 @@ def _parb_verify[
     imm vstart: List[Int],
     cand: Int,
     cand_src: Int,
-    data_ptr: UnsafePointer[UInt8, data_origin],
+    data_ptr: Pointer[UInt8, data_origin],
     start: Int,
     str_len: Int,
     census_site: Int,
@@ -454,9 +455,9 @@ struct _PhaseBState[
     var err_flag: OwnedPointer[AtomicI8]
     var err_msg: OwnedPointer[String]
 
-    var data_ptr: UnsafePointer[UInt8, Self.data_origin]
-    var offs_ptr: UnsafePointer[Scalar[Self.OffsetType], Self.offs_origin]
-    var hashes_ptr: UnsafePointer[Int64, Self.hash_origin]
+    var data_ptr: Pointer[UInt8, Self.data_origin]
+    var offs_ptr: Pointer[Scalar[Self.OffsetType], Self.offs_origin]
+    var hashes_ptr: Pointer[Int64, Self.hash_origin]
     var encoded: OwnedPointer[List[Int]]
 
     var num_rows: Int
@@ -466,9 +467,9 @@ struct _PhaseBState[
     def __init__(
         out self,
         p_shards: Int,
-        data_ptr: UnsafePointer[UInt8, Self.data_origin],
-        offs_ptr: UnsafePointer[Scalar[Self.OffsetType], Self.offs_origin],
-        hashes_ptr: UnsafePointer[Int64, Self.hash_origin],
+        data_ptr: Pointer[UInt8, Self.data_origin],
+        offs_ptr: Pointer[Scalar[Self.OffsetType], Self.offs_origin],
+        hashes_ptr: Pointer[Int64, Self.hash_origin],
         var encoded: List[Int],
         num_rows: Int,
         census_site: Int,
@@ -490,13 +491,13 @@ struct _PhaseBState[
         self.rev_starts = _owned_li(List[Int]())
         self.rev_lens = _owned_li(List[Int]())
 
-        var fraw = alloc[AtomicI8](1)
+        var fraw = unsafe_alloc[AtomicI8](1)
         fraw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(
             Scalar[DType.int8](0)
         )
         self.err_flag = OwnedPointer[AtomicI8](unsafe_from_raw_pointer=fraw)
 
-        var smsg = alloc[String](1)
+        var smsg = unsafe_alloc[String](1)
         smsg.unsafe_write(String(""))
         self.err_msg = OwnedPointer[String](unsafe_from_raw_pointer=smsg)
 
@@ -511,14 +512,14 @@ struct _PhaseBState[
 
 def _owned_li(var v: List[Int]) -> OwnedPointer[List[Int]]:
     """Heap-stable home for a `List[Int]` State field."""
-    var raw = alloc[List[Int]](1)
+    var raw = unsafe_alloc[List[Int]](1)
     raw.unsafe_write(v^)
     return OwnedPointer[List[Int]](unsafe_from_raw_pointer=raw)
 
 
 def _owned_lli(var v: List[List[Int]]) -> OwnedPointer[List[List[Int]]]:
     """Heap-stable home for a `List[List[Int]]` State field."""
-    var raw = alloc[List[List[Int]]](1)
+    var raw = unsafe_alloc[List[List[Int]]](1)
     raw.unsafe_write(v^)
     return OwnedPointer[List[List[Int]]](unsafe_from_raw_pointer=raw)
 
@@ -554,7 +555,7 @@ struct _PhaseBTask[
         #     not appended to during a dispatch, so no inner List ever moves;
         #     every List a MERGE or REMAP task writes was sized by the driver
         #     BEFORE that dispatch and is written in place.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _PhaseBState[
                 Self.OffsetType,
                 Self.data_origin,
@@ -788,8 +789,8 @@ def _assign_dict_ids_parallel[
     mut dispatcher: LocalDispatcher[NoopSink],
     imm hashes: List[Int64],
     mut out_encoded: List[Int],
-    data_ptr: UnsafePointer[UInt8, data_origin],
-    offs_ptr: UnsafePointer[Scalar[OffsetType], offs_origin],
+    data_ptr: Pointer[UInt8, data_origin],
+    offs_ptr: Pointer[Scalar[OffsetType], offs_origin],
     num_rows: Int,
     census_site: Int,
     p_shards: Int,
@@ -833,7 +834,7 @@ def _assign_dict_ids_parallel[
     enc_buf.resize(unsafe_uninit_length=num_rows)
 
     var state = _PhaseBState[
-        OffsetType, data_origin, offs_origin, origin_of(hashes)
+        OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin
     ](
         p_shards,
         data_ptr,
@@ -846,11 +847,11 @@ def _assign_dict_ids_parallel[
 
     # ---- step 1: build each shard's local dictionary, in parallel ----
     var shard_task = _PhaseBTask[
-        OffsetType, data_origin, offs_origin, origin_of(hashes)
+        OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin
     ](_PHASEB_MODE_SHARD)
     var back1 = dispatcher.run_with_state[
-        _PhaseBState[OffsetType, data_origin, offs_origin, origin_of(hashes)],
-        _PhaseBTask[OffsetType, data_origin, offs_origin, origin_of(hashes)],
+        _PhaseBState[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
+        _PhaseBTask[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
     ](
         state,
         shard_task^,
@@ -890,11 +891,11 @@ def _assign_dict_ids_parallel[
 
     # ---- step 3 (L2): merge on `n_tasks` tasks, numbering preserved ----
     var merge_task = _PhaseBTask[
-        OffsetType, data_origin, offs_origin, origin_of(hashes)
+        OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin
     ](_PHASEB_MODE_MERGE)
     var back2 = dispatcher.run_with_state[
-        _PhaseBState[OffsetType, data_origin, offs_origin, origin_of(hashes)],
-        _PhaseBTask[OffsetType, data_origin, offs_origin, origin_of(hashes)],
+        _PhaseBState[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
+        _PhaseBTask[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
     ](
         state,
         merge_task^,
@@ -918,11 +919,11 @@ def _assign_dict_ids_parallel[
     state.row_starts[] = row_starts^
 
     var remap_task = _PhaseBTask[
-        OffsetType, data_origin, offs_origin, origin_of(hashes)
+        OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin
     ](_PHASEB_MODE_REMAP)
     var back3 = dispatcher.run_with_state[
-        _PhaseBState[OffsetType, data_origin, offs_origin, origin_of(hashes)],
-        _PhaseBTask[OffsetType, data_origin, offs_origin, origin_of(hashes)],
+        _PhaseBState[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
+        _PhaseBTask[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
     ](
         state,
         remap_task^,

@@ -51,12 +51,12 @@ def parse_content_range(value: String) raises -> ContentRange:
     if not v.startswith("bytes "):
         raise Error("Content-Range '" + value + "' is not a bytes range")
     var rest = String(_sub(v, 6, v.byte_length()).strip())
-    var slash = rest.find("/")
+    var slash = rest.find("/").or_else(-1)
     if slash < 0:
         raise Error("Content-Range '" + value + "' has no '/length'")
     var span = _sub(rest, 0, slash)
     var total_text = _sub(rest, slash + 1, rest.byte_length())
-    var dash = span.find("-")
+    var dash = span.find("-").or_else(-1)
     if dash < 0:
         raise Error("Content-Range '" + value + "' has no 'first-last'")
     var first = _digits(_sub(span, 0, dash), "the first byte", value)

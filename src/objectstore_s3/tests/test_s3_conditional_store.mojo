@@ -187,7 +187,7 @@ def test_get_ranges() raises:
     ranges.append(GetRange.bounded(0, 2), 3)
     ranges.append(GetRange.suffix(2), 5)
     var dst = List[UInt8](length=7, fill=UInt8(0))
-    var view = ByteView[origin_of(dst)](dst.unsafe_ptr(), 7)
+    var view = ByteView[type_of(Span(dst)).origin](dst.unsafe_ptr(), 7)
     var res = s.get_ranges(_p("r/obj"), ranges, view)
     _ = view
     assert_equal(_text(dst), "uvwabyz")
@@ -237,7 +237,7 @@ def test_a_range_fetch_reads_one_version() raises:
     # land.
     var b = _Fake.built("lake", _config(), _mk_fake_big, _http(), _creds(), FixedClock(1790000000))
     var dst = List[UInt8](length=6, fill=UInt8(0))
-    var view = ByteView[origin_of(dst)](dst.unsafe_ptr(), 6)
+    var view = ByteView[type_of(Span(dst)).origin](dst.unsafe_ptr(), 6)
     _ = b.get_ranges(_p("r/big"), _two_far_ranges(), view)
     _ = view
     assert_equal(_text(dst), "abcstu")
@@ -248,7 +248,7 @@ def test_a_range_fetch_reads_one_version() raises:
         "lake", _config(), _mk_fake_big_overwritten_after_get, _http(), _creds(), FixedClock(1790000000)
     )
     var dst2 = List[UInt8](length=6, fill=UInt8(0))
-    var view2 = ByteView[origin_of(dst2)](dst2.unsafe_ptr(), 6)
+    var view2 = ByteView[type_of(Span(dst2)).origin](dst2.unsafe_ptr(), 6)
     with assert_raises(contains="StoreError[PRECONDITION] GetObject s3://lake/r/big status=412"):
         _ = g.get_ranges(_p("r/big"), _two_far_ranges(), view2)
     _ = view2
@@ -260,7 +260,7 @@ def test_a_range_fetch_reads_one_version() raises:
     var ranges = RangeSet.empty()
     ranges.append(GetRange.suffix(2), 0)
     var dst3 = List[UInt8](length=2, fill=UInt8(0))
-    var view3 = ByteView[origin_of(dst3)](dst3.unsafe_ptr(), 2)
+    var view3 = ByteView[type_of(Span(dst3)).origin](dst3.unsafe_ptr(), 2)
     with assert_raises(contains="StoreError[PRECONDITION] GetObject s3://lake/r/obj status=412"):
         _ = h.get_ranges(_p("r/obj"), ranges, view3)
     _ = view3

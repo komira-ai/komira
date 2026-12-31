@@ -87,7 +87,7 @@ def _insert_conn(
 ):
     """Mirror of the server's accept-side insertion."""
     var entry = _SyntheticConn(fd=fd, payload=payload)
-    var ow = OwnedPointer[_SyntheticConn](value=entry^)
+    var ow = OwnedPointer[_SyntheticConn](entry^)
     var new_idx = conns.len()
     conns.append(ow^)
     fd_to_idx[Int(fd)] = new_idx

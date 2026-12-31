@@ -100,7 +100,7 @@ def hash_join_build_with_bloom(
     # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64;
     # `key_view` keeps the buffer borrowed for the whole loop.
     var key_view = keys.view_ro()
-    var key_ptr = key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var key_ptr = key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var ht_ptr = ht.unsafe_ptr()
 
     # PERF-CRITICAL: identical chain-insert loop to `build` minus the
@@ -113,7 +113,7 @@ def hash_join_build_with_bloom(
             var fh = _hash_join_key(future_key)
             var future_slot = Int(fh & mask)
             prefetch[params = PrefetchOptions().for_write().high_locality()](
-                (ht_ptr + future_slot).bitcast[Scalar[DType.int64]]()
+                (ht_ptr + future_slot).unsafe_bitcast[Scalar[DType.int64]]()
             )
 
         var key = Int64((key_ptr + i)[])
@@ -383,7 +383,7 @@ def hash_join_build(
     # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
     # `key_view` keepalive holds the borrow through the build loop.
     var key_view = keys.view_ro()
-    var key_ptr = key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var key_ptr = key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var ht_ptr = ht.unsafe_ptr()
 
     # PERF-CRITICAL: Build loop with pre-sized Lists and a
@@ -401,7 +401,7 @@ def hash_join_build(
             var fh = _hash_join_key(future_key)
             var future_slot = Int(fh & mask)
             prefetch[params = PrefetchOptions().for_write().high_locality()](
-                (ht_ptr + future_slot).bitcast[Scalar[DType.int64]]()
+                (ht_ptr + future_slot).unsafe_bitcast[Scalar[DType.int64]]()
             )
 
         var key = Int64((key_ptr + i)[])

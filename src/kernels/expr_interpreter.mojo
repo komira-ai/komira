@@ -31,7 +31,7 @@
 # version
 # moves the per-node dispatch out of the inner loop entirely.
 #
-# Encapsulation rule: no UnsafePointer in any signature here.
+# Encapsulation rule: no Pointer in any signature here.
 # The interpreter operates on Expr value semantics + a typed `EvalScalar`
 # return value. Source-of-truth for ColRef resolution is the optional
 # `EvalContext` callback the caller threads in.

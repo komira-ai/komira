@@ -19,7 +19,7 @@
 # module before passing client-derived content here.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * `detail` is a String (owned). No borrowed-origin fields.

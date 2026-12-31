@@ -300,8 +300,8 @@ def _expect(req: CredentialHttpRequest, signed_headers: String, signature: Strin
     assert_true(
         auth.startswith("AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/"), auth
     )
-    assert_true(auth.find("/us-east-1/s3/aws4_request,") > 0, auth)
-    assert_true(auth.find("SignedHeaders=" + signed_headers + ",") > 0, auth)
+    assert_true(auth.find("/us-east-1/s3/aws4_request,").or_else(-1) > 0, auth)
+    assert_true(auth.find("SignedHeaders=" + signed_headers + ",").or_else(-1) > 0, auth)
     assert_true(auth.endswith("Signature=" + signature), auth)
 
 

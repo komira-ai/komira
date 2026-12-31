@@ -296,7 +296,7 @@ def test_structured_log_line_emit_writes_render_and_one_newline_to_fd1() raises:
 
     var f = FileHandle(path, "r")
     var got = String(f.read())
-    f.close()
+    f^.close()
     try:
         remove(path)
     except:

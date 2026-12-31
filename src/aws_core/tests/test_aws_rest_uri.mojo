@@ -41,7 +41,7 @@ def _refused_expand(
     try:
         _ = AwsRestUri.expand(pattern, names, values)
     except e:
-        assert_true(String(e).find(why) >= 0, String(e))
+        assert_true(String(e).find(why).or_else(-1) >= 0, String(e))
         return
     raise Error("pattern '" + pattern + "' was expanded")
 
@@ -197,7 +197,7 @@ def test_host_labels() raises:
             _ = aws_host_label(bad[i])
             raise Error("host label '" + bad[i] + "' was accepted")
         except e:
-            assert_true(String(e).find("AWS host label") >= 0, String(e))
+            assert_true(String(e).find("AWS host label").or_else(-1) >= 0, String(e))
     # [E] the hostPrefix with its labels substituted.
     assert_equal(aws_host_prefix("{Acct}.", ["Acct"], ["acct-1"]), "acct-1.")
     assert_equal(aws_host_prefix("data-", List[String](), List[String]()), "data-")
@@ -210,12 +210,12 @@ def test_host_labels() raises:
             _ = aws_host_prefix(refused[i], ["Acct"], ["a.b"])
             raise Error("host prefix '" + refused[i] + "' was expanded")
         except e:
-            assert_true(String(e).find("AWS host") >= 0, String(e))
+            assert_true(String(e).find("AWS host").or_else(-1) >= 0, String(e))
     try:
         _ = aws_host_prefix("{Other}.", ["Acct"], ["a"])
         raise Error("a host label with no value was expanded")
     except e:
-        assert_true(String(e).find("has no value") >= 0, String(e))
+        assert_true(String(e).find("has no value").or_else(-1) >= 0, String(e))
 
 
 def main() raises:

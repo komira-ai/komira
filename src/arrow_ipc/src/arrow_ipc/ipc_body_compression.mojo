@@ -37,7 +37,7 @@
 #     in a fresh frame BEFORE the per-column build pass walks them.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import num_physical_cores
 
 from byte_buffer.aligned_buffer_trait import AlignedBufferTrait
@@ -245,7 +245,7 @@ def _slice_body_bytes[
 #   * No-realloc: `actuals`, `errors`, `worker_body` all pre-sized
 #     before dispatch; workers ONLY mutate via index assignment.
 #   * No-reload: State is a Movable struct with inline-stored List +
-#     typed UnsafePointer fields; every worker access hits the bitcast'd
+#     typed Pointer fields; every worker access hits the bitcast'd
 #     `sp[].field` form.
 #
 # Threshold gate: below `_MIN_PARALLEL_COMPRESS_BUFS` non-empty buffers,
@@ -270,7 +270,7 @@ struct _CompressBuffersState[
     ↔ caller-held mut borrow aliasing the compiler would flag and stays
     inside the sink design: the
     `Optional.take()` pattern is the canonical replacement for the
-    banned `UnsafePointer(to=state.field).take_pointee()` partial-move.
+    banned `Pointer(to=state.field).unsafe_take_pointee()` partial-move.
     """
     # Borrowed read-only input — pinned to caller via `raw_o`.
     # SAFETY: Internal typed pointer — never exposed to public API.
@@ -278,10 +278,10 @@ struct _CompressBuffersState[
     # `raw_o: ImmutOrigin` parameter is CONCRETE (not wildcard), so this
     # is the canonical typed-origin-borrow pattern (no stale-pointer hazard):
     # a SAB[HeapRegion] borrow through
-    # a typed-origin UnsafePointer field. ref-field would be cleaner but
+    # a typed-origin Pointer field. ref-field would be cleaner but
     # Mojo struct fields cannot hold `ref` directly; typed-origin
-    # UnsafePointer is the canonical encoding.
-    var raw_body_ptr: UnsafePointer[SharedAlignedBuffer[HeapRegion], Self.raw_o]
+    # Pointer is the canonical encoding.
+    var raw_body_ptr: Pointer[SharedAlignedBuffer[HeapRegion], Self.raw_o]
     # OWNED staging body — workers write to disjoint slots; driver
     # extracts via `take()` post-dispatch for PASS 4 compact.
     var worker_body: Optional[OwnedAlignedBuffer]
@@ -299,7 +299,7 @@ struct _CompressBuffersState[
 
     def __init__(
         out self,
-        raw_body_ptr: UnsafePointer[SharedAlignedBuffer[HeapRegion], Self.raw_o],
+        raw_body_ptr: Pointer[SharedAlignedBuffer[HeapRegion], Self.raw_o],
         var worker_body: OwnedAlignedBuffer,
         var bounds: List[Int],
         var worker_offsets: List[Int],
@@ -340,7 +340,7 @@ struct _CompressBuffersTask[
         # SAFETY: the dispatch helper parameterizes run_with_state over
         # (_CompressBuffersState[C, raw_o], _CompressBuffersTask[C, raw_o]);
         # the bitcast resolves to the concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _CompressBuffersState[Self.C, Self.raw_o]
         ]()
         var tid = Int(task_id)
@@ -545,7 +545,7 @@ def _compress_buffers_into_impl[
             # State and back out (avoids the `mut state` ↔ caller-held
             # mut alias the compiler would flag).
             comptime r_o = origin_of(raw_body)
-            var raw_body_ptr = UnsafePointer(to=raw_body).unsafe_origin_cast[
+            var raw_body_ptr = Pointer(to=raw_body).unsafe_origin_cast[
                 r_o
             ]()
             var state = _CompressBuffersState[C, r_o](
@@ -568,7 +568,7 @@ def _compress_buffers_into_impl[
             ](state, task^, n_workers, cancel_token^, site_id=_SITE_FORMAT_WRITE)
 
             # Reclaim the buffers + lists from State via Optional.take
-            # (canonical replacement for partial-move-via-UnsafePointer).
+            # (canonical replacement for partial-move-via-Pointer).
             # State drops at scope exit
             # with all Optional fields in None state.
             worker_body = state.worker_body.take()
@@ -761,7 +761,7 @@ def _compress_buffers_into_impl[
 #   * No-realloc: `errors` pre-sized to `n_bufs` BEFORE dispatch; `out`
 #     pre-sized by the caller. No worker performs allocation.
 #   * No-reload: State is Movable with inline-stored List + typed
-#     UnsafePointer fields.
+#     Pointer fields.
 #
 # Threshold gate: below `_MIN_PARALLEL_DECOMPRESS_BUFS` non-empty
 # buffers, OR when no dispatcher is available, the helper falls back
@@ -784,7 +784,7 @@ struct _DecompressBuffersState[
     """
     # Borrowed read-only input frame — pinned to caller via `f_o`.
     # SAFETY: Internal typed pointer — never exposed to public API.
-    var frame_ptr: UnsafePointer[SharedAlignedBuffer[HeapRegion], Self.f_o]
+    var frame_ptr: Pointer[SharedAlignedBuffer[HeapRegion], Self.f_o]
     # OWNED output frame — workers write to disjoint slots; driver
     # extracts via `take()` post-dispatch for the alignment-pad
     # post-pass + `out.length = total_size`.
@@ -803,7 +803,7 @@ struct _DecompressBuffersState[
 
     def __init__(
         out self,
-        frame_ptr: UnsafePointer[SharedAlignedBuffer[HeapRegion], Self.f_o],
+        frame_ptr: Pointer[SharedAlignedBuffer[HeapRegion], Self.f_o],
         var out: SharedAlignedBuffer[HeapRegion],
         var rb_buffers: List[BufferDescriptor],
         var new_buffers: List[BufferDescriptor],
@@ -846,7 +846,7 @@ struct _DecompressBuffersTask[
         # SAFETY: the dispatch helper parameterizes run_with_state over
         # (_DecompressBuffersState[C, f_o], _DecompressBuffersTask[C, f_o]);
         # the bitcast resolves to the concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _DecompressBuffersState[Self.C, Self.f_o]
         ]()
         var tid = Int(task_id)
@@ -1065,7 +1065,7 @@ def _decompress_buffers_into_impl[
             # MutExternalOrigin wildcards. `out` moves INTO State and
             # back OUT after dispatch.
             comptime fo = origin_of(frame)
-            var frame_ptr_typed = UnsafePointer(
+            var frame_ptr_typed = Pointer(
                 to=frame
             ).unsafe_origin_cast[fo]()
             # State-side copies of the descriptor lists. BufferDescriptor
@@ -1743,7 +1743,7 @@ struct _RbDecompressContext(Movable, Deinitable):
     `_finalize_rb_context` can `.take()` the MmapAlignedBuffer out for the
     return value without partial-moving a field of a struct that has
     other heap-owning fields (the canonical replacement for
-    `UnsafePointer(to=struct.field).take_pointee()`).
+    `Pointer(to=struct.field).unsafe_take_pointee()`).
     """
     var frame: Optional[SharedAlignedBuffer[HeapRegion]]
     var out: Optional[SharedAlignedBuffer[HeapRegion]]
@@ -1828,7 +1828,7 @@ struct _CoalescedTask[C: ArrowIpcCompression](Segment):
         # SAFETY: helper parameterizes run_with_state over
         # (_CoalescedState[C], _CoalescedTask[C]); bitcast resolves to
         # the concrete state.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _CoalescedState[Self.C]
         ]()
         var tid = Int(task_id)

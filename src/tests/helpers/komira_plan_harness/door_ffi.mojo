@@ -69,7 +69,7 @@
 # =============================================================================
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 
 from arrow.schema import RecordBatch, Schema
@@ -92,8 +92,8 @@ comptime UNWRITTEN: UInt64 = 0xA5A5A5A5A5A5A5A5
 """What an out slot holds before a call, so a slot the library left alone is
 told from one it wrote."""
 
-comptime _Void = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _Bytes = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime _Void = Pointer[NoneType, MutUntrackedOrigin]
+comptime _Bytes = Pointer[UInt8, MutUntrackedOrigin]
 
 comptime _STREAM_WORDS = 5
 comptime _MAX_ERROR = 1 << 20
@@ -140,7 +140,7 @@ def _null_bytes() -> _Bytes:
     # None is the all-zero (NULL) pattern; the result is only passed as a C
     # NULL argument, never dereferenced.
     var none: Optional[_Bytes] = None
-    return UnsafePointer(to=none).bitcast[_Bytes]()[]
+    return Pointer(to=none).unsafe_bitcast[_Bytes]()[]
 
 
 struct DoorLibrary(Movable):
@@ -151,7 +151,7 @@ struct DoorLibrary(Movable):
     # the constructor before any `_lib[]` read and never freed, so the copy a
     # DoorSession keeps stays valid too. The untracked origin is the slot's: it
     # is no Mojo value's storage.
-    var _lib: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]
+    var _lib: Pointer[OwnedDLHandle, MutUntrackedOrigin]
 
     def __init__(out self, path: String) raises:
         """dlopen `path` (a file name is looked up on the loader's search
@@ -159,12 +159,12 @@ struct DoorLibrary(Movable):
         # SAFETY: one heap slot, re-originated to the untracked origin because
         # it outlives every Mojo scope; freed here only when nothing was
         # written to it.
-        var lib = alloc[OwnedDLHandle](1).unsafe_origin_cast[MutUntrackedOrigin]()
+        var lib = unsafe_alloc[OwnedDLHandle](1).unsafe_origin_cast[MutUntrackedOrigin]()
         try:
             # SAFETY: `lib` is a fresh one-element allocation; written once.
             lib.unsafe_write(OwnedDLHandle(path))
         except e:
-            lib.free()
+            lib.unsafe_free()
             raise e^
         self._lib = lib
 
@@ -247,7 +247,7 @@ struct DoorRun(Movable):
     # SAFETY: `_lib` is the DoorLibrary's heap slot (never freed); `_run` is the
     # library's handle, made by the constructor and freed once in `__deinit__`.
     # Neither leaves this file.
-    var _lib: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]
+    var _lib: Pointer[OwnedDLHandle, MutUntrackedOrigin]
     var _run: _Void
 
     def __init__(out self, session: DoorSession):
@@ -301,7 +301,7 @@ struct DoorSession(Movable):
     # SAFETY: `_lib` is the DoorLibrary's heap slot (never freed); `_ctx` is
     # the library's session, made by the constructor and freed once in
     # `__deinit__`. Neither leaves this file.
-    var _lib: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]
+    var _lib: Pointer[OwnedDLHandle, MutUntrackedOrigin]
     var _ctx: _Void
 
     def __init__(out self, lib: DoorLibrary) raises:
@@ -474,8 +474,8 @@ struct DoorSession(Movable):
         # every path below. `words` views the same five pointer-sized slots as
         # UInt64s (size asserted next); every `words[i]` and `box[]` below
         # stays inside that one slot.
-        var box = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
-        var words = box.bitcast[UInt64]()
+        var box = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+        var words = box.unsafe_bitcast[UInt64]()
         comptime assert size_of[CArrowArrayStream]() == _STREAM_WORDS * 8, "ArrowArrayStream is five pointer slots"
         for i in range(_STREAM_WORDS):
             # SAFETY: the box holds _STREAM_WORDS words (asserted above).
@@ -497,7 +497,7 @@ struct DoorSession(Movable):
             for i in range(_STREAM_WORDS):
                 if words[i] != UNWRITTEN:
                     touched = True
-            box.free()
+            box.unsafe_free()
             if touched:
                 raise Error(
                     String("PLAN_DOOR_OUT_TOUCHED_ON_REFUSAL: ") + name + " returned "
@@ -512,13 +512,13 @@ struct DoorSession(Movable):
             if words[i] == UNWRITTEN:
                 unwritten = True
         if unwritten:
-            box.free()
+            box.unsafe_free()
             raise Error(
                 String("PLAN_DOOR_OUT_NOT_WRITTEN: ") + name + " returned DOOR_OK and"
                 " left out_stream (or a slot of it) as the caller wrote it"
             )
         if box[].is_released():
-            box.free()
+            box.unsafe_free()
             raise Error(
                 String("PLAN_DOOR_STREAM_RELEASED_ON_RETURN: ") + name + " returned"
                 " DOOR_OK with a released out_stream (release is NULL)"
@@ -531,11 +531,11 @@ struct DoorSession(Movable):
         var schema: Schema
         try:
             schema = c_abi_stream_schema(
-                box.bitcast[NoneType](), box[].get_schema, box[].get_last_error
+                box.unsafe_bitcast[NoneType](), box[].get_schema, box[].get_last_error
             )
         except e:
             consumer_release_c_stream(box)
-            box.free()
+            box.unsafe_free()
             raise e^
         var batches: Slab[RecordBatch]
         try:
@@ -544,7 +544,7 @@ struct DoorSession(Movable):
             # SAFETY: the box is still allocated; after the drain it holds the
             # struct the release callback left (only `release` is read).
             var live = not box[].is_released()
-            box.free()
+            box.unsafe_free()
             if live:
                 raise Error(
                     String("PLAN_DOOR_STREAM_NOT_RELEASED: the drain failed and left the stream live: ")
@@ -553,7 +553,7 @@ struct DoorSession(Movable):
             raise e^
         # SAFETY: as above; the box is freed right after this read.
         var released = box[].is_released()
-        box.free()
+        box.unsafe_free()
         if not released:
             raise Error(
                 "PLAN_DOOR_STREAM_NOT_RELEASED: the stream's release callback ran"

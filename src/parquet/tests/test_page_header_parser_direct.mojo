@@ -66,7 +66,7 @@ def _refused(data: List[UInt8], needle: String) -> Bool:
     try:
         _ = _parse_page_header(Span(data))
     except e:
-        return String(e).find(needle) >= 0
+        return String(e).find(needle).or_else(-1) >= 0
     return False
 
 

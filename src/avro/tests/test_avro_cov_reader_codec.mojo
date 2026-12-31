@@ -364,8 +364,8 @@ def test_emit_header_kv() raises:
         var c = out[i]
         if c >= 0x61 and c <= 0x7A or c >= 0x30 and c <= 0x39:
             text += chr(Int(c))
-    assert_true(text.find("k1v1k2v2") > text.find("snappy"), text)
-    assert_true(text.find("k3") < 0, text)
+    assert_true(text.find("k1v1k2v2").or_else(-1) > text.find("snappy").or_else(-1), text)
+    assert_true(text.find("k3").or_else(-1) < 0, text)
 
 
 def main() raises:

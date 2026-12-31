@@ -5,7 +5,7 @@
 # Oracle strategy: naive scalar reference implementation run alongside the
 # SIMD implementation; buffers compared element-wise after each case.
 #
-# select_into() takes OwnedAlignedBuffer refs (not raw UnsafePointers).
+# select_into() takes OwnedAlignedBuffer refs (not raw Pointers).
 # Test allocations use OwnedAlignedBuffer(0).
 # =============================================================================
 

@@ -21,7 +21,7 @@
 #       `tape_pos` is advanced past the matching TAG_CLOSE_BRACE.
 #
 # Encapsulation discipline:
-#   - `Span[UInt8, _]` input; no `UnsafePointer` in any public surface.
+#   - `Span[UInt8, _]` input; no `Pointer` in any public surface.
 #   - Per-entry accumulator List refs passed via `mut` parameters.
 #
 # Scope:

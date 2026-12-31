@@ -51,7 +51,7 @@
 # exercise the SAME append/recovery protocol, just with REAL delimiter listing.
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 #   * Shared state behind `ArcPointer` (the sanctioned shared-ownership pointer;
 #     this is genuinely shared state across clones, the
@@ -63,7 +63,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI32
-from std.memory import alloc, ArcPointer, OwnedPointer, UnsafePointer
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from objectstore.path import Path
 from objectstore.store import (
@@ -102,7 +103,7 @@ struct _DfSharedMap(Movable, Deinitable):
     def __init__(out self):
         self.entries = List[_DfSharedEntry]()
         self.etag_counter = Int64(0)
-        var raw = alloc[AtomicI32](1)
+        var raw = unsafe_alloc[AtomicI32](1)
         raw[] = AtomicI32(Int32(0))
         self.lock = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=raw
@@ -161,7 +162,7 @@ struct DelimiterFaithfulConditionalStore(
     def _release(self):
         ref m = self._map[]
         AtomicI32.store(
-            UnsafePointer(to=m.lock[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(0)
+            Pointer(to=m.lock[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(0)
         )
 
     def _find(self, key: String) -> Int:

@@ -152,10 +152,10 @@ def test_empty_summary_preserves_shipped_count_fields() raises:
     var meta = String("")
     for i in range(len(mb)):
         meta += chr(Int(mb[i]))
-    assert_true(meta.find('"operation":"append"') >= 0, "operation retained")
-    assert_true(meta.find('"added-records":"1"') >= 0, "added-records retained")
-    assert_true(meta.find('"total-records":"1"') >= 0, "total-records retained")
-    assert_false(meta.find("ingest.") >= 0, "no spurious ingest.* key on empty summary")
+    assert_true(meta.find('"operation":"append"').or_else(-1) >= 0, "operation retained")
+    assert_true(meta.find('"added-records":"1"').or_else(-1) >= 0, "added-records retained")
+    assert_true(meta.find('"total-records":"1"').or_else(-1) >= 0, "total-records retained")
+    assert_false(meta.find("ingest.").or_else(-1) >= 0, "no spurious ingest.* key on empty summary")
 
 
 def test_latest_snapshot_summary_wins() raises:

@@ -169,7 +169,7 @@ def _fold(key: String, prefix: String, delimiter: String) -> String:
     if delimiter.byte_length() == 0 or not key.startswith(prefix):
         return String("")
     var rest = String(key[byte = prefix.byte_length() :])
-    var d = rest.find(delimiter)
+    var d = rest.find(delimiter).or_else(-1)
     if d < 0:
         return String("")
     return prefix + String(rest[byte = 0 : d + delimiter.byte_length()])
