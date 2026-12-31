@@ -38,6 +38,10 @@
 #   libkomira_tests
 #                  a release of libkomira runs every package that names it
 #                  in `lib_dirs` (libkomira_tests_cases.bxl).
+#   mapped         a change to Markdown or to a check's data list under a
+#                  WIDEN row, or to a README's waivers, selects what reads
+#                  it, and a file that can change how every target builds
+#                  still widens (mapped_cases.bxl).
 #
 # Each case names what it proves.
 
@@ -49,6 +53,7 @@ load(":docs_readmes_cases.bzl", "docblocks_only_cases", "docs_readmes_cases")
 load(":heavy_cases.bzl", "heavy_cases")
 load(":lib_dirs_cases.bxl", "lib_dirs_cases")
 load(":libkomira_tests_cases.bxl", "libkomira_tests_cases")
+load(":mapped_cases.bxl", "mapped_cases")
 load(":python_platform_cases.bzl", "python_platform_cases")
 load(":root_marker_cases.bxl", "root_marker_cases")
 load(":runtime_choice_known_cases.bxl", "runtime_choice_known_cases")
@@ -835,6 +840,7 @@ def _run(ctx):
     failures += runtime_choice_known_cases(ctx)
     failures += lib_dirs_cases(ctx)
     failures += libkomira_tests_cases(ctx)
+    failures += mapped_cases(ctx)
     if failures:
         fail("{} case(s) failed:\n  ".format(len(failures)) + "\n  ".join(failures))
     ctx.output.print("cases: table and real cases all passed")
