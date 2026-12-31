@@ -127,6 +127,8 @@ def test_a_package_generated_library_is_a_build_output() raises:
         String(""), _no_prefixes(), OUTSIDE, String("src/retry/generated/retry/policy.mojo"),
     )
     _check(String("generated/retry/policy.mojo"), String("src/retry"), _no_prefixes(), OUTSIDE, String("src/retry/generated/retry/policy.mojo"))
+    # The top directory holds a BUCK file here: its generated directory is one too.
+    _check(String("generated/top/a.mojo"), String(""), _no_prefixes(), OUTSIDE, String("generated/top/a.mojo"))
 
 
 def test_a_committed_file_under_generated_is_still_mapped() raises:

@@ -15,8 +15,21 @@ Every report path is mapped in this order:
    is dropped first.
 4. When the report was given as `PKGDIR=FILE`, a relative path that is not a
    repository file is tried as `PKGDIR/path` (kcov writes a test's own
-   sources relative to its package: `tests/test_x.mojo`). If that is not a
-   repository file, the path is unmapped (an error) when
+   sources relative to its package: `tests/test_x.mojo`). If that is a
+   repository file, it is that file; if it is a generated source (below), it
+   is outside the repository.
+4b. A path, not a repository file, that is a generated source is outside the
+   repository: it is under `<package>/generated/<name>/`, where `<package>`
+   is a directory holding a BUCK file (the top directory included) and
+   `<name>` is not empty, with a file name after it. That is the directory a
+   generated library's sources are written to by the build and that the
+   checkout never holds (`GENERATED_DIR` and `generated_target` in
+   tools/build/gen/defs.bzl; docs/design/generated_sources.md, "Coverage"):
+   generated code is not measured, so its records are set aside and counted
+   with the other files outside the repository. Nothing else is: a
+   misspelt `generated`, a file directly in `generated/`, a `generated/`
+   directory of a directory that holds no BUCK file, all stay unmapped.
+4c. With `PKGDIR`, a relative path that is neither is unmapped (an error) when
    `PKGDIR/<first segment>` is a repository directory, or when the path has
    no `/` (a source directly in the package) and `PKGDIR` is a repository
    directory.
@@ -171,6 +184,22 @@ def _buck_out(path: String) -> String:
     return String("")
 
 
+def generated_source(path: String, repo: RepoFiles) -> Bool:
+    """Whether `path` is under a package's generated directory
+    `<package>/generated/<name>/` (step 4b of the module header)."""
+    var segs = split_on(path, 47)
+    var n = len(segs)
+    if n < 3 or segs[n - 1].byte_length() == 0:
+        return False
+    # `package` is the directory above segment i: the segments before it.
+    var package = String("(root)")
+    for i in range(n - 2):
+        if segs[i] == String("generated") and segs[i + 1].byte_length() > 0 and repo.has_buck(package):
+            return True
+        package = segs[i].copy() if i == 0 else package + String("/") + segs[i]
+    return False
+
+
 def map_path(raw: String, pkgdir: String, prefixes: List[String], repo: RepoFiles) -> Mapped:
     """Where the report path `raw` (from a report given with `pkgdir`, or
     the empty string) lands; see the module header for the order."""
@@ -188,6 +217,12 @@ def map_path(raw: String, pkgdir: String, prefixes: List[String], repo: RepoFile
         var joined = pkgdir + String("/") + path
         if repo.has_file(joined):
             return Mapped(MAPPED, joined)
+        if generated_source(joined, repo):
+            return Mapped(OUTSIDE, joined)
+    if generated_source(path, repo):
+        return Mapped(OUTSIDE, path)
+    if pkgdir.byte_length() > 0:
+        var joined = pkgdir + String("/") + path
         if repo.has_dir(pkgdir + String("/") + first_segment(path)):
             return Mapped(UNMAPPED, joined)
         if path.find("/").or_else(-1) < 0 and repo.has_dir(pkgdir):
