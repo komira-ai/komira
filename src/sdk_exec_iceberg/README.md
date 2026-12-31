@@ -15,12 +15,13 @@ SQL's `iceberg_scan('<path>')` reads a local table through `sdk_exec` alone.
 | `engine_iceberg` | `register_iceberg_table(ctx, name, catalog, namespace, table, allow_moved_paths)`: builds the `BlockingRuntime` of the call (so it raises `NestedRuntimeError` on a thread that drives a runtime) and asks an `iceberg_catalog.IcebergCatalog`, on that runtime's reactor, where the table's current `metadata.json` is (a bare local path or a `file:///` URI; any other scheme is `ICEBERG_PATH_UNSUPPORTED`), reads the table's columns and current snapshot from it and registers it as `name` (not in `ctx.tables`, which lists Parquet tables) |
 
 A table of a `StorageBasedCatalog`, which holds the location of each table's
-metadata, registered and read by name. This one has no snapshot yet, so the
-query answers its column and no row:
+metadata, registered from its metadata file and read by name. This one has no
+snapshot yet, so the query answers its column and no row. A table directory
+read through SQL's `iceberg_scan` with no `metadata/version-hint.text` is
+refused at `bind`:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
-from std.os import makedirs
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.tempfile import mkdtemp
 from iceberg_catalog import StorageBasedCatalog
 from sdk_exec.engine_context import EngineContext
@@ -28,41 +29,36 @@ from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_sql import run_sql
 from sdk_exec_iceberg.engine_iceberg import register_iceberg_table
 
-var dir = mkdtemp(prefix="komira_iceberg_readme_")
-makedirs(dir + "/metadata", exist_ok=True)
-with open(dir + "/metadata/v1.metadata.json", "w") as f:
-    f.write("""{
-  "format-version": 2,
-  "table-uuid": "7d3c2f6e-0000-4000-8000-000000000002",
-  "location": "file:///warehouse/db/orders",
-  "last-sequence-number": 0,
-  "last-updated-ms": 1790000000000,
-  "last-column-id": 3,
-  "current-schema-id": 0,
-  "schemas": [{"type": "struct", "schema-id": 0, "fields": [
-    {"id": 1, "name": "id", "required": true, "type": "long"},
-    {"id": 2, "name": "name", "required": false, "type": "string"},
-    {"id": 3, "name": "amount", "required": false, "type": "double"}]}],
-  "default-spec-id": 0,
-  "partition-specs": [{"spec-id": 0, "fields": []}],
-  "last-partition-id": 999,
-  "default-sort-order-id": 0,
-  "sort-orders": [{"order-id": 0, "fields": []}],
-  "properties": {},
-  "current-snapshot-id": -1,
-  "snapshots": [],
-  "snapshot-log": [],
-  "metadata-log": []
-}
-""")
-var catalog = StorageBasedCatalog()
-catalog.register("db", "orders", dir + "/metadata/v1.metadata.json")
-var ctx = EngineContext(EngineOptions(worker_count=1))
-register_iceberg_table(ctx, "orders", catalog, "db", "orders")
-var outcome = run_sql(ctx, "SELECT id FROM orders WHERE id < 10")
-assert_true(outcome.ok())
-assert_equal(outcome.batches[0].num_rows(), 0)
-assert_equal(outcome.batches[0].schema.field_name(0), "id")
+
+comptime METADATA: String = (
+    '{"format-version": 2, "table-uuid": "7d3c2f6e-0000-4000-8000-000000000002",'
+    ' "location": "file:///warehouse/db/orders", "last-sequence-number": 0,'
+    ' "last-updated-ms": 1790000000000, "last-column-id": 1, "current-schema-id": 0,'
+    ' "schemas": [{"type": "struct", "schema-id": 0, "fields": ['
+    '{"id": 1, "name": "id", "required": true, "type": "long"}]}],'
+    ' "default-spec-id": 0, "partition-specs": [{"spec-id": 0, "fields": []}],'
+    ' "last-partition-id": 999, "default-sort-order-id": 0,'
+    ' "sort-orders": [{"order-id": 0, "fields": []}], "properties": {},'
+    ' "current-snapshot-id": -1, "snapshots": [], "snapshot-log": [], "metadata-log": []}'
+)
+
+
+def main() raises:
+    var dir = mkdtemp(prefix="komira_iceberg_readme_")
+    with open(dir + "/v1.metadata.json", "w") as f:
+        f.write(METADATA)
+    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var catalog = StorageBasedCatalog()
+    catalog.register("db", "orders", dir + "/v1.metadata.json")
+    register_iceberg_table(ctx, "orders", catalog, "db", "orders")
+    var outcome = run_sql(ctx, "SELECT id FROM orders WHERE id < 10")
+    assert_true(outcome.ok())
+    assert_equal(outcome.batches[0].schema.field_name(0), "id")
+    assert_equal(outcome.batches[0].num_rows(), 0)
+
+    var unhinted = run_sql(ctx, "SELECT * FROM iceberg_scan('" + dir + "')")
+    assert_equal(unhinted.refusal.value().step, "bind")
+    assert_true(unhinted.refusal.value().reason.startswith("ICEBERG_TABLE_VERSION_UNKNOWN: "))
 ```
 
 The metadata location the catalog gives must name the local file system (a

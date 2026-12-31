@@ -42,20 +42,22 @@ into the context yet.
 
 A reason's code is the one libkomira's last error code names:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from sdk_exec.error_code import error_code
 
-assert_equal(error_code(String("SQL bind error: unknown table 't'")), String("SQL_BIND_ERROR"))
-assert_equal(
-    error_code(String("LOWERING_WINDOW_UNSERVED: a window")),
-    String("LOWERING_WINDOW_UNSERVED"),
-)
-assert_equal(
-    error_code(String("[Processor] MEMORY_BUDGET_EXCEEDED: pipeline_exec: x")),
-    String("MEMORY_BUDGET_EXCEEDED"),
-)
-assert_equal(error_code(String("ERR: x")), String(""))
+
+def main() raises:
+    assert_equal(error_code(String("SQL bind error: unknown table 't'")), String("SQL_BIND_ERROR"))
+    assert_equal(
+        error_code(String("LOWERING_WINDOW_UNSERVED: a window")),
+        String("LOWERING_WINDOW_UNSERVED"),
+    )
+    assert_equal(
+        error_code(String("[Processor] MEMORY_BUDGET_EXCEEDED: pipeline_exec: x")),
+        String("MEMORY_BUDGET_EXCEEDED"),
+    )
+    assert_equal(error_code(String("ERR: x")), String(""))
 ```
 
 ### The engine context and `run_sql`
@@ -213,28 +215,30 @@ DuckDB writes for the same statement (`engine_write_partitioned`):
   plan wire's decoder, which refuses a name the plan's output does not have
   (`PLAN_WIRE_PARTITION_COLUMN_MISSING`).
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from std.tempfile import mkdtemp
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_sql import run_sql
 
-var ctx = EngineContext(EngineOptions(worker_count=1))
-var dir = mkdtemp(prefix="komira_copy_readme_")
-var out = run_sql(ctx, "COPY (SELECT 1 AS n UNION ALL SELECT 2) TO '" + dir + "/n.parquet'")
-assert_equal(out.batches[0].schema.field_name(0), "Count")
-assert_equal(Int(out.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-var back = run_sql(ctx, "SELECT count(*) AS rows FROM '" + dir + "/n.parquet'")
-assert_equal(Int(back.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-var csv = run_sql(ctx, "COPY (SELECT 1 AS n, 'a,b' AS s) TO '" + dir + "/n.csv'")
-assert_equal(Int(csv.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 1)
-with open(dir + "/n.csv", "r") as f:
-    assert_equal(f.read(), "n,s\n1,\"a,b\"\n")
-var ts = run_sql(ctx, "COPY (SELECT TIMESTAMP '2015-09-04 12:30:45.120' AS at) TO '" + dir + "/at.csv'")
-assert_equal(Int(ts.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 1)
-with open(dir + "/at.csv", "r") as f:
-    assert_equal(f.read(), "at\n2015-09-04 12:30:45.12\n")
+
+def main() raises:
+    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var dir = mkdtemp(prefix="komira_copy_readme_")
+    var out = run_sql(ctx, "COPY (SELECT 1 AS n UNION ALL SELECT 2) TO '" + dir + "/n.parquet'")
+    assert_equal(out.batches[0].schema.field_name(0), "Count")
+    assert_equal(Int(out.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
+    var back = run_sql(ctx, "SELECT count(*) AS rows FROM '" + dir + "/n.parquet'")
+    assert_equal(Int(back.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
+    var csv = run_sql(ctx, "COPY (SELECT 1 AS n, 'a,b' AS s) TO '" + dir + "/n.csv'")
+    assert_equal(Int(csv.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 1)
+    with open(dir + "/n.csv", "r") as f:
+        assert_equal(f.read(), "n,s\n1,\"a,b\"\n")
+    var ts = run_sql(ctx, "COPY (SELECT TIMESTAMP '2015-09-04 12:30:45.120' AS at) TO '" + dir + "/at.csv'")
+    assert_equal(Int(ts.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 1)
+    with open(dir + "/at.csv", "r") as f:
+        assert_equal(f.read(), "at\n2015-09-04 12:30:45.12\n")
 ```
 
 A plan built without SQL text writes the same file through `run_plan_write`,
@@ -242,8 +246,8 @@ here a CSV file, then a Parquet file through the overload that takes the scan
 opener; a destination URL is refused at `bind` and nothing runs; a target with
 partition columns writes a directory per value:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.tempfile import mkdtemp
 from arrow.write_target import WCOMP_SNAPPY, WCOMP_UNCOMPRESSED, WFMT_CSV, WFMT_PARQUET, WriteTarget
 from pipeline_exec.source_parquet import LocalOnlyScanFs
@@ -253,45 +257,47 @@ from sdk_exec.engine_plan import run_plan_write
 from sdk_exec.engine_sql import run_sql
 from sql.sql_frontend import plan_from_sql
 
-var ctx = EngineContext(EngineOptions(worker_count=1))
-var dir = mkdtemp(prefix="komira_plan_write_readme_")
-var query = String("SELECT 1 AS n UNION ALL SELECT 2 ORDER BY n")
-var csv = run_plan_write(
-    ctx, plan_from_sql(query, ctx.catalog, ctx.footers), WriteTarget(dir + "/n.csv", WFMT_CSV, WCOMP_UNCOMPRESSED)
-)
-assert_equal(csv.batches[0].schema.field_name(0), "Count")
-assert_equal(Int(csv.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-with open(dir + "/n.csv", "r") as f:
-    assert_equal(f.read(), "n\n1\n2\n")
-var pq = run_plan_write(
-    ctx,
-    plan_from_sql(query, ctx.catalog, ctx.footers),
-    WriteTarget(dir + "/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY),
-    LocalOnlyScanFs(),
-)
-assert_equal(Int(pq.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-var back = run_sql(ctx, "SELECT count(*) AS rows FROM '" + dir + "/n.parquet'")
-assert_equal(Int(back.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-var url = run_plan_write(
-    ctx, plan_from_sql(query, ctx.catalog, ctx.footers), WriteTarget("s3://bucket/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY)
-)
-assert_equal(url.refusal.value().step, "bind")
-assert_true(url.refusal.value().reason.startswith("STORAGE_URL_REFUSED: "))
-var by_k = run_plan_write(
-    ctx,
-    plan_from_sql("SELECT 1 AS n, 'a' AS k UNION ALL SELECT 2, 'b'", ctx.catalog, ctx.footers),
-    WriteTarget(dir + "/by_k", WFMT_PARQUET, WCOMP_SNAPPY, [String("k")]),
-)
-assert_equal(Int(by_k.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-var a_rows = run_sql(ctx, "SELECT count(*) AS rows FROM '" + dir + "/by_k/k=a/data_0.parquet'")
-assert_equal(Int(a_rows.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 1)
+
+def main() raises:
+    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var dir = mkdtemp(prefix="komira_plan_write_readme_")
+    var query = String("SELECT 1 AS n UNION ALL SELECT 2 ORDER BY n")
+    var csv = run_plan_write(
+        ctx, plan_from_sql(query, ctx.catalog, ctx.footers), WriteTarget(dir + "/n.csv", WFMT_CSV, WCOMP_UNCOMPRESSED)
+    )
+    assert_equal(csv.batches[0].schema.field_name(0), "Count")
+    assert_equal(Int(csv.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
+    with open(dir + "/n.csv", "r") as f:
+        assert_equal(f.read(), "n\n1\n2\n")
+    var pq = run_plan_write(
+        ctx,
+        plan_from_sql(query, ctx.catalog, ctx.footers),
+        WriteTarget(dir + "/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY),
+        LocalOnlyScanFs(),
+    )
+    assert_equal(Int(pq.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
+    var back = run_sql(ctx, "SELECT count(*) AS rows FROM '" + dir + "/n.parquet'")
+    assert_equal(Int(back.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
+    var url = run_plan_write(
+        ctx, plan_from_sql(query, ctx.catalog, ctx.footers), WriteTarget("s3://bucket/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY)
+    )
+    assert_equal(url.refusal.value().step, "bind")
+    assert_true(url.refusal.value().reason.startswith("STORAGE_URL_REFUSED: "))
+    var by_k = run_plan_write(
+        ctx,
+        plan_from_sql("SELECT 1 AS n, 'a' AS k UNION ALL SELECT 2, 'b'", ctx.catalog, ctx.footers),
+        WriteTarget(dir + "/by_k", WFMT_PARQUET, WCOMP_SNAPPY, [String("k")]),
+    )
+    assert_equal(Int(by_k.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
+    var a_rows = run_sql(ctx, "SELECT count(*) AS rows FROM '" + dir + "/by_k/k=a/data_0.parquet'")
+    assert_equal(Int(a_rows.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 1)
 ```
 
 Under a `RunControl` a plan is cancelled and counted as `run_sql`'s form is
 (`run_plan_write` takes one after its opener the same way):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from pipeline_exec.source_parquet import LocalOnlyScanFs
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
@@ -300,37 +306,41 @@ from sdk_exec.engine_plan import run_plan_with, run_plan_write
 from sdk_exec.run_control import RunControl
 from sql.sql_frontend import plan_from_sql
 
-var ctx = EngineContext(EngineOptions(worker_count=1))
-var query = String("SELECT 1 AS n")
-var control = RunControl()
-var answer = run_plan_with(ctx, plan_from_sql(query, ctx.catalog, ctx.footers), LocalOnlyScanFs(), control)
-assert_equal(answer.batches[0].num_rows(), 1)
-assert_true(control.snapshot().total > 0)
-assert_equal(control.snapshot().done, control.snapshot().total)
-control.cancel()
-var cancelled = run_plan_with(ctx, plan_from_sql(query, ctx.catalog, ctx.footers), LocalOnlyScanFs(), control)
-assert_equal(cancelled.refusal.value().step, "execute")
-# A write takes the control after its opener; a URL destination keeps its `bind` refusal.
-var target = WriteTarget(String("s3://bucket/n.parquet"), WFMT_PARQUET, WCOMP_SNAPPY)
-var refused = run_plan_write(ctx, plan_from_sql(query, ctx.catalog, ctx.footers), target, LocalOnlyScanFs(), control)
-assert_equal(refused.refusal.value().step, "bind")
+
+def main() raises:
+    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var query = String("SELECT 1 AS n")
+    var control = RunControl()
+    var answer = run_plan_with(ctx, plan_from_sql(query, ctx.catalog, ctx.footers), LocalOnlyScanFs(), control)
+    assert_equal(answer.batches[0].num_rows(), 1)
+    assert_true(control.snapshot().total > 0)
+    assert_equal(control.snapshot().done, control.snapshot().total)
+    control.cancel()
+    var cancelled = run_plan_with(ctx, plan_from_sql(query, ctx.catalog, ctx.footers), LocalOnlyScanFs(), control)
+    assert_equal(cancelled.refusal.value().step, "execute")
+    # A write takes the control after its opener; a URL destination keeps its `bind` refusal.
+    var target = WriteTarget(String("s3://bucket/n.parquet"), WFMT_PARQUET, WCOMP_SNAPPY)
+    var refused = run_plan_write(ctx, plan_from_sql(query, ctx.catalog, ctx.footers), target, LocalOnlyScanFs(), control)
+    assert_equal(refused.refusal.value().step, "bind")
 ```
 
 The encoders on their own:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from sdk_exec.engine_write_text import csv_double_text, date_text, json_double_text
 
-assert_equal(csv_double_text[DType.float64](1e16), "1e+16")
-assert_equal(json_double_text(1e16), "10000000000000000.0")
-assert_equal(date_text(-719163), "0001-12-31 (BC)")
+
+def main() raises:
+    assert_equal(csv_double_text[DType.float64](1e16), "1e+16")
+    assert_equal(json_double_text(1e16), "10000000000000000.0")
+    assert_equal(date_text(-719163), "0001-12-31 (BC)")
 ```
 
 Encoding a batch, and compressing the file:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -338,27 +348,29 @@ from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
 from arrow.write_target import WCOMP_GZIP
 from sdk_exec.engine_write_text import compress_text, encode_csv, encode_ndjson, text_writable
 
-var k = PrimitiveArray[DType.int64].allocate(2)
-k.set(0, 1)
-k.set(1, 2)
-var sb = SchemaBuilder()
-sb.add_field(Field("k", ArrowType.INT64, False))
-var rb = RecordBatchBuilder()
-rb.add_column(Column.from_primitive[DType.int64](k^))
-var batch = rb.build(sb.build())
-assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch))), "k\n1\n2\n")
-assert_equal(String(unsafe_from_utf8=Span(encode_ndjson(batch))), "{\"k\":1}\n{\"k\":2}\n")
-var gz = compress_text(encode_csv(batch), WCOMP_GZIP)
-assert_equal(Int(gz[0]), 0x1F)
-assert_equal(text_writable(ArrowType.TIMESTAMP_US), True)
-assert_equal(text_writable(ArrowType.TIME64_US), False)
+
+def main() raises:
+    var k = PrimitiveArray[DType.int64].allocate(2)
+    k.set(0, 1)
+    k.set(1, 2)
+    var sb = SchemaBuilder()
+    sb.add_field(Field("k", ArrowType.INT64, False))
+    var rb = RecordBatchBuilder()
+    rb.add_column(Column.from_primitive[DType.int64](k^))
+    var batch = rb.build(sb.build())
+    assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch))), "k\n1\n2\n")
+    assert_equal(String(unsafe_from_utf8=Span(encode_ndjson(batch))), "{\"k\":1}\n{\"k\":2}\n")
+    var gz = compress_text(encode_csv(batch), WCOMP_GZIP)
+    assert_equal(Int(gz[0]), 0x1F)
+    assert_equal(text_writable(ArrowType.TIMESTAMP_US), True)
+    assert_equal(text_writable(ArrowType.TIME64_US), False)
 ```
 
 The same batch in another CSV dialect (`DELIMITER ';', HEADER false, NULL '2'`:
 a cell equal to the NULL text is quoted):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -366,19 +378,21 @@ from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
 from csv.csv_write_dialect import make_csv_write_dialect
 from sdk_exec.engine_write_text import encode_csv
 
-var k = PrimitiveArray[DType.int64].allocate(2)
-k.set(0, 1)
-k.set(1, 2)
-var sb = SchemaBuilder()
-sb.add_field(Field("k", ArrowType.INT64, False))
-var rb = RecordBatchBuilder()
-rb.add_column(Column.from_primitive[DType.int64](k^))
-var batch = rb.build(sb.build())
-var dialect = make_csv_write_dialect(
-    Optional[String](";"), Optional[String](), Optional[String](),
-    Optional[String]("2"), False, Optional[String](), Optional[String](),
-)
-assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch, dialect))), "1\n\"2\"\n")
+
+def main() raises:
+    var k = PrimitiveArray[DType.int64].allocate(2)
+    k.set(0, 1)
+    k.set(1, 2)
+    var sb = SchemaBuilder()
+    sb.add_field(Field("k", ArrowType.INT64, False))
+    var rb = RecordBatchBuilder()
+    rb.add_column(Column.from_primitive[DType.int64](k^))
+    var batch = rb.build(sb.build())
+    var dialect = make_csv_write_dialect(
+        Optional[String](";"), Optional[String](), Optional[String](),
+        Optional[String]("2"), False, Optional[String](), Optional[String](),
+    )
+    assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch, dialect))), "1\n\"2\"\n")
 ```
 
 **The footer cache is pinned to a query.** `parquet_footers.FooterCache`
@@ -497,7 +511,7 @@ pointer, in the module that owns that entry point. An `ArrowResult` owns its
 batches and holds nothing of the `EngineContext`, which may be dropped
 before the stream is read.
 
-```mojo
+```mojo module
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -506,30 +520,32 @@ from sdk_exec.arrow_result import arrow_result
 from sdk_exec.engine_sql import SqlOutcome
 from std.testing import assert_equal
 
-var fields = SchemaBuilder()
-fields.add_field(Field("n", ArrowType.INT32, nullable=False))
-var builder = RecordBatchBuilder.with_capacity(1)
-builder.add_column(
-    Column.from_primitive[DType.int32](
-        PrimitiveArray[DType.int32].from_list([Int32(1)])
+
+def main() raises:
+    var fields = SchemaBuilder()
+    fields.add_field(Field("n", ArrowType.INT32, nullable=False))
+    var builder = RecordBatchBuilder.with_capacity(1)
+    builder.add_column(
+        Column.from_primitive[DType.int32](
+            PrimitiveArray[DType.int32].from_list([Int32(1)])
+        )
     )
-)
-var answer = SqlOutcome()
-answer.batches.append(builder.build(fields.build()))
+    var answer = SqlOutcome()
+    answer.batches.append(builder.build(fields.build()))
 
-var result = arrow_result(answer^)
-var batches = result.take_batches()
-assert_equal(len(batches), 1)
-assert_equal(batches[0].num_rows(), 1)
-assert_equal(result.take_schema().field_name(0), "n")
+    var result = arrow_result(answer^)
+    var batches = result.take_batches()
+    assert_equal(len(batches), 1)
+    assert_equal(batches[0].num_rows(), 1)
+    assert_equal(result.take_schema().field_name(0), "n")
 
-# A refusal is a raise, with its step and message.
-var refusal = String()
-try:
-    _ = arrow_result(SqlOutcome(String("bind"), String("no column nope")))
-except e:
-    refusal = String(e)
-assert_equal(refusal, "run_sql refused at step bind: no column nope")
+    # A refusal is a raise, with its step and message.
+    var refusal = String()
+    try:
+        _ = arrow_result(SqlOutcome(String("bind"), String("no column nope")))
+    except e:
+        refusal = String(e)
+    assert_equal(refusal, "run_sql refused at step bind: no column nope")
 ```
 
 ## Tests
