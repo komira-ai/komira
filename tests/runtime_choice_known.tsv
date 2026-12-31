@@ -9,6 +9,5 @@
 # package renamed with its row among them: fix the package, then rename it.
 aws_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 aws_lambda_http	its Lambda entry (serverless_entry.mojo) builds AwsLambdaRuntime; it moves to the komira entry point that the build setting drives
-gcp_wif	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 http_server	its Cloud Run entry (serving/serverless_entry.mojo) builds GcpCloudRunRuntime; it moves to the komira entry point that the build setting drives
 relay_sdk	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
