@@ -979,7 +979,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/async_rt/tests/test_installable_hook_fire_and_drop.mojo", "sha256": "445e20612c9a40d153482e08f5054e6a5ac81eac84b8e6701f9cb66d2703b06c"}
+        {"path": "src/async_rt/tests/test_installable_hook_fire_and_drop.mojo", "sha256": "68ae4d47e34f89c02cf3996fca33970a529c2198dfbf820e81c30a2d3a9f0c0c"}
       ],
       "deps": ["komira-ai/async_rt@0.1.0#mojo1.3.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.3.0/lib"],
       "natives": [
@@ -4723,7 +4723,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/async_rt/tests/test_installable_hook_fire_and_drop.mojo", "sha256": "445e20612c9a40d153482e08f5054e6a5ac81eac84b8e6701f9cb66d2703b06c"}
+        {"path": "src/async_rt/tests/test_installable_hook_fire_and_drop.mojo", "sha256": "68ae4d47e34f89c02cf3996fca33970a529c2198dfbf820e81c30a2d3a9f0c0c"}
       ],
       "deps": ["komira-ai/async_rt@0.1.0#mojo1.3.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.3.0/lib"],
       "natives": [
@@ -8464,7 +8464,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/async_rt/tests/test_installable_hook_fire_and_drop.mojo", "sha256": "445e20612c9a40d153482e08f5054e6a5ac81eac84b8e6701f9cb66d2703b06c"}
+        {"path": "src/async_rt/tests/test_installable_hook_fire_and_drop.mojo", "sha256": "68ae4d47e34f89c02cf3996fca33970a529c2198dfbf820e81c30a2d3a9f0c0c"}
       ],
       "deps": ["komira-ai/async_rt@0.1.0#mojo1.3.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.3.0/lib"],
       "natives": [
