@@ -143,7 +143,7 @@ def unfloored_coverage_pattern(scope):
     """The uquery expression of the coverage of the `mojo_package` packages of `scope` that have no
     floor: each `:coverage` that no `:coverage_floor` reads (a package with no
     `coverage_floor.txt`) and the coverage-only targets it reaches (`_COVERAGE_KINDS`, and the
-    `mojo_unit_rule` compiles named `<stem>__<_COVERAGE_COMPILES>`, and the coverage runs' system
+    `mojo_unit_rule` compiles `<stem>__bc` and `<stem>__cov_bin`, and the coverage runs' system
     libraries `syslib_<name>__linux_64`). The targets a floor reads are not in it: those floors
     are checks of the pull request."""
     unfloored = "(kind('^mojo_cov_summary_rule$', {s}) - deps(kind('^zig_coverage_floor_rule$', {s}), 1))".format(s = scope)
