@@ -106,18 +106,18 @@ a time. Postgres is not tested.
 
 | name | file | what it is |
 |---|---|---|
-| `DirectoryStore`, `MemberChange`, `GUARD_ATTEMPTS` | [store.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/store.mojo) | the store over a `Database` (`database()` borrows it, `into_database()` hands it back), and what a guarded call did |
-| `Role`, `ROLE_VIEWER`, `ROLE_DEVELOPER`, `ROLE_ADMIN` | [role.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/role.mojo) | a member's role |
-| `PRINCIPAL_HUMAN`, `PRINCIPAL_AGENT`, `PRINCIPAL_SERVICE`, `PRINCIPAL_EMAIL_DOMAIN`, `principal_email` | [principal.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/principal.mojo) | the principal kinds, and a machine principal's placeholder email |
-| `User`, `Organization`, `Membership`, `TIER_INDIVIDUAL`, `TIER_TEAM`, `TIER_ENTERPRISE` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/rows.mojo) | the rows |
-| `Invite`, `INVITE_PENDING`, `INVITE_REDEEMED`, `INVITE_REVOKED`, `INVITE_TTL_US` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/rows.mojo) | an invite, its statuses and its lifetime |
-| `normalize_email` | [email.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/email.mojo) | the email key of codes, invites and limits |
-| `ORGANIZATIONS`, `USERS`, `MEMBERSHIPS`, `directory_tables` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/schema.mojo) | the tables |
-| `INVITES` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/schema.mojo) | the invite table |
-| `directory_migrations`, `migrate`, `DIRECTORY_MIGRATION_LEDGER` | [migrations.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/migrations.mojo) | the SQL migration chain |
-| `ERR_EMAIL_TAKEN`, `ERR_USER_EXISTS`, `ERR_ORG_EXISTS`, `ERR_UNKNOWN_ROLE`, `ERR_UNKNOWN_ROLE_NAME`, `ERR_UNKNOWN_TIER` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the refusal texts |
-| `ERR_INVITE_EMAIL_EMPTY`, `ERR_INVITE_EXISTS`, `ERR_UNKNOWN_INVITE_STATUS` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the invite refusal texts |
-| `ERR_PRINCIPAL_KIND`, `ERR_PRINCIPAL_SLUG`, `ERR_UNKNOWN_PRINCIPAL_KIND` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the principal refusal texts |
+| `DirectoryStore`, `MemberChange`, `GUARD_ATTEMPTS` | [store.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/store.mojo) | the store over a `Database` (`database()` borrows it, `into_database()` hands it back), and what a guarded call did |
+| `Role`, `ROLE_VIEWER`, `ROLE_DEVELOPER`, `ROLE_ADMIN` | [role.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/role.mojo) | a member's role |
+| `PRINCIPAL_HUMAN`, `PRINCIPAL_AGENT`, `PRINCIPAL_SERVICE`, `PRINCIPAL_EMAIL_DOMAIN`, `principal_email` | [principal.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/principal.mojo) | the principal kinds, and a machine principal's placeholder email |
+| `User`, `Organization`, `Membership`, `TIER_INDIVIDUAL`, `TIER_TEAM`, `TIER_ENTERPRISE` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/rows.mojo) | the rows |
+| `Invite`, `INVITE_PENDING`, `INVITE_REDEEMED`, `INVITE_REVOKED`, `INVITE_TTL_US` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/rows.mojo) | an invite, its statuses and its lifetime |
+| `normalize_email` | [email.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/email.mojo) | the email key of codes, invites and limits |
+| `ORGANIZATIONS`, `USERS`, `MEMBERSHIPS`, `directory_tables` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/schema.mojo) | the tables |
+| `INVITES` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/schema.mojo) | the invite table |
+| `directory_migrations`, `migrate`, `DIRECTORY_MIGRATION_LEDGER` | [migrations.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/migrations.mojo) | the SQL migration chain |
+| `ERR_EMAIL_TAKEN`, `ERR_USER_EXISTS`, `ERR_ORG_EXISTS`, `ERR_UNKNOWN_ROLE`, `ERR_UNKNOWN_ROLE_NAME`, `ERR_UNKNOWN_TIER` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/errors.mojo) | the refusal texts |
+| `ERR_INVITE_EMAIL_EMPTY`, `ERR_INVITE_EXISTS`, `ERR_UNKNOWN_INVITE_STATUS` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/errors.mojo) | the invite refusal texts |
+| `ERR_PRINCIPAL_KIND`, `ERR_PRINCIPAL_SLUG`, `ERR_UNKNOWN_PRINCIPAL_KIND` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/errors.mojo) | the principal refusal texts |
 
 ## Example
 
