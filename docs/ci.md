@@ -2386,7 +2386,7 @@ A failing lint prints `Validation for <target> failed:` and its findings.
 ## A cold build of the Linux check set
 
 How long the farm takes when nothing is cached: the Linux set that `pr / check` builds when a change
-is built as the aggregate (`//ci:pr`; `//ci:pr_default` is the same set while `HEAVY` is empty), and
+is built as the aggregate (`//ci:pr`; `//ci:pr_default` is the same set less the roots of `HEAVY`), and
 the smaller set of `//src/arrow:arrow` and `//src/bench:bench`. A cold measurement is a sanctioned
 use of `--no-remote-cache` (B2), never a step of CI. Run it from a fresh worktree at the commit to
 measure, when the farm's queue is quiet:

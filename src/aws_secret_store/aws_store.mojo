@@ -3,11 +3,19 @@
 #   `SecretStore` over the generated Secrets Manager client.
 # =============================================================================
 #
-# `resolve(secret_ref)` parses the handle (aws_secret_ref.mojo) and sends one
+# `resolve[RT](secret_ref, reactor)` parses the handle (aws_secret_ref.mojo) and sends one
 # GetSecretValue for its SecretId, with its VersionId or VersionStage when
 # the handle pins one (none: the service answers the AWSCURRENT version). The
 # answer's SecretString bytes, or its SecretBinary bytes when it has no
 # SecretString, become the `SecretValue`; an answer with neither raises.
+#
+# The reactor. `resolve` takes the caller's reactor, as the trait says, and
+# leaves it untouched. The generated client (aws_secretsmanager, over
+# aws_core) sends through an aws_core transport that builds and drives a
+# `BlockingRuntime` of its own, so the call blocks its thread. Until aws_core
+# takes its reactor from its caller, the store cannot be used on a worker
+# thread of `WorkStealingRuntime`, where building a `BlockingRuntime` raises
+# `NestedRuntimeError`.
 #
 # Every failure raises: a handle outside the grammar (not quoted), a request
 # the client refuses, an error answer (`ResourceNotFoundException` for a
@@ -25,6 +33,8 @@
 # buffers.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsCredsSource
 from aws_secretsmanager.aws_secretsmanager import (
     SecretsManagerClient,
@@ -51,9 +61,14 @@ struct AwsSecretsManagerStore[C: Connector, T: AwsCredsSource](
     def __init__(out self, var client: SecretsManagerClient[Self.C, Self.T]):
         self._client = client^
 
-    def resolve(mut self, secret_ref: String) raises -> SecretValue:
+    def resolve[
+        RT: Runtime
+    ](
+        mut self, secret_ref: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> SecretValue:
         """The value of the version `secret_ref` names. Raises as the module
-        header says."""
+        header says. `reactor` is left untouched: the client's transport
+        drives the call on a `BlockingRuntime` of its own (module header)."""
         var parsed: AwsSecretRef
         try:
             parsed = parse_aws_secret_ref(secret_ref)

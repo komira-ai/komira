@@ -40,6 +40,8 @@
 
 from std.testing import assert_equal, assert_true, assert_false, assert_raises
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from crypto import zeroize_inline_array
 
 from secret_registry.secret_bindings import SecretBindings
@@ -52,6 +54,7 @@ from secret_registry.secret_registry import SecretRegistry
 
 
 comptime _Registry = SecretRegistry[StaticSecretStore]
+comptime _Blocking = BlockingRuntime[NoopSink]
 
 comptime _SECRET: String = "postgresql://app:s3cr3t@db.example.com:5432/prod"
 comptime _ROTATED: String = "postgresql://app:r0t4t3d@db.example.com:5432/prod"
@@ -107,6 +110,15 @@ def _registry(var store: StaticSecretStore) -> _Registry:
     return reg^
 
 
+def _blocking_reveal(
+    mut reg: _Registry, node_id: Int, mut consumer: _RecordingConsumer
+) raises:
+    """`reg.reveal_for` as a synchronous program calls it: on the reactor of
+    the `BlockingRuntime` it built."""
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
+    reg.reveal_for[_RecordingConsumer, _Blocking](node_id, consumer, rt.reactor())
+
+
 # (a) resolve-through: the revealed bytes ARE the scripted value.
 def test_resolve_through_registry_reveals_scripted_value() raises:
     var store = _scripted_store()
@@ -116,7 +128,7 @@ def test_resolve_through_registry_reveals_scripted_value() raises:
     assert_true(reg.has_binding(_NODE_ID), "the registered node is bound")
 
     var consumer = _RecordingConsumer()
-    reg.reveal_for[_RecordingConsumer](_NODE_ID, consumer)
+    _blocking_reveal(reg, _NODE_ID, consumer)
 
     assert_equal(consumer.consume_count, 1, "the reveal consumed exactly once")
     _assert_seen(consumer, _SECRET, "resolve-through")
@@ -130,12 +142,12 @@ def test_every_reveal_resolves_and_sees_a_rotation() raises:
     var reg = _registry(store^)
 
     var consumer = _RecordingConsumer()
-    reg.reveal_for[_RecordingConsumer](_NODE_ID, consumer)
+    _blocking_reveal(reg, _NODE_ID, consumer)
     _assert_seen(consumer, _SECRET, "before rotation")
 
     # The customer rotates the secret in their store: same ref, new value.
     probe.put(_SECRET_REF, _ROTATED)
-    reg.reveal_for[_RecordingConsumer](_NODE_ID, consumer)
+    _blocking_reveal(reg, _NODE_ID, consumer)
     _assert_seen(consumer, _ROTATED, "after rotation")
 
     assert_equal(consumer.consume_count, 2, "two reveals, two consumes")
@@ -156,7 +168,7 @@ def test_unresolvable_ref_raises_before_the_consumer() raises:
 
     var consumer = _RecordingConsumer()
     with assert_raises(contains="no secret for secret_ref"):
-        reg.reveal_for[_RecordingConsumer](_NODE_ID, consumer)
+        _blocking_reveal(reg, _NODE_ID, consumer)
 
     assert_equal(probe.resolve_count(), 1, "the store WAS asked, and refused")
     assert_equal(consumer.consume_count, 0, "a refused resolve never reaches the consumer")
@@ -181,7 +193,7 @@ def test_secret_wiped_at_registry_drop() raises:
     # secret-value foundation.
     var reg = _registry(_scripted_store())
     var consumer = _RecordingConsumer()
-    reg.reveal_for[_RecordingConsumer](_NODE_ID, consumer)
+    _blocking_reveal(reg, _NODE_ID, consumer)
     assert_equal(consumer.consume_count, 1, "the value was revealed before the drop")
     _ = consumer^
     _ = reg^
@@ -197,7 +209,7 @@ def test_unbound_node_id_raises() raises:
 
     var consumer = _RecordingConsumer()
     with assert_raises(contains="no secret binding for node_id 999"):
-        reg.reveal_for[_RecordingConsumer](999, consumer)
+        _blocking_reveal(reg, 999, consumer)
 
     assert_equal(probe.resolve_count(), 0, "an unbound node never reaches the store")
     assert_equal(consumer.consume_count, 0, "an unbound node never reaches the consumer")
@@ -220,9 +232,9 @@ def test_from_bindings_lifts_every_row() raises:
     assert_false(reg.has_binding(999), "a node outside the table stays unbound")
 
     var consumer = _RecordingConsumer()
-    reg.reveal_for[_RecordingConsumer](_OTHER_NODE_ID, consumer)
+    _blocking_reveal(reg, _OTHER_NODE_ID, consumer)
     _assert_seen(consumer, _OTHER_SECRET, "row 2 reveals its own ref")
-    reg.reveal_for[_RecordingConsumer](_NODE_ID, consumer)
+    _blocking_reveal(reg, _NODE_ID, consumer)
     _assert_seen(consumer, _SECRET, "row 1 reveals its own ref")
     assert_equal(probe.resolve_count(), 2, "one resolve per reveal")
 
@@ -231,14 +243,15 @@ def test_from_bindings_lifts_every_row() raises:
 def test_into_store_returns_the_same_store() raises:
     var reg = _registry(_scripted_store())
     var consumer = _RecordingConsumer()
-    reg.reveal_for[_RecordingConsumer](_NODE_ID, consumer)
-    reg.reveal_for[_RecordingConsumer](_NODE_ID, consumer)
+    _blocking_reveal(reg, _NODE_ID, consumer)
+    _blocking_reveal(reg, _NODE_ID, consumer)
 
     var store = reg^.into_store()
     assert_equal(
         store.resolve_count(), 2, "the recovered store carries the registry's resolves"
     )
-    var value = store.resolve(_SECRET_REF)
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
+    var value = store.resolve[_Blocking](_SECRET_REF, rt.reactor())
     assert_equal(
         len(value.revealed_bytes()),
         len(_SECRET.as_bytes()),

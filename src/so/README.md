@@ -36,6 +36,9 @@ UDFs of a plan run on.
   arguments of `komira_ctx_new_with_options` into the engine's options.
 - `credentials.mojo`: `SessionCredentials`, the credential calls on values (a
   kind, a name, a field's bytes in; an id out, or a raise with a named error).
+- `engine_reactor.mojo`: `engine_reactor`, a reactor of the engine runtime on
+  the host's backend: the GCS and Azure clients are built with one, and a
+  session passes one to its store (the store leaves it untouched).
 - `credential_store.mojo`: `SessionSecretStore`, the `SecretStore` the values
   live in, wiped when replaced or dropped.
 - `sources.mojo`: what the source, render and plan calls do on values (a
@@ -712,8 +715,9 @@ assert_equal(creds.kind_of("raw-etl"), KOMIRA_CRED_AWS_KEYS)
 A consumer reads a sealed value only through a reveal: the session's
 `secret_bindings()` and `secret_store()` are what
 `SecretCapability(node_id_of(name, field)).open_connection_for` (in `sdk_exec`)
-takes, and the value reaches the consumer as a zeroizing `SecretValue` for the
-length of that one call.
+takes (with the reactor of the caller's runtime, which the session's store
+leaves untouched), and the value reaches the consumer as a zeroizing
+`SecretValue` for the length of that one call.
 
 **The binding of an Arrow IPC file.** `arrow_binding_bytes(path)` is what
 `komira_arrow_binding` answers: the `WireScanBinding` of one Arrow IPC File

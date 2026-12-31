@@ -23,7 +23,8 @@ handles and the write side of the seam:
 - `SharedMemorySecretStore`: an in-memory store that is both a `SecretStore` and
   a `SecretWriteStore` over one shared state, so a value put through one handle
   resolves through another. It is for tests and single-process use; it is not
-  durable.
+  durable. It answers from memory, so `resolve` leaves the caller's reactor
+  untouched.
 
 `SecretStore`, `StaticSecretStore`, `SecretValue`, `SecretMeta` and
 `MAX_SECRET_LEN` live in `secret_store`; import them from there.
@@ -55,23 +56,28 @@ second `put` under the same name is a rotation. An unknown handle raises:
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 -->
 ```mojo
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from secrets import SharedMemorySecretStore
+
+comptime Blocking = BlockingRuntime[NoopSink]
+var rt = Blocking.new(NoopSink(_placeholder=UInt8(0)))
 
 var writer = SharedMemorySecretStore()
 var reader = writer.share()
 
 assert_equal(writer.put("acct/token", "t-1"), "acct/token")  # the handle
 assert_true(reader.has("acct/token"))
-var v = reader.resolve("acct/token")
+var v = reader.resolve[Blocking]("acct/token", rt.reactor())
 assert_equal(v.len(), 3)
 assert_equal(String(v), "SecretValue(<redacted:3B>)")  # printing never leaks
 
 _ = writer.put("acct/token", "t-22")  # a rotation
-assert_equal(reader.resolve("acct/token").len(), 4)
+assert_equal(reader.resolve[Blocking]("acct/token", rt.reactor()).len(), 4)
 
 assert_false(reader.has("acct/other"))
 with assert_raises(contains="no secret for acct/other"):
-    _ = reader.resolve("acct/other")
+    _ = reader.resolve[Blocking]("acct/other", rt.reactor())
 ```
 
 The write double records what was put, so a test can check that a value was
