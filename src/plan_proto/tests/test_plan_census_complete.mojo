@@ -95,6 +95,7 @@ from plan_proto.plan import (
     WireColRef,
     WireCorrelatedSubquery,
     WireCseRefNode,
+    WireCsvWriteOptions,
     WireDatabaseTable,
     WireDateAdd,
     WireDistinctNode,
@@ -537,6 +538,8 @@ def _fields_of(message: String) raises -> _Shape:
         return _vocabulary[WirePlan]()
     elif message == "WireWriteTarget":
         return _vocabulary[WireWriteTarget]()
+    elif message == "WireCsvWriteOptions":
+        return _vocabulary[WireCsvWriteOptions]()
     elif message == "WireDatabaseTable":
         return _vocabulary[WireDatabaseTable]()
     elif message == "WirePlanEnvelope":

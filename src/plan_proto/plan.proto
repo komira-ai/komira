@@ -2081,6 +2081,39 @@ message WireWriteTarget {
   // (`PLAN_WIRE_PARTITION_COLUMN_MISSING`), as are a name given twice and a
   // list that covers every output column.
   repeated string partition_by = 5;
+  // The CSV options of a write to a CSV file, `COPY ... TO '<file>.csv'
+  // (DELIMITER ';', HEADER false, ...)`. UNSET = DuckDB's default dialect
+  // (every envelope written before this field existed), and a producer leaves
+  // it unset for the default dialect. Set, the format is CSV and the envelope
+  // declares format version 9: a reader that skipped this field would write
+  // the file in the default dialect, and say nothing. Set on a Parquet or JSON
+  // write, or on the database case, it is refused on decode.
+  WireCsvWriteOptions csv = 6;
+}
+
+// The CSV options of `COPY ... TO`, DuckDB's spellings. Each field UNSET is
+// DuckDB's default: `,`, `"`, `"`, NULL as the empty string, a header line,
+// DuckDB's own date and timestamp text. A decoder refuses, by name
+// (`PLAN_WIRE_CSV_OPTIONS_INVALID`), a delimiter that is not one byte, a quote
+// or an escape of more than one byte, and a dialect DuckDB refuses: a quote or
+// an escape equal to the delimiter, or a NULL text holding the delimiter, the
+// quote or the escape.
+message WireCsvWriteOptions {
+  // The byte between two cells: exactly one byte.
+  optional string delimiter = 1;
+  // The byte a cell is quoted with; EMPTY = no cell is quoted (QUOTE '').
+  optional string quote = 2;
+  // The byte before a quote or an escape inside a quoted cell; EMPTY =
+  // nothing is escaped (ESCAPE '').
+  optional string escape = 3;
+  // The text of a NULL cell.
+  optional string null_text = 4;
+  // Whether the first line holds the column names.
+  optional bool header = 5;
+  // DATEFORMAT, as written: a strftime format DuckDB accepts.
+  optional string date_format = 6;
+  // TIMESTAMPFORMAT, as written.
+  optional string timestamp_format = 7;
 }
 
 // Which database a `WireDatabaseTable` names.
@@ -2167,11 +2200,16 @@ message WirePlanEnvelope {
   //     rather than writing one file where a tree was asked for. 7 is the
   //     highest floor, so it holds with or without an access.
   //   * an envelope whose write target is the DATABASE arm declares 8, and a
-  //     reader of `{4, 5, 6, 7}` refuses it by name for the same reason; 8 is the
-  //     highest floor, so a database target over a scan with an access
-  //     declares 8 too.
+  //     reader of `{4, 5, 6, 7}` refuses it by name for the same reason; 8 is
+  //     above every floor before it, so a database target over a scan with an
+  //     access declares 8 too.
+  //   * a write whose target carries `WireWriteTarget.csv` (CSV options that
+  //     are not DuckDB's default) declares 9, and a reader of
+  //     `{4, 5, 6, 7, 8}` refuses it by name rather than writing the file in
+  //     the default dialect. 9 is the highest floor, so it holds with a
+  //     partitioned target or an access too.
   //
-  // The reader's check is SET MEMBERSHIP (`{4, 5, 6, 7, 8}` today), never equality and
+  // The reader's check is SET MEMBERSHIP (`{4, 5, 6, 7, 8, 9}` today), never equality and
   // never `>=`: a future version whose meaning genuinely changed must be able to
   // leave the set. See `PLAN_WIRE_FORMAT_VERSION` and `PlanWireVersionSet` in
   // plan_wire's codec and admission check.
@@ -2187,6 +2225,7 @@ message WirePlanEnvelope {
   // top-level prescan does not read). Declaring 6 with no access is accepted.
   // And for `partition_by` under `format_version < 7`.
   // And for the DATABASE arm of the write target under `format_version < 8`.
+  // And for `WireWriteTarget.csv` under `format_version < 9`.
   uint32 format_version = 1;
   WirePlan plan = 2;
   // ABSENT = return the rows (today's behaviour, unchanged).

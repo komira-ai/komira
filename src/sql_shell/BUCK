@@ -54,6 +54,10 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 # - test_script: SQL text split into statements at `;`, with their positions.
 # - test_shell: queries, COPY files and refusals against libkomira itself,
 #   each held to what `sql_run`'s `run_sql` answers or refuses.
+# - test_shell_copy_csv_options: COPY ... TO a CSV file with DuckDB's CSV
+#   options through the plan door, byte for byte the files `run_sql` writes.
+# - test_shell_copy_partitioned: COPY ... (PARTITION_BY ...) through the plan
+#   door: the trees `run_sql` writes, and the same refusals.
 # - test_statement: SQL text to plan bytes with no library: queries, COPY
 #   write targets, and every refusal with its step and text.
 #
@@ -1184,6 +1188,8 @@ mojo_library(
         "tests/test_output.mojo",
         "tests/test_script.mojo",
         "tests/test_shell.mojo",
+        "tests/test_shell_copy_csv_options.mojo",
+        "tests/test_shell_copy_partitioned.mojo",
         "tests/test_statement.mojo",
     ],
     visibility = ["PUBLIC"],
