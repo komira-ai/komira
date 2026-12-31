@@ -25,6 +25,7 @@ from std.testing import assert_equal, assert_false, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import GcpTokenSource, gcp_grpc_status_error
 from gcp_storage.storage import (
     WriteObjectResponse,
@@ -102,7 +103,7 @@ struct CountingTokenSource(GcpTokenSource, Movable, Deinitable):
     def __init__(out self):
         self._fetches = 0
 
-    def access_token(mut self) raises -> String:
+    def access_token[R: Runtime](mut self, mut reactor: Reactor[R.Sink]) raises -> String:
         self._fetches += 1
         return String("tok-") + String(self._fetches)
 
@@ -116,7 +117,7 @@ struct EmptyTokenSource(GcpTokenSource, Movable, Deinitable):
     def __init__(out self):
         pass
 
-    def access_token(mut self) raises -> String:
+    def access_token[R: Runtime](mut self, mut reactor: Reactor[R.Sink]) raises -> String:
         return String("")
 
 

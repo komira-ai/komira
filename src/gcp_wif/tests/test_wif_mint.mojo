@@ -29,6 +29,8 @@ from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from gcp_core import CachingTokenSource
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from retry import ManualClock
@@ -42,6 +44,7 @@ from gcp_wif import (
 
 
 comptime TIMEOUT_US: Int = 5_000_000
+comptime _RT = BlockingRuntime[NoopSink]
 comptime REGION = "us-east-1"
 comptime NOW_S: Int = 1_790_856_000  # 20261001T120000Z
 comptime AMZ_DATE = "20261001T120000Z"
@@ -413,9 +416,10 @@ def test_a_refused_leg1_never_dials_signjwt() raises:
 
 
 def _leg1_failure_message(var leg1: List[UInt8]) raises -> String:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var f = _fetcher(_armed(leg1^, _capture()))
     try:
-        _ = f.fetch(0)
+        _ = f.fetch[_RT](0, rt.reactor())
     except e:
         return String(e)
     raise Error("leg 1 did not fail")

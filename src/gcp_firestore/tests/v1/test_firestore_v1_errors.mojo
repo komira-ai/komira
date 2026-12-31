@@ -15,7 +15,9 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true, assert_false
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     CODE_ABORTED,
     CODE_ALREADY_EXISTS,
@@ -50,7 +52,9 @@ struct CountingTokenSource(GcpTokenSource, Movable, Deinitable):
     def __init__(out self, calls: ArcPointer[Int]):
         self.calls = calls
 
-    def access_token(mut self) raises -> String:
+    def access_token[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink]
+    ) raises -> String:
         self.calls[] += 1
         return String("token-") + String(self.calls[])
 
@@ -61,7 +65,9 @@ struct FailingTokenSource(GcpTokenSource, Movable, Deinitable):
     def __init__(out self):
         pass
 
-    def access_token(mut self) raises -> String:
+    def access_token[RT: Runtime](
+        mut self, mut reactor: Reactor[RT.Sink]
+    ) raises -> String:
         raise Error("no credential available")
 
 
