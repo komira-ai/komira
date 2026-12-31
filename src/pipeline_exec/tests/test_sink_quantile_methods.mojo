@@ -245,7 +245,8 @@ def _ungrouped(workers: Int) raises -> RecordBatch:
         sink.consume(m % workers, Morsel(_batch(start, end), m, m, 0))
         start = end
         m += 1
-    sink.combine(PipelineExecution(workers, 0))
+    var pipeline = PipelineExecution(workers, 0)
+    sink.combine(pipeline)
     sink.finalize()
     return sink.take_output()
 
@@ -265,7 +266,8 @@ def _fixed(workers: Int) raises -> RecordBatch:
         sink.consume(m % workers, Morsel(_batch(start, end), m, m, 0))
         start = end
         m += 1
-    sink.combine(PipelineExecution(workers, 0))
+    var pipeline = PipelineExecution(workers, 0)
+    sink.combine(pipeline)
     sink.finalize()
     return sink.take_output()
 
@@ -287,7 +289,8 @@ def _string(workers: Int) raises -> RecordBatch:
         sink.consume(m % workers, Morsel(_batch(start, end), m, m, 0))
         start = end
         m += 1
-    sink.combine(PipelineExecution(workers, 0))
+    var pipeline = PipelineExecution(workers, 0)
+    sink.combine(pipeline)
     sink.finalize()
     return sink.take_output()
 
