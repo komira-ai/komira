@@ -276,7 +276,11 @@ coverage is the package's own: `:coverage` (line and branch counts per file), `:
 repository paths), `:coverage[branches]` (one lcov file per test, the branch records from the compiler's IR) and, when
 `coverage_floor.txt` (`lines NN.NN`, and `branches NN.NN` when the package has branches) sits beside the BUCK file,
 `:coverage_floor`, which is a minimum: the build fails when the line or the branch coverage falls below its figure; above it, it passes and prints a hint to raise
-the floor (the pull request check builds it). `coverage.yml`, which runs after each merge, selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
+the floor (the pull request check builds it, and with it the package's `:coverage`, branch records included). In a package with no
+`coverage_floor.txt` nothing of the pull request check reads `:coverage`, so the check leaves it out, with each test's kcov run, -O0 compile
+and branch-count targets (`<stem>__cov`, `__cov_bin`, `__bc`, `__pgo`, `__profdata`, `__ir`, `__info`): the row of
+`unfloored_coverage_pattern` in rules.bzl EXCLUDED ([`../ci/README.md`](../ci/README.md#the-bxl-selector-affectedbxl)), as a `mojo_library`'s coverage
+is out of it (it exists only with `-c komira.coverage=true`). `coverage.yml`, which runs after each merge, selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
 counts the library's sources only, for lines and for branches (the tests' own sources are in the reports and left out); a `branch` line of the
 package's `coverage_held` is checked against those branch records. `conda_package` takes the adopted library as it takes a
 `mojo_library`, so the conda packages of the libraries that depend on it still name it. The mopm package's `.conda` is
