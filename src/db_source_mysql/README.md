@@ -61,7 +61,10 @@ the password sealed later is the session's value for both.
     LEVEL REPEATABLE READ` and `START TRANSACTION WITH CONSISTENT SNAPSHOT,
     READ ONLY`, learns a table's columns again and compares them with the binding's
     (`DATABASE_SCHEMA_CHANGED` otherwise; a query's own column definitions are
-    compared the same way), reads, runs `COMMIT` and `COM_QUIT`. Rows come as
+    compared the same way), reads, runs `COMMIT` and `COM_QUIT`. A table's
+    FLOAT column is selected as `CAST(<column> AS DOUBLE)`: the text resultset
+    writes a FLOAT rounded to 6 significant digits and a DOUBLE whole, so the
+    value read is the column's. Rows come as
     Arrow batches of `MYSQL_SCAN_BATCH_ROWS`. One open is one connection, one
     transaction and one split. A table scan reads only the projected columns,
     in the projection's order; a query scan reads the query as written and
@@ -89,14 +92,21 @@ the password sealed later is the session's value for both.
 - `mysql_column_from_information_schema` and `mysql_column_from_definition`
   are the type table: boolean (`tinyint(1)`, `bit(1)`), int8 to int64 and
   uint8 to uint64 (MEDIUMINT is 32 bits), float32, float64, decimal128(p, s)
-  with p up to 38, string, binary, date32, timestamp[us] (DATETIME),
-  timestamp[us, UTC] (TIMESTAMP) and int32 (YEAR), every column nullable. JSON,
+  with p up to 38, string, binary, date32, timestamp[us] (DATETIME, and
+  TIMESTAMP, whose value is the UTC time: the session's zone is UTC) and int32
+  (YEAR), every column nullable, as DuckDB's mysql extension types them. JSON,
   TIME, ENUM, SET, `bit(n)` above 1, a wider decimal, spatial and every other
-  type is `DATABASE_TYPE_UNSUPPORTED`, by name.
+  type is `DATABASE_TYPE_UNSUPPORTED`, by name, and so is a FLOAT in a query's
+  result, which MySQL sends rounded (the query can cast it to DOUBLE).
 - `MysqlRowReader` turns text rows into RecordBatches. A zero or incomplete
   date, or a BOOLEAN value that is not 0 or 1, is
   `DATABASE_VALUE_UNREPRESENTABLE`; a text that is not of its type's shape is
   `STORAGE_MALFORMED`; each names the column and the row.
+- `db_source_mysql_integration` (`integration/`, not in the package) reads
+  both kinds against the pinned MySQL server it starts, and holds the types
+  and values to the pinned DuckDB's mysql extension over the same tables. It
+  runs on the farm by `./buck2 test` of that target, never in the pull
+  request's check.
 - `mysql_scan_identity_corpus()` lists what makes two scans of a kind
   different, for core's identity audit.
 

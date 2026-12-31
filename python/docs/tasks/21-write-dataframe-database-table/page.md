@@ -26,5 +26,5 @@ written = totals.to_sql("totals", "postgresql://app:secret@db.example.com/app", 
 - [How do I append rows to an existing database table?](../88-append-rows-existing-database-table/page.md) (rank 88, partial)
 - [How do I copy a table from one database to another?](../87-copy-table-database-another/page.md) (rank 87, partial)
 - [How do I export a table to a SQLite or DuckDB file?](../92-export-table-sqlite-duckdb-file/page.md) (rank 92, partial)
-- [How do I load a database query result into a DataFrame?](../20-load-database-query-result-dataframe/page.md) (rank 20, partial)
+- [How do I load a database query result into a DataFrame?](../20-load-database-query-result-dataframe/page.md) (rank 20, works)
 - [How do I write a table to a CSV file?](../11-write-table-csv-file/page.md) (rank 11)
