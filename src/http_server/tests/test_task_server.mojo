@@ -19,11 +19,13 @@
 # =============================================================================
 
 from std.builtin.swap import swap
+from std.ffi import external_call
 from std.memory import (
     ArcPointer,
     OwnedPointer,
 )
 from std.memory.alloc import unsafe_alloc
+from std.sys.info import CompilationTarget
 from std.testing import (
     assert_equal,
     assert_false,
@@ -289,6 +291,21 @@ def _recv_bytes_to_end(fd: Int32) raises -> List[UInt8]:
             out.append(buf[i])
 
 
+def _assert_big_answer(got: List[UInt8]) raises:
+    """`got` is the whole answer to "/big" with `connection: close`, in
+    order."""
+    var head = String("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: ")
+    head += String(_BIG) + "\r\n\r\n"
+    assert_equal(len(got), head.byte_length() + _BIG)
+    var got_head = List[UInt8]()
+    for i in range(head.byte_length()):
+        got_head.append(got[i])
+    assert_equal(_text(got_head), head)
+    for i in range(_BIG):
+        if Int(got[head.byte_length() + i]) != i % 251:
+            assert_equal(Int(got[head.byte_length() + i]), i % 251, "body byte " + String(i))
+
+
 def _connect(port: UInt16) raises -> OwnedFd:
     var fd = OwnedFd(socket_tcp_nonblocking())
     var addr = sockaddr_in_bytes(inet_loopback_be(), port)
@@ -301,6 +318,34 @@ def _take(mut end: OwnedFd) -> OwnedFd:
     var fd = OwnedFd(Int32(-1))
     swap(fd, end)
     return fd^
+
+
+def _is_nonblocking(fd: Int32) raises -> Bool:
+    """Whether `fd`'s status flags hold `O_NONBLOCK` (0x4 on macOS, 0x800 on
+    Linux), read with `fcntl(fd, F_GETFL)`, which takes no third argument."""
+    var flags = external_call["fcntl", Int32](fd, Int32(3))  # F_GETFL
+    assert_true(flags >= Int32(0), "fcntl(F_GETFL) must not fail")
+    var nonblock = Int32(0x800)
+    comptime if CompilationTarget.is_macos():
+        nonblock = Int32(0x4)
+    return (flags & nonblock) != Int32(0)
+
+
+def _drain_ready(fd: Int32, mut out: List[UInt8]) raises -> Int:
+    """Append to `out` what the non-blocking `fd` holds now, until a read
+    would block or the peer has closed; the bytes read."""
+    var buf = List[UInt8](length=65536, fill=UInt8(0))
+    var total = 0
+    while True:
+        var r = try_io_read(fd, Span(buf))
+        if r.is_would_block():
+            return total
+        assert_true(r.is_ready(), "the read must not fail")
+        if r.value() == 0:
+            return total
+        for i in range(Int(r.value())):
+            out.append(buf[i])
+        total += Int(r.value())
 
 
 # -----------------------------------------------------------------------------
@@ -458,17 +503,7 @@ def test_answer_larger_than_the_socket_buffer_parks_until_the_peer_reads() raise
         cpu_pause()
     assert_false(task.is_finished())
 
-    var head = String("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: ")
-    head += String(_BIG) + "\r\n\r\n"
-    var got = _recv_bytes_to_end(pair.second.raw())
-    assert_equal(len(got), head.byte_length() + _BIG)
-    var got_head = List[UInt8]()
-    for i in range(head.byte_length()):
-        got_head.append(got[i])
-    assert_equal(_text(got_head), head)
-    for i in range(_BIG):
-        if Int(got[head.byte_length() + i]) != i % 251:
-            assert_equal(Int(got[head.byte_length() + i]), i % 251, "body byte " + String(i))
+    _assert_big_answer(_recv_bytes_to_end(pair.second.raw()))
     assert_equal(_join(task^).requests(), 1)
     _ = pair^
     _ = rt^
@@ -708,6 +743,34 @@ def test_spent_budget_makes_each_operation_yield() raises:
     _ = pair^
 
 
+def test_connection_on_a_blocking_socket_parks_a_full_write_and_resumes_it() raises:
+    """A connection is handed a socket that blocks (a socket pair is made
+    blocking) and makes it non-blocking: an answer larger than the socket's
+    buffer fills it and the step parks on the write, where a send to a
+    blocking socket would hold the thread until the peer reads (macOS's
+    send(2) does not take MSG_DONTWAIT as a reason not to wait for room).
+    Each step after the peer reads writes more, and the whole answer
+    arrives in order before the task finishes."""
+    var reactor = SharedReactor(max_registrations=2)
+    var pair = unix_socketpair()
+    var raw = pair.first.raw()
+    assert_false(_is_nonblocking(raw))
+    var task = _by_hand(reactor, pair.first, _config())
+    assert_true(_is_nonblocking(raw), "the connection's socket must not block")
+    set_nonblocking(pair.second.raw())
+    _send(pair.second.raw(), _get("/big", "connection: close\r\n"))
+    var got = List[UInt8]()
+    var parks = 0
+    while _run_by_hand(task) == TASK_STEP_PARKED:
+        parks += 1
+        # Parked on a full buffer: the peer always finds bytes to read.
+        assert_true(_drain_ready(pair.second.raw(), got) > 0, "a parked write left nothing to read")
+    assert_true(parks > 0, "the answer is larger than the socket's buffer")
+    got.extend(_recv_bytes_to_end(pair.second.raw()))
+    _assert_big_answer(got)
+    _ = pair^
+
+
 def test_connection_past_the_registration_limit_is_refused() raises:
     """With the reactor's table full, making a connection raises with
     `RegistrationLimitError`'s message, and its socket is closed."""
@@ -735,6 +798,8 @@ def main() raises:
     test_each_accepted_connection_is_served_by_its_own_task()
     print("test_connection_resumes_on_another_worker_while_its_worker_is_held")
     test_connection_resumes_on_another_worker_while_its_worker_is_held()
+    print("test_connection_on_a_blocking_socket_parks_a_full_write_and_resumes_it")
+    test_connection_on_a_blocking_socket_parks_a_full_write_and_resumes_it()
     print("test_answer_larger_than_the_socket_buffer_parks_until_the_peer_reads")
     test_answer_larger_than_the_socket_buffer_parks_until_the_peer_reads()
     print("test_acceptor_takes_at_most_a_batch_and_leaves_the_rest_queued")
