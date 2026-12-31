@@ -88,7 +88,7 @@ comptime IMP_URL = (
 )
 comptime TOKEN_FILE = "/var/run/ci/oidc-token"
 comptime OIDC = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJjaSJ9.OIDC-FAKE"
-comptime SA = "signer@example-project.iam.gserviceaccount.com"
+comptime SA = "signer@demo-project.example"
 comptime JWT_AUD = "https://ingest.example.com"
 comptime FEDERATED = "ya29.FEDERATED-FAKE"
 comptime IMPERSONATED = "ya29.IMPERSONATED-FAKE"
