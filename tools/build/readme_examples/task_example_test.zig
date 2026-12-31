@@ -303,9 +303,60 @@ test "the command refuses its usage, a file it cannot read, a compile file with 
     const staged = try tmp.dir.readFileAlloc(a, "w/p/src/d/1-a/example.mojo", 1 << 16);
     try t.expectEqualStrings("def main():\n    print(1)\n", staged);
 
+    // A run file with no word in it, refused before anything compiles.
+    try tmp.dir.writeFile(.{ .sub_path = "blank.cmd", .data = "\n\n" });
+    const blank_head = [_][]const u8{ "tool", "run-task-example", "--tree", "tree", "--display", "src/d", "--run", "blank.cmd", "--work", "w2", "--out", "o.pass", "--task", "1-a", "--compile", "nosep.cmd" };
+    const blank = cli.run(a, tmp.dir, &blank_head);
+    try t.expectEqual(@as(u8, 2), blank.code);
+    try t.expectEqualStrings("readme-examples: blank.cmd is empty: it is the gate's command\n", blank.stdout);
+    try t.expectError(error.FileNotFound, tmp.dir.access("w2", .{}));
+
+    // A run file it cannot read.
+    const no_run = cli.run(a, tmp.dir, &.{ "tool", "run-task-example", "--tree", "tree", "--display", "src/d", "--run", "gone.cmd", "--work", "w", "--out", "o.pass", "--task", "1-a", "--compile", "nosep.cmd" });
+    try t.expectEqual(@as(u8, 2), no_run.code);
+    try t.expectEqualStrings("readme-examples: cannot read gone.cmd: FileNotFound\n", no_run.stdout);
+
     try tmp.dir.writeFile(.{ .sub_path = "absent.cmd", .data = "no_such_compiler/wrap\n--\nbuild\n" });
     const absent = cli.run(a, tmp.dir, try std.mem.concat(a, []const u8, &.{ &head, &.{ "--compile", "absent.cmd" } }));
     try t.expectEqual(@as(u8, 2), absent.code);
     try t.expectEqualStrings("readme-examples: cannot run no_such_compiler/wrap: FileNotFound\n", absent.stdout);
     try t.expectError(error.FileNotFound, tmp.dir.access("o.pass", .{}));
+}
+
+test "finish writes the pass marker on a pass, and prints the detail and the line on a refusal, exit 1" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "finish");
+    defer tmp.done();
+
+    const passed = te.finish(a, tmp.dir, "a.pass", null, null);
+    try t.expectEqual(@as(u8, 0), passed.code);
+    try t.expectEqualStrings("", passed.stdout);
+    try t.expectEqualStrings("PASS\n", try tmp.dir.readFileAlloc(a, "a.pass", 1 << 10));
+
+    const expected = te.finish(a, tmp.dir, "b.pass", "d/x: exited 3", .{ .line = "d/x: exited 3", .detail = "log\n" });
+    try t.expectEqual(@as(u8, 0), expected.code);
+    try t.expectEqualStrings("PASS (failed as expected: d/x: exited 3)\n", try tmp.dir.readFileAlloc(a, "b.pass", 1 << 10));
+
+    // A detail that ends its last line gets no blank line before the verdict;
+    // one that does not gets its line ended.
+    const ended = te.finish(a, tmp.dir, "c.pass", null, .{ .line = "d/x: exited 3", .detail = "log\n" });
+    try t.expectEqual(@as(u8, 1), ended.code);
+    try t.expectEqualStrings("log\nd/x: exited 3\n", ended.stdout);
+    const open_line = te.finish(a, tmp.dir, "c.pass", null, .{ .line = "d/x: exited 3", .detail = "log" });
+    try t.expectEqualStrings("log\nd/x: exited 3\n", open_line.stdout);
+    const bare = te.finish(a, tmp.dir, "c.pass", null, .{ .line = "d/x: exited 3", .detail = "" });
+    try t.expectEqualStrings("d/x: exited 3\n", bare.stdout);
+    try t.expectError(error.FileNotFound, tmp.dir.access("c.pass", .{}));
+
+    // An expected failure that does not come is a refusal too.
+    const missed = te.finish(a, tmp.dir, "c.pass", "d/x: exited 3", null);
+    try t.expectEqual(@as(u8, 1), missed.code);
+    try t.expectEqualStrings("run-task-example: was expected to fail with \"d/x: exited 3\", and it passed\n", missed.stdout);
+
+    // A marker it cannot write.
+    const unwritable = te.finish(a, tmp.dir, "no/such/dir/d.pass", null, null);
+    try t.expectEqual(@as(u8, 2), unwritable.code);
+    try t.expectEqualStrings("readme-examples: cannot write no/such/dir/d.pass: FileNotFound\n", unwritable.stdout);
 }

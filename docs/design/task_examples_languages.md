@@ -665,7 +665,7 @@ may share a fence word; no two rows share a tree.
 
   A row gets its tree in the same pull request that adds the tree's BUCK file. For a Mojo
   tree, that BUCK file's `mojo_task_examples` names the Mojo package its examples import, and its
-  analysis fails when that package is not one of `release/readme_e2e/packages.bzl`, so no Mojo tab
+  loading fails when that package is not one of `release/readme_e2e/packages.bzl`, so no Mojo tab
   shows an example for a library a reader cannot install. The site draws tabs only from the trees
   the profile table names, so a folder outside them is never shown.
 - **Why each tree runs its own check, not one check over all of them:** the Python tree's files
@@ -777,7 +777,7 @@ Every row has a negative case that must go red and name the line or the entry.
 | Catalogue: status | an entry whose word disagrees with its forms | `status` `works` with every form `partial`; every form `not-shown` or `no-tab` on a non-gap entry |
 | Tree against catalogue | a tab with no tested example, or a tested example the catalogue hides | `typescript` `works` with no folder, the catalogue the only file changed; a folder with `typescript` `not-shown`, or with `sql` `no-tab`; a `no-tab` with no reason; `mojo` `works` with no folder under `src/komira/docs/tasks` |
 | Probes per form | a probe rule that reads the wrong status | a Python `partial` folder with probes whose entry is `works` through TypeScript passes; a probe in a `works` form is refused |
-| Mojo tree's library | a Mojo tab for a library a reader cannot install | a `mojo_task_examples` naming a package that is not in `release/readme_e2e/packages.bzl` fails analysis |
+| Mojo tree's library | a Mojo tab for a library a reader cannot install | a `mojo_task_examples` naming a package that is not in `release/readme_e2e/packages.bzl` fails loading |
 | TypeScript run | changed output, a throw, a type error, a probe that passes, fails another way or fails on a syntax error | the six `refuses_*` targets |
 | Mojo run | changed output, a raise, a compile error, a probe that passes, fails another way or does not compile | the six `refuses_*` targets, for each Mojo form |
 | SQL run | changed output, a failing statement, a probe that passes or fails another way | the four `refuses_*` targets |

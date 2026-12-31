@@ -323,7 +323,7 @@ fn refused(a: Allocator, comptime f: []const u8, args: anytype) Outcome {
 
 /// The end of a run: on a pass, `out` written; on a refusal, the detail and
 /// the line printed, exit 1.
-fn finish(a: Allocator, dir: std.fs.Dir, out: []const u8, expected: ?[]const u8, verdict: ?Verdict) Outcome {
+pub fn finish(a: Allocator, dir: std.fs.Dir, out: []const u8, expected: ?[]const u8, verdict: ?Verdict) Outcome {
     const decision = decide(a, expected, if (verdict) |v| v.line else null) catch return refused(a, "out of memory", .{});
     switch (decision) {
         .pass => |text| {
@@ -367,6 +367,8 @@ pub fn command(a: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome 
     const want = dir.readFileAlloc(a, held_path, 1 << 24) catch |e| return refused(a, "cannot read {s}: {s}", .{ held_path, @errorName(e) });
     const compile_text = dir.readFileAlloc(a, f.compile, 1 << 24) catch |e| return refused(a, "cannot read {s}: {s}", .{ f.compile, @errorName(e) });
     const run_text = dir.readFileAlloc(a, f.run, 1 << 24) catch |e| return refused(a, "cannot read {s}: {s}", .{ f.run, @errorName(e) });
+    const run_words = words(a, run_text) catch return refused(a, "out of memory", .{});
+    if (run_words.len == 0) return refused(a, "{s} is empty: it is the gate's command", .{f.run});
     const display = std.fmt.allocPrint(a, "{s}/{s}", .{ f.display, f.task }) catch return refused(a, "out of memory", .{});
 
     // The program at its path in the repository, below the source root.
@@ -400,18 +402,22 @@ pub fn command(a: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome 
     }
 
     // The run, through the gate, from an empty folder.
-    const run_words = words(a, run_text) catch return refused(a, "out of memory", .{});
     const marker = p.join(a, &.{ f.work, "gate.passed" });
     const stdout_file = p.join(a, &.{ f.work, "stdout.txt" });
     const label = std.fmt.allocPrint(a, "{s}/{s}", .{ display, file }) catch return refused(a, "out of memory", .{});
     const run_argv = runArgv(a, run_words, label, exe, marker, stdout_file, f.lib_dirs) catch return refused(a, "out of memory", .{});
-    if (run_argv.len == 0) return refused(a, "{s} is empty: it is the gate's command", .{f.run});
     const ran = std.process.Child.run(.{ .allocator = a, .argv = run_argv, .cwd_dir = dir, .max_output_bytes = 1 << 26 }) catch |e| {
         return refused(a, "cannot run {s}: {s}", .{ run_argv[0], @errorName(e) });
     };
-    const printed = dir.readFileAlloc(a, stdout_file, 1 << 26) catch "";
+    const code = exitCode(ran.term);
+    const printed = dir.readFileAlloc(a, stdout_file, 1 << 26) catch |e| switch (e) {
+        // A gate that failed before the program ran writes no stdout file;
+        // its exit status names the failure.
+        error.FileNotFound => if (code == 0) return refused(a, "the gate exited 0 and wrote no {s}", .{stdout_file}) else "",
+        else => return refused(a, "cannot read {s}: {s}", .{ stdout_file, @errorName(e) }),
+    };
     const log = std.mem.concat(a, u8, &.{ ran.stdout, ran.stderr }) catch return refused(a, "out of memory", .{});
-    const run = Run{ .code = exitCode(ran.term), .stdout = printed, .log = log };
+    const run = Run{ .code = code, .stdout = printed, .log = log };
     const found = if (f.probe) |n|
         (probeVerdict(a, display, n, run, probeWant(want)) catch return refused(a, "out of memory", .{}))
     else
