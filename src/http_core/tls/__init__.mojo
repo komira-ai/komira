@@ -17,7 +17,8 @@
 #   - `server_cert_chain` — the chain a server presented, leaf first (DER),
 #                           as it sent it
 #   - `UnverifiedChainProbe` — a client handshake that verifies nothing and
-#                              sends nothing, run only to read that chain
+#                              sends no application data, run only to read
+#                              that chain
 #   - `PeerKeyUpdate` / `KeyUpdateCounts` — TLS 1.3 key update values
 #   - `TLS_OUTCOME_*` — 3-state handshake/IO result enum
 #   - `CONN_STATE_TLS_*` — L0 state-machine variants (extends transport)

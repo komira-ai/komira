@@ -21,8 +21,7 @@
  *
  *   >= 0  the length; the list was written to `out` when `out_cap` is at
  *         least that, and nothing was written otherwise. 0 when s2n holds no
- *         certificate of the peer (none received yet, or a resumed
- *         handshake, which sends none).
+ *         certificate of the peer.
  *   -1    `conn` is NULL, or a certificate could not be encoded.
  *   -2    `conn` is a server-mode connection.
  *

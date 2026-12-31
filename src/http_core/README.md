@@ -21,7 +21,7 @@ other). The package root exports nothing; import the submodules:
   on while open connections keep theirs; `client_cert_chain` is the chain a
   client presented. `server_cert_chain` is the chain a server presented, as
   it sent it, and `UnverifiedChainProbe` a client handshake that verifies
-  nothing and sends nothing, run only to read that chain.
+  nothing and sends no application data, run only to read that chain.
 - `http_core.transport`: the `IoStream` and `Connector` traits, plain
   TCP on `async_rt`'s reactor, a scripted in-memory stream for tests,
   stream parking, gRPC trailer (with optional `grpc-status-details-bin`)
@@ -418,7 +418,8 @@ def main() raises:
 
 `server_cert_chain(conn)` is the chain the server of a client-mode connection
 sent, leaf first, each certificate as DER, in the order the server sent it.
-Read it once `handshake()` has returned DONE; nothing need have been sent.
+Read it once `handshake()` has returned DONE; no application data need have
+been sent.
 Before that it raises `SERVER_CERT_CHAIN_BEFORE_HANDSHAKE` (a handshake that
 failed never returns DONE), and on a server-mode connection
 `SERVER_CERT_CHAIN_SERVER_MODE`. On a connection that verifies it is the chain
@@ -499,7 +500,7 @@ def main() raises:
     var root_pem = pem("root_ca.pem")
     var pin = sha256(Span(pem_decode(root_pem.as_bytes(), "CERTIFICATE")))
 
-    # 1. Probe: verify nothing, send nothing, read the chain.
+    # 1. Probe: verify nothing, send no application data, read the chain.
     var fds = loopback_pair()
     var server = TlsConnection(server_config)
     server.bind_fd(fds[0])

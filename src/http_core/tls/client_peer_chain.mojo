@@ -10,7 +10,7 @@
 # is not in it).
 #
 # `UnverifiedChainProbe` is a client-mode connection that verifies nothing
-# and can send nothing: it runs a handshake only so that its caller can read
+# and can send no application data: it runs a handshake only so that its caller can read
 # the chain and close. A caller that pins a CA by hash and does not trust it
 # yet probes, checks the hash of the certificate the chain ends in, and then
 # opens a new connection that trusts that CA (`TlsConfig.add_trust_pem`) and
@@ -95,8 +95,8 @@ def server_cert_chain(conn: TlsConnection) raises -> List[List[UInt8]]:
     """The certificates the server of the client-mode `conn` sent, leaf
     first, each as DER, in the order it sent them.
 
-    Read it once `handshake()` has returned DONE; nothing need have been
-    sent. On a connection that verifies, these are the certificates it
+    Read it once `handshake()` has returned DONE; no application data need
+    have been sent. On a connection that verifies, these are the certificates it
     verified, as the server sent them (a root of the trust store the server
     did not send is not among them).
 
@@ -113,8 +113,8 @@ def server_cert_chain(conn: TlsConnection) raises -> List[List[UInt8]]:
 
 
 struct UnverifiedChainProbe(Movable, Deinitable):
-    """A client-mode TLS connection that verifies nothing and can send
-    nothing: its handshake is run only to read the chain the server
+    """A client-mode TLS connection that verifies nothing and can send no
+    application data: its handshake is run only to read the chain the server
     presents (`server_cert_chain`).
 
     It checks no certificate and no host name, so the chain it reads is
@@ -126,7 +126,7 @@ struct UnverifiedChainProbe(Movable, Deinitable):
     Use it as a `TlsConnection`: `set_server_name` (optional), `bind_fd` with
     a connected socket the caller owns and closes, then `handshake()` until
     DONE or ERROR, parking on the BLOCKED outcomes. Dropping it frees the
-    connection and sends nothing.
+    connection and sends no alert.
     """
 
     var _conn: TlsConnection
