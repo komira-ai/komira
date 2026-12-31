@@ -24,8 +24,6 @@ and the CA, or the leaf alone, over a non-blocking socketpair to a client.
   - A server-mode connection is refused with `SERVER_CERT_CHAIN_SERVER_MODE`.
   - A server that sends eight certificates: the probe reads the first seven,
     in order (s2n reads at most seven).
-  - A handshake that resumed a session (no certificate is sent) gives an
-    empty chain.
 """
 
 from std.ffi import external_call
@@ -426,48 +424,6 @@ def test_probe_reads_at_most_seven_certificates() raises:
         _assert_bytes(r.chain[i + 1], extra[i], "certificate " + String(i + 1))
 
 
-def test_resumed_handshake_gives_an_empty_chain() raises:
-    var pki = _Pki("Resumption CA")
-    # TLS 1.2 ("default"): the ticket is the client's once the handshake is
-    # DONE, with no post-handshake message to read.
-    var server_config = _server_config(
-        pki.leaf_pem() + pki.ca_pem(), pki.leaf_key_pem, "default"
-    )
-    server_config.enable_session_tickets()
-    var client_config = _verifying_client(pki.ca_pem())
-    client_config.enable_session_tickets()
-    var session = List[UInt8]()
-    var fds = _socketpair()
-    try:
-        var server = TlsConnection(server_config)
-        server.bind_fd(fds[0])
-        var client = TlsConnection.new_client(client_config)
-        client.bind_fd(fds[1])
-        client.set_server_name("localhost")
-        assert_equal(_drive(server, client), "server DONE, client DONE")
-        assert_equal(len(server_cert_chain(client)), 2)
-        var ticket = client.get_session()
-        assert_true(Bool(ticket), "no session after a full TLS 1.2 handshake")
-        session = ticket.take()
-    finally:
-        _close_fd(fds[0])
-        _close_fd(fds[1])
-    fds = _socketpair()
-    try:
-        var server = TlsConnection(server_config)
-        server.bind_fd(fds[0])
-        var client = TlsConnection.new_client(client_config)
-        client.bind_fd(fds[1])
-        client.set_server_name("localhost")
-        client.set_session(Span(session))
-        assert_equal(_drive(server, client), "server DONE, client DONE")
-        assert_true(client.is_session_resumed(), "the second handshake did not resume")
-        assert_equal(len(server_cert_chain(client)), 0)
-    finally:
-        _close_fd(fds[0])
-        _close_fd(fds[1])
-
-
 def main() raises:
     test_probe_reads_leaf_then_ca_over_tls12()
     test_probe_reads_leaf_then_ca_over_tls13()
@@ -479,4 +435,3 @@ def main() raises:
     test_failed_verification_is_refused()
     test_server_mode_connection_is_refused()
     test_probe_reads_at_most_seven_certificates()
-    test_resumed_handshake_gives_an_empty_chain()

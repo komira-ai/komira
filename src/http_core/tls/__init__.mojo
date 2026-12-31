@@ -14,6 +14,10 @@
 #   - `ServerTls`     — a server's TLS: optional client certificate from a CA
 #                       file, certificate and key swapped without a restart
 #   - `client_cert_chain` — the chain a client presented, leaf first (DER)
+#   - `server_cert_chain` — the chain a server presented, leaf first (DER),
+#                           as it sent it
+#   - `UnverifiedChainProbe` — a client handshake that verifies nothing and
+#                              sends nothing, run only to read that chain
 #   - `PeerKeyUpdate` / `KeyUpdateCounts` — TLS 1.3 key update values
 #   - `TLS_OUTCOME_*` — 3-state handshake/IO result enum
 #   - `CONN_STATE_TLS_*` — L0 state-machine variants (extends transport)
@@ -25,6 +29,12 @@
 # callers never touch it directly.
 # =============================================================================
 
+from .client_peer_chain import (
+    SERVER_CERT_CHAIN_BEFORE_HANDSHAKE,
+    SERVER_CERT_CHAIN_SERVER_MODE,
+    UnverifiedChainProbe,
+    server_cert_chain,
+)
 from .conn import (
     CONN_STATE_CLOSED,
     CONN_STATE_READING,
