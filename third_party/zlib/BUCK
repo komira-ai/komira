@@ -1,26 +1,162 @@
-load("@komira//tools/build/mojo:archive.bzl", "archive_files")
+load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS", "third_party_archive", "third_party_upstream")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+load("@buildrules//rules/native:defs.bzl", "native_library")
+load("@komira//tools/build/mojo:archive.bzl", "archive_files")
 load("@komira//tools/build/mojo:download.bzl", "pinned_file")
+load("@komira//tools/build/native:defs.bzl", "checked_cxx_library", "prefix_header", "prefixed_archive_check")
 
-# The zlib 1.3.1 release, zlib License (LICENSE in the archive). Test data
-# only: nothing here is built or linked (//src/zlib opens the system
-# libz at run time). Nothing of it is committed here: the archive is fetched at
-# build time and checked against its sha256.
-#
-# Test data of //src/zlib (tests/test_zlib_into.mojo):
+# The zlib 1.3.1 release, zlib License (LICENSE in the archive). Nothing of it
+# is committed here: the archive is fetched at build time, checked against its
+# sha256, and the files below extracted from it. //src/zlib links the library
+# built here, so no program opens a libz at run time. The archive itself is
+# also test data (below), so it is visible to its tests.
+pinned_file(
+    visibility = ["PUBLIC"],
+    **third_party_archive("third_party/zlib")
+)
+
+# The deflate and inflate library: the stream API (deflate.c, inflate.c and
+# their tables and Huffman coding), the one-call compress and uncompress, the
+# callback inflate (infback.c) and the checksums. The gz* file functions
+# (gzlib.c, gzread.c, gzwrite.c, gzclose.c), which read and write files
+# through stdio and file descriptors, are left out.
+_SRCS = [
+    "adler32.c",
+    "compress.c",
+    "crc32.c",
+    "deflate.c",
+    "infback.c",
+    "inffast.c",
+    "inflate.c",
+    "inftrees.c",
+    "trees.c",
+    "uncompr.c",
+    "zutil.c",
+]
+
+# The headers the sources include, by name from their own directory
+# (zutil.c includes gzguts.h for the gz* functions' error text, though none of
+# those functions is built).
+_PRIVATE_HEADERS = [
+    "crc32.h",
+    "deflate.h",
+    "gzguts.h",
+    "inffast.h",
+    "inffixed.h",
+    "inflate.h",
+    "inftrees.h",
+    "trees.h",
+    "zconf.h",
+    "zlib.h",
+    "zutil.h",
+]
+
+archive_files(
+    name = "src",
+    exec_compatible_with = LINUX_X86_64,
+    archive = ":zlib-1.3.1.tar.gz",
+    one_tree = True,
+    files = ["LICENSE"] + _SRCS + _PRIVATE_HEADERS,
+    strip_prefix = "zlib-1.3.1",
+    visibility = ["PUBLIC"],
+)
+
+# Every argument of the zlib compile but the prefix (below): the library,
+# static, with its C API <zlib.h>. The sources include each other's headers
+# by name from their own directory, found at their real paths in :src
+# (one_tree, raw_headers). Z_PREFIX is not defined: zconf.h's own renaming
+# (z_deflate, ...) covers the public API only, and the prefix below renames
+# every global name.
+_ZLIB = dict(
+    srcs = [":src[{}]".format(s) for s in _SRCS],
+    raw_headers = [":src[{}]".format(h) for h in _PRIVATE_HEADERS],
+    compiler_flags = [
+        "-O2",
+        "-DNDEBUG",
+    ],
+    exported_headers = {
+        "zconf.h": ":src[zconf.h]",
+        "zlib.h": ":src[zlib.h]",
+    },
+    header_namespace = "",
+)
+
+# zlib with upstream's names. Nothing links it: its archive's symbol table is
+# the list of names :prefix_symbols renames.
+cxx_library(
+    name = "zlib_unprefixed",
+    **_ZLIB
+)
+
+# Every global symbol renamed komira_zlib_*: X becomes komira_zlib_X
+# (deflate is komira_zlib_deflate, zlibVersion komira_zlib_zlibVersion,
+# the internal _tr_init komira_zlib__tr_init). zlib's names have no common
+# prefix of their own to replace, so the header is aws-lc's style (a
+# `#define X komira_zlib_X` per name), whose include guard is aws-lc's: a C
+# file that took both libraries' prefix headers would rename only the first
+# library's names, and its link would fail on the other's. An unprefixed
+# exported deflate or inflate would interpose on, or be interposed by,
+# another zlib in the same process: Mojo's runtime loads libLLVMSupport,
+# which exports a zlib of its own, and a Python process holds one.
+prefix_header(
+    name = "prefix_symbols",
+    archive = ":zlib_unprefixed[static-pic]",
+    exec_compatible_with = LINUX_X86_64,
+    header = "zlib_prefix_symbols.h",
+    min_symbols = 70,
+    prefix = "komira_zlib",
+    style = "boringssl",
+)
+
+cxx_library(
+    name = "zlib_prefixed",
+    exported_preprocessor_flags = ["-include", "$(location :prefix_symbols)"],
+    **_ZLIB
+)
+
+# Every symbol :zlib_prefixed defines is komira_zlib_*, and it references
+# none of the library's unprefixed names.
+prefixed_archive_check(
+    name = "zlib_symbols",
+    archive = ":zlib_prefixed[static-pic]",
+    exec_compatible_with = LINUX_X86_64,
+    min_defined = 70,
+    original_names = [":prefix_symbols[symbols]"],
+    prefix = THIRD_PARTY_OWNERS["third_party/zlib"].prefix,
+)
+
+# zlib as its users take it: the C API is komira_zlib_deflate,
+# komira_zlib_inflate, ... (C callers that include <zlib.h> get the renamed
+# names), and :zlib_symbols gates every build holding it.
+checked_cxx_library(
+    name = "zlib",
+    checks = [":zlib_symbols"],
+    lib = ":zlib_prefixed",
+    visibility = ["PUBLIC"],
+)
+
+# zlib as buildrules' native_library builds it, for the mopm package zlib
+# (`natives = {"libkomira_zlib.a": ...}`): `libkomira_zlib.a`, the same
+# sources, flags and renaming as :zlib above, for linux and macOS alike (the
+# sources are C only). :zlib is what the adopted label's `c_deps` names.
+native_library(
+    name = "zlib_native",
+    upstream = third_party_upstream("third_party/zlib", "zlib-1.3.1", ["LICENSE"] + _SRCS + _PRIVATE_HEADERS),
+    srcs = _SRCS,
+    includes = ["."],
+    exported_includes = ["."],
+    cflags = ["-DNDEBUG"],
+    prefix = {"name": "komira_zlib", "min": 70},
+    soname = "libkomira_zlib.a",
+)
+
+# Test data of //src/zlib (tests/test_zlib_into.mojo, tests/test_zlib_stream.mojo)
+# and of //tools/build/examples/static:zlib:
 #   zlib-1.3.1.tar.gz - the release tarball itself, a gzip stream upstream
 #                       produced: the known-answer vector for gzip inflate;
 #   :files            - members of the same tarball, extracted by the build's
 #                       busybox tar rather than by the code under test, which
 #                       the inflated tar's members must equal byte for byte.
-pinned_file(
-    name = "zlib-1.3.1.tar.gz",
-    url = "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
-    sha256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
-    size_bytes = 1512791,
-    visibility = ["PUBLIC"],
-)
-
 archive_files(
     name = "files",
     exec_compatible_with = LINUX_X86_64,

@@ -68,6 +68,7 @@ THIRD_PARTY_C_LIBRARIES = [
     "//third_party/sha1collisiondetection:sha1dc",
     "//third_party/snappy:snappy",
     "//third_party/sqlite:sqlite3",
+    "//third_party/zlib:zlib",
     "//third_party/zstd:zstd",
 ]
 
@@ -104,6 +105,7 @@ THIRD_PARTY_OWNERS = {
     "third_party/sha1collisiondetection": struct(owner = None, prefix = ""),
     "third_party/snappy": struct(owner = "//src/compression:compression", prefix = "komira_snappy_"),
     "third_party/sqlite": struct(owner = "//src/db_sqlite:db_sqlite", prefix = "komira_sqlite3_"),
+    "third_party/zlib": struct(owner = "//src/zlib:zlib", prefix = "komira_zlib_"),
     "third_party/zstd": struct(owner = "//src/compression:compression", prefix = "komira_zstd_"),
 }
 
@@ -175,6 +177,15 @@ THIRD_PARTY_PINS = {
         url = "https://www.sqlite.org/2026/sqlite-autoconf-3530400.tar.gz",
         sha256 = "0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c",
         size = 3283177,
+        built_in = [],
+    ),
+    "third_party/zlib": struct(
+        name = "zlib",
+        version = "1.3.1",
+        archive = "zlib-1.3.1.tar.gz",
+        url = "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
+        sha256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
+        size = 1512791,
         built_in = [],
     ),
     "third_party/zstd": struct(
