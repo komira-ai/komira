@@ -54,15 +54,23 @@ connector, which answers from a script and records what was written.
 
 One wake through a registry holding the FCM provider. The `apns` credential
 is DEAD because no provider serves it. The provider sends on the per-core
-reactor its caller gives it (`host_reactor()`, hidden here, builds one on the
-host's backend):
+reactor its caller gives it (`host_reactor()`, defined in the example,
+builds one on the host's backend):
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_true
 from std.sys.info import CompilationTarget
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from std.memory import ArcPointer
+from gcp_core import StaticTokenSource
+from gcp_fcm import FcmClient
+from http_client import HttpClient
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+from push_fcm import FcmProvider
+from push_provider import DeliveryOutcome, DeviceCredential, DeviceTransport, ProviderRegistry
+
 
 def host_reactor() raises -> Reactor[NoopSink]:
     comptime if CompilationTarget.is_macos():
@@ -78,50 +86,43 @@ def answer(status_line: String, body: String) -> List[UInt8]:
     var out = List[UInt8]()
     out.extend(Span(text.as_bytes()))
     return out^
--->
-```mojo
-from std.memory import ArcPointer
-from gcp_core import StaticTokenSource
-from gcp_fcm import FcmClient
-from http_client import HttpClient
-from http_core.transport.scripted import ScriptedConnector, ScriptedStream
-from push_fcm import FcmProvider
-from push_provider import DeliveryOutcome, DeviceCredential, DeviceTransport, ProviderRegistry
 
-var written = ArcPointer[List[UInt8]](List[UInt8]())
-var stream = ScriptedStream.from_read_script_with_capture(
-    answer("200 OK", '{"name":"projects/demo-project/messages/0:7"}'), written
-)
-var provider = FcmProvider[ScriptedConnector, StaticTokenSource, BlockingRuntime[NoopSink]](
-    FcmClient[ScriptedConnector, StaticTokenSource](
-        HttpClient[ScriptedConnector].with_defaults(ScriptedConnector.with_stream_tls(stream^)),
-        StaticTokenSource(String("example-bearer-token")),
-        String("demo-project"),
-    ),
-    host_reactor(),
-)
-assert_true(provider.serves(DeviceTransport.fcm()))
-assert_true(not provider.serves(DeviceTransport.webpush()))
 
-var registry = ProviderRegistry[FcmProvider[ScriptedConnector, StaticTokenSource, BlockingRuntime[NoopSink]]](provider^)
-var devices = List[DeviceCredential]()
-devices.append(DeviceCredential.fcm(String("device-token-1")))
-devices.append(DeviceCredential(DeviceTransport.apns(), String("device-token-2"), String(""), String("")))
-var response = registry.notify(devices, String("evt-0001"), String("job.failed"))
-assert_equal(response.accepted(), 1)
-assert_equal(response.dead(), 1)
-assert_equal(response.dead_positions()[0], 1)
+def main() raises:
+    var written = ArcPointer[List[UInt8]](List[UInt8]())
+    var stream = ScriptedStream.from_read_script_with_capture(
+        answer("200 OK", '{"name":"projects/demo-project/messages/0:7"}'), written
+    )
+    var provider = FcmProvider[ScriptedConnector, StaticTokenSource, BlockingRuntime[NoopSink]](
+        FcmClient[ScriptedConnector, StaticTokenSource](
+            HttpClient[ScriptedConnector].with_defaults(ScriptedConnector.with_stream_tls(stream^)),
+            StaticTokenSource(String("example-bearer-token")),
+            String("demo-project"),
+        ),
+        host_reactor(),
+    )
+    assert_true(provider.serves(DeviceTransport.fcm()))
+    assert_true(not provider.serves(DeviceTransport.webpush()))
 
-var request_bytes = written[].copy()
-var request = String(unsafe_from_utf8=Span(request_bytes))
-assert_true(request.startswith("POST /v1/projects/demo-project/messages:send "))
-assert_true('"data":{"id":"evt-0001","kind":"job.failed"},"android"' in request)
+    var registry = ProviderRegistry[FcmProvider[ScriptedConnector, StaticTokenSource, BlockingRuntime[NoopSink]]](provider^)
+    var devices = List[DeviceCredential]()
+    devices.append(DeviceCredential.fcm(String("device-token-1")))
+    devices.append(DeviceCredential(DeviceTransport.apns(), String("device-token-2"), String(""), String("")))
+    var response = registry.notify(devices, String("evt-0001"), String("job.failed"))
+    assert_equal(response.accepted(), 1)
+    assert_equal(response.dead(), 1)
+    assert_equal(response.dead_positions()[0], 1)
+
+    var request_bytes = written[].copy()
+    var request = String(unsafe_from_utf8=Span(request_bytes))
+    assert_true(request.startswith("POST /v1/projects/demo-project/messages:send "))
+    assert_true('"data":{"id":"evt-0001","kind":"job.failed"},"android"' in request)
 ```
 
 An answer that does not prove the token dead keeps the device: a 401 is
 TRANSIENT, and only a 404 or `UNREGISTERED` is DEAD:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
 from std.memory import ArcPointer
 from gcp_core import StaticTokenSource
@@ -134,6 +135,7 @@ from std.sys.info import CompilationTarget
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 
 def host_reactor() raises -> Reactor[NoopSink]:
     comptime if CompilationTarget.is_macos():
@@ -158,19 +160,20 @@ def provider_answering(status_line: String, body: String) raises -> FcmProvider[
         ),
         host_reactor(),
     )
--->
-```mojo
-var device = DeviceCredential.fcm(String("device-token-1"))
 
-var unauthenticated = provider_answering(
-    "401 Unauthorized", '{"error":{"code":401,"message":"bad credentials","status":"UNAUTHENTICATED"}}'
-)
-assert_equal(unauthenticated.send_one(device, String("evt-0002"), String("job.failed")), DeliveryOutcome.transient())
 
-var gone = provider_answering(
-    "404 Not Found",
-    '{"error":{"code":404,"message":"not found","status":"NOT_FOUND","details":[{'
-    + '"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}',
-)
-assert_equal(gone.send_one(device, String("evt-0002"), String("job.failed")), DeliveryOutcome.dead())
+def main() raises:
+    var device = DeviceCredential.fcm(String("device-token-1"))
+
+    var unauthenticated = provider_answering(
+        "401 Unauthorized", '{"error":{"code":401,"message":"bad credentials","status":"UNAUTHENTICATED"}}'
+    )
+    assert_equal(unauthenticated.send_one(device, String("evt-0002"), String("job.failed")), DeliveryOutcome.transient())
+
+    var gone = provider_answering(
+        "404 Not Found",
+        '{"error":{"code":404,"message":"not found","status":"NOT_FOUND","details":[{'
+        + '"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}',
+    )
+    assert_equal(gone.send_one(device, String("evt-0002"), String("job.failed")), DeliveryOutcome.dead())
 ```
