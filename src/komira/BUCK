@@ -60,6 +60,11 @@ load(":buildrules.mojo.bzl", "mojo_package")
 #   libkomira itself: its progress, Ctrl-C and a raising callback cancelling
 #   it, an ignored SIGINT left alone and a program's own handler set aside
 #   while it runs and put back after.
+# - test_join: join on each `how`, join_where and concat against libkomira
+#   itself, rank 75's two joins held to its task page's expected_output.txt,
+#   and what collect refuses of them.
+# - test_join_plan: the plans of join, join_where and concat, and each of
+#   their refusals, with no library.
 # - test_library: the checks before the library is used and every way a
 #   refusal is read, against the stand-in libraries below.
 # - test_namespaces: the `.str` and `.dt` functions against libkomira itself.
@@ -124,6 +129,11 @@ mojo_package(
             "frame_dates/tables/empty.parquet": "//src/tests/conformance/komira_frame_dates_conformance:tables[empty.parquet]",
             "frame_dates/tables/empty_texts.parquet": "//src/tests/conformance/komira_frame_dates_conformance:tables[empty_texts.parquet]",
             "frame_dates/tables/texts.parquet": "//src/tests/conformance/komira_frame_dates_conformance:tables[texts.parquet]",
+        },
+        # What rank 75's Mojo example prints (docs/tasks/), which the test's
+        # two joins print.
+        "tests/test_join.mojo": {
+            "task75/expected_output.txt": "docs/tasks/75-join-value-falls-two-bounds/expected_output.txt",
         },
         # The stand-in libraries, at one file name on every platform: the
         # loader reads the file, not its extension.

@@ -9,8 +9,8 @@
 # leaked a send would raise that instead. No test talks to the service.
 #
 # Every resolve runs as a synchronous program calls it: on the reactor of a
-# `BlockingRuntime` the test built (`_resolve`). The store leaves that reactor
-# untouched, because its client drives the call on a runtime of its own.
+# `BlockingRuntime` the test built (`_resolve`). The store passes that reactor
+# to its client, which drives the call on it.
 #
 # What each test catches:
 #   * test_handle_grammar: a selector mapped to the wrong field, a second
@@ -146,7 +146,7 @@ def _text(v: SecretValue) -> String:
 
 def _resolve[S: SecretStore](mut store: S, secret_ref: String) raises -> SecretValue:
     """`store.resolve` as a synchronous program calls it: on the reactor of
-    the `BlockingRuntime` it built. The store leaves that reactor untouched."""
+    the `BlockingRuntime` it built. The store passes that reactor to its client."""
     var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
     return store.resolve[_Blocking](secret_ref, rt.reactor())
 

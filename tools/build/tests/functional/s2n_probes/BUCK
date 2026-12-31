@@ -1,5 +1,7 @@
 load("@komira//third_party/s2n-tls:features.bzl", "S2N_FEATURES")
 load("@komira//third_party/s2n-tls:features_macos.bzl", "S2N_FEATURES_MACOS")
+load("@komira//third_party/s2n-tls:features_musl.bzl", "S2N_FEATURES_MUSL")
+load("@komira//tools/build/mojo:static.bzl", "static_built")
 load("@komira//third_party/s2n-tls:srcs.bzl", "PROBES")
 load(":defs.bzl", "s2n_probe")
 
@@ -27,3 +29,20 @@ _MACOS = "prelude//os/constraints:macos"
     for name, flags in PROBES.items()
     if name in S2N_FEATURES or name in S2N_FEATURES_MACOS
 ]
+
+# The probes of third_party/s2n-tls/features_musl.bzl, compiled as the closure
+# of a static program is (tools/build/mojo/static.bzl): for musl, against
+# aws-lc built the same way. Each is a target of its own, `:musl_probe_<name>`,
+# so that `:probe_<name>` above stays a root of the check and keeps its linux
+# build. Building `:musl` builds each in that configuration; a feature listed
+# that does not compile for musl is a red build. The ones that fail for musl
+# are tests//negative/s2n_probes:musl_<name>.
+[
+    cxx_library(**s2n_probe(name, PROBES[name], target = "musl_probe_" + name))
+    for name in S2N_FEATURES_MUSL
+]
+
+static_built(
+    name = "musl",
+    deps = [":musl_probe_" + name for name in S2N_FEATURES_MUSL],
+)

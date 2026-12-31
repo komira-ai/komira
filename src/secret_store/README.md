@@ -5,10 +5,8 @@ lives. `SecretStore` is a one-method trait: `resolve[RT](secret_ref, reactor)`
 takes an opaque handle and the reactor of the caller's runtime `RT`, and
 returns a `SecretValue`; it raises when the handle is unknown or the store
 cannot answer. A store that sends a request sends it on that reactor and
-starts no runtime of its own, so it can be called from a task on any runtime
-(`aws_secret_store`'s client still drives a `BlockingRuntime` of its own until
-`aws_core` takes its reactor from its caller). A synchronous program passes the reactor of the
-`BlockingRuntime` it built. `StaticSecretStore` is an in-memory conformer for
+starts no runtime of its own, so it can be called from a task on any runtime.
+A synchronous program passes the reactor of the `BlockingRuntime` it built. `StaticSecretStore` is an in-memory conformer for
 tests: you script `handle -> value` pairs with `put`, it counts every
 `resolve` call, and an unscripted handle raises; it sends nothing, so it
 leaves the reactor untouched.

@@ -43,26 +43,28 @@ reached only if that middleware lets an unauthenticated request through.
 
 A route table, routed without a server:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from authz_api import AuthzAction
 from resource_gate import ResourceRouteTable, RouteRule
 
-var rules = List[RouteRule]()
-rules.append(RouteRule.public_route(String("GET"), String("/health")))
-rules.append(RouteRule.governed(String("GET"), String("/repos/{repo}"), String("repo"), String("repo"), AuthzAction.read()))
-rules.append(RouteRule.on_kind(String("POST"), String("/repos"), String("repo"), AuthzAction.write()))
-var table = ResourceRouteTable(rules^)
 
-assert_true(table.route(String("GET"), String("/health")).is_public())
-var read = table.route(String("GET"), String("/repos/acme")).requirement()
-assert_equal(read.action.name, "read")
-assert_equal(read.resource.kind, "repo")
-assert_equal(read.resource.id, "acme")
-assert_equal(table.route(String("POST"), String("/repos")).requirement().resource.id, "")
-# Not declared, or not canonical: neither governed nor public.
-var other = table.route(String("GET"), String("/admin"))
-assert_true(not other.is_governed() and not other.is_public())
-var dots = table.route(String("GET"), String("/repos/../admin"))
-assert_true(not dots.is_governed() and not dots.is_public())
+def main() raises:
+    var rules = List[RouteRule]()
+    rules.append(RouteRule.public_route(String("GET"), String("/health")))
+    rules.append(RouteRule.governed(String("GET"), String("/repos/{repo}"), String("repo"), String("repo"), AuthzAction.read()))
+    rules.append(RouteRule.on_kind(String("POST"), String("/repos"), String("repo"), AuthzAction.write()))
+    var table = ResourceRouteTable(rules^)
+
+    assert_true(table.route(String("GET"), String("/health")).is_public())
+    var read = table.route(String("GET"), String("/repos/acme")).requirement()
+    assert_equal(read.action.name, "read")
+    assert_equal(read.resource.kind, "repo")
+    assert_equal(read.resource.id, "acme")
+    assert_equal(table.route(String("POST"), String("/repos")).requirement().resource.id, "")
+    # Not declared, or not canonical: neither governed nor public.
+    var other = table.route(String("GET"), String("/admin"))
+    assert_true(not other.is_governed() and not other.is_public())
+    var dots = table.route(String("GET"), String("/repos/../admin"))
+    assert_true(not dots.is_governed() and not dots.is_public())
 ```

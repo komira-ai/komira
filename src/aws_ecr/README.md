@@ -15,7 +15,8 @@ together: each call resolves its endpoint, signs with SigV4 (signing name
 `ecr`) using the credentials source `S`, sends over the `http_core`
 `Connector` `C` it is given, retries as botocore's standard mode does, and
 returns the decoded result or raises `ECR.<Operation> failed: HTTP <status>
-<code> <message>`.
+<code> <message>`. Each call takes the caller's runtime type and its reactor:
+`client.describe_repositories[Rt](input, rt.reactor())`.
 
 The package reads no environment variable and no credential file: the
 region, endpoint configuration and credentials source are parameters. It
@@ -90,10 +91,15 @@ memory. A real program passes a connector that dials the network instead.
 
 ```mojo module
 from std.testing import assert_equal, assert_raises
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource
 from aws_ecr.aws_ecr import ECRClient, ECRDescribeRepositoriesRequest, ECREndpointConfig, ECRGetAuthorizationTokenRequest
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
+
+comptime Rt = BlockingRuntime[NoopSink]
 
 
 def _answer(status: Int, reason: String, body: String) -> ScriptedStream:
@@ -134,8 +140,9 @@ def _ecr(mk: def () raises thin -> ScriptedConnector) raises -> ECRClient[Script
 
 
 def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _ecr(_token_answer)
-    var out = client.get_authorization_token(ECRGetAuthorizationTokenRequest())
+    var out = client.get_authorization_token[Rt](ECRGetAuthorizationTokenRequest(), rt.reactor())
     var data = out.authorization_data.value().copy()
     assert_equal(len(data), 1)
     assert_equal(data[0].authorization_token.value(), "QVdTOnRva2Vu")
@@ -146,5 +153,5 @@ def main() raises:
     request.set_repository_names(names^)
     var failing = _ecr(_missing_answer)
     with assert_raises(contains="ECR.DescribeRepositories failed: HTTP 400 RepositoryNotFoundException no repository named gone"):
-        _ = failing.describe_repositories(request)
+        _ = failing.describe_repositories[Rt](request, rt.reactor())
 ```

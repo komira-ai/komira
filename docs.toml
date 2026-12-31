@@ -25,7 +25,7 @@ exclude = [
     # The list of a test's golden files, read by the people who update them.
     "src/kafka_server/tests/GOLDENS.md",
     # A Markdown file of a test's fixture repository, read by the knowledge-graph tests as data.
-    "src/kg_code/tests/fixtures/repo/docs/kgfix.md",
+    "src/kg_code/fixtures/repo/docs/kgfix.md",
     # The README of a test fixture's data directory: it says where the fixture files come from.
     "src/ssh_keys/tests/fixtures/README.md",
     # The README of a test fixture's data directory: it says where the fixture files come from.
