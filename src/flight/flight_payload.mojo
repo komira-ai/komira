@@ -47,7 +47,7 @@ from .messages import FlightData
 
 
 # =============================================================================
-# Buffer -> List[UInt8] helpers (no UnsafePointer escapes).
+# Buffer -> List[UInt8] helpers (no Pointer escapes).
 # =============================================================================
 
 

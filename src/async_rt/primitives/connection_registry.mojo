@@ -27,13 +27,14 @@
 #   - `_shared: ArcPointer[_ConnectionRegistryShared]` is the ONE
 #     encapsulated ArcPointer field on the wrapper.
 #   - ZERO ArcPointer in any public method signature.
-#   - ZERO UnsafePointer in any public method signature.
+#   - ZERO Pointer in any public method signature.
 #   - ZERO wildcard origins on public surface.
-#   - UnsafePointer ONLY for in-module Atomic-storage pointer
+#   - Pointer ONLY for in-module Atomic-storage pointer
 #     arithmetic. Each site has SAFETY block.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32, AtomicI64
 
 from async_rt.runtime.wake_primitives import wait_on_address
@@ -79,14 +80,14 @@ struct _ConnectionRegistryShared(Movable, Deinitable):
 
     def __init__(out self):
         self._slots = List[ArcPointer[_SpawnSlot[NoneType]]]()
-        var raw = alloc[AtomicI32](1)
+        var raw = unsafe_alloc[AtomicI32](1)
         # SAFETY: raw is a fresh allocation we own. Atomic ctor accepts
         # a Scalar; ownership transfers to OwnedPointer.
         raw[] = AtomicI32(_LOCK_UNLOCKED)
         self._state = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=raw
         )
-        var c_raw = alloc[AtomicI64](1)
+        var c_raw = unsafe_alloc[AtomicI64](1)
         c_raw[] = AtomicI64(Int64(0))
         self._count = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=c_raw
@@ -103,7 +104,7 @@ struct _ConnectionRegistryShared(Movable, Deinitable):
         # SAFETY: Atomic.store static-method form writes the
         # _LOCK_UNLOCKED sentinel back to the lock word.
         AtomicI32.store(
-            UnsafePointer(to=self._state[]).unsafe_bitcast[Scalar[DType.int32]](), _LOCK_UNLOCKED
+            Pointer(to=self._state[]).unsafe_bitcast[Scalar[DType.int32]](), _LOCK_UNLOCKED
         )
 
 
@@ -172,7 +173,7 @@ struct ConnectionRegistry(Movable, Deinitable):
         # SAFETY: count is incremented inside the lock so it stays
         # consistent with len(_slots) at observation points.
         _ = AtomicI64.fetch_add(
-            UnsafePointer(to=self._shared[]._count[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(1)
+            Pointer(to=self._shared[]._count[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(1)
         )
         self._shared[]._release_lock()
 
@@ -201,7 +202,7 @@ struct ConnectionRegistry(Movable, Deinitable):
             local.append(s^)
         # Reset the count under the same lock.
         AtomicI64.store(
-            UnsafePointer(to=self._shared[]._count[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(0)
+            Pointer(to=self._shared[]._count[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(0)
         )
         self._shared[]._release_lock()
 

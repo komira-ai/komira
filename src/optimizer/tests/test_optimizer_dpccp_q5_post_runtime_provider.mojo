@@ -179,7 +179,7 @@ def _subtree_contains(plan: LogicalPlan, path_substr: String) -> Bool:
     var paths = List[String]()
     _plan_leaf_scan_paths(plan, paths)
     for i in range(len(paths)):
-        if paths[i].find(path_substr) >= 0:
+        if paths[i].find(path_substr).or_else(-1) >= 0:
             return True
     return False
 
@@ -234,10 +234,10 @@ def _find_customer_supplier_leading_pair(p: LogicalPlan) -> Bool:
     var r_paths = List[String]()
     _plan_leaf_scan_paths(jd.right[], r_paths)
     if len(l_paths) == 1 and len(r_paths) == 1:
-        var l_c = l_paths[0].find("customer") >= 0
-        var r_s = r_paths[0].find("supplier") >= 0
-        var l_s = l_paths[0].find("supplier") >= 0
-        var r_c = r_paths[0].find("customer") >= 0
+        var l_c = l_paths[0].find("customer").or_else(-1) >= 0
+        var r_s = r_paths[0].find("supplier").or_else(-1) >= 0
+        var l_s = l_paths[0].find("supplier").or_else(-1) >= 0
+        var r_c = r_paths[0].find("customer").or_else(-1) >= 0
         if (l_c and r_s) or (l_s and r_c):
             return True
     if _find_customer_supplier_leading_pair(jd.left[]):

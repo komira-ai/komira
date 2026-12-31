@@ -42,7 +42,7 @@ def _make_int64_column(vals: List[Int]) -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var ptr = arr._typed_ptr_mut()
     for i in range(n):
-        ptr.store[width=1](i, Scalar[DType.int64](vals[i]))
+        ptr.unsafe_store[width=1](i, Scalar[DType.int64](vals[i]))
     return Column.from_primitive[DType.int64](arr)
 
 
@@ -52,7 +52,7 @@ def _make_float64_column(vals: List[Float64]) -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.float64].allocate(n)
     var ptr = arr._typed_ptr_mut()
     for i in range(n):
-        ptr.store[width=1](i, Scalar[DType.float64](vals[i]))
+        ptr.unsafe_store[width=1](i, Scalar[DType.float64](vals[i]))
     return Column.from_primitive[DType.float64](arr)
 
 

@@ -33,7 +33,7 @@
 # sparse. This is what lets an empty-partition reducer read zero bytes without
 # blocking or erroring.
 #
-# Pointer discipline: ZERO UnsafePointer. Bytes flow as owned `List[UInt8]`;
+# Pointer discipline: ZERO Pointer. Bytes flow as owned `List[UInt8]`;
 # the store is held by value (`S: ConditionalWriteStore`). heap-reuse N/A
 # (transient values + a by-value store handle, no wildcard origins).
 # =============================================================================

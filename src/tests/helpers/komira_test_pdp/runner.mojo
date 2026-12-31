@@ -100,11 +100,11 @@ def resolve_template(template: String, tokens: List[NamedToken]) raises -> Strin
     var out = String("")
     var rest = template
     while True:
-        var open = rest.find("<<")
+        var open = rest.find("<<").or_else(-1)
         if open < 0:
             out += rest
             return out^
-        var close = rest.find(">>", open + 2)
+        var close = rest.find(">>", open + 2).or_else(-1)
         if close < 0:
             raise Error("unclosed <<name>> in a template")
         var name = String(rest[byte = open + 2 : close])
@@ -169,9 +169,9 @@ def _leaks(reply: PdpReply, sent: List[String]) -> Bool:
         if t.byte_length() == 0:
             continue
         if (
-            reply.body.find(t) >= 0
-            or reply.www_authenticate.find(t) >= 0
-            or reply.cache_control.find(t) >= 0
+            reply.body.find(t).or_else(-1) >= 0
+            or reply.www_authenticate.find(t).or_else(-1) >= 0
+            or reply.cache_control.find(t).or_else(-1) >= 0
         ):
             return True
     return False
@@ -227,12 +227,12 @@ def run_scenario[P: PdpEndpoint](
             var authorization = Optional[String](None)
             var sent = List[String]()
             for j in range(len(tokens)):
-                if step.body.find(String("<<") + tokens[j].name + ">>") >= 0:
+                if step.body.find(String("<<") + tokens[j].name + ">>").or_else(-1) >= 0:
                     sent.append(tokens[j].token)
             if step.send_authorization:
                 authorization = resolve_template(step.authorization, tokens)
                 for j in range(len(tokens)):
-                    if step.authorization.find(String("<<") + tokens[j].name + ">>") >= 0:
+                    if step.authorization.find(String("<<") + tokens[j].name + ">>").or_else(-1) >= 0:
                         sent.append(tokens[j].token)
             var bytes = List[UInt8]()
             bytes.extend(Span(body.as_bytes()))

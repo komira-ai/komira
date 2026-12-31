@@ -535,7 +535,7 @@ def test_search_rejects_a_split_without_an_l0_region() raises:
 
 def _make_engine(num_workers: Int) raises -> OwnedPointer[SharedEngine]:
     var eng = OwnedPointer[SharedEngine](
-        value=SharedEngine(num_workers=num_workers, filter=EnvFilter())
+        SharedEngine(num_workers=num_workers, filter=EnvFilter())
     )
     eng[].register_site["login {} status {}", "komira_auth"]()
     LogManager._test_install_borrow(eng[])

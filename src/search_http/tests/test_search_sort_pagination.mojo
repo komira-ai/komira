@@ -737,7 +737,7 @@ def test_19_envelope_total() raises:
         hb, String("docs"), List[String](), 7, TRACK_TOTAL_DEFAULT, True
     )
     assert_true(
-        env.find('"total":{"value":7,"relation":"eq"}') >= 0,
+        env.find('"total":{"value":7,"relation":"eq"}').or_else(-1) >= 0,
         "19: total = total_matches (7), not page size (2)",
     )
 
@@ -747,7 +747,7 @@ def test_19_envelope_total() raises:
         hb2, String("docs"), List[String](), 50000, TRACK_TOTAL_DEFAULT, True
     )
     assert_true(
-        env_cap.find('"total":{"value":10000,"relation":"gte"}') >= 0,
+        env_cap.find('"total":{"value":10000,"relation":"gte"}').or_else(-1) >= 0,
         "19: >10000 caps + flips relation gte",
     )
 
@@ -768,7 +768,7 @@ def test_20_envelope_track_total_modes() raises:
         hb_t, String("docs"), List[String](), 50000, TRACK_TOTAL_TRUE, True
     )
     assert_true(
-        env_t.find('"total":{"value":50000,"relation":"eq"}') >= 0,
+        env_t.find('"total":{"value":50000,"relation":"eq"}').or_else(-1) >= 0,
         "20: track_total true -> exact eq (no cap)",
     )
 
@@ -780,11 +780,11 @@ def test_20_envelope_track_total_modes() raises:
         hb_f, String("docs"), List[String](), 50000, TRACK_TOTAL_FALSE, True
     )
     assert_true(
-        env_f.find('"total":{') < 0,
+        env_f.find('"total":{').or_else(-1) < 0,
         "20: track_total false -> hits.total OMITTED",
     )
     assert_true(
-        env_f.find('"value":50000') < 0,
+        env_f.find('"value":50000').or_else(-1) < 0,
         "20: track_total false -> no leaked total value",
     )
 
@@ -794,7 +794,7 @@ def test_20_envelope_track_total_modes() raises:
         hb_d, String("docs"), List[String](), 5, TRACK_TOTAL_DEFAULT, True
     )
     assert_true(
-        env_d.find('"total":{"value":5,"relation":"eq"}') >= 0,
+        env_d.find('"total":{"value":5,"relation":"eq"}').or_else(-1) >= 0,
         "20: default small total -> exact eq",
     )
 
@@ -815,14 +815,14 @@ def test_21_envelope_max_score_field_sort() raises:
     var env_s = hitbatch_to_hits_envelope(
         hb_s, String("docs"), List[String](), 2, TRACK_TOTAL_DEFAULT, True
     )
-    assert_true(env_s.find('"max_score":1.5') >= 0, "21: score sort -> top score")
+    assert_true(env_s.find('"max_score":1.5').or_else(-1) >= 0, "21: score sort -> top score")
 
     # sorted_by_score False (a field sort) -> max_score null (A7).
     var hb_f = _make_hitbatch(scores, ids, sources)
     var env_f = hitbatch_to_hits_envelope(
         hb_f, String("docs"), List[String](), 2, TRACK_TOTAL_DEFAULT, False
     )
-    assert_true(env_f.find('"max_score":null') >= 0, "21: field sort -> null")
+    assert_true(env_f.find('"max_score":null').or_else(-1) >= 0, "21: field sort -> null")
 
     # sort_is_by_score: "" and "_score" -> True; a field -> False.
     assert_true(sort_is_by_score(_q(String(""))), "21: '' is score sort")

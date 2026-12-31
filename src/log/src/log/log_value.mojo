@@ -36,7 +36,7 @@
 # `LogValue` owns two `String`s. It is passed by the variadic pack and consumed
 # in-method; it is NEVER stored in a byte-slab or behind a wildcard origin, so
 # the stale-pointer hazard does not apply — the same argument log_arg.mojo makes for
-# `ArgStr` / `Field`, which own Strings for the same reason. No `UnsafePointer`
+# `ArgStr` / `Field`, which own Strings for the same reason. No `Pointer`
 # crosses this module's boundary.
 # =============================================================================
 

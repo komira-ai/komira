@@ -16,10 +16,10 @@
 # would corrupt the accumulated sum/count values.
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import assert_equal, assert_true
 
 from op_agg_hash.flat_hash_agg import FlatHashAggregator
+from std.memory.alloc import unsafe_alloc
 from op_agg_hash.agg_commit import AggCommitPlan
 from agg_api.agg_layout import (
     AggLayout,
@@ -47,7 +47,7 @@ def test_commit_row_10k_iterations_with_4_f64_aggs() raises:
 
     # Four independent Float64 columns. Values are all 1.0 so the
     # accumulated sum equals the count, which equals the iteration.
-    var col_bufs = alloc[Float64](num_rows * num_aggs)
+    var col_bufs = unsafe_alloc[Float64](num_rows * num_aggs)
     for i in range(num_rows * num_aggs):
         (col_bufs + i).unsafe_write(Float64(1.0))
 
@@ -68,7 +68,7 @@ def test_commit_row_10k_iterations_with_4_f64_aggs() raises:
     for a in range(num_aggs):
         var col_ptr = (
             (col_bufs + a * num_rows)
-            .bitcast[Scalar[DType.float64]]()
+            .unsafe_bitcast[Scalar[DType.float64]]()
             .unsafe_mut_cast[False]()
             .unsafe_origin_cast[ImmStaticOrigin]()
         )
@@ -94,7 +94,7 @@ def test_commit_row_10k_iterations_with_4_f64_aggs() raises:
         assert_equal(agg.get_count(entry, a), num_rows)
         assert_equal(agg.get_sum(entry, a), Float64(num_rows))
 
-    col_bufs.free()
+    col_bufs.unsafe_free()
     _ = plan^
     _ = agg^
 
@@ -114,8 +114,8 @@ def test_commit_row_all_bucket_types() raises:
 
     # Column buffers: first is unused for COUNT(*), second is f64, third
     # is i64.
-    var f64_col = alloc[Float64](num_rows)
-    var i64_col = alloc[Int64](num_rows)
+    var f64_col = unsafe_alloc[Float64](num_rows)
+    var i64_col = unsafe_alloc[Int64](num_rows)
     for r in range(num_rows):
         (f64_col + r).unsafe_write(Float64(2.0))
         (i64_col + r).unsafe_write(Int64(3))
@@ -135,14 +135,14 @@ def test_commit_row_all_bucket_types() raises:
     plan._push_count(0)
     plan._push_f64(
         1,
-        f64_col.bitcast[Scalar[DType.float64]]()
+        f64_col.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin](),
         0,
     )
     plan._push_i64(
         2,
-        i64_col.bitcast[Scalar[DType.int64]]()
+        i64_col.unsafe_bitcast[Scalar[DType.int64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin](),
         0,
@@ -164,8 +164,8 @@ def test_commit_row_all_bucket_types() raises:
     assert_equal(agg.get_sum(entry, 2), Float64(3.0) * Float64(num_rows))
     assert_equal(agg.get_count(entry, 2), num_rows)
 
-    f64_col.free()
-    i64_col.free()
+    f64_col.unsafe_free()
+    i64_col.unsafe_free()
     _ = plan^
     _ = agg^
 
@@ -208,7 +208,7 @@ def test_repeated_plan_lifecycle() raises:
     print("test_repeated_plan_lifecycle...")
 
     var num_rows = 100
-    var col_buf = alloc[Float64](num_rows)
+    var col_buf = unsafe_alloc[Float64](num_rows)
     for r in range(num_rows):
         (col_buf + r).unsafe_write(Float64(1.0))
 
@@ -219,7 +219,7 @@ def test_repeated_plan_lifecycle() raises:
         var plan = AggCommitPlan[ImmStaticOrigin](1)
         plan._push_f64(
             0,
-            col_buf.bitcast[Scalar[DType.float64]]()
+            col_buf.unsafe_bitcast[Scalar[DType.float64]]()
             .unsafe_mut_cast[False]()
             .unsafe_origin_cast[ImmStaticOrigin](),
             0,
@@ -237,7 +237,7 @@ def test_repeated_plan_lifecycle() raises:
         _ = plan^
         _ = agg^
 
-    col_buf.free()
+    col_buf.unsafe_free()
 
 
 # =============================================================================

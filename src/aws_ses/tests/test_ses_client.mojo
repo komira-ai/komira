@@ -206,7 +206,7 @@ def test_delete_receipt_rule_missing_set() raises:
 
 def _wire_of(text: String, op: String) raises -> String:
     var marker = op + " failed: HTTP 400 " + AWS_ECHO_CODE + " "
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     assert_true(at >= 0, text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
 
@@ -218,7 +218,7 @@ def _check(wire: String) raises:
         "content-type: application/x-www-form-urlencoded; charset=utf-8",
         "/us-east-1/ses/aws4_request, signedheaders=content-type;host;x-amz-date,",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
 
 
 def test_create_receipt_rule_set_on_the_wire() raises:

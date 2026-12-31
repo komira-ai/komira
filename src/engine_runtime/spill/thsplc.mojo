@@ -60,7 +60,7 @@
 #
 # # Encapsulation
 #
-# No `UnsafePointer` on any public surface. Bytes flow via
+# No `Pointer` on any public surface. Bytes flow via
 # `SharedAlignedBuffer[HeapRegion]` and `ByteView[origin]`. The descriptor
 # pack/parse uses the buffers' scalar `write_*_le_at` / `read_*_le_at`
 # accessors; no raw pointer arithmetic escapes this module.

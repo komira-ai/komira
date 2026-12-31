@@ -105,7 +105,7 @@ def check_copy_target(dest: String, fmt: UInt8, codec: UInt8) raises:
     """Refuse a COPY this engine does not write: a destination URL
     (`STORAGE_URL_REFUSED`), or CSV or JSON with the WCOMP_* `codec` lz4
     (`COPY_COMPRESSION_UNSUPPORTED`)."""
-    if dest.find("://") >= 0:
+    if dest.find("://").or_else(-1) >= 0:
         raise Error(
             String(STORAGE_URL_REFUSED) + ": COPY ... TO '" + dest
             + "': only a local file path is written"

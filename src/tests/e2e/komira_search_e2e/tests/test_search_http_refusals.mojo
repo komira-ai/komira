@@ -163,7 +163,7 @@ def test_refusals_have_their_status_and_error_type() raises:
         ref r = replies[i]
         assert_equal(r.status, c.status, c.label + ": status")
         assert_true(
-            r.head.find(String("content-type: application/json")) >= 0,
+            r.head.find(String("content-type: application/json")).or_else(-1) >= 0,
             c.label + ": JSON content type: " + r.head,
         )
         var root_json = parse_json_value(r.body)
@@ -174,7 +174,7 @@ def test_refusals_have_their_status_and_error_type() raises:
             c.label + ": error type",
         )
         if c.status == 405:
-            assert_true(r.head.find(String("allow: post")) >= 0, c.label + ": allow header: " + r.head)
+            assert_true(r.head.find(String("allow: post")).or_else(-1) >= 0, c.label + ": allow header: " + r.head)
     var n = len(cases)
     assert_equal(replies[n].status, 200, "?pretty is accepted")
     assert_equal(replies[n + 1].status, 200, "?refresh=true is accepted")

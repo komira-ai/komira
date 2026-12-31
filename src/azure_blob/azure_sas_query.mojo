@@ -21,7 +21,7 @@
 # visible ASCII or is `#` is refused. The refusals never echo the token: it
 # is a secret.
 #
-# No UnsafePointer in any signature, no wildcard origin.
+# No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor
@@ -54,7 +54,7 @@ def azure_sas_query_normalize(token: String) raises -> String:
                 + String(i)
             )
     var out = String(token[byte=start:token.byte_length()])
-    if not (out.startswith("sig=") or out.find("&sig=") >= 0):
+    if not (out.startswith("sig=") or out.find("&sig=").or_else(-1) >= 0):
         raise Error("azure_sas: the SAS token carries no sig= parameter")
     return out^
 

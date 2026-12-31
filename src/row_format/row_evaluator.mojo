@@ -17,7 +17,7 @@
 #   ladder evaporates at comptime).
 #
 # Encapsulation invariants:
-#   * ZERO UnsafePointer in any public signature (cell reads route through
+#   * ZERO Pointer in any public signature (cell reads route through
 #     `RowBlock.read_fixed[DT]`, which encapsulates the pointer arithmetic).
 #   * ZERO wildcard origin.
 #   * ZERO unsafe_from_address / ArcPointer / take_pointee.

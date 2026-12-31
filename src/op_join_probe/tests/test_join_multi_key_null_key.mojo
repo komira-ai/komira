@@ -46,7 +46,7 @@ def _i64_keys(
     var arr = PrimitiveArray[I64].allocate_nullable(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     for k in range(len(null_at)):
         arr._set_null(null_at[k])
     return arr^
@@ -60,7 +60,7 @@ def _i64_keys_no_bitmap(var values: List[Int64]) raises -> PrimitiveArray[I64]:
     var arr = PrimitiveArray[I64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     return arr^
 
 
@@ -74,7 +74,7 @@ def _i32_keys(
     var arr = PrimitiveArray[I32].allocate_nullable(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     for k in range(len(null_at)):
         arr._set_null(null_at[k])
     return arr^
@@ -90,7 +90,7 @@ def _f64_keys(
     var arr = PrimitiveArray[F64].allocate_nullable(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     for k in range(len(null_at)):
         arr._set_null(null_at[k])
     return arr^
@@ -101,7 +101,7 @@ def _k1_col(n: Int) raises -> Column[HeapRegion]:
     var arr = PrimitiveArray[I64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, _K1)
+        p.unsafe_store[width=1](i, _K1)
     return Column.from_primitive[I64](arr^)
 
 
@@ -361,7 +361,7 @@ def _numeric_dict_col(
     var arr = PrimitiveArray[I32].allocate_nullable(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, codes[i])
+        p.unsafe_store[width=1](i, codes[i])
     for k in range(len(null_at)):
         arr._set_null(null_at[k])
     return Column.from_numeric_dict[I32, I64](arr^, values^)

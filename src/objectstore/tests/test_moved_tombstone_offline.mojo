@@ -155,7 +155,7 @@ def test_reap_with_moved_markers() raises:
         m.reap(Int64(2))
     except e:
         refused = True
-        assert_true(String(e).find("refused") >= 0, String(e))
+        assert_true(String(e).find("refused").or_else(-1) >= 0, String(e))
     assert_true(refused, "a live chunk with a MOVED marker is refused")
     assert_true(_df_has(store, chunk_key(String(_PREFIX), Int64(2))), "kept")
 
@@ -180,7 +180,7 @@ def test_reap_with_moved_markers() raises:
         m.reap(Int64(0))
     except e:
         raised = True
-        assert_true(String(e).find("not ScheduledForDelete") >= 0, String(e))
+        assert_true(String(e).find("not ScheduledForDelete").or_else(-1) >= 0, String(e))
     assert_true(raised, "no marker: refused")
     assert_equal(len(m.tombstone_seqs()), 0, "no marker left")
     _ = m^
@@ -299,7 +299,7 @@ def test_read_errors_raise() raises:
         _ = m.moved_tombstone_ts(Int64(0))
     except e:
         raised = True
-        assert_true(String(e).find("503") >= 0, String(e))
+        assert_true(String(e).find("503").or_else(-1) >= 0, String(e))
     assert_true(raised, "a failed read is not 'no marker'")
 
     store.arm(tombstone_key(String(_PREFIX), Int64(1)))
@@ -308,7 +308,7 @@ def test_read_errors_raise() raises:
         m.reap(Int64(1))
     except e:
         raised2 = True
-        assert_true(String(e).find("503") >= 0, String(e))
+        assert_true(String(e).find("503").or_else(-1) >= 0, String(e))
     assert_true(raised2, "reap's marker check raises a failed read")
     _ = m^
     print("[test_read_errors_raise] PASS")

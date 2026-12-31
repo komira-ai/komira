@@ -180,9 +180,9 @@ def test_a_refusal_stops_a_script() raises:
     assert_equal(ran.status, EXIT_FAILED)
     assert_equal(ran.out, "n\n3\n")
     assert_true(ran.err.startswith("Error: parse: SQL syntax error: "), ran.err)
-    var at = ran.err.find(" at line 4, column ")
+    var at = ran.err.find(" at line 4, column ").or_else(-1)
     assert_true(at > 0, ran.err)
-    var column = String(ran.err[byte = at + 19 : ran.err.find("\n")])
+    var column = String(ran.err[byte = at + 19 : ran.err.find("\n").or_else(-1)])
     assert_true(
         ran.err.endswith("\n  step parse, code SQL_SYNTAX_ERROR, line 4, column " + column + "\n"),
         ran.err,

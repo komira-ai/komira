@@ -318,7 +318,7 @@ def test_put_function_concurrency_invalid() raises:
 
 def _wire_of(text: String, op: String) raises -> String:
     var marker = op + " failed: HTTP 400 " + AWS_ECHO_CODE + " "
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     assert_true(at >= 0, text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
 
@@ -332,9 +332,9 @@ def _check(wire: String, line: String, content_type: String) raises:
     if content_type.byte_length() > 0:
         want.append("content-type: " + content_type)
     for i in range(len(want)):
-        assert_true(wire.find(want[i]) >= 0, want[i] + " is not in " + wire)
+        assert_true(wire.find(want[i]).or_else(-1) >= 0, want[i] + " is not in " + wire)
     if content_type.byte_length() == 0:
-        assert_true(wire.find("content-type") < 0, wire)
+        assert_true(wire.find("content-type").or_else(-1) < 0, wire)
 
 
 comptime _JSON = "application/json"
@@ -404,8 +404,8 @@ def test_invoke_on_the_wire() raises:
     except e:
         var wire = _wire_of(String(e), "Invoke")
         _check(wire, "post /2015-03-31/functions/jobs/invocations", "application/octet-stream")
-        assert_true(wire.find("x-amz-invocation-type: requestresponse") >= 0, wire)
-        assert_true(wire.find("signedheaders=content-type;host;x-amz-date;x-amz-invocation-type,") >= 0, wire)
+        assert_true(wire.find("x-amz-invocation-type: requestresponse").or_else(-1) >= 0, wire)
+        assert_true(wire.find("signedheaders=content-type;host;x-amz-date;x-amz-invocation-type,").or_else(-1) >= 0, wire)
 
 
 def test_put_function_concurrency_on_the_wire() raises:

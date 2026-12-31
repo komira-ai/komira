@@ -60,7 +60,7 @@ struct _MarkThenBuild(Segment, Deinitable):
         # SAFETY: the one call site binds S to _Outcome
         # (run_with_state[_Outcome, _MarkThenBuild]) with one task, so one
         # shard reaches the caller's state, which outlives the dispatch.
-        var out = UnsafePointer(to=state).bitcast[_Outcome]()
+        var out = Pointer(to=state).unsafe_bitcast[_Outcome]()
         mark_thread_drives_runtime()
         try:
             var reactor = engine_database_reactor()

@@ -16,7 +16,7 @@ def _hex(v: Int) -> String:
     if x == 0:
         return String("0x0")
     while x > 0:
-        out = String(digits[byte = x % 16 : x % 16 + 1]) + out
+        out = String(digits[byte = x % 16 : x % 16 + 1]) + out.copy()
         x = x // 16
     return "0x" + out
 

@@ -20,7 +20,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 
 from arrow.schema import RecordBatch, Schema
 from arrow_ipc.c_data_stream import (
@@ -49,12 +49,12 @@ def read_in_c(
     # SAFETY: one `CArrowArrayStream`, allocated here and freed below on every
     # path; its address is the only pointer the C receives besides the text
     # buffer's, and the C keeps neither after the call.
-    var stream = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var stream = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     stream.unsafe_write(CArrowArrayStream())
     try:
         build_record_batch_stream(batches^, schema^, stream)
     except e:
-        stream.free()
+        stream.unsafe_free()
         raise e^
     var text = List[UInt8](length=_TEXT_CAP, fill=0)
     var text_len = Int64(0)
@@ -66,12 +66,12 @@ def read_in_c(
         mode,
         text.unsafe_ptr(),
         Int64(_TEXT_CAP),
-        UnsafePointer(to=text_len),
+        Pointer(to=text_len),
     )
     # A consumer that failed part way may return with the stream live.
     if not stream[].is_released():
         release_c_stream(stream)
-    stream.free()
+    stream.unsafe_free()
     text.resize(Int(text_len), 0)
     var out = String(unsafe_from_utf8=Span(text))
     if rc != 0:

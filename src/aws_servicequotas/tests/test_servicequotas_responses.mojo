@@ -182,7 +182,7 @@ def test_access_denied() raises:
     var info = aws_json_error_info(resp)
     assert_equal(info.code, "AccessDeniedException")
     var e = ServiceQuotasAccessDeniedException.from_aws_json(parse_json_value(resp.body_text()))
-    assert_true(e.message.value().find("servicequotas:GetServiceQuota") >= 0)
+    assert_true(e.message.value().find("servicequotas:GetServiceQuota").or_else(-1) >= 0)
     assert_false(aws_is_throttling_code(info.code))
     assert_false(aws_is_transient_code(info.code))
 

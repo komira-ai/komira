@@ -515,12 +515,12 @@ _RESULTS = {
         '"held_line":true,"held_branch":false}',
         '"findings":[{"kind":"BelowTarget","package":"tools/build/tests/negative/coverage","metric":"branch","measured_bp":5000,"bound_bp":9900,"path":"","line":0,"message":"branch 50.00% is below the target 99.00%","count":null}],"exemptions"',
     ],
-    # Every line (9 of 9), 5 of 6 arms: check's `if` (2 of 2), the first
+    # Every line (8 of 8), 5 of 6 arms: check's `if` (2 of 2), the first
     # call's `try` decision (2 of 2), the second's (returned, never raised:
     # 1 of 2). BelowTarget on branch is the only finding.
     "covtry": [
         '"conclusion":"neutral","mode":"census",',
-        _PKG + '"files":1,"unmeasured_files":0,"line_hit":9,"line_found":9,"line_bp":10000,"branch_hit":5,"branch_found":6,"branch_bp":8333,',
+        _PKG + '"files":1,"unmeasured_files":0,"line_hit":8,"line_found":8,"line_bp":10000,"branch_hit":5,"branch_found":6,"branch_bp":8333,',
         '"findings":[{"kind":"BelowTarget","package":"tools/build/tests/negative/coverage","metric":"branch","measured_bp":8333,"bound_bp":9900,"path":"","line":0,"message":"branch 83.33% is below the target 99.00%","count":null}],"exemptions"',
     ],
     # Every line (2 of 2), 1 of 2 arms: the `or` of `return a or b`, whose
@@ -1017,7 +1017,7 @@ cov_link_line_check(
 # load, add and store, and the eight threads of test_threads (the fixture of
 # tests//functional/coverage:branch_counts_threads, the same sources) lose
 # increments to each other. RED: tests//negative/coverage:branchnonatomic,
-# "the counters of quarter are '...' (sorted), not '0,2000000,2000000,6000000'".
+# "the counters of quarter are '...' (sorted), not '0,2000000,2000000,4000000'".
 cov_plant(
     name = "branchnonatomic_link_zig",
     expr = "s|try v.appendSlice(alloc, &.{ \"-mllvm\", \"-instrprof-atomic-counter-update-all\" });||",
@@ -1061,7 +1061,7 @@ mojo_library(
 
 cov_branch_check(
     name = "branchnonatomic",
-    counts = [0, 2000000, 2000000, 6000000],
+    counts = [0, 2000000, 2000000, 4000000],
     exec_compatible_with = LINUX_X86_64,
     function = "quarter",
     profdata = ":branchnonatomic_lib[coverage][branch][test_threads]",

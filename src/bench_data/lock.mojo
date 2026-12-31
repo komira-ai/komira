@@ -224,7 +224,7 @@ def write_lock_file(cache_dir: String, lock: DatasetLock) raises:
     var path = lock_file_path(cache_dir, lock.dataset, lock.scale)
     if exists(path):
         raise Error("lock: " + path + " exists; it is never overwritten")
-    makedirs(String(path[byte=0 : path.rfind("/")]), exist_ok=True)
+    makedirs(String(path[byte=0 : path.rfind("/").or_else(-1)]), exist_ok=True)
     Path(path).write_text(encode_lock(lock))
 
 

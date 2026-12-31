@@ -55,14 +55,14 @@
 #     buffer or a chunk cut mid-sequence is not.
 #
 # Encapsulation:
-#   - No `UnsafePointer` in public signatures. Public API takes `Span`
+#   - No `Pointer` in public signatures. Public API takes `Span`
 #     (the canonical view-of-bytes).
 #   - The internal `Span(ptr=..., length=...)` construction is INSIDE
 #     this function — does not cross a module boundary.
 #   - No wildcard origins. The Span parameter `Span[UInt8, _]` infers a
 #     concrete origin per call site.
 #   - No `unsafe_from_address=Int(...)`.
-#   - No partial-move-via-UnsafePointer.
+#   - No partial-move-via-Pointer.
 #
 # The >2 GB cases need ~3 GB of free disk and ~10 s of wall time per
 # case, so tests of that size are opt-in rather than part of every run.
@@ -104,7 +104,7 @@ def write_chunked(
         to the input span.
 
     Encapsulation: takes a borrowed `Span[UInt8, _]` (origin inferred at
-    the call site); the public surface carries no `UnsafePointer` and no
+    the call site); the public surface carries no `Pointer` and no
     wildcard origin. Each chunk is a slice of `bytes`, so it shares the
     borrowed origin.
     """

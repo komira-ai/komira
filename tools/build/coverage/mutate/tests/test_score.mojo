@@ -111,14 +111,14 @@ def test_baseline_must_pass_every_step() raises:
             check_baseline(c[0], ts)
         except e:
             msg = String(e)
-        assert_true(msg.find(c[3]) >= 0, msg)
-        assert_true(msg.find("the mutation harness is broken") >= 0, msg)
+        assert_true(msg.find(c[3]).or_else(-1) >= 0, msg)
+        assert_true(msg.find("the mutation harness is broken").or_else(-1) >= 0, msg)
     var runner = List[TestSteps]()
     runner.append(_t("test_a", "ok", "fail 2\ngate_runner: usage error\n"))
     try:
         check_baseline("ok", runner)
     except e:
-        assert_true(String(e).find("gate_runner: usage error") >= 0, "the failing step's output is in the error")
+        assert_true(String(e).find("gate_runner: usage error").or_else(-1) >= 0, "the failing step's output is in the error")
 
 
 def test_inconsistent_statuses_refused() raises:
@@ -186,13 +186,13 @@ def test_summary_lists_the_survivor_not_the_killed() raises:
     var why = List[String]()
     why.append("equivalent: unused")
     var md = render_summary("//src/p:p", "# mutate list: 9 mutants, 3 sampled, seed s", _rows(), "src/p/", ids, why)
-    var survivors = String(md[byte = md.find("## Survivors") : md.find("## Timeouts")])
+    var survivors = String(md[byte = md.find("## Survivors").or_else(-1) : md.find("## Timeouts").or_else(-1)])
     assert_equal(survivors, "## Survivors\n\n- `src/p/b.mojo:7:14` const_inc: 0 -> 1\n\n")
-    assert_true(md.find("a.mojo") < 0 or md.find("a.mojo") > md.find("## Timeouts"), "the killed mutant is not listed")
-    assert_true(md.find("Score: killed 1 of 3 (33.33%); survived 1, timeout 0, error 1.") >= 0)
-    assert_true(md.find("score over compiling mutants: 50.00%") >= 0)
-    assert_true(md.find("- `src/p/b.mojo:9:5` return_early (error): the mutated library does not compile (exit 1)") >= 0)
-    assert_true(md.find("- `src/p/c.mojo:1:1:const_dec`: equivalent: unused") >= 0)
+    assert_true(md.find("a.mojo").or_else(-1) < 0 or md.find("a.mojo").or_else(-1) > md.find("## Timeouts").or_else(-1), "the killed mutant is not listed")
+    assert_true(md.find("Score: killed 1 of 3 (33.33%); survived 1, timeout 0, error 1.").or_else(-1) >= 0)
+    assert_true(md.find("score over compiling mutants: 50.00%").or_else(-1) >= 0)
+    assert_true(md.find("- `src/p/b.mojo:9:5` return_early (error): the mutated library does not compile (exit 1)").or_else(-1) >= 0)
+    assert_true(md.find("- `src/p/c.mojo:1:1:const_dec`: equivalent: unused").or_else(-1) >= 0)
 
 
 def test_no_survivor_says_none() raises:
@@ -201,7 +201,7 @@ def test_no_survivor_says_none() raises:
     killed.append(_t("test_a", "ok", "fail 1"))
     rows.append(Scored("a.mojo", 3, 9, "cmp_negate", "< -> >=", _v("ok", killed^)))
     var md = render_summary("//p:p", "h", rows, "", List[String](), List[String]())
-    assert_true(md.find("## Survivors\n\nNone.\n") >= 0)
+    assert_true(md.find("## Survivors\n\nNone.\n").or_else(-1) >= 0)
 
 
 def test_basis_points() raises:

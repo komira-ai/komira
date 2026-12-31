@@ -22,7 +22,6 @@
 #   * The Null type `n` is refused at the format gate with an import message.
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -49,11 +48,12 @@ from arrow_ipc.c_data_stream import (
 from byte_buffer.heap_region import HeapRegion
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from containers.slab import Slab
+from std.memory.alloc import unsafe_alloc
 
-comptime _VP = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _AP = UnsafePointer[CArrowArray, MutUntrackedOrigin]
-comptime _SP = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _STP = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _VP = Pointer[NoneType, MutUntrackedOrigin]
+comptime _AP = Pointer[CArrowArray, MutUntrackedOrigin]
+comptime _SP = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _STP = Pointer[CArrowArrayStream, MutUntrackedOrigin]
 
 
 # --- a hand-built foreign producer ----------------------------------------------
@@ -68,7 +68,7 @@ def _arr(length: Int, n_buffers: Int) -> CArrowArray:
 
 
 def _ha(var a: CArrowArray) -> _AP:
-    var p = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     p.unsafe_write(a^)
     return p
 
@@ -82,7 +82,7 @@ def _sch(fmt: String, name: String = "", flags: Int64 = 0) -> CArrowSchema:
 
 
 def _hs(var s: CArrowSchema) -> _SP:
-    var p = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     p.unsafe_write(s^)
     return p
 
@@ -102,10 +102,10 @@ def _skids(mut s: CArrowSchema, kids: List[_SP]):
 
 
 def _bytes(values: List[Int]) -> _VP:
-    var p = alloc[UInt8](max(len(values), 1)).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[UInt8](max(len(values), 1)).unsafe_origin_cast[MutUntrackedOrigin]()
     for i in range(len(values)):
         (p + i).unsafe_write(UInt8(values[i] & 0xFF))
-    return p.bitcast[NoneType]()
+    return p.unsafe_bitcast[NoneType]()
 
 
 def _i64s(values: List[Int]) -> _AP:
@@ -235,11 +235,11 @@ def _round_trip(var col: Column[HeapRegion], rows: Int) raises -> Slab[RecordBat
     b._num_rows = rows
     var bs = Slab[RecordBatch].with_capacity(1)
     bs.append(b^)
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(bs^, schema^, sp)
     var out = drain_record_batch_stream(sp)
-    sp.free()
+    sp.unsafe_free()
     return out^
 
 

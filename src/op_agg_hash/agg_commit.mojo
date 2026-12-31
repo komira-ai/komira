@@ -32,7 +32,7 @@
 # =============================================================================
 
 from std.collections import Array
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import RecordBatch
@@ -59,17 +59,17 @@ from op_agg_state.accumulator_set import (
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin, to fill the inactive
     slots of the plan's validity-pointer array.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer; `None` is the all-zero NULL bit pattern. The origin `o`
     # is the caller's (here `Self.batch_origin`). The slots are gated by
     # `n_count_validity` and never read while NULL.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -84,7 +84,7 @@ def _thunk_call[
     o: Origin[mut=True]
 ](
     thunk: AosRowThunk,
-    entry_ptr: UnsafePointer[UInt8, o],
+    entry_ptr: Pointer[UInt8, o],
     entry_stride: Int,
     slot_off: Int,
     value: Float64,
@@ -254,14 +254,14 @@ struct AggCommitPlan[batch_origin: ImmOrigin](Movable):
     #                                   layout.slot_offset(agg_idx)`).
     #                                   Set by `bind_layout`.
     #
-    # MAX_AGGS mirrors the four type buckets. UnsafePointer is Copyable,
+    # MAX_AGGS mirrors the four type buckets. Pointer is Copyable,
     # so the Array holds the pointers inline.
     # -------------------------------------------------------------------------
     var count_validity_idxs: Array[Int, MAX_AGGS]
     # Validity-bitmap pointers alias the batch's column validity buffers
     # and carry `batch_origin`.
     var count_validity_ptrs: Array[
-        UnsafePointer[UInt8, Self.batch_origin], MAX_AGGS
+        Pointer[UInt8, Self.batch_origin], MAX_AGGS
     ]
     var count_validity_bit_offsets: Array[Int, MAX_AGGS]
     var count_validity_slot_offsets: Array[Int, MAX_AGGS]
@@ -352,7 +352,7 @@ struct AggCommitPlan[batch_origin: ImmOrigin](Movable):
         # the commit loops are range-bounded by `n_count_validity`.
         self.count_validity_idxs = Array[Int, MAX_AGGS](fill=0)
         self.count_validity_ptrs = Array[
-            UnsafePointer[UInt8, Self.batch_origin], MAX_AGGS
+            Pointer[UInt8, Self.batch_origin], MAX_AGGS
         ](fill=_null_ptr[UInt8, Self.batch_origin]())
         self.count_validity_bit_offsets = Array[Int, MAX_AGGS](fill=0)
         self.count_validity_slot_offsets = Array[Int, MAX_AGGS](fill=0)
@@ -372,7 +372,7 @@ struct AggCommitPlan[batch_origin: ImmOrigin](Movable):
     @always_inline
     def _int_view_ptr(
         ref self, j: Int
-    ) -> UnsafePointer[Int, origin_of(self._int_root)]:
+    ) -> Pointer[Int, origin_of(self._int_root)]:
         """Return a pointer to the start of the j-th Int view slice.
 
         j in 0..7 selects count_agg_idxs / f64_agg_idxs / f64_offsets /
@@ -388,37 +388,37 @@ struct AggCommitPlan[batch_origin: ImmOrigin](Movable):
     @always_inline
     def _f64_ptrs(
         ref self,
-    ) -> UnsafePointer[
-        UnsafePointer[Scalar[DType.float64], Self.batch_origin],
+    ) -> Pointer[
+        Pointer[Scalar[DType.float64], Self.batch_origin],
         origin_of(self._ptr_root),
     ]:
         """Return a pointer to the start of the f64_ptrs view slice."""
-        return (self._ptr_root._unsafe_ptr() + 0 * self._num_aggs * 8).bitcast[
-            UnsafePointer[Scalar[DType.float64], Self.batch_origin]
+        return (self._ptr_root._unsafe_ptr() + 0 * self._num_aggs * 8).unsafe_bitcast[
+            Pointer[Scalar[DType.float64], Self.batch_origin]
         ]()
 
     @always_inline
     def _i64_ptrs(
         ref self,
-    ) -> UnsafePointer[
-        UnsafePointer[Scalar[DType.int64], Self.batch_origin],
+    ) -> Pointer[
+        Pointer[Scalar[DType.int64], Self.batch_origin],
         origin_of(self._ptr_root),
     ]:
         """Return a pointer to the start of the i64_ptrs view slice."""
-        return (self._ptr_root._unsafe_ptr() + 1 * self._num_aggs * 8).bitcast[
-            UnsafePointer[Scalar[DType.int64], Self.batch_origin]
+        return (self._ptr_root._unsafe_ptr() + 1 * self._num_aggs * 8).unsafe_bitcast[
+            Pointer[Scalar[DType.int64], Self.batch_origin]
         ]()
 
     @always_inline
     def _i32_ptrs(
         ref self,
-    ) -> UnsafePointer[
-        UnsafePointer[Scalar[DType.int32], Self.batch_origin],
+    ) -> Pointer[
+        Pointer[Scalar[DType.int32], Self.batch_origin],
         origin_of(self._ptr_root),
     ]:
         """Return a pointer to the start of the i32_ptrs view slice."""
-        return (self._ptr_root._unsafe_ptr() + 2 * self._num_aggs * 8).bitcast[
-            UnsafePointer[Scalar[DType.int32], Self.batch_origin]
+        return (self._ptr_root._unsafe_ptr() + 2 * self._num_aggs * 8).unsafe_bitcast[
+            Pointer[Scalar[DType.int32], Self.batch_origin]
         ]()
 
     @always_inline
@@ -438,7 +438,7 @@ struct AggCommitPlan[batch_origin: ImmOrigin](Movable):
     def _push_f64(
         mut self,
         agg_idx: Int,
-        ptr: UnsafePointer[Scalar[DType.float64], Self.batch_origin],
+        ptr: Pointer[Scalar[DType.float64], Self.batch_origin],
         offset: Int,
     ):
         (self._int_view_ptr(1) + self.n_f64)[] = agg_idx  # f64_agg_idxs
@@ -456,7 +456,7 @@ struct AggCommitPlan[batch_origin: ImmOrigin](Movable):
     def _push_i64(
         mut self,
         agg_idx: Int,
-        ptr: UnsafePointer[Scalar[DType.int64], Self.batch_origin],
+        ptr: Pointer[Scalar[DType.int64], Self.batch_origin],
         offset: Int,
     ):
         (self._int_view_ptr(3) + self.n_i64)[] = agg_idx  # i64_agg_idxs
@@ -474,7 +474,7 @@ struct AggCommitPlan[batch_origin: ImmOrigin](Movable):
     def _push_i32(
         mut self,
         agg_idx: Int,
-        ptr: UnsafePointer[Scalar[DType.int32], Self.batch_origin],
+        ptr: Pointer[Scalar[DType.int32], Self.batch_origin],
         offset: Int,
     ):
         (self._int_view_ptr(5) + self.n_i32)[] = agg_idx  # i32_agg_idxs
@@ -492,7 +492,7 @@ struct AggCommitPlan[batch_origin: ImmOrigin](Movable):
     def _push_count_with_validity(
         mut self,
         agg_idx: Int,
-        validity_ptr: UnsafePointer[UInt8, Self.batch_origin],
+        validity_ptr: Pointer[UInt8, Self.batch_origin],
         validity_bit_offset: Int,
     ):
         """Record a `count(col)` agg whose source column has nulls
@@ -894,7 +894,7 @@ def build_agg_commit_plan[
                 plan._push_i32(
                     a,
                     vp._data.view_ro()._unsafe_ptr()
-                        .bitcast[Scalar[DType.int32]]()
+                        .unsafe_bitcast[Scalar[DType.int32]]()
                         .unsafe_origin_cast[batch_origin](),
                     offset,
                 )
@@ -902,7 +902,7 @@ def build_agg_commit_plan[
                 plan._push_i64(
                     a,
                     vp._data.view_ro()._unsafe_ptr()
-                        .bitcast[Scalar[DType.int64]]()
+                        .unsafe_bitcast[Scalar[DType.int64]]()
                         .unsafe_origin_cast[batch_origin](),
                     offset,
                 )
@@ -910,7 +910,7 @@ def build_agg_commit_plan[
                 plan._push_f64(
                     a,
                     vp._data.view_ro()._unsafe_ptr()
-                        .bitcast[Scalar[DType.float64]]()
+                        .unsafe_bitcast[Scalar[DType.float64]]()
                         .unsafe_origin_cast[batch_origin](),
                     offset,
                 )
@@ -964,7 +964,7 @@ def build_agg_commit_plan_indexed[
             plan._push_i32(
                 a,
                 vp._data.view_ro()._unsafe_ptr()
-                    .bitcast[Scalar[DType.int32]]()
+                    .unsafe_bitcast[Scalar[DType.int32]]()
                     .unsafe_origin_cast[batch_origin](),
                 offset,
             )
@@ -972,7 +972,7 @@ def build_agg_commit_plan_indexed[
             plan._push_i64(
                 a,
                 vp._data.view_ro()._unsafe_ptr()
-                    .bitcast[Scalar[DType.int64]]()
+                    .unsafe_bitcast[Scalar[DType.int64]]()
                     .unsafe_origin_cast[batch_origin](),
                 offset,
             )
@@ -980,7 +980,7 @@ def build_agg_commit_plan_indexed[
             plan._push_f64(
                 a,
                 vp._data.view_ro()._unsafe_ptr()
-                    .bitcast[Scalar[DType.float64]]()
+                    .unsafe_bitcast[Scalar[DType.float64]]()
                     .unsafe_origin_cast[batch_origin](),
                 offset,
             )

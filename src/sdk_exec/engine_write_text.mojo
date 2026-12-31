@@ -162,7 +162,7 @@ def _pad(n: Int, width: Int) -> String:
     """`n` (not negative) in decimal, zero-padded to `width` digits."""
     var s = String(n)
     while s.byte_length() < width:
-        s = "0" + s
+        s = "0" + s.copy()
     return s^
 
 
@@ -324,11 +324,11 @@ struct _Digits(Movable):
         value (`12.5`, `0.0001`, `1e+16`, `1.25e-07`)."""
         var mantissa = shortest
         var exp = 0
-        var e = shortest.find("e")
+        var e = shortest.find("e").or_else(-1)
         if e >= 0:
             mantissa = String(shortest[byte = 0:e])
             exp = _exponent(String(shortest[byte = e + 1 :]))
-        var dot = mantissa.find(".")
+        var dot = mantissa.find(".").or_else(-1)
         var ds = mantissa
         var point = mantissa.byte_length()
         if dot >= 0:
@@ -384,7 +384,7 @@ def csv_double_text[dtype: DType](v: Scalar[dtype]) raises -> String:
         return sign + _fixed(d)
     var digits = String(exp if exp >= 0 else -exp)
     if digits.byte_length() < 2:
-        digits = "0" + digits
+        digits = "0" + digits.copy()
     var e = String("e+") if exp >= 0 else String("e-")
     return sign + _mantissa(d) + e + digits
 

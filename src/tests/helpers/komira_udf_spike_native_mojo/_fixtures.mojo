@@ -331,7 +331,7 @@ def check_spec(s: Void, e: Void, mut fx: Fixture) -> Int32:
     opened."""
     # SAFETY: `s` is the host's komira_udf_spec, lent for the call; its
     # struct_size is checked before any later field is read.
-    var sp = s.bitcast[CUdfSpec]()
+    var sp = s.unsafe_bitcast[CUdfSpec]()
     if is_null(s) or sp[].struct_size < size_of[CUdfSpec]():
         return fail(e, ERR_ABI, "spec struct_size is below this library's")
     var found = find_fixture(read_cstr(sp[].entry))
@@ -355,7 +355,7 @@ def check_spec(s: Void, e: Void, mut fx: Fixture) -> Int32:
 
 def read_set(s: Void) -> List[String]:
     """The ROW read set's field names, copied from the spec's args."""
-    var sp = s.bitcast[CUdfSpec]()
+    var sp = s.unsafe_bitcast[CUdfSpec]()
     var out = List[String]()
     for i in range(schema_children(sp[].args)):
         out.append(schema_name(schema_child(sp[].args, i)))
@@ -370,27 +370,27 @@ def cancelled(call: Void) -> Bool:
         return False
     # SAFETY: the host's komira_udf_call, alive for the call; `cancel` is
     # NULL or an int32 flag the host stores with release order.
-    var flag = call.bitcast[CUdfCall]()[].cancel
+    var flag = call.unsafe_bitcast[CUdfCall]()[].cancel
     if is_null(flag):
         return False
-    return flag.bitcast[AtomicI32]()[].load[ordering=Ordering.ACQUIRE]() != 0
+    return flag.unsafe_bitcast[AtomicI32]()[].load[ordering=Ordering.ACQUIRE]() != 0
 
 
 def now_ns(host: Void) -> Int64:
     # SAFETY: the host struct init received, valid until shutdown returns.
-    var h = host.bitcast[CUdfHost]()
+    var h = host.unsafe_bitcast[CUdfHost]()
     return h[].now_ns(h[].host_data)
 
 
 def past_deadline(host: Void, call: Void) -> Bool:
     if is_null(call):
         return False
-    var d = call.bitcast[CUdfCall]()[].deadline_ns
+    var d = call.unsafe_bitcast[CUdfCall]()[].deadline_ns
     return d != 0 and now_ns(host) > d
 
 
 def start_call(host: Void, call: Void, e: Void) -> Int32:
-    if is_null(call) or call.bitcast[CUdfCall]()[].struct_size < size_of[CUdfCall]():
+    if is_null(call) or call.unsafe_bitcast[CUdfCall]()[].struct_size < size_of[CUdfCall]():
         return fail(e, ERR_ABI, "call struct_size is below this library's")
     if cancelled(call):
         return fail(e, ERR_CANCELLED, "cancelled before the batch")
@@ -412,13 +412,13 @@ def _value(fx: Int, x: Void, y: Void, r: Int, o: Void, d: Void) raises:
         return
     # SAFETY: `d` is make_col's values block of at least r + 1 rows.
     if fx == F_FAHRENHEIT:
-        d.bitcast[Float64]()[r] = f64_at(x, r) * 1.8 + 32.0
+        d.unsafe_bitcast[Float64]()[r] = f64_at(x, r) * 1.8 + 32.0
     elif fx == F_DOUBLE or fx == F_DOUBLE_STRICT:
-        d.bitcast[Int64]()[r] = 2 * i64_at(x, r)
+        d.unsafe_bitcast[Int64]()[r] = 2 * i64_at(x, r)
     elif fx == F_ADD_STRICT:
-        d.bitcast[Int64]()[r] = i64_at(x, r) + i64_at(y, r)
+        d.unsafe_bitcast[Int64]()[r] = i64_at(x, r) + i64_at(y, r)
     else:
-        d.bitcast[Int64]()[r] = i64_at(x, r)
+        d.unsafe_bitcast[Int64]()[r] = i64_at(x, r)
 
 
 def _scalar_batch(fx: Int, a: Void, o: Void, e: Void) -> Int32:
@@ -437,18 +437,18 @@ def _scalar_batch(fx: Int, a: Void, o: Void, e: Void) -> Int32:
     # buffer 0 (when not NULL) offset + length bits; `d` holds n values.
     var src = word_at(arr(x)[].buffers, 1)
     if fx == F_DOUBLE_BATCH:
-        var xs = src.bitcast[Int64]() + off
-        var ds = d.bitcast[Int64]()
+        var xs = src.unsafe_bitcast[Int64]() + off
+        var ds = d.unsafe_bitcast[Int64]()
         for r in range(n):
             ds[r] = 2 * xs[r]
     else:
-        var xs = src.bitcast[Float64]() + off
-        var ds = d.bitcast[Float64]()
+        var xs = src.unsafe_bitcast[Float64]() + off
+        var ds = d.unsafe_bitcast[Float64]()
         for r in range(n):
             ds[r] = xs[r] * 1.8 + 32.0
     var xv = word_at(arr(x)[].buffers, 0)
     if not is_null(xv):
-        var bits = xv.bitcast[UInt8]()
+        var bits = xv.unsafe_bitcast[UInt8]()
         for r in range(n):
             var at = off + r
             if (bits[at >> 3] >> UInt8(at & 7)) & 1 == 0:
@@ -468,25 +468,25 @@ def _scalar_more(fx: Int, a: Void, o: Void) -> Int32:
     for r in range(n):
         # SAFETY: `d` is make_col's values block of n rows (8 bytes each).
         if fx == F_SUM_WIDE:
-            d.bitcast[Int64]()[r] = 0
+            d.unsafe_bitcast[Int64]()[r] = 0
             for k in range(n_children(a)):
                 if not is_valid(child(a, k), r):
                     set_null(o, r)
                     break
-                d.bitcast[Int64]()[r] += i64_at(child(a, k), r)
+                d.unsafe_bitcast[Int64]()[r] += i64_at(child(a, k), r)
             continue
         var null_row = not is_valid(x, r) or (fx == F_NULL_ON_ZERO and i64_at(x, r) == 0)
         if null_row or (fx == F_ADD_MIXED and not is_valid(y, r)):
             set_null(o, r)
             continue
         if fx == F_NEAR:
-            d.bitcast[Float64]()[r] = f64_at(x, r) * (1.0 + 5e-10)
+            d.unsafe_bitcast[Float64]()[r] = f64_at(x, r) * (1.0 + 5e-10)
         elif fx == F_NULL_ON_ZERO:
-            d.bitcast[Int64]()[r] = 2 * i64_at(x, r)
+            d.unsafe_bitcast[Int64]()[r] = 2 * i64_at(x, r)
         elif fx == F_ADD_MIXED:
-            d.bitcast[Int64]()[r] = i64_at(x, r) + Int64(i32_at(y, r))
+            d.unsafe_bitcast[Int64]()[r] = i64_at(x, r) + Int64(i32_at(y, r))
         else:  # narrow
-            d.bitcast[Int32]()[r] = Int32(i64_at(x, r))
+            d.unsafe_bitcast[Int32]()[r] = Int32(i64_at(x, r))
     return OK
 
 
@@ -521,11 +521,11 @@ def scalar(fx: Int, host: Void, call: Void, a: Void, o: Void, e: Void) -> Int32:
                 var until = now_ns(host) + SLOW_ROW_NS
                 while now_ns(host) < until and not cancelled(call):
                     pass
-            d.bitcast[Int64]()[r] = 0
+            d.unsafe_bitcast[Int64]()[r] = 0
             if r >= n:
                 continue
             if fx == F_CONST7:
-                d.bitcast[Int64]()[r] = 7
+                d.unsafe_bitcast[Int64]()[r] = 7
                 continue
             _value(fx, x, y, r, o, d)
     except err:
@@ -586,7 +586,7 @@ def row_call(fx: Int, fields: List[String], a: Void, o: Void, e: Void) -> Int32:
     var d = make_col(o, n)
     if fx == F_ROW_CONST:  # reads no field: the row count is the struct's length
         for r in range(n):
-            d.bitcast[Int64]()[r] = 7
+            d.unsafe_bitcast[Int64]()[r] = 7
         return OK
     var v = RowView(fields.copy(), a)
     for r in range(n):
@@ -604,7 +604,7 @@ def row_call(fx: Int, fields: List[String], a: Void, o: Void, e: Void) -> Int32:
             except:
                 y = 0
         # SAFETY: make_col's values block of n rows.
-        d.bitcast[Int64]()[r] = y
+        d.unsafe_bitcast[Int64]()[r] = y
     if v.violation != "":
         release_array(o)
         return v.refusal(e)

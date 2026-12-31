@@ -179,9 +179,9 @@ def test_n_grpc_rpcs_multiplex_on_one_pooled_h2_conn() raises:
         # Drain the streaming body — should be the seeded "responseN".
         var sid = 1 + 2 * i
         var got = List[UInt8]()
-        var guard = 0
-        while guard < 1_000_000:
-            guard = guard + 1
+        var `guard` = 0
+        while `guard` < 1_000_000:
+            `guard` = `guard` + 1
             var frame = resp.body.poll_frame[PerCoreAsyncRuntime[NoopSink]](
                 reactor, token,
             )

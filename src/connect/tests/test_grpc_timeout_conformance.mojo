@@ -55,7 +55,7 @@ def _digit_count(s: String) -> Int:
     var n = s.byte_length()
     var i = 0
     while i < n:
-        var b = ord(s[byte=i])
+        var b = Int(s.as_bytes()[i])
         if b < ord("0") or b > ord("9"):
             break
         i = i + 1

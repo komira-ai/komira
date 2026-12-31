@@ -283,9 +283,9 @@ def test_multi_chunk_round_trip_correctness() raises:
         # Load (mirrors a per-column SIMD-load — the executor does this from
         # PrimitiveArray[dtype].load[width=W])
         var s = SimdOf[Row3F64I64F64, W].zero()
-        s.set_f64[0]((price.unsafe_ptr() + chunk_start).load[width=W]())
-        s.set_i64[1]((qty.unsafe_ptr() + chunk_start).load[width=W]())
-        s.set_f64[2]((disc.unsafe_ptr() + chunk_start).load[width=W]())
+        s.set_f64[0]((price.unsafe_ptr() + chunk_start).unsafe_load[width=W]())
+        s.set_i64[1]((qty.unsafe_ptr() + chunk_start).unsafe_load[width=W]())
+        s.set_f64[2]((disc.unsafe_ptr() + chunk_start).unsafe_load[width=W]())
 
         # Compute
         var p = s.get_f64[0]()
@@ -295,8 +295,8 @@ def test_multi_chunk_round_trip_correctness() raises:
         var net_qty = q - SIMD[DType.int64, W](5)
 
         # Store
-        (revenue_out.unsafe_ptr() + chunk_start).store(revenue)
-        (net_qty_out.unsafe_ptr() + chunk_start).store(net_qty)
+        (revenue_out.unsafe_ptr() + chunk_start).unsafe_store(revenue)
+        (net_qty_out.unsafe_ptr() + chunk_start).unsafe_store(net_qty)
 
     # Compare to scalar reference
     for i in range(N):

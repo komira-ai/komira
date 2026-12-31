@@ -24,7 +24,7 @@
 #
 # Encapsulation: every type is a plain owned-field
 # struct; the JSON emit helpers take/return owned String / borrowed values.
-# ZERO UnsafePointer in any signature; ZERO wildcard origins; no
+# ZERO Pointer in any signature; ZERO wildcard origins; no
 # Movable-with-heap-field is stored in a byte slab; no pointer fields.
 # =============================================================================
 

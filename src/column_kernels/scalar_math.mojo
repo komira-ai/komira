@@ -20,7 +20,7 @@
 # correct + clear and SIMD widening is deliberately deferred.
 # =============================================================================
 
-from std.math import sqrt, sin, cos, asin, atan2, pi, ceil, floor
+from std.math import sqrt, sin, cos, asin, pi, ceil, floor
 from std.ffi import external_call
 
 from arrow.bitmap import Bitmap
@@ -152,6 +152,14 @@ comptime _RAD_TO_DEG: Float64 = 180.0 / pi
 def libm_pow(base: Float64, exponent: Float64) -> Float64:
     """`base ** exponent` through libm's correctly-rounded `pow`."""
     return external_call["pow", Float64](base, exponent)
+
+
+@always_inline
+def _libm_atan2(y: Float64, x: Float64) -> Float64:
+    """`atan2(y, x)` through libm's, as DuckDB calls it. The standard library's
+    atan2 is its own polynomial from Mojo 1.3, a unit in the last place off
+    libm's (atan2(2, 1) = 1.1071487177940906 against 1.1071487177940904)."""
+    return external_call["atan2", Float64](y, x)
 
 
 
@@ -376,9 +384,9 @@ def eval_math_unary(
     # Origin-tied view chain — locals pin both arrays alive
     # across the loop; mirrors int64_to_float64 in compiler_helpers.
     var src_view = arr.view_ro()
-    var src_ptr = src_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var src_ptr = src_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     var dst_view = result.view_mut()
-    var dst_ptr = dst_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var dst_ptr = dst_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     for i in range(arr.length):
         # ⛔ A NULL SLOT MAY NOT REACH THE DOMAIN GUARD. Its payload bytes are
         # arbitrary — typically 0.0 off parquet — so guarding them would turn
@@ -388,10 +396,10 @@ def eval_math_unary(
         # itself is harmless on garbage, so the stored value is still computed
         # — only the SQL question "should this refuse?" is skipped, because for
         # a NULL row SQL's answer is NULL and not an error.
-        var x = Float64(src_ptr.load[width=1](i))
+        var x = Float64(src_ptr.unsafe_load[width=1](i))
         if not arr.is_null(i):
             check_unary_domain(op, x)
-        dst_ptr.store[width=1](i, Scalar[DType.float64](_apply_unary(op, x)))
+        dst_ptr.unsafe_store[width=1](i, Scalar[DType.float64](_apply_unary(op, x)))
     clone_array_validity[DType.float64, DType.float64](arr, result)
     return result^
 
@@ -406,7 +414,7 @@ def _apply_binary(op: UInt8, y: Float64, x: Float64) -> Float64:
         # reason. `y` is the base, `x` the exponent.
         return libm_pow(y, x)
     # KMATH2_ATAN2.
-    return atan2(y, x)
+    return _libm_atan2(y, x)
 
 
 def eval_math_binary(
@@ -424,15 +432,15 @@ def eval_math_binary(
     var n = left.length
     var result = PrimitiveArray[DType.float64].allocate(n)
     var l_view = left.view_ro()
-    var l_ptr = l_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var l_ptr = l_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     var r_view = right.view_ro()
-    var r_ptr = r_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var r_ptr = r_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     var d_view = result.view_mut()
-    var d_ptr = d_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var d_ptr = d_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     for i in range(n):
-        var yv = Float64(l_ptr.load[width=1](i))
-        var xv = Float64(r_ptr.load[width=1](i))
-        d_ptr.store[width=1](i, Scalar[DType.float64](_apply_binary(op, yv, xv)))
+        var yv = Float64(l_ptr.unsafe_load[width=1](i))
+        var xv = Float64(r_ptr.unsafe_load[width=1](i))
+        d_ptr.unsafe_store[width=1](i, Scalar[DType.float64](_apply_binary(op, yv, xv)))
     # Null propagation: a row is valid iff BOTH operands are valid. We
     # compute the AND of the two validity bitmaps by walking per-bit. If
     # neither input has a validity bitmap, the output is all-valid.

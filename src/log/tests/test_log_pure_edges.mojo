@@ -145,7 +145,7 @@ def test_merge_keeps_a_trailing_line_with_no_newline() raises:
     var path = _scratch("partial.core0.log")
     var f = FileHandle(path, "w")
     f.write(String("2026-10-01T00:00:00.000Z a\n2026-10-01T00:00:01.000Z b"))
-    f.close()
+    f^.close()
     var got = merge_segment_files([path])
     _rm(path)
     assert_equal(len(got), 2, "the unterminated last line is a record")

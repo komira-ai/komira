@@ -34,7 +34,7 @@
 # count from ~16K to a handful. It is deterministic + MinIO-free: the
 # ScriptedConnector models a keepalive server with no socket churn confound.
 #
-# Encapsulation / stale-pointer: value-typed surface throughout; no UnsafePointer crosses
+# Encapsulation / stale-pointer: value-typed surface throughout; no Pointer crosses
 # any boundary; no wildcard origin; the held client is a stack value mutated
 # single-threaded (the broker serve loop's discipline).
 # =============================================================================

@@ -39,13 +39,14 @@
 #
 # SAFETY: every public function takes Spans or an `OwnedAlignedBuffer`; no
 # public function writes past the end of its output. _unpack_miniblock
-# (private) takes UnsafePointer for bit-level access within a data buffer
+# (private) takes Pointer for bit-level access within a data buffer
 # (strided bit extraction spanning byte boundaries). All cursor-based parsing
 # (varints, header reads, byte reads) uses ByteBuffer for bounds-checked
 # access.
 # =============================================================================
 
 from std.memory import unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from byte_buffer.byte_buffer import ByteBuffer
@@ -68,14 +69,14 @@ comptime _MAX_BLOCK_SIZE = 1 << 31
 def _unpack_miniblock[
     o_data: Origin[mut=True], o_out: Origin[mut=True]
 ](
-    data: UnsafePointer[UInt8, o_data],
+    data: Pointer[UInt8, o_data],
     data_offset: Int,
     data_len: Int,
     bit_width: Int,
     count: Int,
     min_delta: Int,
     current_value: Int,
-    output: UnsafePointer[Int64, o_out],
+    output: Pointer[Int64, o_out],
     out_offset: Int,
 ) -> Tuple[Int, Int]:
     """Unpack one miniblock of delta-encoded values.
@@ -86,7 +87,7 @@ def _unpack_miniblock[
     power-of-2 widths, but the complexity is not justified for current
     miniblock sizes (typically 32-128 values).
 
-    SAFETY: Takes raw UnsafePointer for bit-level strided access across
+    SAFETY: Takes raw Pointer for bit-level strided access across
     byte boundaries. ByteBuffer's sequential cursor model does not fit
     arbitrary-offset bit extraction.
 
@@ -118,7 +119,7 @@ def _unpack_miniblock[
         var raw = UInt64(0)
         if byte_idx + 8 <= data_len:
             # Single 64-bit load.
-            raw = (data + byte_idx).bitcast[UInt64]()[]
+            raw = (data + byte_idx).unsafe_bitcast[UInt64]()[]
         else:
             # Near buffer end: byte-by-byte to avoid out-of-bounds.
             var bytes_needed = ((bit_offset + bit_width) + 7) >> 3
@@ -317,7 +318,7 @@ struct DeltaDecoder(Movable):
     def _decode_int64_ptr[
         o: Origin[mut=True]
     ](
-        mut self, num_values: Int, output: UnsafePointer[Int64, o]
+        mut self, num_values: Int, output: Pointer[Int64, o]
     ) -> Int:
         """The core of `decode_int64`: `output` holds at least
         `num_values >= 1` Int64 slots, and at most that many are written."""
@@ -456,15 +457,14 @@ struct DeltaDecoder(Movable):
     def _decode_int32_ptr[
         o: Origin[mut=True]
     ](
-        mut self, num_values: Int, output: UnsafePointer[Int32, o]
+        mut self, num_values: Int, output: Pointer[Int32, o]
     ) -> Int:
         """The core of `decode_int32`: `output` holds at least
         `num_values >= 1` Int32 slots, and at most that many are written."""
 
         # Decode into a temporary i64 buffer, then narrow.
-        from std.memory import alloc
 
-        var i64_buf = alloc[Int64](num_values)
+        var i64_buf = unsafe_alloc[Int64](num_values)
         var decoded = self._decode_int64_ptr(num_values, i64_buf)
 
         # PERF-CRITICAL: SIMD i64->i32 narrowing via .cast.
@@ -475,15 +475,15 @@ struct DeltaDecoder(Movable):
         var simd_end = (decoded // WN) * WN
         var i = 0
         while i < simd_end:
-            var i64_vec = (i64_buf + i).load[width=WN]()
+            var i64_vec = (i64_buf + i).unsafe_load[width=WN]()
             var i32_vec = i64_vec.cast[DType.int32]()
-            (output + i).store[width=WN](i32_vec)
+            (output + i).unsafe_store[width=WN](i32_vec)
             i += WN
         while i < decoded:
             (output + i)[] = Int32((i64_buf + i)[])
             i += 1
 
-        i64_buf.free()
+        i64_buf.unsafe_free()
         return decoded
 
     # =========================================================================
@@ -586,7 +586,7 @@ struct DeltaDecoder(Movable):
         miniblock stages the remainder rather than overrunning the caller.
 
         ENCAPSULATION: the destination crosses the module boundary
-        as an `OwnedAlignedBuffer`, never as an `UnsafePointer`.
+        as an `OwnedAlignedBuffer`, never as a `Pointer`.
 
         Raises:
             Error if `dst` holds fewer than `dst_elem_offset + max_values`
@@ -600,7 +600,7 @@ struct DeltaDecoder(Movable):
         # `dst_elem_offset + max_values` Int64 slots (checked above). The
         # pointer does not outlive this call.
         var dv = dst.view_mut()
-        var p = dv._unsafe_ptr().bitcast[Int64]() + dst_elem_offset
+        var p = dv._unsafe_ptr().unsafe_bitcast[Int64]() + dst_elem_offset
         return self._resume_fill_i64(p, max_values)
 
     def resume_fill_int32(
@@ -639,14 +639,14 @@ struct DeltaDecoder(Movable):
         # + n` Int32 slots (checked above); `view_mut()` bounds the interior
         # pointer by `dst`'s length.
         var dv = dst.view_mut()
-        var out = dv._unsafe_ptr().bitcast[Int32]() + dst_elem_offset
+        var out = dv._unsafe_ptr().unsafe_bitcast[Int32]() + dst_elem_offset
         # SIMD i64->i32 narrowing, mirroring `decode_int32`'s xtn loop.
         comptime WN: Int = 4
         var simd_end = (n // WN) * WN
         var i = 0
         while i < simd_end:
-            var v64 = (tmp.unsafe_ptr() + i).load[width=WN]()
-            (out + i).store[width=WN](v64.cast[DType.int32]())
+            var v64 = (tmp.unsafe_ptr() + i).unsafe_load[width=WN]()
+            (out + i).unsafe_store[width=WN](v64.cast[DType.int32]())
             i += WN
         while i < n:
             (out + i)[] = Int32(tmp[i])
@@ -699,7 +699,7 @@ struct DeltaDecoder(Movable):
     # arms are already inside the `written < target` bound.
     def _resume_fill_i64[
         o: Origin[mut=True]
-    ](mut self, out_ptr: UnsafePointer[Int64, o], max_values: Int) -> Int:
+    ](mut self, out_ptr: Pointer[Int64, o], max_values: Int) -> Int:
         """The resumable core: emit up to `max_values` values at `out_ptr`.
 
         SAFETY: `out_ptr` must address at least `max_values` Int64 slots. It is

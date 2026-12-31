@@ -8,7 +8,7 @@ The package is organised in layers:
     chunk-header framing + isOriginal short-circuit; OrcFileTail end-to-end
     metadata parse with leading + trailing "ORC" magic validation.
   - orc_schema.mojo  — ORC flat-arena type tree (Footer.types index links,
-    NO recursive struct, NO UnsafePointer) -> Arrow type lattice;
+    NO recursive struct, NO Pointer) -> Arrow type lattice;
     Hive-notation canonical form for round-trip equality testing.
   - rle_decode / rle_encode, orc_codec, column_decoder, nested_decoder —
     the stream encodings, the compression codecs and the column decoders.

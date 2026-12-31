@@ -23,7 +23,7 @@
 #     + [AEAD-LIMITS]: AES-GCM 2^24, ChaCha20-Poly1305 capped at 2^48.
 #
 # Encapsulation invariants:
-#   * No UnsafePointer in any signature.
+#   * No Pointer in any signature.
 #   * No wildcard origins — every Span has an explicit named Origin parameter
 #     OR uses `_` (which infers a fresh concrete origin per call site;
 #     this is NOT a wildcard widening).

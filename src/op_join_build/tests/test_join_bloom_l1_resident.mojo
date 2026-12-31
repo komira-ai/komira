@@ -79,7 +79,7 @@ def _dense_keys(n: Int) -> PrimitiveArray[I64]:
     var arr = PrimitiveArray[I64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Int64(i))
+        p.unsafe_store[width=1](i, Int64(i))
     return arr^
 
 
@@ -87,7 +87,7 @@ def _probe_keys(n: Int, modulus: Int) -> PrimitiveArray[I64]:
     var arr = PrimitiveArray[I64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Int64(i % modulus))
+        p.unsafe_store[width=1](i, Int64(i % modulus))
     return arr^
 
 

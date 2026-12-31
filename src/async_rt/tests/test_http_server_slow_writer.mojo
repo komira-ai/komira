@@ -36,7 +36,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_false, assert_true
 from std.sys.info import CompilationTarget
 
@@ -123,20 +124,20 @@ def _so_rcvbuf() -> Int32:
 def _sockbuf_grant(fd: Int32, opt: Int32) raises -> Int32:
     """getsockopt readback of a SO_{SND,RCV}BUF grant, for diagnosis.
 
-    ⚠ HEAP buffers, not `UnsafePointer(to=<stack local>)`: the compiler
+    ⚠ HEAP buffers, not `Pointer(to=<stack local>)`: the compiler
     cannot see that an `external_call` wrote through a pointer to a local, so
     reading one back can fold to the initialiser and print a FALSE value.
     """
-    var out_buf = alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
-    var len_buf = alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
-    out_buf.bitcast[Int32]()[] = Int32(0)
-    len_buf.bitcast[Int32]()[] = Int32(4)
+    var out_buf = unsafe_alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
+    var len_buf = unsafe_alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
+    out_buf.unsafe_bitcast[Int32]()[] = Int32(0)
+    len_buf.unsafe_bitcast[Int32]()[] = Int32(4)
     var grc = external_call["getsockopt", Int32](
         fd, _sol_socket(), opt, out_buf, len_buf
     )
-    var got = out_buf.bitcast[Int32]()[]
-    out_buf.free()
-    len_buf.free()
+    var got = out_buf.unsafe_bitcast[Int32]()[]
+    out_buf.unsafe_free()
+    len_buf.unsafe_free()
     if grc != Int32(0):
         raise Error(
             "getsockopt(opt=" + String(Int(opt)) + ") failed rc="
@@ -151,7 +152,7 @@ def _set_sockbuf(fd: Int32, opt: Int32, want: Int32, tag: String) raises -> Int3
     ⛔ A squeeze that does not happen makes the EWOULDBLOCK probe VACUOUS,
     so a failed setsockopt is a hard precondition failure, not a warning.
 
-    ⚠ HEAP buffer, not `UnsafePointer(to=<stack local>)`. Taking the address
+    ⚠ HEAP buffer, not `Pointer(to=<stack local>)`. Taking the address
     of a local and handing it to an `external_call` is not reliable here: the
     compiler does not see the callee read through it, so the slot can be left
     unmaterialised and the kernel reads GARBAGE. It may not misbehave
@@ -163,12 +164,12 @@ def _set_sockbuf(fd: Int32, opt: Int32, want: Int32, tag: String) raises -> Int3
     SOCK_MIN_{SND,RCV}BUF / wmem_max), deliberately NOT asserted against a
     numeric bound — the behavioural assertion is the EWOULDBLOCK itself.
     """
-    var val_buf = alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
-    val_buf.bitcast[Int32]()[] = want
+    var val_buf = unsafe_alloc[UInt8](8).unsafe_origin_cast[MutUntrackedOrigin]()
+    val_buf.unsafe_bitcast[Int32]()[] = want
     var rc = external_call["setsockopt", Int32](
         fd, _sol_socket(), opt, val_buf, UInt32(4),
     )
-    val_buf.free()
+    val_buf.unsafe_free()
     if rc < Int32(0):
         raise Error(
             "PRECONDITION: setsockopt(level=" + String(Int(_sol_socket()))

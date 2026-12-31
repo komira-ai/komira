@@ -35,7 +35,7 @@
 # with the arena state design + matching `AggFnAcc[F]` integration
 # (likely needs a new trait `AggFnArena[F: AggFn, A: Arena]`).
 #
-# Mojo discipline: no UnsafePointer in signatures, no wildcard origins,
+# Mojo discipline: no Pointer in signatures, no wildcard origins,
 # file < 1000 LOC.
 # =============================================================================
 

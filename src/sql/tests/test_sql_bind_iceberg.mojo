@@ -308,7 +308,7 @@ def test_an_iceberg_column_is_never_known_null_free() raises:
         " (SELECT id FROM iceberg_scan('t'))"
     )
     var plan = _plan(sql, cat)
-    assert_true(plan.find("kind=2") >= 0)
+    assert_true(plan.find("kind=2").or_else(-1) >= 0)
     var f = _facts(sql, cat)
     assert_true(f.has_null_count("one.parquet", "k"))
     assert_false(f.has_null_count("t", "id"))

@@ -208,8 +208,8 @@ def _simd_bswap_u64[W: Int](v: SIMD[DType.uint64, W]) -> SIMD[DType.uint64, W]:
 def _decode_flba16_simd_chunk[
     W: Int, o_data: Origin, o_out: Origin[mut=True]
 ](
-    data: UnsafePointer[UInt8, o_data],
-    out_ptr: UnsafePointer[Scalar[DType.float64], o_out],
+    data: Pointer[UInt8, o_data],
+    out_ptr: Pointer[Scalar[DType.float64], o_out],
     base_row: Int,
     inv_divisor: Float64,
 ):
@@ -240,19 +240,19 @@ def _decode_flba16_simd_chunk[
     comptime for k in range(W):
         var lane_ptr = data + (base_row + k) * 16 + 8
         # SAFETY: 8 bytes in-bounds per the caller's chunk-end guarantee.
-        raw[k] = lane_ptr.bitcast[Scalar[DType.uint64]]().load[width=1]()
+        raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[width=1]()
     var be_swapped = _simd_bswap_u64[W](raw)
     var as_i64 = be_swapped.cast[DType.int64]()
     var as_f64 = as_i64.cast[DType.float64]() * SIMD[DType.float64, W](inv_divisor)
-    out_ptr.store[width=W](base_row, as_f64)
+    out_ptr.unsafe_store[width=W](base_row, as_f64)
 
 
 @always_inline
 def _decode_flba8_simd_chunk[
     W: Int, o_data: Origin, o_out: Origin[mut=True]
 ](
-    data: UnsafePointer[UInt8, o_data],
-    out_ptr: UnsafePointer[Scalar[DType.float64], o_out],
+    data: Pointer[UInt8, o_data],
+    out_ptr: Pointer[Scalar[DType.float64], o_out],
     base_row: Int,
     inv_divisor: Float64,
 ):
@@ -281,18 +281,18 @@ def _decode_flba8_simd_chunk[
     var raw = SIMD[DType.uint64, W](0)
     comptime for k in range(W):
         var lane_ptr = data + (base_row + k) * 8
-        raw[k] = lane_ptr.bitcast[Scalar[DType.uint64]]().load[width=1]()
+        raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[width=1]()
     var be_swapped = _simd_bswap_u64[W](raw)
     var as_i64 = be_swapped.cast[DType.int64]()
     var as_f64 = as_i64.cast[DType.float64]() * SIMD[DType.float64, W](inv_divisor)
-    out_ptr.store[width=W](base_row, as_f64)
+    out_ptr.unsafe_store[width=W](base_row, as_f64)
 
 
 @always_inline
 def _flba_value_to_int64_be[
     mut: Bool, //, o: Origin[mut=mut]
 ](
-    data: UnsafePointer[UInt8, o],
+    data: Pointer[UInt8, o],
     type_length: Int,
 ) -> Int64:
     """Decode one FLBA value as a big-endian signed integer into Int64.
@@ -425,7 +425,7 @@ def decode_plain_flba_decimal_to_float64(
         var simd_end = (num_values // W) * W
         var i = 0
         var out_view = buf.view_mut()
-        var out_ptr = out_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+        var out_ptr = out_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
         while i < simd_end:
             _decode_flba16_simd_chunk[W](src, out_ptr, i, inv_divisor)
             i += W
@@ -442,7 +442,7 @@ def decode_plain_flba_decimal_to_float64(
         var simd_end = (num_values // W) * W
         var i = 0
         var out_view = buf.view_mut()
-        var out_ptr = out_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+        var out_ptr = out_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
         while i < simd_end:
             _decode_flba8_simd_chunk[W](src, out_ptr, i, inv_divisor)
             i += W

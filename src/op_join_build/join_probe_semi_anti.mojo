@@ -66,7 +66,7 @@ def _probe_semi[
     # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
     # `probe_key_view` keepalive holds the borrow through the probe body.
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var build_n = b.num_build
 
     # SAFETY: Direct pointer access into build_keys and hash_table
@@ -120,7 +120,7 @@ def _probe_semi[
                 var fh = _hash_join_key(future_key)
                 var future_slot = Int(fh & mask)
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    (ht_ptr + future_slot).bitcast[Scalar[DType.int64]]()
+                    (ht_ptr + future_slot).unsafe_bitcast[Scalar[DType.int64]]()
                 )
 
             # Stage 2: half-distance prefetch of build_keys head of chain.
@@ -132,11 +132,11 @@ def _probe_semi[
                 if mid_chain != _CHAIN_END:
                     comptime if fused:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (kn_ptr + 2 * mid_chain).bitcast[Scalar[DType.int64]]()
+                            (kn_ptr + 2 * mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                         )
                     else:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (build_key_ptr + mid_chain).bitcast[Scalar[DType.int64]]()
+                            (build_key_ptr + mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                         )
 
             var probe_key = Int64((probe_key_ptr + probe_idx)[])
@@ -217,7 +217,7 @@ it.
     # A NULL probe key has no match -> not counted by SEMI.
     var probe_has_nulls = probe_keys.null_count != 0
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var build_n = b.num_build
 
     # SAFETY: Direct pointer access into build_keys and hash_table avoids
@@ -262,7 +262,7 @@ it.
                 var fh = _hash_join_key(future_key)
                 var future_slot = Int(fh & mask)
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    (ht_ptr + future_slot).bitcast[Scalar[DType.int64]]()
+                    (ht_ptr + future_slot).unsafe_bitcast[Scalar[DType.int64]]()
                 )
             if probe_idx + _PREFETCH_DISTANCE // 2 < n:
                 var mid_key = Int64((probe_key_ptr + probe_idx + _PREFETCH_DISTANCE // 2)[])
@@ -272,11 +272,11 @@ it.
                 if mid_chain != _CHAIN_END:
                     comptime if fused:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (kn_ptr + 2 * mid_chain).bitcast[Scalar[DType.int64]]()
+                            (kn_ptr + 2 * mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                         )
                     else:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (build_key_ptr + mid_chain).bitcast[Scalar[DType.int64]]()
+                            (build_key_ptr + mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                         )
             var probe_key = Int64((probe_key_ptr + probe_idx)[])
             if probe_has_nulls and probe_keys.is_null(probe_idx):
@@ -367,7 +367,7 @@ def _probe_anti[
     # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
     # `probe_key_view` keepalive holds the borrow through the probe body.
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var build_key_ptr = b.build_keys.unsafe_ptr()
     var ht_ptr = b.hash_table.unsafe_ptr()
     var chain_ptr = b.next_chain.unsafe_ptr()
@@ -384,7 +384,7 @@ def _probe_anti[
             var future_slot = Int(fh & mask)
             # SAFETY: Prefetch is a hint -- invalid addresses silently ignored.
             prefetch[params = PrefetchOptions().for_read().high_locality()](
-                (ht_ptr + future_slot).bitcast[Scalar[DType.int64]]()
+                (ht_ptr + future_slot).unsafe_bitcast[Scalar[DType.int64]]()
             )
 
         # Stage 2: the stage-1-prefetched HT bucket should be in L1 by now
@@ -397,11 +397,11 @@ def _probe_anti[
             if mid_chain != _CHAIN_END:
                 comptime if fused:
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (kn_ptr + 2 * mid_chain).bitcast[Scalar[DType.int64]]()
+                        (kn_ptr + 2 * mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                     )
                 else:
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (build_key_ptr + mid_chain).bitcast[Scalar[DType.int64]]()
+                        (build_key_ptr + mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                     )
 
         var probe_key = Int64((probe_key_ptr + probe_idx)[])
@@ -471,7 +471,7 @@ def _probe_anti_count[
     # A NULL probe key matches nothing -> KEPT by ANTI (counted).
     var probe_has_nulls = probe_keys.null_count != 0
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     # SAFETY: raw pointer access into build_keys/hash_table for the hot loop;
     # indices come from build()-constructed chains, kept alive by the
     # keepalives below. Anti-join skips the Bloom filter (probe_anti rationale).
@@ -489,7 +489,7 @@ def _probe_anti_count[
             var fh = _hash_join_key(future_key)
             var future_slot = Int(fh & mask)
             prefetch[params = PrefetchOptions().for_read().high_locality()](
-                (ht_ptr + future_slot).bitcast[Scalar[DType.int64]]()
+                (ht_ptr + future_slot).unsafe_bitcast[Scalar[DType.int64]]()
             )
         if probe_idx + _PREFETCH_DISTANCE // 2 < n:
             var mid_key = Int64((probe_key_ptr + probe_idx + _PREFETCH_DISTANCE // 2)[])
@@ -499,11 +499,11 @@ def _probe_anti_count[
             if mid_chain != _CHAIN_END:
                 comptime if fused:
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (kn_ptr + 2 * mid_chain).bitcast[Scalar[DType.int64]]()
+                        (kn_ptr + 2 * mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                     )
                 else:
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (build_key_ptr + mid_chain).bitcast[Scalar[DType.int64]]()
+                        (build_key_ptr + mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                     )
 
         var probe_key = Int64((probe_key_ptr + probe_idx)[])

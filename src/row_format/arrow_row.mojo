@@ -44,7 +44,7 @@
 #     column order. memcmp on the concatenation = lex order over columns.
 #
 # Encapsulation invariants:
-#   * Zero `UnsafePointer` in any PUBLIC function signature. Public
+#   * Zero `Pointer` in any PUBLIC function signature. Public
 #     entries return `List[UInt8]` (composite) or `Array[UInt8, W]`
 #     (per-DType leaf); pointer arithmetic is confined to private
 #     (`_`-prefixed) byte-write helpers with concrete-origin pointers.

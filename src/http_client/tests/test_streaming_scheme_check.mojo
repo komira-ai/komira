@@ -85,7 +85,7 @@ def _tls() -> ScriptedConnector:
 def _assert_refused(raised: Bool, detail: String, connects: Int) raises:
     assert_true(raised, msg="a scheme/connector mismatch must raise")
     assert_true(
-        detail.find("URL_INVALID") >= 0,
+        detail.find("URL_INVALID").or_else(-1) >= 0,
         msg="must be the typed scheme error; got: " + detail,
     )
     assert_equal(connects, 0, "nothing may be dialled on a mismatch")

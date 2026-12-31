@@ -20,7 +20,7 @@
 #   `MmapRegion.data()` in `mmap_region.mojo`.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from byte_buffer.byte_view import ByteView
 from byte_buffer.memory_region import MemoryRegion

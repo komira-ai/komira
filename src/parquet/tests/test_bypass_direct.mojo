@@ -52,7 +52,7 @@ def _write(name: String, body_len: Int) raises -> String:
     var path = test_tmpdir() + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(out))
-    fh.close()
+    fh^.close()
     return path^
 
 

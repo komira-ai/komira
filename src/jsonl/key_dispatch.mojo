@@ -37,7 +37,7 @@
 #
 # Encapsulation discipline:
 #   - Public surface accepts `Span[UInt8, _]` (origin-poly view) + owned
-#     `List[String]` for key inventories. No `UnsafePointer` in any
+#     `List[String]` for key inventories. No `Pointer` in any
 #     signature.
 #   - Internal hash buckets stored as flat List[UInt64] + List[Int32] (no
 #     pointer arithmetic; standard List ops).

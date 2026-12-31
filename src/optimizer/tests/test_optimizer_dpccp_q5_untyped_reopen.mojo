@@ -250,17 +250,17 @@ def _build_q5_chain(with_ndv: Bool) -> JoinChain:
 
 def _leaf_tag(path: String) -> StaticString:
     """A one-letter table tag from a scan path (l/o/c/s/n/r), else '?'."""
-    if path.find("lineitem") >= 0:
+    if path.find("lineitem").or_else(-1) >= 0:
         return "l"
-    if path.find("orders") >= 0:
+    if path.find("orders").or_else(-1) >= 0:
         return "o"
-    if path.find("customer") >= 0:
+    if path.find("customer").or_else(-1) >= 0:
         return "c"
-    if path.find("supplier") >= 0:
+    if path.find("supplier").or_else(-1) >= 0:
         return "s"
-    if path.find("nation") >= 0:
+    if path.find("nation").or_else(-1) >= 0:
         return "n"
-    if path.find("region") >= 0:
+    if path.find("region").or_else(-1) >= 0:
         return "r"
     return "?"
 
@@ -291,7 +291,7 @@ def _subtree_contains(plan: LogicalPlan, sub: String) -> Bool:
     var paths = List[String]()
     _plan_leaf_paths(plan, paths)
     for i in range(len(paths)):
-        if paths[i].find(sub) >= 0:
+        if paths[i].find(sub).or_else(-1) >= 0:
             return True
     return False
 
@@ -307,10 +307,10 @@ def _has_customer_supplier_leading_pair(p: LogicalPlan) -> Bool:
     var r = List[String]()
     _plan_leaf_paths(jd.right[], r)
     if len(l) == 1 and len(r) == 1:
-        var lc = l[0].find("customer") >= 0
-        var rs = r[0].find("supplier") >= 0
-        var ls = l[0].find("supplier") >= 0
-        var rc = r[0].find("customer") >= 0
+        var lc = l[0].find("customer").or_else(-1) >= 0
+        var rs = r[0].find("supplier").or_else(-1) >= 0
+        var ls = l[0].find("supplier").or_else(-1) >= 0
+        var rc = r[0].find("customer").or_else(-1) >= 0
         if (lc and rs) or (ls and rc):
             return True
     if _has_customer_supplier_leading_pair(jd.left[]):
@@ -613,9 +613,9 @@ def _is_single_table_leaf(plan: LogicalPlan, sub: String) -> Bool:
         # A SEMI barrier leaf (rel0 = nation SEMI region) renders as one logical
         # relation; its FIRST leaf (nation) is the table identity.
         if plan._join.value()[].join_type == JOIN_SEMI:
-            return len(paths) >= 1 and paths[0].find(sub) >= 0
+            return len(paths) >= 1 and paths[0].find(sub).or_else(-1) >= 0
         return False
-    return len(paths) == 1 and paths[0].find(sub) >= 0
+    return len(paths) == 1 and paths[0].find(sub).or_else(-1) >= 0
 
 
 def _lineitem_partner_tags(plan: LogicalPlan) -> List[String]:

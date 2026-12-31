@@ -11,7 +11,7 @@
 #
 # `SqlExpr` is recursive via `Optional[OwnedPointer[SqlExpr]]` (mirroring the
 # IR `Expr`/`LogicalPlan` heap-child shape). It is MOVE-ONLY; AST containers
-# are move-only `Slab`s. No UnsafePointer, no wildcard origins.
+# are move-only `Slab`s. No Pointer, no wildcard origins.
 # =============================================================================
 
 from std.memory import OwnedPointer

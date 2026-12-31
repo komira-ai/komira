@@ -50,12 +50,12 @@ comptime _HELD_SOURCE = "census/test_optimized_plan_field_numbers.mojo"
 def _tokens(text: String) raises -> List[String]:
     """The tokens of `text` with `//` comments removed: words, and `{`, `}`,
     `;` and `,` each on their own, split on any whitespace."""
-    if text.find("/*") >= 0:
+    if text.find("/*").or_else(-1) >= 0:
         raise Error("the .proto text holds a /* */ comment, which the reservation scan does not read")
     var out = List[String]()
     for raw in text.split("\n"):
         var line = String(raw)
-        var c = line.find("//")
+        var c = line.find("//").or_else(-1)
         var code = String(line[byte=0:c]) if c >= 0 else line
         code = code.replace("\t", " ").replace("\r", " ").replace("\f", " ").replace("\v", " ")
         code = code.replace("{", " { ").replace("}", " } ").replace(";", " ; ").replace(",", " , ")
@@ -78,7 +78,7 @@ def _is_number(w: String) -> Bool:
 def _is_name(w: String) -> Bool:
     """A double-quoted name with no quote inside."""
     var n = w.byte_length()
-    return n >= 3 and w.startswith('"') and w.endswith('"') and String(w[byte = 1 : n - 1]).find('"') < 0
+    return n >= 3 and w.startswith('"') and w.endswith('"') and String(w[byte = 1 : n - 1]).find('"').or_else(-1) < 0
 
 
 def _item(owner: String, words: List[String], mut out: List[String]) raises:
@@ -160,11 +160,11 @@ def _rows(block: String) -> List[String]:
 def _block(source: String, name: String) raises -> String:
     """The text of `source`'s `comptime <name> = \"\"\"` block."""
     var opener = "comptime " + name + ' = """'
-    var at = source.find(opener)
+    var at = source.find(opener).or_else(-1)
     if at < 0:
         raise Error("no `" + opener + "` block")
     var start = at + opener.byte_length()
-    var end = source.find('"""', start)
+    var end = source.find('"""', start).or_else(-1)
     if end < 0:
         raise Error("the `" + name + "` block is not closed")
     return String(source[byte=start:end])
@@ -187,7 +187,7 @@ def _words(line: String) -> List[String]:
 
 def _has(problems: List[String], needle: String) -> Bool:
     for i in range(len(problems)):
-        if problems[i].find(needle) >= 0:
+        if problems[i].find(needle).or_else(-1) >= 0:
             return True
     return False
 
@@ -279,14 +279,14 @@ def _held_refused(row: String) -> Bool:
 
 
 def _without(text: String, line: String) raises -> String:
-    var at = text.find(line + "\n")
+    var at = text.find(line + "\n").or_else(-1)
     if at < 0:
         raise Error("planted defect: the .proto has no line `" + line + "`")
     return String(text[byte=0:at]) + String(text[byte = at + line.byte_length() + 1 : text.byte_length()])
 
 
 def _with_after(text: String, anchor: String, added: String) raises -> String:
-    var at = text.find(anchor)
+    var at = text.find(anchor).or_else(-1)
     if at < 0:
         raise Error("planted defect: the .proto has no `" + anchor + "`")
     var cut = at + anchor.byte_length()
@@ -360,7 +360,7 @@ def main() raises:
     # (plan_vocabulary.proto's PlanTag), with optimized_plan.proto as staged.
     var vocab = -1
     for i in range(len(others)):
-        if others[i].find("enum PlanTag {") >= 0:
+        if others[i].find("enum PlanTag {").or_else(-1) >= 0:
             vocab = i
     assert_true(vocab >= 0, "a .proto under protos/ declares `enum PlanTag {`")
     var others_added = others.copy()

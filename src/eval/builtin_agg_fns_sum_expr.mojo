@@ -39,7 +39,7 @@
 #     uniformly, matching the column oracle for float-family computed aggs.
 #
 # Encapsulation invariants:
-#   - NO UnsafePointer in any signature.
+#   - NO Pointer in any signature.
 #   - NO wildcard origins — `bo: Origin[mut=False]` threads the batch lifetime.
 #   - NO partial-move-via-take_pointee.
 #   - POD `Float64` state (no heap; slab-safe in Array[Float64, N]).

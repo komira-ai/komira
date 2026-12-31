@@ -19,7 +19,7 @@
 
 from std.collections import Array
 from std.collections.optional import Optional
-from std.memory import OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
 from std.sys import size_of
 
 from arrow.column import Column
@@ -243,7 +243,7 @@ struct SlabHashAggSinkStruct[
         # SAFETY: `key_col` (and thus `batch`) stays live through the probe
         # loop below. Int64 stride; `_offset` carries any zero-copy slice.
         var key_view0 = key_col._data.view_ro()
-        var key_ptr0 = key_view0._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var key_ptr0 = key_view0._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         var key_off0 = key_col._offset
 
         # 2) Per-row probe into the row's partition. The 1-key / 2-key
@@ -259,7 +259,7 @@ struct SlabHashAggSinkStruct[
             ref key1_col = batch.column_at(self._key_col_idx + 1)
             # SAFETY: same liveness contract as `key_col` above.
             var key_view1 = key1_col._data.view_ro()
-            var key_ptr1 = key_view1._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var key_ptr1 = key_view1._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             var key_off1 = key1_col._offset
             for r in range(num_rows):
                 var k0 = (key_ptr0 + key_off0 + r)[]
@@ -374,12 +374,12 @@ struct SlabHashAggSinkStruct[
         ref key_col = batch.column_at(self._key_col_idx)
         # SAFETY: `key_col` (and `batch`) stay live through the loops below.
         var key_view = key_col._data.view_ro()
-        var key_ptr = key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var key_ptr = key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         var key_off = key_col._offset
         ref val_col = batch.column_at(COL0)
         # SAFETY: same liveness contract as `key_col`.
         var val_view = val_col._data.view_ro()
-        var val_ptr = val_view._unsafe_ptr().bitcast[Scalar[A0.InputDType]]()
+        var val_ptr = val_view._unsafe_ptr().unsafe_bitcast[Scalar[A0.InputDType]]()
         var val_off = val_col._offset
 
         # --- Pass 1: per-row partition assignment + per-partition counts ---
@@ -432,7 +432,7 @@ struct SlabHashAggSinkStruct[
                 # insert may have grown the table and moved the slab.
                 # SAFETY: entry id < num_groups after the probe; slab 0 has
                 # stride A0.STATE_BYTES.
-                var inner_base = part_storage._agg_slab_byte_base[0]().bitcast[
+                var inner_base = part_storage._agg_slab_byte_base[0]().unsafe_bitcast[
                     A0.StateStruct
                 ]()
                 ref s = (inner_base + Int(handle._entry_idx))[]
@@ -467,7 +467,7 @@ struct SlabHashAggSinkStruct[
             ref vcol = batch.column_at(ColIdx)
             # SAFETY: `vcol`/`batch` stay live through the gather loop below.
             var vview = vcol._data.view_ro()
-            var vptr = vview._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+            var vptr = vview._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
             var voff = vcol._offset
             for p in range(N_PARTITIONS_SHAPE_B):
                 ref rows_p = per_part_rows[p]
@@ -482,11 +482,11 @@ struct SlabHashAggSinkStruct[
                     var r = Int(rows_p[k])
                     part_eids[k] = entry_ids[r]
                     part_vals[k] = (vptr + voff + r)[]
-                var part_eids_span = Span[Int32, origin_of(part_eids)](
+                var part_eids_span = Span(
                     unsafe_ptr=part_eids.unsafe_ptr(), length=n_p,
                 )
-                var part_vals_bytes = Span[UInt8, origin_of(part_vals)](
-                    unsafe_ptr=part_vals.unsafe_ptr().bitcast[UInt8](),
+                var part_vals_bytes = Span(
+                    unsafe_ptr=part_vals.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )
                 ref part_storage = sink_global.partition_storage_ref(
@@ -502,7 +502,7 @@ struct SlabHashAggSinkStruct[
             ref vcol = batch.column_at(ColIdx)
             # SAFETY: `vcol`/`batch` stay live through the gather loop below.
             var vview = vcol._data.view_ro()
-            var vptr = vview._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var vptr = vview._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             var voff = vcol._offset
             for p in range(N_PARTITIONS_SHAPE_B):
                 ref rows_p = per_part_rows[p]
@@ -517,11 +517,11 @@ struct SlabHashAggSinkStruct[
                     var r = Int(rows_p[k])
                     part_eids[k] = entry_ids[r]
                     part_vals[k] = (vptr + voff + r)[]
-                var part_eids_span = Span[Int32, origin_of(part_eids)](
+                var part_eids_span = Span(
                     unsafe_ptr=part_eids.unsafe_ptr(), length=n_p,
                 )
-                var part_vals_bytes = Span[UInt8, origin_of(part_vals)](
-                    unsafe_ptr=part_vals.unsafe_ptr().bitcast[UInt8](),
+                var part_vals_bytes = Span(
+                    unsafe_ptr=part_vals.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )
                 ref part_storage = sink_global.partition_storage_ref(
@@ -766,19 +766,19 @@ struct SlabHashAggSinkStruct[
             var k1_arr = PrimitiveArray[DType.int64].allocate(total_groups)
             var k0_view = k0_arr.view_mut()
             var k1_view = k1_arr.view_mut()
-            var k0_ptr = k0_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
-            var k1_ptr = k1_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var k0_ptr = k0_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
+            var k1_ptr = k1_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             var k_offset_groups = 0
             for p in range(n_part):
                 ref part_storage = sink_global._merged_storages[p][]
                 var n_p = part_storage.num_groups()
                 if n_p > 0:
                     var part_k0_bytes = Span[UInt8, origin_of(k0_arr)](
-                        unsafe_ptr=(k0_ptr + k_offset_groups).bitcast[UInt8](),
+                        unsafe_ptr=(k0_ptr + k_offset_groups).unsafe_bitcast[UInt8](),
                         length=n_p * 8,
                     )
                     var part_k1_bytes = Span[UInt8, origin_of(k1_arr)](
-                        unsafe_ptr=(k1_ptr + k_offset_groups).bitcast[UInt8](),
+                        unsafe_ptr=(k1_ptr + k_offset_groups).unsafe_bitcast[UInt8](),
                         length=n_p * 8,
                     )
                     part_storage.finalize_keys_multi_2col(
@@ -791,14 +791,14 @@ struct SlabHashAggSinkStruct[
             sb.add_field(fields[0].copy())
             var k_arr = PrimitiveArray[DType.int64].allocate(total_groups)
             var k_view = k_arr.view_mut()
-            var k_ptr = k_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var k_ptr = k_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             var k_offset_groups = 0
             for p in range(n_part):
                 ref part_storage = sink_global._merged_storages[p][]
                 var n_p = part_storage.num_groups()
                 if n_p > 0:
                     var part_k_bytes = Span[UInt8, origin_of(k_arr)](
-                        unsafe_ptr=(k_ptr + k_offset_groups).bitcast[UInt8](),
+                        unsafe_ptr=(k_ptr + k_offset_groups).unsafe_bitcast[UInt8](),
                         length=n_p * 8,
                     )
                     part_storage.finalize_keys_int64(part_k_bytes)
@@ -836,7 +836,7 @@ struct SlabHashAggSinkStruct[
         var n_part = len(sink_global._merged_storages)
         var arr = PrimitiveArray[Agg.OutputDType].allocate(total_groups)
         var arr_view = arr.view_mut()
-        var arr_ptr = arr_view._unsafe_ptr().bitcast[Scalar[Agg.OutputDType]]()
+        var arr_ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[Agg.OutputDType]]()
         var offset = 0
         for p in range(n_part):
             ref part_storage = sink_global._merged_storages[p][]
@@ -844,7 +844,7 @@ struct SlabHashAggSinkStruct[
             if n_p == 0:
                 continue
             var part_bytes = Span[UInt8, origin_of(arr)](
-                unsafe_ptr=(arr_ptr + offset).bitcast[UInt8](),
+                unsafe_ptr=(arr_ptr + offset).unsafe_bitcast[UInt8](),
                 length=n_p * size_of[Scalar[Agg.OutputDType]](),
             )
             part_storage.finalize_aggregator_with_struct[AggIdx, Agg](
@@ -866,5 +866,5 @@ def _key_bytes(ref key: Int64) -> Span[UInt8, origin_of(key)]:
     """The 8 bytes of `key`, as the packed one-Int64 key a SlabStorage
     probe takes."""
     return Span[UInt8, origin_of(key)](
-        unsafe_ptr=UnsafePointer(to=key).bitcast[UInt8](), length=8
+        unsafe_ptr=Pointer(to=key).unsafe_bitcast[UInt8](), length=8
     )

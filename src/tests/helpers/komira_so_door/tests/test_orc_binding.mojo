@@ -54,7 +54,7 @@ def _path(name: String) raises -> String:
 def _write_bytes(path: String, bytes: List[UInt8]) raises:
     var handle = open(path, "w")
     handle.write_bytes(Span(bytes))
-    handle.close()
+    handle^.close()
 
 
 def _schema() raises -> Schema:

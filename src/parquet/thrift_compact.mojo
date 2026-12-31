@@ -207,8 +207,8 @@ struct ThriftCompactReader[mut: Bool, //, origin: Origin[mut=mut]](Movable):
             raise Error("thrift: binary read past end of data")
         # SAFETY: List[UInt8] holds POD bytes so `unsafe_uninit_length`
         # is sound; we memcpy-initialize EVERY slot before returning.
-        # UnsafePointer + memcpy is confined to this private helper
-        # (no UnsafePointer crosses the public boundary).
+        # Pointer + memcpy is confined to this private helper
+        # (no Pointer crosses the public boundary).
         var out = List[UInt8](unsafe_uninit_length=length)
         if length > 0:
             var dst = out.unsafe_ptr()

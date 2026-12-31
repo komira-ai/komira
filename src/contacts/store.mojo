@@ -309,15 +309,15 @@ struct ContactsStore[DB: Database](Movable):
         )
         if held:
             raise Error(String(ERR_DEFAULT_TAKEN))
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("owner"), _text(owner)))
-        guard.append(Pred.eq(String("book_id"), _text(holder)))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("owner"), _text(owner)))
+        `guard`.append(Pred.eq(String("book_id"), _text(holder)))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("book_id"), _text(book_id)))
         var n = self._db.conditional_update[RT](
             reactor,
             String(DEFAULT_BOOKS),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](),
@@ -385,15 +385,15 @@ struct ContactsStore[DB: Database](Movable):
         RT: Runtime
     ](mut self, mut reactor: Reactor[RT.Sink], book_id: String, seen: UInt64) raises:
         """CAS the book's modseq from `seen` to `seen + 1`."""
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("id"), _text(book_id)))
-        guard.append(Pred.eq(String("modseq"), _int(seen)))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("id"), _text(book_id)))
+        `guard`.append(Pred.eq(String("modseq"), _int(seen)))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("modseq"), _int(seen + 1)))
         var n = self._db.conditional_update[RT](
             reactor,
             String(BOOKS),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](),
@@ -503,16 +503,16 @@ struct ContactsStore[DB: Database](Movable):
             var row = held.take()
             if row.get_text(1) == book_id and row.get_int8(4) == 0:
                 raise Error(String(ERR_UID_TAKEN))
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("address_book_id"), _text(book_id)))
-        guard.append(Pred.eq(String("uid"), _text(uid)))
-        guard.append(Pred.eq(String("card_id"), _text(holder)))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("address_book_id"), _text(book_id)))
+        `guard`.append(Pred.eq(String("uid"), _text(uid)))
+        `guard`.append(Pred.eq(String("card_id"), _text(holder)))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("card_id"), _text(card_id)))
         var n = self._db.conditional_update[RT](
             reactor,
             String(CARD_UIDS),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](),
@@ -604,15 +604,15 @@ struct ContactsStore[DB: Database](Movable):
     ) raises:
         """Apply `updates` and bump the version, only to the live card
         `card_id` of `book_id` at `expected_version`."""
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("id"), _text(card_id)))
-        guard.append(Pred.eq(String("address_book_id"), _text(book_id)))
-        guard.append(Pred.eq(String("deleted"), _flag(False)))
-        guard.append(Pred.eq(String("version"), _int(expected_version)))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("id"), _text(card_id)))
+        `guard`.append(Pred.eq(String("address_book_id"), _text(book_id)))
+        `guard`.append(Pred.eq(String("deleted"), _flag(False)))
+        `guard`.append(Pred.eq(String("version"), _int(expected_version)))
         var n = self._db.conditional_update[RT](
             reactor,
             String(CARDS),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](String("version")),

@@ -258,7 +258,7 @@ def test_write_to_renders_udf() raises:
     var s = String(plan_with)
     # The UdfData.write_to renders "udf<FILTER>" — verify it appears in the
     # plan's text. `String.find(needle)` returns -1 on miss.
-    assert_true(s.find(String("udf<FILTER>")) >= 0)
+    assert_true(s.find(String("udf<FILTER>")).or_else(-1) >= 0)
 
 
 def test_structural_hash_differs_when_udf_present() raises:

@@ -366,7 +366,7 @@ def test_an_http11_request_on_the_same_port_is_served_as_http11() raises:
     for _ in range(200):
         r.step()
         r.read()
-        if _text(r.got).find("/plain") >= 0:
+        if _text(r.got).find("/plain").or_else(-1) >= 0:
             break
     var t = _text(r.got)
     assert_true(t.startswith("HTTP/1.1 200 OK\r\n"), t)

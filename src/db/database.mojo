@@ -70,7 +70,7 @@
 #
 # Encapsulation: the surface is String / List[DbValue] /
 # structured value types in, DbRows / DbRow / typed scalar out. ZERO
-# UnsafePointer crosses any boundary.
+# Pointer crosses any boundary.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor
@@ -223,7 +223,7 @@ trait Database(Movable, Deinitable):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],

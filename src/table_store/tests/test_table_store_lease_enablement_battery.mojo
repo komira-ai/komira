@@ -53,7 +53,7 @@
 #      authoritative-head LISTs + ZERO per-chunk replay GETs after warmup (vs
 #      lease-OFF > 0) — the win mechanism holds BROADLY, not just on one schedule.
 #
-# Encapsulation / stale-reuse: ZERO UnsafePointer in any signature; ZERO wildcard
+# Encapsulation / stale-reuse: ZERO Pointer in any signature; ZERO wildcard
 # origins / unsafe_from_address / take_pointee. The fault/counting stores hold
 # their interior-mutable counters in a length-1 Slab[POD] (the established
 # in-tree conformer pattern, reuse-safe (no heap fields): POD counters, no byte-slab element with a
@@ -764,7 +764,7 @@ struct _FaultConditionalStore(
         return self._inner.get_range(path, start, length)
 
     def get(self, path: Path) raises -> List[UInt8]:
-        if path.raw().find("/manifest/") >= 0:
+        if path.raw().find("/manifest/").or_else(-1) >= 0:
             ref c = self._c.get_mut_interior(0)
             c.chunk_gets += Int64(1)
             if c.armed:
@@ -1202,7 +1202,7 @@ struct _CountingConditionalStore(
         return self._inner.get_range(path, start, length)
 
     def get(self, path: Path) raises -> List[UInt8]:
-        if path.raw().find("/manifest/") >= 0:
+        if path.raw().find("/manifest/").or_else(-1) >= 0:
             ref c = self._counts.get_mut_interior(0)
             c.chunk_get_calls += Int64(1)
         return self._inner.get(path)

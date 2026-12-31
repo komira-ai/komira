@@ -30,7 +30,7 @@
 # an engine that reads only Parquet delete files will not apply them.
 #
 # Encapsulation: public functions take owned/borrowed typed values and return
-# owned List[UInt8]. ZERO UnsafePointer in any signature; ZERO wildcard origins.
+# owned List[UInt8]. ZERO Pointer in any signature; ZERO wildcard origins.
 # =============================================================================
 
 from avro.ocf_block_emit import (

@@ -105,7 +105,7 @@ struct KeychainSecretStore[B: KeychainBackend](
     deployed plane.
 
     Its one field is the moved-in backend `B`. No wildcard-origin field, no
-    UnsafePointer field, and no secret is ever a struct field (the resolved
+    Pointer field, and no secret is ever a struct field (the resolved
     value is built in the frame and returned)."""
 
     # The OS-keychain read backend (moved in). Production owns the subprocess
@@ -162,7 +162,7 @@ struct KeychainSecretStore[B: KeychainBackend](
 
         # --- 5. FOUND -> mint the zeroizing SecretValue, wipe the transient. ---
         var value = SecretValue(
-            Span[UInt8, origin_of(lookup.bytes)](lookup.bytes)
+            Span(lookup.bytes)
         )
         _wipe_lookup(lookup)
         return value^

@@ -16,8 +16,8 @@
 from std.memory import (
     ArcPointer,
     OwnedPointer,
-    alloc,
 )
+from std.memory.alloc import unsafe_alloc
 from std.testing import (
     assert_equal,
     assert_false,
@@ -116,19 +116,21 @@ def _refused_dial() raises -> _Conn:
 
 
 def _new_word() -> OwnedPointer[AtomicI32]:
-    var raw = alloc[AtomicI32](1)
+    var raw = unsafe_alloc[AtomicI32](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI32 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
-    # which frees it.
-    raw[] = AtomicI32(Int32(0))
+    # which frees it. The cell is zeroed through its integer storage, as
+    # the atomic is not movable.
+    raw.unsafe_bitcast[Scalar[DType.int32]]().unsafe_write(Scalar[DType.int32](0))
     return OwnedPointer[AtomicI32](unsafe_from_raw_pointer=raw)
 
 
 def _new_count() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: as `_new_word`: a fresh allocation of one AtomicI64 that this
-    # function alone holds, handed to the OwnedPointer.
-    raw[] = AtomicI64(Int64(0))
+    # function alone holds, handed to the OwnedPointer, zeroed through its
+    # integer storage.
+    raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
 
