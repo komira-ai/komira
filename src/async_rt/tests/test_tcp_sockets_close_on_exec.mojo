@@ -103,7 +103,10 @@ def test_a_connection_try_accept_takes_is_close_on_exec() raises:
     var listener = TcpListener.bind_loopback(UInt16(0), Int32(4))
     var client = OwnedFd(socket_tcp_nonblocking())
     var addr = sockaddr_in_bytes(inet_loopback_be(), listener.local_port())
-    _ = try_io_connect(client.raw(), Span[UInt8](addr))
+    var dial = try_io_connect(client.raw(), Span[UInt8](addr))
+    # A loopback connect completes at once or is in flight; either way the
+    # connection is queued on the listener, so the wait below ends.
+    assert_true(dial.is_ready() or dial.is_in_progress(), "connect failed")
     # The listener reads ready once the connection is queued on it; poll
     # waits for that, with no time limit, so the accept below finds it.
     assert_true(wait_readable(listener.fd(), Int32(-1), -1))

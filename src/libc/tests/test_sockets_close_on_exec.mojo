@@ -75,8 +75,8 @@ def _names(name: String) -> List[String]:
 
 def _bind_is_refused_here(test_name: String) raises -> Bool:
     """True, after saying so on standard output, when this macOS host refuses
-    to bind a socket path in the working directory with EPERM (the build
-    workers' sandbox). Always False on Linux, and False on macOS for a bind
+    to bind a socket path in the working directory with EPERM (a sandboxed
+    host). Always False on Linux, and False on macOS for a bind
     that works or fails any other way, so the case runs and its own bind
     names that failure."""
     comptime if CompilationTarget.is_macos():

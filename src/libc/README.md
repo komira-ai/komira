@@ -112,7 +112,8 @@ each name from its module:
   id and priority setters are Linux's; macOS answers ENOSYS.
 - `libc.sys_error`: `SysError`, the error `at_calls`, `file_calls`,
   `ioctl_calls`, `mount_calls`, `namespaces`, `process_calls`,
-  `xattr_calls` and `xfs_quota` raise (and `trusted_open` carries): the call with its arguments, the errno, and its `Errno` kind, the
+  `xattr_calls` and `xfs_quota` raise (and `trusted_open` carries; of
+  `fd_calls`, `close_on_exec` raises one too): the call with its arguments, the errno, and its `Errno` kind, the
   same on every platform, which a caller branches on
   (`e.errno == Errno.ELOOP`).
 - `libc.udp_socket`: IPv4 UDP sockets: `udp_bind` binds one to a
@@ -140,9 +141,10 @@ each name from its module:
   those of `mount_calls`, `namespaces`, `process_calls` and `xfs_quota`. Every platform constant (flags, resolve scopes, signals,
   limits, errno kinds) is mapped there from this package's own numbers.
 
-The calls of `anonymous_map`, `dir_walk`, `fd_calls` and `path_calls` read
-errno in C right after the failing call, make a call a signal interrupted
-again, and raise with the call, its arguments and the errno's name:
+The calls of `anonymous_map`, `dir_walk`, `fd_calls` (but `close_on_exec`,
+which raises a `SysError`) and `path_calls` read errno in C right after the
+failing call, make a call a signal interrupted again, and raise with the
+call, its arguments and the errno's name:
 `lstat('/a/b'): EACCES (errno 13)`. An answer a caller acts on is a value,
 not an error: a lock another file holds, a name that is taken, a path that
 is missing. Text from the kernel (a link's target, a name in a directory)
