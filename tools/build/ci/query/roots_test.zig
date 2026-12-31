@@ -382,7 +382,7 @@ test "a row names its cell before its first slashes, whatever stands before the 
 
 test "the rule name of a kind is the part after its last colon" {
     try t.expectEqualStrings("filegroup", ci.shortKind("prelude//core_rules.bzl:filegroup"));
-    try t.expectEqualStrings("gen_fresh", ci.shortKind("komira//tools/build/gen/defs.bzl@tests:gen_fresh"));
+    try t.expectEqualStrings("_generated_paths", ci.shortKind("komira//tools/build/gen/generated_paths.bzl@tests:_generated_paths"));
     try t.expectEqualStrings("zig_test_rule", ci.shortKind("zig_test_rule"));
 }
 
