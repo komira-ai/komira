@@ -29,16 +29,24 @@
 # bound entry fails 3 and 4; a `node_id()` that returns 0 fails 1 and 3; a
 # deleted `reveal_for` call fails 2; a swallowed error fails 4 and 5.
 #
+# Every reveal runs as a synchronous program calls it: on the reactor of a
+# `BlockingRuntime` the test built.
+#
 # Offline and in-process: no sockets, no files, no cloud.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_raises
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from secret_registry.credential_consumer import CredentialConsumer
 from secret_registry.secret_bindings import SecretBindings
 from secret_store.secret_store import StaticSecretStore
 
 from sdk_exec.secret_capability import SecretCapability
+
+comptime _Blocking = BlockingRuntime[NoopSink]
 
 
 comptime _NODE_A: Int = 7
@@ -119,10 +127,11 @@ def test_reveal_hands_the_consumer_exactly_the_bound_bytes_once() raises:
     store.put(_REF_A, _VALUE_A)
     var probe = store.share()
     var consumer = _RecordingConsumer()
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
 
     SecretCapability(_NODE_A).open_connection_for[
-        StaticSecretStore, _RecordingConsumer
-    ](bindings, store^, consumer)
+        StaticSecretStore, _RecordingConsumer, _Blocking
+    ](bindings, store^, consumer, rt.reactor())
 
     assert_equal(consumer.consume_count, 1, "consumed exactly once")
     _assert_seen(consumer, _VALUE_A, "node 7")
@@ -134,20 +143,21 @@ def test_two_capabilities_each_reveal_their_own_value() raises:
     var store = _store()
     var probe = store.share()
     var consumer = _RecordingConsumer()
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
 
     var cap_a = SecretCapability(_NODE_A)
     var cap_b = SecretCapability(_NODE_B)
     assert_equal(cap_a.node_id(), _NODE_A, "capability a carries node 7")
     assert_equal(cap_b.node_id(), _NODE_B, "capability b carries node 11")
 
-    cap_a.open_connection_for[StaticSecretStore, _RecordingConsumer](
-        bindings, store.share(), consumer
-    )
+    cap_a.open_connection_for[
+        StaticSecretStore, _RecordingConsumer, _Blocking
+    ](bindings, store.share(), consumer, rt.reactor())
     _assert_seen(consumer, _VALUE_A, "capability for node 7")
 
-    cap_b.open_connection_for[StaticSecretStore, _RecordingConsumer](
-        bindings, store^, consumer
-    )
+    cap_b.open_connection_for[
+        StaticSecretStore, _RecordingConsumer, _Blocking
+    ](bindings, store^, consumer, rt.reactor())
     _assert_seen(consumer, _VALUE_B, "capability for node 11")
 
     assert_equal(consumer.consume_count, 2, "one reveal per capability")
@@ -159,11 +169,12 @@ def test_unbound_node_raises_and_the_consumer_is_never_called() raises:
     var store = _store()
     var probe = store.share()
     var consumer = _RecordingConsumer()
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
 
     with assert_raises():
         SecretCapability(_NODE_UNBOUND).open_connection_for[
-            StaticSecretStore, _RecordingConsumer
-        ](bindings, store^, consumer)
+            StaticSecretStore, _RecordingConsumer, _Blocking
+        ](bindings, store^, consumer, rt.reactor())
 
     assert_equal(consumer.consume_count, 0, "the consumer was never called")
     assert_equal(probe.resolve_count(), 0, "the store was never consulted")
@@ -175,11 +186,12 @@ def test_removed_ref_raises_before_the_consumer_is_called() raises:
     var probe = store.share()
     probe.remove(_REF_A)
     var consumer = _RecordingConsumer()
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
 
     with assert_raises():
         SecretCapability(_NODE_A).open_connection_for[
-            StaticSecretStore, _RecordingConsumer
-        ](bindings, store^, consumer)
+            StaticSecretStore, _RecordingConsumer, _Blocking
+        ](bindings, store^, consumer, rt.reactor())
 
     assert_equal(consumer.consume_count, 0, "the consumer was never called")
     assert_equal(probe.resolve_count(), 1, "the store was consulted once")
@@ -188,13 +200,14 @@ def test_removed_ref_raises_before_the_consumer_is_called() raises:
 def test_consumer_error_propagates_after_exactly_one_call() raises:
     var bindings = _bindings()
     var consumer = _RaisingConsumer()
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
 
     var message = String("")
     var raised = False
     try:
         SecretCapability(_NODE_A).open_connection_for[
-            StaticSecretStore, _RaisingConsumer
-        ](bindings, _store(), consumer)
+            StaticSecretStore, _RaisingConsumer, _Blocking
+        ](bindings, _store(), consumer, rt.reactor())
     except e:
         raised = True
         message = String(e)

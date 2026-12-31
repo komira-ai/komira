@@ -40,8 +40,9 @@ The store starts no runtime: each resolve takes the reactor from its caller
 and returns with the answer or at the client's deadline. A synchronous
 program passes the reactor of the `BlockingRuntime` it built. The generated
 client sends on the per-core `Reactor`, so a resolve takes that reactor
-type. Because `resolve` takes a reactor, the store is not a
-`secret_store.SecretStore`, whose `resolve` takes none.
+type, as `secret_store.SecretStore`'s `resolve[RT](secret_ref, reactor)`
+does: the store is a `SecretStore`, and code generic over `[S: SecretStore]`
+takes it.
 
 ## Examples
 

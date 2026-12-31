@@ -5,7 +5,7 @@ which holds every file) that is under `src/` and is a `BUCK` file or a `.mojo` f
 paths, at analysis: no file of the tree is an input of anything.
 
 After them it writes the labels of `built`, one per line: the libraries that are built from their generator's output
-and commit no source (BUILT of tools/build/gen/built.bzl, which `library_form` holds to what each is built from).
+and commit no source (BUILT of tools/build/gen/built.bzl, which `library_form` holds to a library of komira//src/ having a line, and to no committed generated directory).
 
 Which of those lines make a library is unpublished_test.zig's to say, so the rule holds no logic a case would have
 to cover.

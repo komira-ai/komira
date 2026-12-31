@@ -149,7 +149,50 @@ test "page prints each disagreement and what docblocks printed, exits 1 and writ
     try t.expectError(error.FileNotFound, tmp.dir.statFile("agree.txt"));
 }
 
-test "page waives the lines of --allow and writes each waiver with the agreement" {
+test "page waives the lines of its --allow-file and writes each waiver with the agreement" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try setup(tmp.dir);
+    try tmp.dir.writeFile(.{ .sub_path = "src/x/docs_readmes_allow.tsv", .data = "3\tneeds a native library the sandbox does not load\n" });
+    var f = Fake{ .alloc = a, .dir = tmp.dir, .report = FAILING, .term = .{ .Exited = 1 } };
+    const o = try cli.run(a, tmp.dir, try withFlags(a, &.{ "--allow-file", "src/x/docs_readmes_allow.tsv" }), f.host());
+    try t.expectEqual(@as(u8, 0), o.code);
+    try t.expectEqualStrings("src/x/README.md: 2 blocks, 0 run by both, agree\nsrc/x/README.md:3: allowed: needs a native library the sandbox does not load\n", o.stdout);
+}
+
+test "page without --allow-file waives nothing: the README's disagreement stays red" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try setup(tmp.dir);
+    // A waiver file beside the README that no flag names is not read.
+    try tmp.dir.writeFile(.{ .sub_path = "src/x/docs_readmes_allow.tsv", .data = "3\tnot named by a flag\n" });
+    var f = Fake{ .alloc = a, .dir = tmp.dir, .report = FAILING, .term = .{ .Exited = 1 } };
+    const o = try cli.run(a, tmp.dir, &PAGE_ARGV, f.host());
+    try t.expectEqual(@as(u8, 1), o.code);
+    try t.expect(std.mem.startsWith(u8, o.stdout, "src/x/README.md:3: the `mojo` block: "));
+}
+
+test "page reads a waiver's reason whole: the text after the first tab, `=` and tabs included, and a last line with no newline" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try setup(tmp.dir);
+    try tmp.dir.writeFile(.{ .sub_path = "allow.tsv", .data = "3\ta=b\tc" });
+    var f = Fake{ .alloc = a, .dir = tmp.dir, .report = FAILING, .term = .{ .Exited = 1 } };
+    const o = try cli.run(a, tmp.dir, try withFlags(a, &.{"--allow-file=allow.tsv"}), f.host());
+    try t.expectEqual(@as(u8, 0), o.code);
+    try t.expectEqualStrings("src/x/README.md: 2 blocks, 0 run by both, agree\nsrc/x/README.md:3: allowed: a=b\tc\n", o.stdout);
+}
+
+test "page refuses a waiver file it cannot read or that is not one waiver per line in README line order, and runs nothing" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -157,9 +200,35 @@ test "page waives the lines of --allow and writes each waiver with the agreement
     defer tmp.cleanup();
     try setup(tmp.dir);
     var f = Fake{ .alloc = a, .dir = tmp.dir, .report = FAILING, .term = .{ .Exited = 1 } };
-    const o = try cli.run(a, tmp.dir, try withFlags(a, &.{ "--allow", "3=needs a native library the sandbox does not load" }), f.host());
-    try t.expectEqual(@as(u8, 0), o.code);
-    try t.expectEqualStrings("src/x/README.md: 2 blocks, 0 run by both, agree\nsrc/x/README.md:3: allowed: needs a native library the sandbox does not load\n", o.stdout);
+    const missing = try cli.run(a, tmp.dir, try withFlags(a, &.{ "--allow-file", "no_such.tsv" }), f.host());
+    try t.expectEqual(@as(u8, 2), missing.code);
+    try t.expectEqualStrings("docs_readmes: cannot read no_such.tsv: FileNotFound\n", missing.stdout);
+    const bad = [_]struct { data: []const u8, want: []const u8 }{
+        .{ .data = "", .want = "docs_readmes: allow.tsv holds no waiver: a README with none has no waiver file\n" },
+        .{ .data = "3 a reason\n", .want = "docs_readmes: allow.tsv:1: not LINE<TAB>REASON\n" },
+        .{ .data = "\n", .want = "docs_readmes: allow.tsv:1: a blank line\n" },
+        .{ .data = "3\ta\n\n5\tb\n", .want = "docs_readmes: allow.tsv:2: a blank line\n" },
+        .{ .data = "0\ta reason\n", .want = "docs_readmes: allow.tsv:1: `0` is not a README line (a decimal number from 1)\n" },
+        .{ .data = "+3\ta reason\n", .want = "docs_readmes: allow.tsv:1: `+3` is not a README line (a decimal number from 1)\n" },
+        .{ .data = "x\ta reason\n", .want = "docs_readmes: allow.tsv:1: `x` is not a README line (a decimal number from 1)\n" },
+        .{ .data = "\ta reason\n", .want = "docs_readmes: allow.tsv:1: `` is not a README line (a decimal number from 1)\n" },
+        .{ .data = "-3\ta reason\n", .want = "docs_readmes: allow.tsv:1: `-3` is not a README line (a decimal number from 1)\n" },
+        .{ .data = "03\ta reason\n", .want = "docs_readmes: allow.tsv:1: `03` is not a README line (a decimal number from 1)\n" },
+        .{ .data = "1_0\ta reason\n", .want = "docs_readmes: allow.tsv:1: `1_0` is not a README line (a decimal number from 1)\n" },
+        .{ .data = " 3\ta reason\n", .want = "docs_readmes: allow.tsv:1: ` 3` is not a README line (a decimal number from 1)\n" },
+        .{ .data = "99999999999999999999999\ta reason\n", .want = "docs_readmes: allow.tsv:1: `99999999999999999999999` is not a README line (a decimal number from 1)\n" },
+        .{ .data = "3\t\n", .want = "docs_readmes: allow.tsv:1: the waiver of line 3 has no reason\n" },
+        .{ .data = "3\ta reason\r\n", .want = "docs_readmes: allow.tsv:1: a carriage return: each line ends in a newline alone\n" },
+        .{ .data = "3\ta\n3\tb\n", .want = "docs_readmes: allow.tsv:2: line 3 is not after line 3: one waiver per README line, in line order\n" },
+        .{ .data = "5\ta\n3\tb\n", .want = "docs_readmes: allow.tsv:2: line 3 is not after line 5: one waiver per README line, in line order\n" },
+    };
+    for (bad) |b| {
+        try tmp.dir.writeFile(.{ .sub_path = "allow.tsv", .data = b.data });
+        const o = try cli.run(a, tmp.dir, try withFlags(a, &.{ "--allow-file", "allow.tsv" }), f.host());
+        try t.expectEqualStrings(b.want, o.stdout);
+        try t.expectEqual(@as(u8, 2), o.code);
+    }
+    try t.expectEqual(@as(usize, 0), f.calls.items.len);
 }
 
 test "page refuses a docblocks that did not run to a report of the page" {
@@ -232,7 +301,7 @@ test "page refuses an agreement it cannot write" {
     try t.expectEqualStrings("docs_readmes: cannot write no/such/dir/agree.txt: FileNotFound\n", p.stdout);
 }
 
-test "page's flags: each required once, --name=value taken, and every bad --allow refused" {
+test "page's flags: each required once, --name=value taken, and --allow-file at most once" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -240,7 +309,8 @@ test "page's flags: each required once, --name=value taken, and every bad --allo
     defer tmp.cleanup();
     try setup(tmp.dir);
     var f = Fake{ .alloc = a, .dir = tmp.dir, .report = AGREEING };
-    const eq = [_][]const u8{ "docs_readmes", "page", "--docblocks=bin/docblocks", "--docs=docs.toml", "--page=src/x/README.md", "--shim-args=mojo.args", "--work=work", "--report=report.json", "--out=agree.txt", "--allow=7=a reason of the test" };
+    const eq = [_][]const u8{ "docs_readmes", "page", "--docblocks=bin/docblocks", "--docs=docs.toml", "--page=src/x/README.md", "--shim-args=mojo.args", "--work=work", "--report=report.json", "--out=agree.txt", "--allow-file=allow.tsv" };
+    try tmp.dir.writeFile(.{ .sub_path = "allow.tsv", .data = "7\ta reason of the test\n" });
     // Taken: the run reaches the comparison, where the entry for line 7, on which the two agree, is itself a disagreement.
     const ok = try cli.run(a, tmp.dir, &eq, f.host());
     try t.expectEqual(@as(u8, 1), ok.code);
@@ -252,12 +322,9 @@ test "page's flags: each required once, --name=value taken, and every bad --allo
         .{ .extra = &.{"--out="}, .why = "--out needs a value" },
         .{ .extra = &.{ "--out", "x" }, .why = "--out given twice" },
         .{ .extra = &.{ "--colour", "x" }, .why = "unknown flag --colour" },
-        .{ .extra = &.{ "--allow", "reason" }, .why = "--allow reason is not LINE=REASON" },
-        .{ .extra = &.{ "--allow", "0=a reason" }, .why = "--allow 0=a reason is not LINE=REASON (a line from 1 and a reason)" },
-        .{ .extra = &.{ "--allow", "x=a reason" }, .why = "--allow x=a reason is not LINE=REASON (a line from 1 and a reason)" },
-        .{ .extra = &.{ "--allow", "+3=a reason" }, .why = "--allow +3=a reason is not LINE=REASON (a line from 1 and a reason)" },
-        .{ .extra = &.{ "--allow", "3=" }, .why = "--allow 3= is not LINE=REASON (a line from 1 and a reason)" },
-        .{ .extra = &.{ "--allow", "3=a", "--allow", "3=b" }, .why = "--allow names line 3 twice" },
+        .{ .extra = &.{ "--allow-file", "a.tsv", "--allow-file", "b.tsv" }, .why = "--allow-file given twice" },
+        .{ .extra = &.{"--allow-file="}, .why = "--allow-file needs a value" },
+        .{ .extra = &.{ "--allow", "3=a reason" }, .why = "unknown flag --allow" },
     };
     for (bad) |b| {
         const o = try cli.run(a, tmp.dir, try withFlags(a, b.extra), f.host());

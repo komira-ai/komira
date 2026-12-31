@@ -104,7 +104,7 @@ The main calls:
 - `send_grpc_pooled` multiplexes HTTPS gRPC calls on a pooled HTTP/2 connection, and `send_grpc_pooled_h2c` does the same over cleartext HTTP/2 with prior knowledge.
 - `call`, from the `HttpService` trait (`src/http_client/service.mojo`), is the buffered surface that `HttpLayer` wrappers such as `RetryLayer`, `TimeoutLayer` and `RedirectLayer` wrap.
 
-Errors raise `HttpError` (`src/http_client/error.mojo`) with a kind such as `HTTP_ERROR_CONNECT_FAILED`, `HTTP_ERROR_TLS_VERIFY_FAILED`, `HTTP_ERROR_RETRYABLE_TRANSPORT`, `HTTP_ERROR_EOF_MID_RESPONSE`, `HTTP_ERROR_BODY_TOO_LARGE` or `HTTP_ERROR_TIMEOUT`. `HttpTransport` (`src/http_client/http_transport.mojo`) is a smaller seam: one request with a single auth header and a string body. Its production conformer is `TlsHttpTransport`, and `ScriptedTransport` records calls for tests.
+Errors raise `HttpError` (`src/http_client/error.mojo`) with a kind such as `HTTP_ERROR_CONNECT_FAILED`, `HTTP_ERROR_TLS_VERIFY_FAILED`, `HTTP_ERROR_RETRYABLE_TRANSPORT`, `HTTP_ERROR_EOF_MID_RESPONSE`, `HTTP_ERROR_BODY_TOO_LARGE` or `HTTP_ERROR_TIMEOUT`. `HttpTransport` (`src/http_client/http_transport.mojo`) is a smaller seam: one request with a single auth header and a string body, on the reactor of the caller's runtime (`request[RT](..., reactor)`). Its production conformer is `TlsHttpTransport`, which starts no runtime of its own, and `ScriptedTransport` records calls for tests.
 
 ### How are client connections pooled and reused?
 
