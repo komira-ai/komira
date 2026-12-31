@@ -456,13 +456,14 @@ mojo_shared_lib(
 # libkomira's object compiled on every thread (`mojo_compile_threads_probe`,
 # tools/build/mojo/threads_probe.bzl): the fault ABI_LIB_COMPILE_THREADS
 # (tools/build/mojo/compile.bzl) works around. Built on every thread, Mojo
-# 1.3.0 keeps the call from `lowering::cut_walk::cut_plan` to `_walk` and
-# drops the definitions of `_walk`, `_walk_node`, `_walk_range` and
-# `_resolve` (their mutually recursive group), so this is green while the
-# object references them and defines none. It goes red, saying what to
-# change, when a Mojo release defines all four: then the count
-# goes to 0 and `expect` to "defined", and the RTLD_NOW gates of :libkomira
-# hold the new value.
+# 1.3.0 keeps the calls to the expression evaluators
+# `batch_eval::eval_column::_eval_column_expr` and
+# `batch_eval::eval_predicate::_eval_predicate` and drops their
+# definitions, so this is green while the object references them and defines
+# neither. Which group it drops depends on what else the module holds. It
+# goes red, saying what to change, when a Mojo release defines both: then the
+# count goes to 0 and `expect` to "defined", and the RTLD_NOW gates of
+# :libkomira hold the new value.
 # A heavy check (HEAVY, tools/build/ci/rules.bzl): the pull request check
 # builds it only for a change to what that row owns.
 mojo_compile_threads_probe(
@@ -471,10 +472,8 @@ mojo_compile_threads_probe(
     deps = _LIBKOMIRA["deps"],
     expect = "dropped",
     functions = [
-        "lowering::cut_walk::_resolve",
-        "lowering::cut_walk::_walk",
-        "lowering::cut_walk::_walk_node",
-        "lowering::cut_walk::_walk_range",
+        "batch_eval::eval_column::_eval_column_expr",
+        "batch_eval::eval_predicate::_eval_predicate",
     ],
 )
 

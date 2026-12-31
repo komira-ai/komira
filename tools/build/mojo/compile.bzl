@@ -166,11 +166,10 @@ def komira_main(
 # (every thread). The -O0 builds (coverage) always keep every thread.
 #
 # 1 while Mojo 1.3.0 drops functions on several threads: built on several,
-# it leaves the call from `lowering::cut_walk::cut_plan` to `_walk` in
-# libkomira's object with no definition of `_walk`, `_walk_node` or
-# `_walk_range` (or `_resolve`, the rest of their mutually recursive group),
-# at -O1, -O2 and -O3 alike; at -O0, or on one thread at any level, they are
-# defined. A program would fail its link on the undefined symbol; a shared
+# it leaves calls in libkomira's object to functions it does not define
+# (the expression evaluators `_eval_column_expr` and `_eval_predicate` of
+# `batch_eval` at -O3; which group depends on what else the module holds);
+# at -O0, or on one thread, they are defined. A program would fail its link on the undefined symbol; a shared
 # library links, and fails only when it is loaded (the gate's RTLD_NOW open).
 # One thread costs libkomira's -O3 build more worker time (tools/build/mojo/
 # README.md, "Compile threads", has the figures).

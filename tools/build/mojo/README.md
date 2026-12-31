@@ -1378,14 +1378,15 @@ generated entry file and no `komira_main`; that is `mojo_binary[shared]`.
 - **Compile threads.** Above -O0 the library is compiled with `--num-threads <n>`, where `n` is
   `ABI_LIB_COMPILE_THREADS` in [`compile.bzl`](compile.bzl), the one place it is set: 1 today. 0 would pass
   no flag, so the compiler would take its own default, every thread. The -O0 builds (coverage) always keep
-  every thread. Built on several threads, Mojo 1.3.0 leaves the call from `lowering::cut_walk::cut_plan` to
-  `_walk` in libkomira's object with no definition of `_walk`, `_walk_node`, `_walk_range` or `_resolve` (at
-  -O1, -O2 and -O3), so the library links and then fails its gate's `RTLD_NOW` open. One thread costs that compile
+  every thread. Built on several threads, Mojo 1.3.0 leaves calls in libkomira's object to functions it
+  does not define (at -O3 today, the expression evaluators `batch_eval::eval_column::_eval_column_expr` and
+  `batch_eval::eval_predicate::_eval_predicate`; which group it drops depends on what else the module holds),
+  so the library links and then fails its gate's `RTLD_NOW` open. One thread costs that compile
   worker time: libkomira's `-O3` build on one thread took 1365 s of worker execute time, and the probe's
   compile of the same file to an object on every thread 384 s (each from its build's event log). `//src/so:libkomira_compile_threads_probe`
   (`mojo_compile_threads_probe`, [below](#the-compile-threads-probe)) holds the fault: it compiles libkomira's
-  object on every thread and is green while the object references `_walk` and defines none of the four.
-  It goes red, saying what to change, when a Mojo release defines all four: then the count goes to 0 and
+  object on every thread and is green while the object references the two evaluators and defines neither.
+  It goes red, saying what to change, when a Mojo release defines both: then the count goes to 0 and
   the probe's `expect` to `"defined"`, and the `RTLD_NOW` gates guard the new value.
 - **`toolchain`** names the Mojo toolchain, `toolchains//:mojo` by default. The variant links of libkomira (`src/so/BUCK`) name a toolchain with another `target_cpu` (`toolchains//:mojo_linux_x86_64_x86_64_v2`): the library and its drivers are built for that CPU, and the `.mojoc` of `deps` are the default configuration's, since a `.mojoc` holds no machine code.
 - **`[runnable]`** (Linux x86_64 and macOS arm64): the gated library with `lib/` beside it, holding the Mojo runtime libraries (the platform row's `runtime_libs`) and the closure of each `native_owners` library. It is the directory a host loads the library from with no library path set (a Node test hands it to `load()`, [`node`](../../../node/README.md); a Python test finds it through `DYLD_LIBRARY_PATH` on macOS); a copy, since the Linux loader expands `$ORIGIN` from the resolved path. On macOS arm64 it is the same directory as `[dist]`, because libc++ and libSystem are the system's. Like the public file it exists only if the gate passed.
@@ -1417,7 +1418,7 @@ undefined symbol only) or `absent`.
 
 The default output is the report, one `<function>\t<state>` line per function; `[object]` is the object.
 `//src/so:libkomira_compile_threads_probe` is libkomira's: `_c_abi.mojo` over `:so`, `expect = "dropped"`
-for `_walk`, `_walk_node`, `_walk_range` and `_resolve` of `lowering::cut_walk`. It holds no compiler fix to come:
+for `batch_eval::eval_column::_eval_column_expr` and `batch_eval::eval_predicate::_eval_predicate`. It holds no compiler fix to come:
 it says only whether this compiler, on every thread, drops the group from this object. It is a heavy check (`HEAVY` in [`../ci/rules.bzl`](../ci/rules.bzl)): the pull request check builds it only
 for a change to the Mojo compiler's pin, the toolchains, the C-ABI compile rules, the probe or `src/so/BUCK`.
 A change to libkomira's sources can move its answer too (whether the group is dropped depends on what
