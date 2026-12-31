@@ -31,8 +31,8 @@ bindings, parameters and kind descriptors it uses come from
 A kind serving a fixed in-memory table as two splits of 3 and 2 rows, the
 second read after the first, drained directly and through the erased set:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch
@@ -182,52 +182,56 @@ def main() raises:
 
 The read order of a plan, and the checks on it, without any kind:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from scan_resolver.drain_scan import split_read_order, SCAN_SPLIT_PLAN_INVALID
 from scan_resolver.scan_split import ScanSplit, SplitPosition
+
 
 def at(n: Int) -> SplitPosition:
     var b = List[UInt8]()
     b.append(UInt8(n))
     return SplitPosition(UInt32(7), UInt8(1), b^)
 
+
 def split(key: String, var after: List[String]) -> ScanSplit:
     return ScanSplit(key, at(0), Optional(at(1)), after^)
 
-# "merged" reads after both of its parents; plan order decides the rest.
-var parents = List[String]()
-parents.append("left")
-parents.append("right")
-var plan = List[ScanSplit]()
-plan.append(split("merged", parents^))
-plan.append(split("left", List[String]()))
-plan.append(split("right", List[String]()))
-var order = split_read_order(plan)
-assert_equal(order[0], 1)
-assert_equal(order[1], 2)
-assert_equal(order[2], 0)
 
-var cycle = List[ScanSplit]()
-var after_b = List[String]()
-after_b.append("b")
-var after_a = List[String]()
-after_a.append("a")
-cycle.append(split("a", after_b^))
-cycle.append(split("b", after_a^))
-var message = String()
-try:
-    _ = split_read_order(cycle)
-except e:
-    message = String(e)
-assert_true(String(SCAN_SPLIT_PLAN_INVALID) in message)
-assert_true("cycle" in message)
+def main() raises:
+    # "merged" reads after both of its parents; plan order decides the rest.
+    var parents = List[String]()
+    parents.append("left")
+    parents.append("right")
+    var plan = List[ScanSplit]()
+    plan.append(split("merged", parents^))
+    plan.append(split("left", List[String]()))
+    plan.append(split("right", List[String]()))
+    var order = split_read_order(plan)
+    assert_equal(order[0], 1)
+    assert_equal(order[1], 2)
+    assert_equal(order[2], 0)
 
-# A position encoded by another kind is refused by name.
-var refused = False
-try:
-    at(0).require_kind(UInt32(8), UInt8(1), "example.other", "start of 'left'")
-except e:
-    refused = "SCAN_RESOLVER_FOREIGN_KIND" in String(e)
-assert_true(refused)
+    var cycle = List[ScanSplit]()
+    var after_b = List[String]()
+    after_b.append("b")
+    var after_a = List[String]()
+    after_a.append("a")
+    cycle.append(split("a", after_b^))
+    cycle.append(split("b", after_a^))
+    var message = String()
+    try:
+        _ = split_read_order(cycle)
+    except e:
+        message = String(e)
+    assert_true(String(SCAN_SPLIT_PLAN_INVALID) in message)
+    assert_true("cycle" in message)
+
+    # A position encoded by another kind is refused by name.
+    var refused = False
+    try:
+        at(0).require_kind(UInt32(8), UInt8(1), "example.other", "start of 'left'")
+    except e:
+        refused = "SCAN_RESOLVER_FOREIGN_KIND" in String(e)
+    assert_true(refused)
 ```
