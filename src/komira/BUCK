@@ -212,8 +212,8 @@ native_library(
 # says what it holds: the helper thread a plan runs on and the SIGINT latch),
 # kept for the one-definition gate (tools/build/one_definition/libraries.bzl)
 # and src/sql_shell, which link it: the C file as a `cxx_library`. No test of
-# this package links it: the Mojo side links `:native_komira_mojo_run`, built
-# from the same file.
+# this package links it: the Mojo side links `:native_komira_mojo_run` (the
+# alias `mojo_package` makes of `:mojo_run_native`), built from the same file.
 staged_files(
     name = "run_files",
     srcs = ["native/komira_mojo_run.c"],
