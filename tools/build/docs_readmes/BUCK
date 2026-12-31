@@ -65,7 +65,7 @@ zig_exe(
 # over fixture READMEs, the gate's programs of each made by the README examples tool the build pins: one both read the same
 # way agrees; the disagreement fixture (fixtures/disagree.md), an example the README examples tool passed and docblocks
 # fails, is red naming the README and the line; a block whose program the gate did not build is red at its line; a refused
-# fence is red at its line; an allow entry waives its line, and one that waives nothing is red. No target depends on it;
+# fence is red at its line; a waiver of the --allow-file waives its line, and one that waives nothing is red. No target depends on it;
 # the pull request check builds it as a root of `//ci:pr`.
 zig_test(
     name = "docblocks_agrees_with_readme_examples",

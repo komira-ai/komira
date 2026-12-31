@@ -13,7 +13,7 @@ MANIFEST_SHA256 = {
     "../wkt/mopm.toml": "f2b0ca12c3f7a41a3c41745ae453f4629f2131659f2e22e9398af0464a955994",
     "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
     "mopm.lock": "00d0509d60cb91df6fb80682de56b085467362ee57a4d83b5321840fa9b1e578",
-    "mopm.toml": "bfbe03021d8bad61a8061a3219e84ce445ced77786dd43498fc16d0bacf18f12",
+    "mopm.toml": "5ccca76b7e172b44e2d068fbd3b1f33185b39edf7280036f1ce1e9709755c730",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 8,
@@ -38,14 +38,14 @@ GRAPH_JSON = r'''{
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/calendar_proto/generated/calendar_proto",
       "srcs": [
         {"path": "src/calendar_proto/komira/calendar/v1/calendar.proto", "sha256": "190984dc9bb268ac9ef40131c7dec3453babdbe58e9918b82f617d4341d5470a"}
       ],
       "deps": [],
       "natives": [],
-      "key": "6664ea85abf65a1d1488c2136988a7eba91c1baa55c9d58245e1a6eb86de18d7"
+      "key": "f4323ee7b0ab78a50eed7f103aea3f07d31412414665587eb649cfc74d90ea43"
     },
     {
       "id": "komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib",
@@ -173,14 +173,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/calendar_proto/generated/calendar_proto",
       "srcs": [
         {"path": "src/calendar_proto/komira/calendar/v1/calendar.proto", "sha256": "190984dc9bb268ac9ef40131c7dec3453babdbe58e9918b82f617d4341d5470a"}
       ],
       "deps": [],
       "natives": [],
-      "key": "6664ea85abf65a1d1488c2136988a7eba91c1baa55c9d58245e1a6eb86de18d7"
+      "key": "f4323ee7b0ab78a50eed7f103aea3f07d31412414665587eb649cfc74d90ea43"
     },
     {
       "id": "komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib",
@@ -305,14 +305,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "import": "calendar_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/calendar_proto/generated/calendar_proto",
       "srcs": [
         {"path": "src/calendar_proto/komira/calendar/v1/calendar.proto", "sha256": "190984dc9bb268ac9ef40131c7dec3453babdbe58e9918b82f617d4341d5470a"}
       ],
       "deps": [],
       "natives": [],
-      "key": "6664ea85abf65a1d1488c2136988a7eba91c1baa55c9d58245e1a6eb86de18d7"
+      "key": "f4323ee7b0ab78a50eed7f103aea3f07d31412414665587eb649cfc74d90ea43"
     },
     {
       "id": "komira-ai/calendar_proto@0.1.0#mojo1.3.0/lib",

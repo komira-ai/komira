@@ -177,7 +177,10 @@ def test_an_empty_bearer_never_dials_signjwt() raises:
         FixedClock(NOW_S),
     )
     ok.set_iam_host(String("192.0.2.10"))
-    assert_equal(ok.mint_jwt(String(SA), String(JWT_AUD)), SIGNED)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    assert_equal(
+        ok.mint_jwt[_RT](String(SA), String(JWT_AUD), rt.reactor()), SIGNED
+    )
     assert_true(
         (String("\r\nauthorization: Bearer ") + STATIC + "\r\n") in _text(ok_cap),
         _text(ok_cap),
@@ -196,13 +199,13 @@ def test_an_empty_bearer_never_dials_signjwt() raises:
     with assert_raises(
         contains="gcp_wif: the token source returned an empty token"
     ):
-        _ = m.mint_jwt(String(SA), String(JWT_AUD))
+        _ = m.mint_jwt[_RT](String(SA), String(JWT_AUD), rt.reactor())
     assert_equal(m.tokens().calls, 1)
     assert_equal(len(cap[]), 0)
     # Two faults at once (no audience, an empty source): the audience is
     # reported, and the source is not asked.
     with assert_raises(contains="gcp_wif: the JWT audience is empty"):
-        _ = m.mint_jwt(String(SA), String(""))
+        _ = m.mint_jwt[_RT](String(SA), String(""), rt.reactor())
     assert_equal(m.tokens().calls, 1)
     assert_equal(len(cap[]), 0)
 
