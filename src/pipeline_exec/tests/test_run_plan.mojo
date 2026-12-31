@@ -26,6 +26,15 @@
 #     leaves 0 of 1; a plan refused by the check counts nothing (0 of 0); and
 #     two runs given handles on one counter sum into it (4 of 4 after two runs
 #     of two segments, read through the other handle).
+#   * A segment whose sink triple (kind, key type, orientation) has no row of
+#     the sink capability table is refused with PHYSICAL_PLAN_SINK_UNSERVED,
+#     naming the segment and the triple, before any segment is built and with
+#     nothing counted: an unserved kind (SINK_SMJ_BUILD), a key type on a kind
+#     served only without one (SINK_COLLECT with I64), an orientation a key
+#     type is not served in (SINK_AGG, I64, DICT_ENCODED), and a tag with no
+#     name (printed as its number). A plan with one segment for each row of
+#     the table passes the check. A segment that breaks a structural rule as
+#     well is refused for that rule first.
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -34,6 +43,22 @@ from physical_plan.physical_plan import (
     EDGE_E3_PUBLISH_WAIT,
     EDGE_E4_PARTITION_WISE,
     EDGE_E5_INDEPENDENT,
+    KEY_DTYPE_COMPOSITE,
+    KEY_DTYPE_DATE32,
+    KEY_DTYPE_I64,
+    KEY_DTYPE_NONE,
+    KEY_DTYPE_STRING,
+    SINK_AGG,
+    SINK_ASOF_JOIN,
+    SINK_COLLECT,
+    SINK_HASH_BUILD,
+    SINK_ORIENT_COLUMNAR,
+    SINK_ORIENT_DICT_ENCODED,
+    SINK_PARTITION_BY,
+    SINK_PARTITION_TOPN,
+    SINK_SMJ_BUILD,
+    SINK_SORT,
+    SINK_TOPN,
     SegmentDescPod,
 )
 from pipeline_exec.fake_builder import (
@@ -54,6 +79,7 @@ from pipeline_exec.fake_support import (
     SLOT_CURSOR,
     batch_values,
 )
+from pipeline_exec.plan_check import check_plan
 from pipeline_exec.run_plan import run_plan
 from pipeline_exec.run_progress import RunProgress
 
@@ -313,6 +339,126 @@ def test_runs_given_one_counter_sum_into_it() raises:
     _progress_is(other, 4, 4)
 
 
+# ---------------------------------------------------------------------------
+# The sink capability table, checked before any segment is built
+# ---------------------------------------------------------------------------
+
+
+def _with_sink(
+    var desc: SegmentDescPod, kind: UInt8, key: UInt8, orientation: UInt8
+) -> SegmentDescPod:
+    desc.sink_kind = kind
+    desc.sink_key_dtype = key
+    desc.sink_orientation = orientation
+    return desc^
+
+
+def _unserved(segment: Int, triple: String) -> String:
+    return (
+        "PHYSICAL_PLAN_SINK_UNSERVED: segment "
+        + String(segment)
+        + " ends in "
+        + triple
+        + ", which no row of the sink capability table serves"
+    )
+
+
+def _refusal_of(ref descs: List[SegmentDescPod]) -> String:
+    try:
+        check_plan(descs)
+    except e:
+        return String(e)
+    return String("(no refusal)")
+
+
+def test_an_unserved_sink_is_refused_by_name_before_any_segment_is_built() raises:
+    var descs = List[SegmentDescPod]()
+    descs.append(_desc(0))
+    descs.append(
+        _with_sink(_desc(1, 0), SINK_SMJ_BUILD, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
+    )
+    var b = FakeBuilder()
+    _ = b.add(FakeScript(FROM_CURSOR, n_morsels=1, rows=1))
+    _ = b.add(FakeScript(FROM_DEP, rows=5, dep=0, to_kind=TO_COUNT))
+    var d = InlineDispatch()
+    var progress = RunProgress()
+    var message = String("(no refusal)")
+    try:
+        _ = run_plan(descs, b, d, 2, CancellationToken.new(), progress)
+    except e:
+        message = String(e)
+    assert_equal(message, _unserved(1, "(SINK_SMJ_BUILD, NONE, COLUMNAR)"))
+    _order_is(b, List[Int]())
+    _progress_is(progress, 0, 0)
+
+
+def test_a_key_type_or_orientation_the_kind_is_not_served_in_is_refused() raises:
+    var collect_with_key = List[SegmentDescPod]()
+    collect_with_key.append(
+        _with_sink(_desc(0), SINK_COLLECT, KEY_DTYPE_I64, SINK_ORIENT_COLUMNAR)
+    )
+    assert_equal(
+        _refusal_of(collect_with_key),
+        _unserved(0, "(SINK_COLLECT, I64, COLUMNAR)"),
+    )
+
+    var dict_i64 = List[SegmentDescPod]()
+    dict_i64.append(_desc(0))
+    dict_i64.append(_desc(1, 0))
+    dict_i64.append(
+        _with_sink(_desc(2, 1), SINK_AGG, KEY_DTYPE_I64, SINK_ORIENT_DICT_ENCODED)
+    )
+    assert_equal(
+        _refusal_of(dict_i64), _unserved(2, "(SINK_AGG, I64, DICT_ENCODED)")
+    )
+
+    var unnamed = List[SegmentDescPod]()
+    unnamed.append(_with_sink(_desc(0), UInt8(200), UInt8(99), UInt8(7)))
+    assert_equal(
+        _refusal_of(unnamed), _unserved(0, "(SINK_200, KEY_99, ORIENT_7)")
+    )
+
+
+def _append(
+    mut descs: List[SegmentDescPod], kind: UInt8, key: UInt8, orientation: UInt8
+):
+    descs.append(_with_sink(_desc(len(descs)), kind, key, orientation))
+
+
+def test_a_plan_of_every_served_triple_passes_the_check() raises:
+    var descs = List[SegmentDescPod]()
+    _append(descs, SINK_AGG, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
+    _append(descs, SINK_AGG, KEY_DTYPE_I64, SINK_ORIENT_COLUMNAR)
+    _append(descs, SINK_AGG, KEY_DTYPE_STRING, SINK_ORIENT_DICT_ENCODED)
+    _append(descs, SINK_AGG, KEY_DTYPE_STRING, SINK_ORIENT_COLUMNAR)
+    _append(descs, SINK_AGG, KEY_DTYPE_DATE32, SINK_ORIENT_COLUMNAR)
+    _append(descs, SINK_AGG, KEY_DTYPE_COMPOSITE, SINK_ORIENT_COLUMNAR)
+    _append(descs, SINK_SORT, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
+    _append(descs, SINK_TOPN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
+    _append(descs, SINK_PARTITION_BY, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
+    _append(descs, SINK_PARTITION_TOPN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
+    _append(descs, SINK_COLLECT, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
+    _append(descs, SINK_HASH_BUILD, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
+    _append(descs, SINK_ASOF_JOIN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)
+    assert_equal(_refusal_of(descs), "(no refusal)")
+
+
+def test_a_structural_fault_is_named_before_an_unserved_sink() raises:
+    var descs = List[SegmentDescPod]()
+    descs.append(_desc(0))
+    descs.append(
+        _with_sink(
+            _desc(1, 0, EDGE_E4_PARTITION_WISE),
+            SINK_SMJ_BUILD,
+            KEY_DTYPE_NONE,
+            SINK_ORIENT_COLUMNAR,
+        )
+    )
+    var message = _refusal_of(descs)
+    assert_true("E4_PARTITION_WISE" in message, message)
+    assert_false("PHYSICAL_PLAN_SINK_UNSERVED" in message, message)
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_a_diamond_starts_in_dependency_order]()
@@ -327,4 +473,8 @@ def main() raises:
     suite.test[test_a_token_cancelled_before_the_run_counts_nothing_done]()
     suite.test[test_a_refused_plan_counts_nothing]()
     suite.test[test_runs_given_one_counter_sum_into_it]()
+    suite.test[test_an_unserved_sink_is_refused_by_name_before_any_segment_is_built]()
+    suite.test[test_a_key_type_or_orientation_the_kind_is_not_served_in_is_refused]()
+    suite.test[test_a_plan_of_every_served_triple_passes_the_check]()
+    suite.test[test_a_structural_fault_is_named_before_an_unserved_sink]()
     suite^.run()
