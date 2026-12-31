@@ -151,6 +151,30 @@ def test_max_conns_capacity_check_includes_in_flight_dials() raises:
     _ = conn^
 
 
+def test_a_second_ask_before_the_first_dial_is_inserted_is_at_capacity() raises:
+    """At `max_conns_per_host = 1`, a checkout told to dial takes the key's
+    one place at once: a second checkout before the dial is inserted is
+    AT_CAPACITY (and `checkout_or_pending` queues it), not told to dial as
+    well. The inserted dial is the key's one connection, and its checkin
+    goes to the waiter."""
+    var pool = _make_pool(max_conns=1)
+    var key = PoolKey.http(String("127.0.0.1"), UInt16(80))
+    assert_true(pool.try_checkout(key.copy(), 100).is_needs_dial())
+    assert_equal(pool.total_for(key.copy()), 1)
+    assert_true(pool.try_checkout(key.copy(), 100).is_at_capacity())
+    var o = pool.checkout_or_pending(key.copy(), 100)
+    assert_true(o.is_pending())
+    pool.insert_dialed(key.copy())
+    assert_equal(pool.in_use_for(key.copy()), 1)
+    assert_equal(pool.total_for(key.copy()), 1)
+    assert_equal(pool.dials_total(), 1)
+    var pending = o.take_pending()
+    pool.checkin(_make_conn(key.copy(), 200), 200)
+    var conn = pending.await_conn()
+    assert_equal(pool.in_use_for(key.copy()), 1)
+    _ = conn^
+
+
 def test_reuse_ratio_warm_pool_no_extra_dials() raises:
     """ACCEPTANCE GATE (a) test-level: a warm pool (single conn, many
     checkout-checkin cycles) results in dials_total = 1, not N.
@@ -183,5 +207,6 @@ def main() raises:
     test_max_conns_three_six_checkouts_three_pend()
     test_max_conns_independent_per_host()
     test_max_conns_capacity_check_includes_in_flight_dials()
+    test_a_second_ask_before_the_first_dial_is_inserted_is_at_capacity()
     test_reuse_ratio_warm_pool_no_extra_dials()
     print("OK: test_pool_max_conns")
