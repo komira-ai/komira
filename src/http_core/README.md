@@ -19,9 +19,7 @@ other). The package root exports nothing; import the submodules:
   certificate they need not give, checked against the certificates of a CA
   file, and `swap` serves a new certificate and key from the next connection
   on while open connections keep theirs; `client_cert_chain` is the chain a
-  client presented. `server_cert_chain` is the chain a server presented, as
-  it sent it, and `UnverifiedChainProbe` a client handshake that verifies
-  nothing and sends no application data, run only to read that chain.
+  client presented.
 - `http_core.transport`: the `IoStream` and `Connector` traits, plain
   TCP on `async_rt`'s reactor, a scripted in-memory stream for tests,
   stream parking, gRPC trailer (with optional `grpc-status-details-bin`)
