@@ -156,9 +156,19 @@ def test_floats_and_year_from_both_sources() raises:
     assert_equal(_info("float", "float").kind, MY_COL_FLOAT32)
     assert_equal(_info("double", "double").kind, MY_COL_FLOAT64)
     assert_equal(_info("year", "year").kind, MY_COL_YEAR)
-    assert_equal(_definition(4).kind, MY_COL_FLOAT32)
     assert_equal(_definition(5).kind, MY_COL_FLOAT64)
     assert_equal(_definition(13).kind, MY_COL_YEAR)
+
+
+def test_a_float_in_a_querys_result_is_refused_naming_the_cast() raises:
+    # The text resultset writes a FLOAT rounded to 6 significant digits, and
+    # a query's text is never rewritten to widen it.
+    assert_equal(
+        _definition_error(4),
+        "DATABASE_TYPE_UNSUPPORTED: describe mysql://127.0.0.1:3306/shop"
+        " column=c: MySQL type float in a query's result, which MySQL sends"
+        " rounded to 6 significant digits; cast it to DOUBLE in the query",
+    )
 
 
 def test_decimals_carry_precision_and_scale_from_both_sources() raises:
@@ -243,9 +253,10 @@ def test_the_arrow_field_of_every_kind() raises:
     var dt = mysql_arrow_field(MysqlColumnInfo("c", MY_COL_DATETIME))
     assert_true(dt.arrow_type == ArrowType.TIMESTAMP_US)
     assert_equal(dt.timezone(), "")
+    # A TIMESTAMP has no zone either, as DuckDB's mysql extension types it.
     var ts = mysql_arrow_field(MysqlColumnInfo("c", MY_COL_TIMESTAMP))
     assert_true(ts.arrow_type == ArrowType.TIMESTAMP_US)
-    assert_equal(ts.timezone(), "UTC")
+    assert_equal(ts.timezone(), "")
 
 
 def test_the_schema_of_columns_keeps_names_and_order() raises:

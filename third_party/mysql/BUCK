@@ -1,0 +1,200 @@
+load("@komira//tools/build/mojo:archive.bzl", "archive_files")
+load("@komira//tools/build/mojo:download.bzl", "pinned_file")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+
+# The MySQL server (GPLv2 with the Universal FOSS Exception), conda-forge's
+# build 9.7.4 for linux-64, and the shared libraries it loads beyond glibc,
+# each from the conda-forge package that holds it, pinned by sha256 and size
+# as downloaded from conda.anaconda.org (each digest is also the one
+# anaconda.org lists for the file). Nothing of it is committed here, and
+# nothing ships it: it is test data of
+# //src/db_source_mysql:db_source_mysql_integration only, which runs `mysqld`
+# as a child process in its scratch directory. No library or binary depends
+# on it. README.md says how the pieces fit and how to bump them.
+#
+# conda-forge splits the server in two packages: `mysql-server` holds the
+# programs, `mysql-common` the files under share/mysql/ (the error messages
+# and the character set files). The server is given each directory it reads
+# by flag, and finds lib/ relative to its own program, so the test copies the
+# program into a tree of its own with lib/ beside it:
+#
+#   :server_bin    bin/mysqld, from `mysql-server`
+#   :server_share  the English error messages and the character set files of
+#                  share/mysql/ of `mysql-common` (`[share]` is the folder)
+#   :<name>_lib    the lib/ files of each package: every library mysqld needs;
+#                  the test links every one into the lib/ of its tree
+#                  (libgcc_s and libstdc++ are //third_party/duckdb:native_libs,
+#                  the platform table's pins)
+#
+# They are linux-64 builds, so the test is limited to linux-x86_64
+# (komira-limit:mysql-oracle-linux-x86-64, on its platform constraint).
+_CONDA = "https://conda.anaconda.org/conda-forge/linux-64/"
+
+# name -> (package, sha256 of its .conda file, its size).
+_PACKAGES = {
+    "icu": ("icu-79.1-py314hb486520_0", "9a339bedff62e63bb949383edc656956abef1f23663c879f7fcb66a004a18ef9", 14540104),
+    "libabseil": ("libabseil-20260817.0-cxx17_hbb87c76_2", "478f0a05d1310dbf9e9a1887aeb482ebc0cb8fbe4ca9e206aec11479c0da89f9", 1463775),
+    "libprotobuf": ("libprotobuf-7.35.1-h8a00109_4", "132df0c122cc211ad51a4622036a2a31e4751fcc3702d3663d95ae27f98f9ea7", 3803872),
+    "libzlib": ("libzlib-1.3.2-hc0fcb76_4", "0b0ff174da9faea7d76cbb844cc6bc566a1bb2ab7a03d1d4d2959ea984d247c3", 64244),
+    "lz4-c": ("lz4-c-1.11.1-hee9eb32_0", "e66dc54f3f3547f1988dc3ef606f2790d7fde24037ffd0a19b4f58e2895f4183", 237352),
+    "mysql-common": ("mysql-common-9.7.4-h7ecdeea_4", "66e4a6df309dcb081a0393ee746f19061f95ec0100f261f1424552acc8e695ee", 904877),
+    "mysql-server": ("mysql-server-9.7.4-h6922b5c_4", "509ab0e88af97fe9cdf1cab74cf8f83f0052e3f3901aa06ca756b91a0fc8c7c0", 23665621),
+    "openssl": ("openssl-3.5.10-h781a0a9_0", "57e4df9df78560e0399ed0c43d13889f9f3196a7d34da00b804dd22477dbf735", 3164517),
+    "zstd": ("zstd-1.6.0-h5c3369b_0", "9be09472e95d66a2785b4cea74e7705b3da1e31202d5fcf6127aaa4d8557eb61", 507257),
+}
+
+[
+    pinned_file(
+        name = name + ".conda",
+        url = _CONDA + package + ".conda",
+        sha256 = sha256,
+        size_bytes = size,
+    )
+    for name, (package, sha256, size) in _PACKAGES.items()
+]
+
+# A `.conda` file is a zip whose member `pkg-<package>.tar.zst` holds the
+# package's files: `<name>_pkg` takes that member out.
+[
+    archive_files(
+        name = name + "_pkg",
+        exec_compatible_with = LINUX_X86_64,
+        archive = ":{}.conda".format(name),
+        files = ["pkg-{}.tar.zst".format(_PACKAGES[name][0])],
+    )
+    for name in _PACKAGES.keys()
+]
+
+archive_files(
+    name = "server_bin",
+    exec_compatible_with = LINUX_X86_64,
+    archive = ":mysql-server_pkg[pkg-{}.tar.zst]".format(_PACKAGES["mysql-server"][0]),
+    files = ["bin/mysqld"],
+    one_tree = True,
+    visibility = ["//src/db_source_mysql:"],
+)
+
+archive_files(
+    name = "server_share",
+    exec_compatible_with = LINUX_X86_64,
+    archive = ":mysql-common_pkg[pkg-{}.tar.zst]".format(_PACKAGES["mysql-common"][0]),
+    files = [
+        "share/mysql/charsets/Index.xml",
+        "share/mysql/charsets/README",
+        "share/mysql/charsets/armscii8.xml",
+        "share/mysql/charsets/ascii.xml",
+        "share/mysql/charsets/cp1250.xml",
+        "share/mysql/charsets/cp1251.xml",
+        "share/mysql/charsets/cp1256.xml",
+        "share/mysql/charsets/cp1257.xml",
+        "share/mysql/charsets/cp850.xml",
+        "share/mysql/charsets/cp852.xml",
+        "share/mysql/charsets/cp866.xml",
+        "share/mysql/charsets/dec8.xml",
+        "share/mysql/charsets/geostd8.xml",
+        "share/mysql/charsets/greek.xml",
+        "share/mysql/charsets/hebrew.xml",
+        "share/mysql/charsets/hp8.xml",
+        "share/mysql/charsets/keybcs2.xml",
+        "share/mysql/charsets/koi8r.xml",
+        "share/mysql/charsets/koi8u.xml",
+        "share/mysql/charsets/latin1.xml",
+        "share/mysql/charsets/latin2.xml",
+        "share/mysql/charsets/latin5.xml",
+        "share/mysql/charsets/latin7.xml",
+        "share/mysql/charsets/macce.xml",
+        "share/mysql/charsets/macroman.xml",
+        "share/mysql/charsets/swe7.xml",
+        "share/mysql/english/errmsg.sys",
+    ],
+    one_tree = True,
+    tree_dirs = ["share"],
+    visibility = ["//src/db_source_mysql:"],
+)
+
+# What `readelf -d` lists as NEEDED by bin/mysqld and by these libraries,
+# beyond glibc's, from the package that holds each: `<name>_lib[lib]` is each
+# package's lib/. archive_files writes a library's SONAME link as a regular
+# file holding the bytes it names. libgcc_s and libstdc++ are the platform
+# table's pins (//third_party/duckdb:native_libs).
+_LIBS = {
+    "icu": [
+        "lib/libicudata.so.79",
+        "lib/libicui18n.so.79",
+        "lib/libicuuc.so.79",
+    ],
+    "libabseil": [
+        "lib/libabsl_base.so.2608.0.0",
+        "lib/libabsl_city.so.2608.0.0",
+        "lib/libabsl_cord.so.2608.0.0",
+        "lib/libabsl_cord_internal.so.2608.0.0",
+        "lib/libabsl_cordz_functions.so.2608.0.0",
+        "lib/libabsl_cordz_handle.so.2608.0.0",
+        "lib/libabsl_cordz_info.so.2608.0.0",
+        "lib/libabsl_crc32c.so.2608.0.0",
+        "lib/libabsl_crc_cord_state.so.2608.0.0",
+        "lib/libabsl_crc_internal.so.2608.0.0",
+        "lib/libabsl_debugging_internal.so.2608.0.0",
+        "lib/libabsl_decode_rust_punycode.so.2608.0.0",
+        "lib/libabsl_demangle_internal.so.2608.0.0",
+        "lib/libabsl_demangle_rust.so.2608.0.0",
+        "lib/libabsl_examine_stack.so.2608.0.0",
+        "lib/libabsl_exponential_biased.so.2608.0.0",
+        "lib/libabsl_hash.so.2608.0.0",
+        "lib/libabsl_hashtablez_sampler.so.2608.0.0",
+        "lib/libabsl_int128.so.2608.0.0",
+        "lib/libabsl_kernel_timeout_internal.so.2608.0.0",
+        "lib/libabsl_leak_check.so.2608.0.0",
+        "lib/libabsl_log_globals.so.2608.0.0",
+        "lib/libabsl_log_internal_check_op.so.2608.0.0",
+        "lib/libabsl_log_internal_format.so.2608.0.0",
+        "lib/libabsl_log_internal_globals.so.2608.0.0",
+        "lib/libabsl_log_internal_log_sink_set.so.2608.0.0",
+        "lib/libabsl_log_internal_message.so.2608.0.0",
+        "lib/libabsl_log_internal_nullguard.so.2608.0.0",
+        "lib/libabsl_log_internal_proto.so.2608.0.0",
+        "lib/libabsl_log_internal_structured_proto.so.2608.0.0",
+        "lib/libabsl_log_sink.so.2608.0.0",
+        "lib/libabsl_malloc_internal.so.2608.0.0",
+        "lib/libabsl_raw_hash_set.so.2608.0.0",
+        "lib/libabsl_raw_logging_internal.so.2608.0.0",
+        "lib/libabsl_spinlock_wait.so.2608.0.0",
+        "lib/libabsl_stacktrace.so.2608.0.0",
+        "lib/libabsl_status.so.2608.0.0",
+        "lib/libabsl_str_format_internal.so.2608.0.0",
+        "lib/libabsl_strerror.so.2608.0.0",
+        "lib/libabsl_strings.so.2608.0.0",
+        "lib/libabsl_strings_internal.so.2608.0.0",
+        "lib/libabsl_symbolize.so.2608.0.0",
+        "lib/libabsl_synchronization.so.2608.0.0",
+        "lib/libabsl_throw_delegate.so.2608.0.0",
+        "lib/libabsl_time.so.2608.0.0",
+        "lib/libabsl_time_zone.so.2608.0.0",
+        "lib/libabsl_tracing_internal.so.2608.0.0",
+        "lib/libabsl_utf8_for_code_point.so.2608.0.0",
+    ],
+    "libprotobuf": [
+        "lib/libprotobuf-lite.so.35.1.0",
+        "lib/libutf8_validity.so.35.1.0",
+    ],
+    "libzlib": ["lib/libz.so.1"],
+    "lz4-c": ["lib/liblz4.so.1"],
+    "openssl": [
+        "lib/libcrypto.so.3",
+        "lib/libssl.so.3",
+    ],
+    "zstd": ["lib/libzstd.so.1"],
+}
+
+[
+    archive_files(
+        name = name + "_lib",
+        exec_compatible_with = LINUX_X86_64,
+        archive = ":{}_pkg[pkg-{}.tar.zst]".format(name, _PACKAGES[name][0]),
+        files = files,
+        one_tree = True,
+        tree_dirs = ["lib"],
+        visibility = ["//src/db_source_mysql:"],
+    )
+    for name, files in _LIBS.items()
+]
