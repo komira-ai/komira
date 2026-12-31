@@ -597,8 +597,8 @@ _TESTS_LINTS = [
 # WIDEN): a change that removes a row selects these two lints and what depends
 # on them, not the whole check set
 # (tools/build/ci/runtime_choice_known_cases.bxl). Not read: async_rt, which
-# defines the runtimes; the engine's entry points engine_runtime and sdk_exec,
-# which build one; and app_entry, the komira entry point the build setting
+# defines the runtimes; the engine's entry points engine_runtime, sdk_exec and
+# sdk_exec_iceberg, which build one; and app_entry, the komira entry point the build setting
 # drives, which builds the runtime of the place the setting names
 # (komira-ai/mopm docs/design/build-settings.md, "A library stays
 # runtime-neutral").
