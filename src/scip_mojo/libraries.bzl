@@ -16,7 +16,7 @@ load("@komira//tools/build/mojo:providers.bzl", "MojoInfo")
 # The library targets of //src that are not in LIBRARIES: label -> why. One per line, sorted.
 LEFT_OUT = {
     "//src/db_sqlite:records_db": "a test helper or fixture, visible only to the targets that test with it",
-    "//src/kg_code/tests/fixtures/repo:kgfix": "a test helper or fixture, visible only to the targets that test with it",
+    "//src/kg_code/fixtures/repo:kgfix": "a test helper or fixture, visible only to the targets that test with it",
     "//src/proto_codec:copy_hazard_proto": "a test helper or fixture, visible only to the targets that test with it",
     "//src/proto_codec:implicit_presence_proto": "a test helper or fixture, visible only to the targets that test with it",
     "//src/scip_markdown:scip_markdown": "its tests depend on this library: staging it here would make a dependency cycle",

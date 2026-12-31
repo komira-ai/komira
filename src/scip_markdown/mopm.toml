@@ -1,0 +1,15 @@
+[package]
+name = "komira-ai/scip_markdown"
+version = "0.1.0"
+description = "A syntactic indexer for Markdown: a document's headings, links, fenced code, code spans, governs front matter and the symbols its code spans mention."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.3.0"]
+
+[dependencies]
+"komira-ai/kg_scip" = { path = "../kg_scip", version = "0.1" }
+
+[targets]
+lib = { path = "src/scip_markdown" }
+tests = ["tests"]

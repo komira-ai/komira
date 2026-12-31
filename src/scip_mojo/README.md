@@ -227,12 +227,15 @@ assert_equal(ix.resolved, 5)
 declaration form, and for each a hand-written `.expected` file listing the
 definitions the indexer must write: the form, the position, the kind, the
 symbol and the enclosing symbol. `test_every_declaration_form_has_symbol`
-compares them exactly and holds the catalog of forms. `test_library_sample`
-indexes a sample of komira's libraries (the `_SAMPLE` list in `BUCK`) and
-checks every declaration the compiler's `mojo doc` JSON lists is defined on
-the line kg_code's deriver places it.
+compares them exactly and holds the catalog of forms. `library_sample`
+(`tests/standalone/`, a `mojo_test` of its own: it imports `json` and
+`kg_code`, which are not dependencies of the package) indexes a sample of
+komira's libraries (the `_SAMPLE` list in `BUCK`) and checks every
+declaration the compiler's `mojo doc` JSON lists is defined on the line
+kg_code's deriver places it.
 
-`test_every_komira_library_public_api_equals_index_definitions` builds
+`every_komira_library_public_api_equals_index_definitions` (also a
+`mojo_test` under `tests/standalone/`) builds
 every komira library's `mojo doc` JSON (`libraries.bzl` lists them) and
 checks its public API equals the public definitions the indexer writes for
 the library's sources, and indexes every file's references through the
@@ -255,3 +258,21 @@ on small hand-written workspaces.
   of the nested function.
 - A list comprehension's variable and a `lambda`'s parameter are not
   indexed.
+
+## Build files
+
+This package is built with buildrules' `mojo_package` and packaged for mopm as `komira-ai/scip_mojo`, version 0.1.0 (`mopm.toml`). The library is `src/scip_mojo/`, its tests are `tests/` (the two of `tests/standalone/` are `mojo_test` targets of their own, run by the pull request check but not tests of the package). It depends on kg_scip, a sibling directory (`[dependencies]` of `mopm.toml`), so the `.conda` of this package records `mojo-komira-ai.kg_scip >=0.1,<0.2` as a dependency and holds none of that package's files: installing `scip_mojo` installs it with it. The files that are not sources:
+
+| file | what |
+|---|---|
+| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the dependencies and where the library and its tests are |
+| `mopm.lock` | the toolchain pins and the path dependencies (no registry is reached: every dependency is a sibling) |
+| `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses |
+| `coverage_floor.txt` | `lines NN.NN` and `branches NN.NN`: the least line and branch coverage `:coverage` may measure; `:coverage_floor` fails when either falls below, and above it passes and prints a hint to raise the figure |
+| `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the dependencies; `buildrules mojo check` fails when they are stale |
+
+`:lib` is the library file and exists only once every test of `tests/` has passed. After any change to a source, a test, or a manifest of this package or of a dependency, run `buildrules mojo sync`, commit what it writes, and build `komira//src/scip_mojo:lib` on the farm. A test file that the sync has not listed is not run: run the sync after adding one.
+
+`:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package (`mojo-komira-ai.scip_mojo-0.1.0-mojo1.3.0_0.conda`), which therefore exists only once the tests have passed. Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.
+
+`:scip_mojo` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`). Its `deps` are the adopted target of each package in `[dependencies]`, and the rule refuses a list that is not the closure `:lib` was built from. It also compiles and runs the README's examples above (`[tests][readme]`) against `:lib`; the tests are not run again.

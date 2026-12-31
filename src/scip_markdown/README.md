@@ -190,8 +190,9 @@ assert_equal(unresolved.name, "x")
 `test_no_edge_for_unindexed_symbol_goes_to_unresolved` hold the matching
 rules and the code block fields; `test_headings_and_anchors`,
 `test_links_and_code_spans` and `test_index_edges` the rest of the reading.
-`test_komira_docs_sample` indexes the documents of a sample of komira's
-packages (the `_SAMPLE` list in `BUCK`) against the symbols scip_mojo indexes
+`komira_docs_sample` (`tests/standalone/`, a `mojo_test` of its own: it
+imports `scip_mojo`, which is not a dependency of the package) indexes the
+documents of a sample of komira's packages (the `_SAMPLE` list in `BUCK`) against the symbols scip_mojo indexes
 from their sources: every `#anchor` link resolves to a heading the indexer
 defines, and every mention a README makes stays in its package.
 
@@ -204,3 +205,21 @@ defines, and every mention a README makes stays in its package.
 - Reference links (`[text][label]`) give no target where they are used; the
   definition gives it.
 - Fenced code blocks are not searched for mentions.
+
+## Build files
+
+This package is built with buildrules' `mojo_package` and packaged for mopm as `komira-ai/scip_markdown`, version 0.1.0 (`mopm.toml`). The library is `src/scip_markdown/`, its tests are `tests/` (`tests/standalone/komira_docs_sample.mojo` is a `mojo_test` target of its own, run by the pull request check but not a test of the package). It depends on kg_scip, a sibling directory (`[dependencies]` of `mopm.toml`), so the `.conda` of this package records `mojo-komira-ai.kg_scip >=0.1,<0.2` as a dependency and holds none of that package's files: installing `scip_markdown` installs it with it. The files that are not sources:
+
+| file | what |
+|---|---|
+| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the dependencies and where the library and its tests are |
+| `mopm.lock` | the toolchain pins and the path dependencies (no registry is reached: every dependency is a sibling) |
+| `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses |
+| `coverage_floor.txt` | `lines NN.NN` and `branches NN.NN`: the least line and branch coverage `:coverage` may measure; `:coverage_floor` fails when either falls below, and above it passes and prints a hint to raise the figure |
+| `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the dependencies; `buildrules mojo check` fails when they are stale |
+
+`:lib` is the library file and exists only once every test of `tests/` has passed. After any change to a source, a test, or a manifest of this package or of a dependency, run `buildrules mojo sync`, commit what it writes, and build `komira//src/scip_markdown:lib` on the farm. A test file that the sync has not listed is not run: run the sync after adding one.
+
+`:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package (`mojo-komira-ai.scip_markdown-0.1.0-mojo1.3.0_0.conda`), which therefore exists only once the tests have passed. Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.
+
+`:scip_markdown` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`). Its `deps` are the adopted target of each package in `[dependencies]`, and the rule refuses a list that is not the closure `:lib` was built from. It also compiles and runs the README's examples above (`[tests][readme]`) against `:lib`; the tests are not run again.
