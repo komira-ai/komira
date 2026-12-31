@@ -78,13 +78,15 @@ The name is authored into the plan before `LogicalPlan.aggregate` derives its
 output schema, so every executor reads the same string. An aggregate of a
 column takes the column's name; `count(*)` is `len`:
 
-```mojo
+```mojo module
 from std.testing import assert_equal
 from sdk.agg_output_naming import polars_agg_out_name
 from plan_expr.agg_expr import AGG_COUNT, AGG_SUM
 
-assert_equal(polars_agg_out_name(AGG_SUM, True, String("v")), String("v"))
-assert_equal(polars_agg_out_name(AGG_COUNT, False, String()), String("len"))
+
+def main() raises:
+    assert_equal(polars_agg_out_name(AGG_SUM, True, String("v")), String("v"))
+    assert_equal(polars_agg_out_name(AGG_COUNT, False, String()), String("len"))
 ```
 
 ## A plan whose sink writes text
@@ -94,22 +96,24 @@ one cast-to-string node at its root; the columns keep their names and
 nullability. Applying the rule again, or for a sink that writes Arrow-typed
 batches, adds nothing:
 
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from plan_ir.logical_plan import LogicalPlan, PLAN_CAST_TO_VARCHAR, SOURCE_PARQUET
 from sdk.cast_to_varchar_insert import insert_cast_if_text_output
 
-var sb = SchemaBuilder()
-sb.add_field(Field(String("k"), ArrowType.INT64, False))
-var scan = LogicalPlan.scan("t.parquet", SOURCE_PARQUET, sb.build())
-var plan = insert_cast_if_text_output(scan^, True)
-assert_true(plan.tag == PLAN_CAST_TO_VARCHAR)
-assert_true(plan.output_schema.field_arrow_type(0) == ArrowType.STRING)
-assert_equal(plan.output_schema.field_name(0), "k")
-var again = insert_cast_if_text_output(plan^, True)
-assert_true(again.cast_to_varchar_data_ref().child[].tag != PLAN_CAST_TO_VARCHAR)
+
+def main() raises:
+    var sb = SchemaBuilder()
+    sb.add_field(Field(String("k"), ArrowType.INT64, False))
+    var scan = LogicalPlan.scan("t.parquet", SOURCE_PARQUET, sb.build())
+    var plan = insert_cast_if_text_output(scan^, True)
+    assert_true(plan.tag == PLAN_CAST_TO_VARCHAR)
+    assert_true(plan.output_schema.field_arrow_type(0) == ArrowType.STRING)
+    assert_equal(plan.output_schema.field_name(0), "k")
+    var again = insert_cast_if_text_output(plan^, True)
+    assert_true(again.cast_to_varchar_data_ref().child[].tag != PLAN_CAST_TO_VARCHAR)
 ```
 
 ## Dependencies
