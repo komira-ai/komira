@@ -43,6 +43,10 @@ from std.os import setenv
 from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core.credential_transport import CredentialHttpRequest
 
 from job_supervisor import (
@@ -79,7 +83,9 @@ struct Recorder(HeartbeatReporter):
     def __init__(out self, beats: ArcPointer[List[String]]):
         self.beats = beats
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         self.beats[].append(String(hb.phase.wire_str()))
         return HeartbeatOutcome(True, False, 200)
 
@@ -285,7 +291,11 @@ def _entry_run(scheme: String, port: Int) -> String:
         String("us-east-1"),
     )
     try:
-        var phase = run_job_supervisor_on_s3[Recorder](config^, Recorder(beats), flags)
+        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        var phase = run_job_supervisor_on_s3[
+            BlockingRuntime[NoopSink], Recorder
+        ](config^, Recorder(beats), flags, reactor)
         return String("phase ") + String(phase.wire_str())
     except e:
         return String("raised: ") + String(e)

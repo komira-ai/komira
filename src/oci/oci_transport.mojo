@@ -30,6 +30,16 @@
 # the destination PUT went to the destination host. Host-per-request keeps one
 # transport, and makes "which host did that call go to?" an assertable fact.
 #
+# WHY THE REACTOR IS AN ARGUMENT OF EVERY CALL. A library never picks or
+# starts a runtime (docs/design/work_stealing_runtime.md, "A library never
+# picks or starts a runtime"): each call runs its I/O on the reactor its
+# caller passes in, as `HttpClient.send[RT]` does. A synchronous caller passes
+# the reactor of the `BlockingRuntime` its program built. A transport that
+# started a private runtime inside a call would block the thread that called
+# it, and on a worker of `WorkStealingRuntime` it fails with
+# `NestedRuntimeError`. The doubles answer in process and leave the reactor
+# alone.
+#
 # Encapsulation: the seam moves owned `String` / `List[UInt8]` values. No
 # Pointer crosses the boundary; no wildcard origin.
 # =============================================================================
@@ -52,8 +62,8 @@ from http_core.codec.types import (
     HTTP_METHOD_PUT,
 )
 from http_core.transport.io_stream import Connector
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from .oci_blob_receiver import OciBlobReceiver
 
@@ -248,16 +258,29 @@ def _ascii_eq_ignore_case(a: String, b: String) -> Bool:
 trait OciTransport(Movable, Deinitable):
     """The seam an OCI registry client sends every call through.
 
-    One method. Production sends over HTTPS; the test double replays a scripted
-    queue. RAISES only on a transport fault — a non-2xx status is returned as an
-    `OciResponse` because the distribution protocol uses status as control
-    flow (see `OciResponse`)."""
+    Two methods, `send` and `fetch_into`. Production sends over HTTPS; the
+    test doubles replay a scripted queue or answer in process. RAISES only on
+    a transport fault — a non-2xx status is returned as an `OciResponse`
+    because the distribution protocol uses status as control
+    flow (see `OciResponse`).
 
-    def send(mut self, var request: OciRequest) raises -> OciResponse:
+    Each call runs on `reactor`, the caller's, of the runtime `RT` the caller
+    drives; a transport starts no runtime of its own."""
+
+    def send[
+        RT: Runtime
+    ](
+        mut self, var request: OciRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> OciResponse:
         ...
 
-    def fetch_into(
-        mut self, var request: OciRequest, mut receiver: OciBlobReceiver
+    def fetch_into[
+        RT: Runtime
+    ](
+        mut self,
+        var request: OciRequest,
+        mut receiver: OciBlobReceiver,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> OciResponse:
         """Send `request` (a GET). On a 2xx status the body goes to `receiver`
         in pieces as it arrives and the returned response holds no body; on
@@ -268,7 +291,7 @@ trait OciTransport(Movable, Deinitable):
         The default is `send`, then the body handed over in pieces of
         `OCI_BLOB_PIECE_BYTES`: right for a transport that holds the whole
         body anyway. `HttpOciTransport` reads it off the wire in pieces."""
-        var response = self.send(request^)
+        var response = self.send[RT](request^, reactor)
         _deliver_in_pieces(response, receiver, OCI_BLOB_PIECE_BYTES)
         return response^
 
@@ -337,7 +360,13 @@ struct ScriptedOciTransport(OciTransport, Movable, Deinitable):
         what a manifest PUT told the destination the bytes are."""
         return String(self._call_content_types[i])
 
-    def send(mut self, var request: OciRequest) raises -> OciResponse:
+    def send[
+        RT: Runtime
+    ](
+        mut self, var request: OciRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> OciResponse:
+        """Record `request` and answer the next scripted response. No I/O:
+        `reactor` is not used."""
         self._call_methods.append(request.method)
         self._call_registries.append(request.registry.copy())
         self._call_paths.append(request.path.copy())
@@ -369,7 +398,8 @@ struct HttpOciTransport[C: Connector](
     OciTransport, Movable, Deinitable
 ):
     """The production `OciTransport`: dials a fresh connector and drives ONE
-    synchronous request per call over the shipped `HttpClient[C]`.
+    request per call over the shipped `HttpClient[C]`, on the reactor the
+    caller passes in.
 
     Parametric over the connector `C` (a public-CA `TlsConnector` in
     production). This reinvents no HTTP: TLS, header encoding, chunked
@@ -392,7 +422,11 @@ struct HttpOciTransport[C: Connector](
     def __init__(out self, mk_connector: def (String) thin -> Self.C):
         self._mk_connector = mk_connector
 
-    def send(mut self, var request: OciRequest) raises -> OciResponse:
+    def send[
+        RT: Runtime
+    ](
+        mut self, var request: OciRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> OciResponse:
         var headers = HeaderMap()
         for i in range(len(request.header_names)):
             headers.append(
@@ -406,8 +440,6 @@ struct HttpOciTransport[C: Connector](
 
         var connector = self._mk_connector(request.registry.copy())
         var client = HttpClient[Self.C].with_defaults(connector^)
-        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
 
         # The two arms differ ONLY in the body conformer (`RequestBody` is a
         # compile-time parameter, so a bodiless GET and a body-carrying PUT
@@ -417,9 +449,7 @@ struct HttpOciTransport[C: Connector](
             var req = build_request_with_body[EmptyBody](
                 method, url^, headers^, EmptyBody.new()
             )
-            var cr = client.send_buffered[BlockingRuntime[NoopSink], EmptyBody](
-                req^, reactor
-            )
+            var cr = client.send_buffered[RT, EmptyBody](req^, reactor)
             return _lower_response(Int(cr.status), cr.headers, cr.body.take_bytes())
 
         # The body is MOVED into the wire value, never copied: the request is
@@ -429,13 +459,16 @@ struct HttpOciTransport[C: Connector](
         var req2 = build_request_with_body[BytesBody](
             method, url^, headers^, BytesBody.from_bytes(request.take_body())
         )
-        var cr2 = client.send_buffered[BlockingRuntime[NoopSink], BytesBody](
-            req2^, reactor
-        )
+        var cr2 = client.send_buffered[RT, BytesBody](req2^, reactor)
         return _lower_response(Int(cr2.status), cr2.headers, cr2.body.take_bytes())
 
-    def fetch_into(
-        mut self, var request: OciRequest, mut receiver: OciBlobReceiver
+    def fetch_into[
+        RT: Runtime
+    ](
+        mut self,
+        var request: OciRequest,
+        mut receiver: OciBlobReceiver,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> OciResponse:
         """A GET whose 2xx body is read off the wire in pieces of
         `OCI_BLOB_PIECE_BYTES` (one piece held at a time) and handed to
@@ -452,17 +485,15 @@ struct HttpOciTransport[C: Connector](
         )
         var connector = self._mk_connector(request.registry.copy())
         var client = HttpClient[Self.C].with_defaults(connector^)
-        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
         var req = build_request_with_body[EmptyBody](
             HttpMethod(code=request.method), url^, headers^, EmptyBody.new()
         )
-        var resp = client.send[BlockingRuntime[NoopSink], EmptyBody](req^, reactor)
+        var resp = client.send[RT, EmptyBody](req^, reactor)
         var status = Int(resp.status)
         var token = CancellationToken.never()
         if status < 200 or status >= 300:
             resp.body.set_max_body_bytes(_ERROR_BODY_CAP)
-            var error_body = collect_body[BlockingRuntime[NoopSink], Self.C.Stream](
+            var error_body = collect_body[RT, Self.C.Stream](
                 resp.body, reactor, token
             )
             return _lower_response(status, resp.headers, error_body^)
@@ -472,7 +503,7 @@ struct HttpOciTransport[C: Connector](
         var reader = BodyPieceReader[Self.C.Stream](body^)
         var window = BodyPieceWindow(1, OCI_BLOB_PIECE_BYTES)
         while True:
-            var next = reader.next_piece[BlockingRuntime[NoopSink]](
+            var next = reader.next_piece[RT](
                 window, reactor, token
             )
             if not next:

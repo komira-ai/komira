@@ -43,6 +43,8 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
 from gcp_core import FixedWallClock, MapFiles
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
@@ -56,6 +58,7 @@ from gcp_wif import (
 
 
 comptime TIMEOUT_US: Int = 5_000_000
+comptime _RT = BlockingRuntime[NoopSink]
 comptime NOW_S: Int = 1_790_856_000  # 2026-10-01T12:00:00Z
 comptime NOW_MS: Int = 5_000
 comptime AUDIENCE = (
@@ -329,9 +332,10 @@ def test_file_subject_without_impersonation_is_the_sts_token() raises:
     """The token file's text goes to STS with the jwt type and the file's
     audience, and the federated token is returned; neither the source URL nor
     IAM Credentials sees a byte."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var caps = Caps()
     var f = _fetcher(_file_json(_file_source(), False), caps, List[UInt8]())
-    var tok = f.fetch(Int64(NOW_MS))
+    var tok = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     _check_sts(_text(caps.sts))
     assert_equal(tok.token, FEDERATED)
     assert_equal(tok.expires_at_ms, Int64(NOW_MS + 3599 * 1000))
@@ -344,9 +348,10 @@ def test_file_subject_with_impersonation_returns_the_impersonated_token() raises
     the same exchange is followed by one generateAccessToken request whose
     bearer is the federated token, and ITS token is returned, expiring at
     expireTime (1800 s after the wall clock) on the monotonic timeline."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var caps = Caps()
     var f = _fetcher(_file_json(_file_source(), True), caps, List[UInt8]())
-    var tok = f.fetch(Int64(NOW_MS))
+    var tok = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     _check_sts(_text(caps.sts))
     _check_iam(_text(caps.iam))
     assert_equal(tok.token, IMPERSONATED)
@@ -357,10 +362,11 @@ def test_file_subject_with_impersonation_returns_the_impersonated_token() raises
 def test_impersonation_sends_the_callers_scope_and_sts_cloud_platform() raises:
     """`set_scope` reaches generateAccessToken; the exchange still asks for
     cloud-platform, as the reference does."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var caps = Caps()
     var f = _fetcher(_file_json(_file_source(), True), caps, List[UInt8]())
     f.set_scope(String("https://www.googleapis.com/auth/devstorage.read_only"))
-    _ = f.fetch(Int64(NOW_MS))
+    _ = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     assert_equal(_body_of(_text(caps.sts)), _sts_form(String(CLOUD_FORM)))
     assert_equal(
         _body_of(_text(caps.iam)),
@@ -376,9 +382,10 @@ def test_impersonation_sends_the_callers_scope_and_sts_cloud_platform() raises:
 
 
 def test_url_subject_without_impersonation_is_the_sts_token() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var caps = Caps()
     var f = _fetcher(_file_json(_url_source(), False), caps, _source_ok())
-    var tok = f.fetch(Int64(NOW_MS))
+    var tok = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     _check_source_get(_text(caps.source))
     _check_sts(_text(caps.sts))
     assert_equal(tok.token, FEDERATED)
@@ -386,9 +393,10 @@ def test_url_subject_without_impersonation_is_the_sts_token() raises:
 
 
 def test_url_subject_with_impersonation_returns_the_impersonated_token() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var caps = Caps()
     var f = _fetcher(_file_json(_url_source(), True), caps, _source_ok())
-    var tok = f.fetch(Int64(NOW_MS))
+    var tok = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     _check_source_get(_text(caps.source))
     _check_sts(_text(caps.sts))
     _check_iam(_text(caps.iam))
@@ -401,6 +409,7 @@ def test_every_source_header_reaches_the_get_in_the_files_order() raises:
     client writes itself (Host, Content-Length, User-Agent). A sender that
     stops after the first header, skips the last, or pairs a name with
     another header's value fails here."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var three = (
         String('{"url":"') + SOURCE_URL + '","headers":{"X-Zeta":"zeta-1",'
         + '"Authorization":"Bearer ' + SOURCE_BEARER + '","X-Alpha":"alpha-3"},'
@@ -408,7 +417,7 @@ def test_every_source_header_reaches_the_get_in_the_files_order() raises:
     )
     var caps = Caps()
     var f = _fetcher(_file_json(three, False), caps, _source_ok())
-    var tok = f.fetch(Int64(NOW_MS))
+    var tok = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     assert_equal(tok.token, FEDERATED)
     var req = _text(caps.source)
     assert_true(req.startswith("GET /oidc?audience=gcp HTTP/1.1\r\n"), req)
@@ -432,6 +441,7 @@ def test_every_source_header_reaches_the_get_in_the_files_order() raises:
 def test_a_refused_source_url_never_dials_sts() raises:
     """A non-2xx source answer raises with its status, quoting no body
     byte, before STS is dialed."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var caps = Caps()
     var f = _fetcher(
         _file_json(_url_source(), True),
@@ -440,7 +450,7 @@ def test_a_refused_source_url_never_dials_sts() raises:
     )
     var msg = String("")
     try:
-        _ = f.fetch(Int64(NOW_MS))
+        _ = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     except e:
         msg = String(e)
     assert_true("credential_source url answered HTTP 403" in msg, msg)
@@ -553,6 +563,7 @@ def test_endpoints_must_be_bare_https_hosts() raises:
 def test_a_refused_exchange_never_dials_iam_credentials() raises:
     """An STS 400 raises naming the status and the allow-listed code, and
     IAM Credentials sees no byte."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var caps = Caps()
     var f = Fetcher(
         parse_external_account(_file_json(_file_source(), True)),
@@ -572,7 +583,7 @@ def test_a_refused_exchange_never_dials_iam_credentials() raises:
     )
     var msg = String("")
     try:
-        _ = f.fetch(Int64(NOW_MS))
+        _ = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     except e:
         msg = String(e)
     assert_true("external account federation refused" in msg, msg)
@@ -677,6 +688,7 @@ def test_headers_the_client_writes_itself_are_refused() raises:
 def test_the_files_subject_token_type_reaches_sts() raises:
     """The type sent is the FILE's, not the jwt constant: a file naming
     id_token is exchanged as id_token, the rest of the form unchanged."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var caps = Caps()
     var text = _file_json(_file_source(), False).replace(
         String(JWT_SUBJECT_TOKEN_TYPE), String(ID_TOKEN_TYPE)
@@ -684,7 +696,7 @@ def test_the_files_subject_token_type_reaches_sts() raises:
     assert_true(String(ID_TOKEN_TYPE) in text, text)
     assert_false(String(JWT_SUBJECT_TOKEN_TYPE) in text, text)
     var f = _fetcher(text, caps, List[UInt8]())
-    _ = f.fetch(Int64(NOW_MS))
+    _ = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     assert_equal(
         _body_of(_text(caps.sts)),
         _sts_form_typed(String(CLOUD_FORM), String(ID_TOKEN_FORM)),
@@ -701,9 +713,10 @@ def _with_lifetime(value: String) -> String:
 
 def test_the_files_token_lifetime_reaches_generate_access_token() raises:
     """A lifetime other than the 3600 default is the one asked for."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var caps = Caps()
     var f = _fetcher(_with_lifetime(String("1800")), caps, List[UInt8]())
-    _ = f.fetch(Int64(NOW_MS))
+    _ = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     assert_equal(
         _body_of(_text(caps.iam)),
         '{"scope":["https://www.googleapis.com/auth/cloud-platform"],"lifetime":"1800s"}',
@@ -742,6 +755,7 @@ def test_the_files_token_url_and_impersonation_url_reach_the_wire() raises:
     /v1beta/token, not /v1/token; both hosts are IP literals, see the
     header). A fetcher that used the default host or path for either leg
     writes a different request line or Host header."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var text = _file_json(_file_source(), True).replace(
         "https://sts.googleapis.com/v1/token", PINNED_STS_URL
     ).replace(String(IMP_URL), String(PINNED_IMP_URL))
@@ -749,7 +763,7 @@ def test_the_files_token_url_and_impersonation_url_reach_the_wire() raises:
     assert_true(String(PINNED_IMP_URL) in text, text)
     var caps = Caps()
     var f = _fetcher(text, caps, List[UInt8]())
-    var tok = f.fetch(Int64(NOW_MS))
+    var tok = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     var sts = _text(caps.sts)
     assert_true(sts.startswith("POST /v1beta/token HTTP/1.1\r\n"), sts)
     assert_equal(_header_value(sts, String("host")), "127.0.0.1")

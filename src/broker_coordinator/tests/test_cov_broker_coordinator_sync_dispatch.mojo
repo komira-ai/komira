@@ -494,7 +494,7 @@ def test_service_serve_step_accepts() raises:
     var fd = _connect_loopback(s.local_port())
     var events = 0
     for _ in range(50):
-        events += s.serve_step()
+        events += s.serve_step[_Rt]()
         if s.live_conn_count() == 1:
             break
     _ = external_call["close", Int32](fd)

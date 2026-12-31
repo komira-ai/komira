@@ -589,8 +589,8 @@ No code changes in this pull request. The work, each item a brief of its own:
 1. **Plan proto:** `src/plan_proto/plan.proto`, `UdfRef.arg_types` (:1684), `UdfRef.read_set` (:1708) and message
    `UdfReadSet` (:1721): the comments say required on `ROW` and `MAP_BATCHES_FRAME`; today the `read_set` comment
    (:1705-1707) and the `UdfReadSet` comment (:1717-1719) say that unset reads every input column. No field number, type or name
-   changes; presence stays (empty is valid, unset is refused). Regenerate `src/plan_proto/generated` if it carries
-   comments.
+   changes; presence stays (empty is valid, unset is refused). Run `buildrules mojo sync` for `src/plan_proto`
+   (its generated code is built, not committed).
 2. **Admission:** `src/plan_wire/plan_wire_udf.mojo`, `_check_udf_ref` (:380): refuse a `ROW` or
    `MAP_BATCHES_FRAME` with `read_set` unset with the new token `OPTIMIZED_UDF_READ_SET_REQUIRED`, declared beside
    `OPTIMIZED_UDF_READ_SET_KIND` (:97), listed in the file's token header, and exported from

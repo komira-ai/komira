@@ -36,8 +36,16 @@ service; it holds what every client shares:
 
 Only `sources.mojo` (`ProcessEnv`) reads the process environment, and only
 the variables Google's auth libraries read. The only connections the package
-opens are the token fetches and the token-information read, over the
-connectors its caller gives.
+opens are the token fetches, the metadata probe and the token-information
+read, over the connectors its caller gives.
+
+The package starts no runtime. Every call that may send takes the reactor of
+its caller's runtime `RT` as `mut reactor: Reactor[RT.Sink]`, with `RT`
+named at the call: `access_token[RT](reactor)`, `fetch[RT](now_ms, reactor)`,
+`send[RT](req, reactor)`, `resolve_adc[RT](...)`, `fetch_token_info[RT](...)`
+and the `application_default_token_source` family. A generated client passes
+the reactor its own call was given. A synchronous program passes the reactor
+of the `BlockingRuntime` it built, as the examples below do.
 
 ## Examples
 
@@ -130,31 +138,39 @@ fresh, and fetches again once the clock is inside the refresh margin.
 
 ```mojo module
 from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import AccessToken, AccessTokenFetcher, CachingTokenSource, GcpTokenSource
 from retry import ManualClock
 
+comptime RT = BlockingRuntime[NoopSink]
+
 
 struct NumberedFetcher(AccessTokenFetcher, Movable, Deinitable):
-    """Issues token-1, token-2, ..., each valid for one hour."""
+    """Issues token-1, token-2, ..., each valid for one hour. It sends
+    nothing, so it leaves the reactor alone."""
     var issued: Int
 
     def __init__(out self):
         self.issued = 0
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[R: Runtime](mut self, now_ms: Int64, mut reactor: Reactor[R.Sink]) raises -> AccessToken:
         self.issued += 1
         return AccessToken.expiring_in(String("token-") + String(self.issued), now_ms, 3600)
 
 
 def main() raises:
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
     var source = CachingTokenSource[NumberedFetcher, ManualClock](
         NumberedFetcher(), ManualClock(0), refresh_before_ms=60_000
     )
-    assert_equal(source.access_token(), "token-1")
+    assert_equal(source.access_token[RT](rt.reactor()), "token-1")
     source.clock().advance(3_000_000)  # 50 minutes: still fresh
-    assert_equal(source.access_token(), "token-1")
+    assert_equal(source.access_token[RT](rt.reactor()), "token-1")
     source.clock().advance(540_000)  # 59 minutes: inside the one-minute margin
-    assert_equal(source.access_token(), "token-2")
+    assert_equal(source.access_token[RT](rt.reactor()), "token-2")
     assert_equal(source.fetches(), 2)
 ```
 
@@ -166,7 +182,13 @@ server, the search fails with Google's own text:
 
 ```mojo module
 from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import ADC_KIND_AUTHORIZED_USER, ADC_NOT_FOUND, ADC_SOURCE_GCLOUD_FILE, AdcOptions, GcpHttpTransport, MapEnv, MapFiles, TokenHttpRequest, TokenHttpResponse, resolve_adc
+
+comptime RT = BlockingRuntime[NoopSink]
 
 
 struct NoMetadataServer(GcpHttpTransport, Movable, Deinitable):
@@ -175,12 +197,13 @@ struct NoMetadataServer(GcpHttpTransport, Movable, Deinitable):
     def __init__(out self):
         self.asked = 0
 
-    def send(mut self, req: TokenHttpRequest) raises -> TokenHttpResponse:
+    def send[R: Runtime](mut self, req: TokenHttpRequest, mut reactor: Reactor[R.Sink]) raises -> TokenHttpResponse:
         self.asked += 1
         raise Error("HttpError[CONNECT_FAILED]: no route")
 
 
 def main() raises:
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     env.set("HOME", "/var/lib/app")
     var files = MapFiles()
@@ -189,7 +212,7 @@ def main() raises:
         '{"type":"authorized_user","client_id":"cid","client_secret":"s","refresh_token":"r"}',
     )
     var probe = NoMetadataServer()
-    var found = resolve_adc(env, files, probe, AdcOptions())
+    var found = resolve_adc[RT](env, files, probe, AdcOptions(), rt.reactor())
     assert_equal(found.source, ADC_SOURCE_GCLOUD_FILE)
     assert_equal(found.kind, ADC_KIND_AUTHORIZED_USER)
     assert_equal(found.origin, "/var/lib/app/.config/gcloud/application_default_credentials.json")
@@ -201,7 +224,7 @@ def main() raises:
     var no_files = MapFiles()
     var raised = String()
     try:
-        _ = resolve_adc(empty_env, no_files, probe, AdcOptions())
+        _ = resolve_adc[RT](empty_env, no_files, probe, AdcOptions(), rt.reactor())
     except e:
         raised = String(e)
     assert_equal(raised, String(ADC_NOT_FOUND))

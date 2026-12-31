@@ -92,12 +92,15 @@ runtime panics with "Cannot start a runtime from within a runtime"
   the entry-point packages, which are the only places that build one (`engine_runtime` and
   `sdk_exec` for the engine, and the komira entry point that the build setting drives); and
   programs. The packages that break the rule today are rows of a known-uses file
-  (`tools/build/lint/runtime_choice_known.tsv`, one package per line in sorted order). The file only
+  (`tests/runtime_choice_known.tsv`, one package per line in sorted order, beside the pointer
+  lint's data files and outside `tools/build/`, so a pull request that removes a row has the two
+  lints and what depends on them selected, not the whole check set). The file only
   shrinks: the lint fails on a row whose package no longer breaks the rule, so each fix removes its
   row. No row is added: the pull request's check reads the file at the change base and at HEAD and
   refuses a row whose package the base's copy has no row for, naming the row
   (`tools/build/ci/change/change.zig`, `only_shrinks`), so a new library cannot pass the lint by
-  adding its own row. A package renamed with its row is refused too: a package fixes the rule before
+  adding its own row. The base's copy at the file's earlier path (`tools/build/lint/`, where it was
+  until it moved) is read as the base's copy, so the move itself adds no row. A package renamed with its row is refused too: a package fixes the rule before
   it is renamed. The check reads rows only; a package added to the lint's `not_read` or a known-uses
   file at another path is an edit of `//:runtime_choice_lint` itself, which review reads. Its
   negative cases are the scenarios of `tools/build/lint/runtime_choice_lint_test.zig`, which name
@@ -116,7 +119,10 @@ runtime panics with "Cannot start a runtime from within a runtime"
   when it takes the reactor from its caller. The engine's Postgres scan kinds took that step
   already (step 15, `db_source_postgres`): they drive their connections on the reactor the engine
   passes (`src/sdk_exec/engine_database.mojo`, `engine_database_reactor`, which `run_plan_batch`
-  builds on the thread that runs the plan) and start no runtime.
+  builds on the thread that runs the plan) and start no runtime. The MySQL scan kinds
+  (`src/db_source_mysql/mysql_scan_kind.mojo`) were written that way: they drive their one
+  connection on the same reactor (`test_mysql_scan_on_work_stealing` reads a table from a task on
+  `WorkStealingRuntime`).
 
 **The packages that break the rule today** (on main at the time of writing). These commands print
 them:

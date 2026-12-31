@@ -25,6 +25,10 @@ http_core `Connector` the caller binds (public-CA TLS in production,
 `ScriptedConnector` in the tests), and a non-2xx answer is reported through
 gcp_core's `parse_gcp_status`, which never echoes a body.
 
+The two fetchers (`AwsWifTokenFetcher`, `ExternalAccountFetcher`) start no
+runtime: `fetch[RT](now_ms, reactor)` sends on the reactor it is given.
+`WifTokenMinter` still drives its sends on a runtime of its own.
+
 Configuration is by parameter. The package reads no environment: the AWS
 credential comes from a aws_core `AwsCredsSource` (bind
 `DefaultChainCredsSource` for the AWS SDK's standard chain), and the region,

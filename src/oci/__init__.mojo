@@ -99,7 +99,8 @@ A self-contained, flat package (import name `oci`). Depends on
 komira_http (the transport, and the shared redirect policy), crypto
 (sha256, streaming and one-shot), encoding (base64, for Basic auth),
 json (the JSON DOM, used only to DISCOVER descriptors, never to
-re-serialize a manifest), async_rt (BlockingRuntime) and libc (`lstat`, and
+re-serialize a manifest), async_rt (the `Runtime` trait and the `Reactor`
+every call runs on, which the caller passes in) and libc (`lstat`, and
 the no-replace `link` that names a verified blob).
 
 Encapsulation: the public API exposes only typed values, owned

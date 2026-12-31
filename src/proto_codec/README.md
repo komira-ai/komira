@@ -208,10 +208,10 @@ cannot be (their names have no `test_` prefix, so mopm does not discover them; t
 takes its binade and part as defines. They are targets of their own in `BUCK` (`test_copy_hazard`,
 `implicit_presence_proto`, `keyword_fields_proto`, `test_float32_json_binades_<binade>_<part>`).
 
-`generated/` holds the committed output of the generator for the `mojo_proto_library` targets above
-(`copy_hazard_proto`, `implicit_presence_proto`, `keyword_fields_proto`; `tools/build/gen/README.md`). It is not the library: the library is
-hand-written under `src/`. `<name>_fresh` compares each directory with what the generator writes now and is the first
-gate of `<name>`; regenerate with `./buck2 run komira//tools/build/gen:regen -- komira//src/proto_codec:`.
+The `mojo_proto_library` targets above (`copy_hazard_proto`, `implicit_presence_proto`, `keyword_fields_proto`;
+`tools/build/gen/README.md`) are built from the generator at build time; nothing they generate is committed. Each is
+listed in `tools/build/gen/built.bzl`, and `//tools/build/gen:built_from_generator` checks it. They are not the
+library: the library is hand-written under `src/`.
 
 After any change to a source, a test, or a manifest of this package or of a sibling, run `buildrules mojo sync` with
 the packages staged, commit what it writes, and build `komira//src/proto_codec:lib` on the farm.

@@ -20,9 +20,8 @@ from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from arrow.schema import Field, Schema
 from db_postgres.wire.pg_config import PgSite, PgTlsMode
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
-    PgLogin,
-    PgLoginSource,
     PostgresScanResolver,
     postgres_query_binding,
     postgres_table_binding,
@@ -58,7 +57,7 @@ comptime _PROBE = 0
 comptime _OPEN = 1
 
 
-struct StaticPgLogins(PgLoginSource):
+struct StaticPgLogins(DbLoginSource):
     """The logins of a test: one sealed credential, the user and password it
     holds."""
 
@@ -73,14 +72,14 @@ struct StaticPgLogins(PgLoginSource):
         self.user = user^
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.credential:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(self.user.copy(), SecretValue.from_string(self.password))
+        return DbLogin(self.user.copy(), SecretValue.from_string(self.password))
 
 
 struct _Body(FakePgClient):
@@ -569,14 +568,14 @@ def test_a_probe_with_refused_params_never_connects() raises:
     assert_equal(log.connections(), 0)
 
 
-struct _AnyLogins(PgLoginSource):
+struct _AnyLogins(DbLoginSource):
     """A login source that gives a login for every name, the empty one too."""
 
     def __init__(out self):
         pass
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
-        return PgLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
+    def login(self, credential: String, location: String) raises -> DbLogin:
+        return DbLogin(String(_USER), SecretValue.from_string(String(_PASSWORD)))
 
 
 def test_build_binding_with_a_login_source_that_answers_the_empty_name_is_refused() raises:

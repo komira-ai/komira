@@ -3,8 +3,9 @@
     built_from_generator(name = "built_from_generator", zig = ..., busybox = ...)
 
 declares, for each library `<x>` of BUILT, `<x>_built_from_generator` (output_test.zig: the
-library is compiled from its generator's output, that output pins the bytes of the inputs the
-build has now, and it is the same for each Linux release platform it is built for) and `<x>_per_platform`, the
+library is compiled from its generator's output, with a layout probe exactly when it is a cloud
+client, that output pins the bytes of the inputs the build has now, and it is the same for each
+Linux release platform it is built for) and `<x>_per_platform`, the
 output for each of those platforms (platforms.bzl); and `name`, which builds all of them. A
 library with a new line in BUILT is checked with no other edit.
 """
@@ -27,6 +28,9 @@ def built_from_generator(name, zig, busybox, visibility):
             # client, whatever its package is called.
             linux_arm64 = label.startswith("komira//src/aws_"),
         )
+        # A cloud client's generator writes a layout probe beside its modules (its first test);
+        # a library of `.proto` messages and the row types of a database table have none.
+        client = {"client": "client_marker.txt"} if label.startswith("komira//src/aws_") or label.startswith("komira//src/gcp_") else {}
         zig_test(
             name = lib + "_built_from_generator",
             busybox = busybox,
@@ -35,7 +39,7 @@ def built_from_generator(name, zig, busybox, visibility):
                 "gen": label + "[gen]",
                 "inputs": label + "_gen[inputs]",
                 "platforms": ":{}_per_platform".format(lib),
-            },
+            } | client,
             exec_compatible_with = LINUX_X86_64,
             src = "output_test.zig",
             zig = zig,

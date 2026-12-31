@@ -32,6 +32,8 @@ from std.ffi import external_call
 from std.os import remove
 from std.os.path import exists
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.transport.kernel_tcp import KernelTcpConnector
 from libc.posix import _unset_env
 from job_supervisor import (
@@ -141,7 +143,11 @@ struct SilentReporter(HeartbeatReporter):
     def __init__(out self):
         self.beats = 0
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[
+        RT: Runtime
+    ](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         self.beats += 1
         return HeartbeatOutcome(True, False, 200)
 
