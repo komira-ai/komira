@@ -28,12 +28,6 @@ build; nothing generated is committed (tools/build/gen/README.md).
     built. `<name>[gen]` is the generated directory (`gen` attr of
     mojo_library); `<name>[gen][<file>]` one file of it.
 
-A client that still commits its sources (tools/build/gen/transition.bzl) is built
-from `generated/<name>/` of its package instead, has no `[gen]`, and has a third
-target, `<name>_fresh`, its first gate: it regenerates through `<name>_gen`,
-compares with the directory and fails, with the command that rewrites it, when
-the two differ.
-
 Scope. A Google API package declares far more than a client calls, so the
 generated code is restricted to the transitive closure of `roots` (messages
 or enums) and `methods` (`Service.Method`); at least one of them is
@@ -136,7 +130,7 @@ Every refusal happens at analysis, in `<name>_gen`, so a BUCK file with one
 wrong mojo_gcp_client still loads.
 """
 
-load("@komira//tools/build/gen:defs.bzl", "committed_sources", "declare_fresh", "declare_uncommitted", "generated_state")
+load("@komira//tools/build/gen:defs.bzl", "generated_target")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 load(
@@ -317,23 +311,8 @@ def _gcp_client(
         **vis
     )
 
-    state = generated_state(name)
-    if state.committed:
-        declare_fresh(name, ":" + gen, state, visibility)
-        committed = committed_sources(state, [_LAYOUT_PROBE])
-        if not committed:
-            declare_uncommitted(name, ":" + gen, state, visibility)
-            return
-        probe = [f for f in state.files if f.rsplit("/", 1)[-1] == _LAYOUT_PROBE]
-        mojo_library(
-            name = name,
-            srcs = committed,
-            deps = deps,
-            fresh_gate = ":" + name + "_fresh",
-            test_srcs = probe + test_srcs,
-            **(vis | kwargs)
-        )
-        return
+    # Refuses, at load, a committed `generated/<name>/` directory.
+    generated_target(name)
 
     # The file names the generation action is held to (generate_proto_dir
     # refuses a missing, empty or extra file), so they can be named here. An
