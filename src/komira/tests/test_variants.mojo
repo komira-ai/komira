@@ -1,4 +1,4 @@
-"""komira._variants: the CPU-level variant of libkomira this CPU runs, chosen
+"""The CPU-level variant of libkomira this CPU runs, chosen
 from a native directory's VARIANTS manifest, on the fixtures and the table of
 choices the Python and Node selectors are held to, and the open of the chosen
 file by komira._lib.open_library.
@@ -340,7 +340,7 @@ def test_choose_takes_the_last_line_the_cpu_runs() raises:
     assert_false(Bool(choose(variants, none)))
 
 
-def _manifest_refusal(text: String) -> String:
+def _manifest_refusal(text: String) raises -> String:
     try:
         _ = parse_manifest("m/VARIANTS", text)
     except e:
@@ -392,12 +392,7 @@ def test_a_manifest_that_cannot_be_read_is_refused() raises:
     Path(bad + "/VARIANTS").write_bytes(Span(raw))
     var u = _refusal(bad, _fixture("cpuinfo_x86_64_v3.txt"))
     assert_equal(u.code.value(), "LIBRARY_NOT_LOADED")
-    var decoded = String("")
-    try:
-        _ = StringSlice(from_utf8=Span(raw))
-    except de:
-        decoded = String(de)
-    assert_equal(String(u), "the variant manifest " + bad + "/VARIANTS is not UTF-8: " + decoded)
+    assert_equal(String(u), "the variant manifest " + bad + "/VARIANTS is not UTF-8")
     # A VARIANTS that is there and is no file is refused, not taken for no
     # manifest: the library is not opened through the x86-64-v3 check instead.
     var odd = _scratch() + "/manifest_is_a_directory"

@@ -174,11 +174,16 @@ def read_manifest(directory: String) raises KomiraError -> List[Variant]:
             data = f.read_bytes()
     except e:
         raise _not_loaded(String("cannot read the variant manifest ") + manifest + ": " + String(e))
-    var text: String
-    try:
-        text = String(StringSlice(from_utf8=Span(data)))
-    except e:
-        raise _not_loaded(String("the variant manifest ") + manifest + " is not UTF-8: " + String(e))
+    # UTF-8 is the bytes a lossy decode leaves unchanged: any other byte is
+    # replaced by U+FFFD, whose encoding differs from what it replaced.
+    var text = String(from_utf8_lossy=Span(data))
+    var decoded = text.as_bytes()
+    var same = len(decoded) == len(data)
+    for i in range(min(len(decoded), len(data))):
+        if decoded[i] != data[i]:
+            same = False
+    if not same:
+        raise _not_loaded(String("the variant manifest ") + manifest + " is not UTF-8")
     return parse_manifest(manifest, text)
 
 
