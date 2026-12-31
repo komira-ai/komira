@@ -2,9 +2,9 @@
 # objectstore_s3/s3_scan_fs.mojo -- the S3 buckets a plan's scans read
 # =============================================================================
 #
-# `S3ScanFs[C, T, K]` is fs's `ScanFsOpener` for S3: it holds what reaching
+# `S3ScanFs[RT, C, T, K]` is fs's `ScanFsOpener` for S3: it holds what reaching
 # the store takes (the `S3Config` with its region and endpoint, the connector
-# factory, the HTTP client configuration, the credential source and the
+# factory, the factory of the caller's runtime's reactors, the HTTP client configuration, the credential source and the
 # signing clock) and opens one `S3Fs` per bucket a scan names. A plan names
 # the bucket (`FsDescriptorPod`) and never any of these, so the engine that
 # runs it is handed this value with the plan.
@@ -14,6 +14,8 @@
 # `SCAN_FS_UNSERVED`. Nothing here reads the environment.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsClock, AwsCredsSource
 from fs.scan_fs import SCAN_FS_UNSERVED, ScanFsOpener, scan_fs_unserved
 from http_client.client import HttpClientConfig
@@ -27,18 +29,20 @@ from .s3express import S3ExpressSessions
 
 
 struct S3ScanFs[
+    RT: Runtime,
     C: Connector,
     T: AwsCredsSource & Copyable,
     K: AwsClock & Copyable & Deinitable,
 ](ScanFsOpener, Movable):
     """Opens an `S3Fs` on each bucket a scan names, all with one
-    configuration, connector factory, credential source and clock (module
-    header)."""
+    configuration, connector and reactor factories, credential source and
+    clock (module header)."""
 
-    comptime FS = S3Fs[Self.C, Self.T, Self.K]
+    comptime FS = S3Fs[Self.RT, Self.C, Self.T, Self.K]
 
     var _config: S3Config
     var _mk_connector: def () raises thin -> Self.C
+    var _mk_reactor: def () raises thin -> Reactor[Self.RT.Sink]
     var _http_config: HttpClientConfig
     var _creds: Self.T
     var _clock: Self.K
@@ -50,6 +54,7 @@ struct S3ScanFs[
         out self,
         var config: S3Config,
         mk_connector: def () raises thin -> Self.C,
+        mk_reactor: def () raises thin -> Reactor[Self.RT.Sink],
         http_config: HttpClientConfig,
         var creds: Self.T,
         var clock: Self.K,
@@ -60,6 +65,7 @@ struct S3ScanFs[
         less the bucket); they share `sessions`."""
         self._config = config^
         self._mk_connector = mk_connector
+        self._mk_reactor = mk_reactor
         self._http_config = http_config.copy()
         self._creds = creds^
         self._clock = clock^
@@ -84,6 +90,7 @@ struct S3ScanFs[
             bucket,
             self._config.copy(),
             self._mk_connector,
+            self._mk_reactor,
             self._http_config,
             self._creds.copy(),
             self._clock.copy(),

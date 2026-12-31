@@ -19,8 +19,8 @@ when they render alike.
 Build a scan, a filter, a projection and a limit; read the schema, the
 render and the hash:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 from containers.slab import Slab
@@ -79,8 +79,8 @@ The render names a placement only where it differs from that default, so a
 window that states the default renders, and hashes, like one that states
 nothing:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 from plan_expr.partition_expr import PartitionExpr

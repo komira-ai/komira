@@ -26,7 +26,9 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_raises
 
-from async_rt.reactor.reactor import Reactor
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
@@ -267,7 +269,12 @@ struct _Connector(Connector, Movable, Deinitable):
         _ = host^
 
 
-comptime _Fs = S3Fs[_Connector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+comptime _Fs = S3Fs[_RT, _Connector, StaticCredsSource, FixedClock]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
 
 
 def _mk_after_1() raises -> _Connector:
@@ -292,6 +299,7 @@ def _fs(mk: def () raises thin -> _Connector) raises -> _Fs:
             ),
         ),
         mk,
+        _reactor,
         HttpClientConfig.defaults(),
         StaticCredsSource(
             AwsCredential(

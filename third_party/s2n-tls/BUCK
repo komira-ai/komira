@@ -1,11 +1,13 @@
 load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS", "third_party_archive")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+load("@komira//tools/build/platforms:table.bzl", "static_setting_name")
 load("@komira//tools/build/mojo:archive.bzl", "archive_files")
 load("@komira//tools/build/mojo:download.bzl", "pinned_file")
 load("@komira//tools/build/native:defs.bzl", "checked_cxx_library", "prefix_header", "prefixed_archive_check")
 load("@komira//tools/build/third_party_srcs:defs.bzl", "third_party_srcs")
 load(":features.bzl", "S2N_FEATURES")
 load(":features_macos.bzl", "S2N_FEATURES_MACOS")
+load(":features_musl.bzl", "S2N_FEATURES_MUSL")
 load(":srcs.bzl", "PRIVATE_HEADERS", "PROBES", "PUBLIC_HEADERS", "SRCS")
 
 # aws/s2n-tls 1.5.6, Apache-2.0 (LICENSE in the archive).
@@ -20,7 +22,8 @@ load(":srcs.bzl", "PRIVATE_HEADERS", "PROBES", "PUBLIC_HEADERS", "SRCS")
 # (held to a compile of every probe by tools/build/tests/c_libs_tests.sh).
 # For linux x86_64 and macOS arm64: the sources and flags are the same on
 # both (as in CMake, which adds nothing for Apple to the library's compile);
-# the features are each platform's own list.
+# the features are each platform's own list, and the closure of a static
+# program (built for musl on linux x86_64) has a list of its own.
 pinned_file(**third_party_archive("third_party/s2n-tls"))
 
 # srcs.bzl against the archive: :srcs_gen writes it, :srcs_drift (a test)
@@ -62,13 +65,13 @@ _C_FLAGS = [
 # shown to compile here (tests//functional/s2n_probes builds the probe of
 # every feature listed, and tests//negative/s2n_probes the rest), so a
 # feature with no probe of that name was never shown and is refused.
-_UNPROBED = [f for f in S2N_FEATURES + S2N_FEATURES_MACOS if f not in PROBES]
+_UNPROBED = [f for f in S2N_FEATURES + S2N_FEATURES_MACOS + S2N_FEATURES_MUSL if f not in PROBES]
 
-[fail("third_party/s2n-tls/features.bzl, features_macos.bzl: {} name(s) no probe of srcs.bzl's PROBES (tests/features/<name>.c), so nothing shows they compile here: {}".format(len(_UNPROBED), ", ".join(_UNPROBED))) for _ in _UNPROBED[:1]]
+[fail("third_party/s2n-tls/features.bzl, features_macos.bzl, features_musl.bzl: {} name(s) no probe of srcs.bzl's PROBES (tests/features/<name>.c), so nothing shows they compile here: {}".format(len(_UNPROBED), ", ".join(_UNPROBED))) for _ in _UNPROBED[:1]]
 
 _FEATURE_DEFINES = {
     os: ["-D" + f for f in features] + (["-DS2N_STACKTRACE"] if "S2N_EXECINFO_AVAILABLE" in features else [])
-    for os, features in [("linux", S2N_FEATURES), ("macos", S2N_FEATURES_MACOS)]
+    for os, features in [("linux", S2N_FEATURES), ("linux_static", S2N_FEATURES_MUSL), ("macos", S2N_FEATURES_MACOS)]
 }
 
 _DEFINES = [
@@ -78,6 +81,8 @@ _DEFINES = [
     "-D_FORTIFY_SOURCE=2",
 ] + select({
     "DEFAULT": _FEATURE_DEFINES["linux"],
+    # The closure of a static program: compiled for musl (tools/build/mojo/static.bzl).
+    "komira//tools/build/toolchains:" + static_setting_name("linux-x86_64"): _FEATURE_DEFINES["linux_static"],
     "prelude//os/constraints:macos": _FEATURE_DEFINES["macos"],
 })
 

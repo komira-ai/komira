@@ -3,9 +3,12 @@
 # program interpreter and no shared library, which the `static_elf` validation
 # of every build holding it checks. Each `[run_check]` runs it from its
 # runnable directory, which holds the program only (no lib/), and compares its
-# stdout byte for byte. Each fixture holds one rule of the static runtime
-# (third_party/mojo_compiler_rt/README.md); together they import every entry
-# point it defines (third_party/mojo_compiler_rt:entries_golden).
+# stdout byte for byte. Each fixture with no library holds one rule of the
+# static runtime (third_party/mojo_compiler_rt/README.md); together they import
+# every entry point it defines (third_party/mojo_compiler_rt:entries_golden).
+# `cadd` and `snappy` hold a C and a C++ library, which a static program's
+# closure builds for musl (tools/build/mojo/static.bzl).
+load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
 load("@komira//tools/build/mojo:run_check.bzl", "run_check_wired")
 
@@ -33,6 +36,18 @@ mojo_binary(
     name = "argv",
     srcs = ["argv.mojo"],
     expected_stdout = "1\nargv\n",
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
+# A C library reached through a Mojo package (cshim:cadd's `c_link`):
+# cshim:add, compiled for musl at the C toolchain's CPU floor (add.c refuses
+# any other CPU level), linked into the one file.
+mojo_binary(
+    name = "cadd",
+    srcs = ["cadd_user.mojo"],
+    deps = ["//tools/build/examples/cshim:cadd"],
+    expected_stdout = "2 + 3 = 5\n",
     static = True,
     visibility = ["PUBLIC"],
 )
@@ -78,15 +93,42 @@ mojo_binary(
     visibility = ["PUBLIC"],
 )
 
+# The C of the `snappy` fixture, copied into buck-out (see staged_files).
+staged_files(
+    name = "c_files",
+    srcs = ["snappy_roundtrip.c"],
+)
+
+# A round trip through snappy's C API. snappy_roundtrip.c compiles only
+# against musl's headers, and snappy is C++, so the link takes zig's libc++
+# built for musl (`-lc++`, exported by komira//tools/build/toolchains:libcxx).
+cxx_library(
+    name = "snappy_roundtrip",
+    srcs = [":c_files[snappy_roundtrip.c]"],
+    compiler_flags = ["-O2", "-Wall", "-Werror"],
+    deps = ["//third_party/snappy:snappy"],
+)
+
+mojo_binary(
+    name = "snappy",
+    srcs = ["snappy.mojo"],
+    deps = [":snappy_roundtrip"],
+    expected_stdout = "snappy: ok\n",
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
 # Every program above returns its run check as a validation.
 run_check_wired(
     name = "run_checks_wired",
     binaries = [
         ":alloc",
         ":argv",
+        ":cadd",
         ":globals",
         ":hello",
         ":maps",
         ":raises",
+        ":snappy",
     ],
 )

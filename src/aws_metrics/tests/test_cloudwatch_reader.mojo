@@ -1,8 +1,10 @@
-# CloudWatchMetricsReader against the metrics_reader seam.
+# CloudWatchMetricsReader against metrics_reader's contract.
 #
-# Conformance: the reader is used through `ErasedMetricsReader`; it refuses,
-# before any call, what GetMetricData cannot answer (a raw read, group_by, a
-# negated matcher, a matcher on a fixed dimension or one repeated, a step that
+# The reader is called directly, not through `ErasedMetricsReader`: its `read`
+# takes the caller's runtime and reactor, so it is not a `MetricsReader`. Each
+# test builds one BlockingRuntime and passes its reactor to every read. The
+# reader refuses, before any call, what GetMetricData cannot answer (a raw
+# read, group_by, a negated matcher, a matcher on a fixed dimension or one repeated, a step that
 # is not a CloudWatch period); it maps a query to one MetricStat (statistic,
 # period, dimensions) over the periods whose END falls in the window, each
 # sample stamped with its period's end; it reads newest first and returns
@@ -23,6 +25,8 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AwsConnectorTransport,
     AwsCredential,
@@ -42,12 +46,12 @@ from aws_metrics import (
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from metrics_reader import (
-    ErasedMetricsReader,
     MetricsAggregation,
     MetricsMatcher,
     MetricsQuery,
 )
 
+comptime _Rt = BlockingRuntime[NoopSink]
 comptime _T0 = Int64(1789120800)
 comptime _NS = Int64(1_000_000_000)
 
@@ -162,7 +166,7 @@ def _query(
 
 def test_refusals_before_any_call() raises:
     var p = ArcPointer[_Script](_Script())
-    var r = ErasedMetricsReader.erase(_reader(p))
+    var r = _reader(p)
     assert_equal(r.refusal(_query(MetricsAggregation.mean())), String(""))
     assert_equal(
         r.refusal(_query(MetricsAggregation.mean(), Int64(20_000))), String("")
@@ -190,21 +194,23 @@ def test_refusals_before_any_call() raises:
     var unnamed = _query(MetricsAggregation.sum())
     unnamed.metric = String("")
     assert_true("name a CloudWatch metric" in r.refusal(unnamed))
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains="CloudWatch: CloudWatch keeps statistics"):
-        _ = r.read(_query(MetricsAggregation.raw()))
+        _ = r.read[_Rt](_query(MetricsAggregation.raw()), rt.reactor())
     assert_equal(len(p[].sent), 0)
 
 
 def test_one_page_maps_the_query() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var p = ArcPointer[_Script](_Script())
     # Newest first, each stamped with its period's START.
     p[].answers.append(
         _ok(_page([_T0, _T0 - 60], [2.5, 1.5], String("Complete"), String("")))
     )
-    var r = ErasedMetricsReader.erase(_reader(p))
+    var r = _reader(p)
     var q = _query(MetricsAggregation.mean())
     q.matchers.append(MetricsMatcher.eq(String("TaskId"), String("t-1")))
-    var page = r.read(q)
+    var page = r.read[_Rt](q, rt.reactor())
     assert_equal(len(p[].sent), 1)
     var body = p[].sent[0].body_text()
     # The window [_T0, _T0 + 3599.999...] holds the periods ENDING at
@@ -236,11 +242,12 @@ def test_one_page_maps_the_query() raises:
 
 
 def test_pages_on_next_token_and_rate_divides() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var p = ArcPointer[_Script](_Script())
     p[].answers.append(_ok(_page([_T0], [120.0], String("PartialData"), String("t2"))))
     p[].answers.append(_ok(_page([_T0 - 60], [60.0], String("Complete"), String(""))))
-    var r = ErasedMetricsReader.erase(_reader(p))
-    var page = r.read(_query(MetricsAggregation.rate()))
+    var r = _reader(p)
+    var page = r.read[_Rt](_query(MetricsAggregation.rate()), rt.reactor())
     assert_equal(len(p[].sent), 2)
     var first = p[].sent[0].body_text()
     var second = p[].sent[1].body_text()
@@ -261,6 +268,7 @@ def test_pages_on_next_token_and_rate_divides() raises:
 
 
 def test_point_limit_and_page_limit_truncate() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var p = ArcPointer[_Script](_Script())
     p[].answers.append(
         _ok(
@@ -272,8 +280,8 @@ def test_point_limit_and_page_limit_truncate() raises:
             )
         )
     )
-    var r = ErasedMetricsReader.erase(_reader(p))
-    var page = r.read(_query(MetricsAggregation.sum(), Int64(60_000), 2))
+    var r = _reader(p)
+    var page = r.read[_Rt](_query(MetricsAggregation.sum(), Int64(60_000), 2), rt.reactor())
     assert_equal(len(p[].sent), 1)
     assert_true('"MaxDatapoints":2}' in p[].sent[0].body_text())
     assert_true(page.truncated)
@@ -289,18 +297,19 @@ def test_point_limit_and_page_limit_truncate() raises:
     p2[].answers.append(_ok(_page([_T0], [1.0], String("PartialData"), String("t2"))))
     var limited = _reader(p2)
     limited.set_max_pages(1)
-    var page2 = limited.read(_query(MetricsAggregation.sum()))
+    var page2 = limited.read[_Rt](_query(MetricsAggregation.sum()), rt.reactor())
     assert_equal(len(p2[].sent), 1)
     assert_true(page2.truncated)
 
     var p3 = ArcPointer[_Script](_Script())
     p3[].answers.append(_ok(_page([_T0], [1.0], String("PartialData"), String(""))))
     var r3 = _reader(p3)
-    var page3 = r3.read(_query(MetricsAggregation.sum()))
+    var page3 = r3.read[_Rt](_query(MetricsAggregation.sum()), rt.reactor())
     assert_true(page3.truncated)
 
 
 def test_periods_outside_the_window_are_dropped() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var p = ArcPointer[_Script](_Script())
     # Ends at _T0 + 3600 (after the window), _T0 + 60, and _T0 - 60 (before
     # it: CloudWatch rounds StartTime down).
@@ -315,19 +324,20 @@ def test_periods_outside_the_window_are_dropped() raises:
         )
     )
     var r = _reader(p)
-    var page = r.read(_query(MetricsAggregation.sum()))
+    var page = r.read[_Rt](_query(MetricsAggregation.sum()), rt.reactor())
     assert_equal(page.sample_count(), 1)
     assert_equal(page.series[0].samples[0].time_ns, (_T0 + 60) * _NS)
     assert_equal(page.series[0].samples[0].value, 1.0)
 
 
 def test_a_window_without_a_whole_second_makes_no_call() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var p = ArcPointer[_Script](_Script())
     var r = _reader(p)
     var q = _query(MetricsAggregation.sum())
     q.start_ns = _T0 * _NS + 100
     q.end_ns = _T0 * _NS + 900
-    var page = r.read(q)
+    var page = r.read[_Rt](q, rt.reactor())
     assert_equal(len(page.series), 0)
     assert_false(page.truncated)
     assert_equal(page.sources_scanned, 0)
@@ -335,21 +345,23 @@ def test_a_window_without_a_whole_second_makes_no_call() raises:
 
 
 def test_no_points_is_an_empty_complete_page() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var p = ArcPointer[_Script](_Script())
     p[].answers.append(_ok(String('{"MetricDataResults":[{"Id":"m1","Timestamps":[],"Values":[],"StatusCode":"Complete"}]}')))
     var r = _reader(p)
-    var page = r.read(_query(MetricsAggregation.max()))
+    var page = r.read[_Rt](_query(MetricsAggregation.max()), rt.reactor())
     assert_equal(len(page.series), 0)
     assert_false(page.truncated)
     assert_equal(page.sources_scanned, 1)
 
 
 def test_faults_raise() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var p = ArcPointer[_Script](_Script())
     p[].answers.append(_ok(_page([_T0], [1.0], String("Forbidden"), String(""))))
     var r = _reader(p)
     with assert_raises(contains="has StatusCode Forbidden"):
-        _ = r.read(_query(MetricsAggregation.sum()))
+        _ = r.read[_Rt](_query(MetricsAggregation.sum()), rt.reactor())
     var p2 = ArcPointer[_Script](_Script())
     var denied = HttpResult(
         403, _bytes('{"__type":"AccessDeniedException","message":"no"}')
@@ -357,7 +369,7 @@ def test_faults_raise() raises:
     p2[].answers.append(denied^)
     var r2 = _reader(p2)
     with assert_raises(contains="GetMetricData failed: HTTP 403 AccessDeniedException"):
-        _ = r2.read(_query(MetricsAggregation.sum()))
+        _ = r2.read[_Rt](_query(MetricsAggregation.sum()), rt.reactor())
     assert_equal(len(p2[].sent), 1)
 
 
@@ -373,6 +385,7 @@ def _wire_ok() -> List[UInt8]:
 
 
 def test_the_request_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var capture = ArcPointer[List[UInt8]](List[UInt8]())
     var conn = ScriptedConnector.with_stream(
         ScriptedStream.from_read_script_with_capture(_wire_ok(), capture)
@@ -391,7 +404,7 @@ def test_the_request_on_the_wire() raises:
         String("AWS/ECS"),
         List[CloudWatchDimension](),
     )
-    var page = r.read(_query(MetricsAggregation.count()))
+    var page = r.read[_Rt](_query(MetricsAggregation.count()), rt.reactor())
     assert_equal(len(page.series), 0)
     var wire = String(unsafe_from_utf8=Span(capture[]))
     var lower = wire.lower()

@@ -14,6 +14,9 @@
 # first verb, and so does its clone. No socket.
 from std.testing import assert_equal, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
 from byte_buffer.heap_region import HeapRegion
@@ -23,7 +26,14 @@ from objectstore_s3 import AddressingStyle, S3Config, S3Fs, S3FsOptions
 from retry import Backoff, Jitter, RetryPolicy
 
 
-comptime _Fs = S3Fs[ScriptedConnector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+
+
+comptime _Fs = S3Fs[_RT, ScriptedConnector, StaticCredsSource, FixedClock]
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -90,6 +100,7 @@ def test_s3fs_clone_keeps_bucket_config_and_options() raises:
         "my-bucket",
         _config(),
         _mk_one_range,
+        _reactor,
         _http(),
         _creds(),
         FixedClock(1790000000),
@@ -108,7 +119,7 @@ def test_s3fs_clone_keeps_bucket_config_and_options() raises:
 
 
 def test_s3fs_clone_builds_its_own_store() raises:
-    var fs = _Fs.built("lake", _config(), _mk_one_range, _http(), _creds(), FixedClock(1790000000))
+    var fs = _Fs.built("lake", _config(), _mk_one_range, _reactor, _http(), _creds(), FixedClock(1790000000))
     var clone_fs = fs.clone()
     var file_a = fs.open("data/a.parquet")
     var file_b = clone_fs.open("data/b.parquet")
@@ -127,8 +138,8 @@ def test_s3fs_clone_builds_its_own_store() raises:
 
 def test_s3fs_whose_connector_cannot_be_made() raises:
     with assert_raises(contains="no connector here"):
-        _ = _Fs.built("lake", _config(), _mk_refused, _http(), _creds(), FixedClock(1790000000))
-    var fs = _Fs("lake", _config(), _mk_refused, _http(), _creds(), FixedClock(1790000000))
+        _ = _Fs.built("lake", _config(), _mk_refused, _reactor, _http(), _creds(), FixedClock(1790000000))
+    var fs = _Fs("lake", _config(), _mk_refused, _reactor, _http(), _creds(), FixedClock(1790000000))
     var clone_fs = fs.clone()
     var file_a = fs.open("k")
     with assert_raises(contains="no connector here"):

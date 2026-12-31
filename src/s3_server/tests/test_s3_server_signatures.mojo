@@ -9,9 +9,11 @@
 # gets the whole S3 error document, compared byte for byte; the same request
 # unchanged is answered 200, so the refusal is the signature's.
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AwsCredential,
@@ -42,11 +44,19 @@ comptime _NOW = 1790000000
 
 comptime _MISMATCH = "The request signature does not match the one calculated from the request."
 
-comptime _Cond = S3ConditionalStore[KernelTcpConnector, StaticCredsSource, FixedClock]
+comptime _Cond = S3ConditionalStore[
+    BlockingRuntime[NoopSink], KernelTcpConnector, StaticCredsSource, FixedClock
+]
 
 
 def _mk_tcp() raises -> KernelTcpConnector:
     return KernelTcpConnector.new()
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 def _fake(bucket: String) raises -> _Fake:
@@ -67,7 +77,7 @@ def _store(fake: _Fake, bucket: String, secret: String) raises -> _Cond:
         ),
     )
     var creds = StaticCredsSource(AwsCredential(String(_KEY_ID), secret, String("")))
-    return _Cond.built(bucket, config^, _mk_tcp, HttpClientConfig.defaults(), creds^, FixedClock(_NOW))
+    return _Cond.built(bucket, config^, _mk_tcp, _reactor, HttpClientConfig.defaults(), creds^, FixedClock(_NOW))
 
 
 def _bytes(s: String) -> List[UInt8]:

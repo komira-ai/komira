@@ -10,6 +10,8 @@
 # naming the request head, so the row asserts the request line, the Host the
 # endpoint ruleset resolved, the awsJson target and content type and the
 # SigV4 scope, through the generated client.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_ecr.aws_ecr import (
     ECRCreateRepositoryRequest,
     ECRDescribeRepositoriesRequest,
@@ -27,6 +29,8 @@ from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from std.testing import assert_equal, assert_raises, assert_true
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 def _named(name: String) -> ECRDescribeRepositoriesRequest:
@@ -103,7 +107,8 @@ def _client[C: Connector](
 
 def test_get_authorization_token() raises:
     var client = _client(_mk_ok)
-    var out = client.get_authorization_token(ECRGetAuthorizationTokenRequest())
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var out = client.get_authorization_token[_Rt](ECRGetAuthorizationTokenRequest(), rt.reactor())
     var data = out.authorization_data.value().copy()
     assert_equal(len(data), 1)
     assert_equal(data[0].authorization_token.value(), "QVdTOnRva2Vu")
@@ -112,8 +117,9 @@ def test_get_authorization_token() raises:
 
 def test_an_error_is_raised_under_its_code() raises:
     var client = _client(_mk_err)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains="ECR.DescribeRepositories failed: HTTP 400 RepositoryNotFoundException The repository with name 'gone' does not exist"):
-        _ = client.describe_repositories(_named(String("gone")))
+        _ = client.describe_repositories[_Rt](_named(String("gone")), rt.reactor())
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -122,9 +128,10 @@ def _mk_echo() raises -> AwsEchoConnector:
 
 def test_create_repository_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var wire = String("")
     try:
-        _ = client.create_repository(ECRCreateRepositoryRequest(String("jobs")))
+        _ = client.create_repository[_Rt](ECRCreateRepositoryRequest(String("jobs")), rt.reactor())
     except e:
         var text = String(e)
         var marker = String("CreateRepository failed: HTTP 400 ") + AWS_ECHO_CODE + " "

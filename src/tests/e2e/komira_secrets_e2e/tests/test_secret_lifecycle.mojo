@@ -38,6 +38,8 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_secretsmanager.aws_secretsmanager import (
     SecretsManagerCreateSecretRequest,
     SecretsManagerDeleteSecretRequest,
@@ -90,6 +92,9 @@ def _stages(s: List[String]) -> String:
     return out^
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+
+
 struct _Lifecycle(ClientLeg):
     var port: UInt16
     # Every error text the client raised, in order.
@@ -106,12 +111,14 @@ struct _Lifecycle(ClientLeg):
         self.created_arn = String("")
 
     def run(mut self) raises:
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
         var client = loopback_client(self.port, String(EXAMPLE_SECRET_ACCESS_KEY))
 
         # CreateSecret, no token set: the client fills one.
         var create = SecretsManagerCreateSecretRequest(String(_NAME))
         create.secret_string = Optional[String](String(_V1))
-        var created = client.create_secret(create)
+        var created = client.create_secret[_RT](create, reactor)
         assert_equal(created.name.value(), _NAME)
         self.created_arn = created.arn.value()
         assert_true(
@@ -123,7 +130,7 @@ struct _Lifecycle(ClientLeg):
         self.first_version = created.version_id.value()
         assert_uuid4(self.first_version)
 
-        var got = client.get_secret_value(SecretsManagerGetSecretValueRequest(String(_NAME)))
+        var got = client.get_secret_value[_RT](SecretsManagerGetSecretValueRequest(String(_NAME)), reactor)
         assert_equal(got.secret_string.value(), _V1)
         assert_equal(got.version_id.value(), self.first_version)
         assert_equal(_stages(got.version_stages.value()), "AWSCURRENT")
@@ -131,13 +138,13 @@ struct _Lifecycle(ClientLeg):
 
         var put = SecretsManagerPutSecretValueRequest(String(_NAME))
         put.secret_string = Optional[String](String(_V2))
-        var p = client.put_secret_value(put)
+        var p = client.put_secret_value[_RT](put, reactor)
         self.second_version = p.version_id.value()
         assert_uuid4(self.second_version)
         assert_true(self.second_version != self.first_version)
         assert_equal(_stages(p.version_stages.value()), "AWSCURRENT")
 
-        var d = client.describe_secret(SecretsManagerDescribeSecretRequest(String(_NAME)))
+        var d = client.describe_secret[_RT](SecretsManagerDescribeSecretRequest(String(_NAME)), reactor)
         var map = d.version_ids_to_stages.value().copy()
         assert_equal(len(map), 2)
         assert_equal(_stages(map[self.first_version]), "AWSPREVIOUS")
@@ -146,16 +153,16 @@ struct _Lifecycle(ClientLeg):
 
         var prev = SecretsManagerGetSecretValueRequest(String(_NAME))
         prev.version_stage = Optional[String](String("AWSPREVIOUS"))
-        var old = client.get_secret_value(prev)
+        var old = client.get_secret_value[_RT](prev, reactor)
         assert_equal(old.secret_string.value(), _V1)
         assert_equal(old.version_id.value(), self.first_version)
 
         # DeleteSecret with a recovery window: the name stays held.
         var del_req = SecretsManagerDeleteSecretRequest(String(_NAME))
         del_req.recovery_window_in_days = Optional[Int64](Int64(7))
-        var deleted = delete_secret(client, del_req)
+        var deleted = delete_secret[_RT](client, del_req, reactor)
         assert_equal(deleted.name.value(), _NAME)
-        var held = client.describe_secret(SecretsManagerDescribeSecretRequest(String(_NAME)))
+        var held = client.describe_secret[_RT](SecretsManagerDescribeSecretRequest(String(_NAME)), reactor)
         assert_true(Bool(held.deleted_date))
         assert_equal(held.deleted_date.value(), deleted.deletion_date.value())
         assert_true(held.deleted_date.value() - held.created_date.value() >= 7.0 * 86400.0)
@@ -165,7 +172,7 @@ struct _Lifecycle(ClientLeg):
         again.secret_string = Optional[String](String(_V1))
         var text = String("")
         try:
-            _ = client.create_secret(again)
+            _ = client.create_secret[_RT](again, reactor)
         except e:
             text = String(e)
         self.errors.append(text.copy())
@@ -178,7 +185,7 @@ struct _Lifecycle(ClientLeg):
         # The value can be neither read nor written while scheduled.
         text = String("")
         try:
-            _ = client.get_secret_value(SecretsManagerGetSecretValueRequest(String(_NAME)))
+            _ = client.get_secret_value[_RT](SecretsManagerGetSecretValueRequest(String(_NAME)), reactor)
         except e:
             text = String(e)
         self.errors.append(text.copy())
@@ -187,20 +194,20 @@ struct _Lifecycle(ClientLeg):
         late.secret_string = Optional[String](String(_V2))
         text = String("")
         try:
-            _ = client.put_secret_value(late)
+            _ = client.put_secret_value[_RT](late, reactor)
         except e:
             text = String(e)
         self.errors.append(text.copy())
         assert_true(text.find("HTTP 400 InvalidRequestException").or_else(-1) >= 0, text)
 
-        var restored = client.restore_secret(SecretsManagerRestoreSecretRequest(String(_NAME)))
+        var restored = client.restore_secret[_RT](SecretsManagerRestoreSecretRequest(String(_NAME)), reactor)
         assert_equal(restored.arn.value(), self.created_arn)
 
-        var back = client.get_secret_value(SecretsManagerGetSecretValueRequest(String(_NAME)))
+        var back = client.get_secret_value[_RT](SecretsManagerGetSecretValueRequest(String(_NAME)), reactor)
         assert_equal(back.secret_string.value(), _V2)
         assert_equal(back.version_id.value(), self.second_version)
         assert_equal(_stages(back.version_stages.value()), "AWSCURRENT")
-        var after = client.describe_secret(SecretsManagerDescribeSecretRequest(String(_NAME)))
+        var after = client.describe_secret[_RT](SecretsManagerDescribeSecretRequest(String(_NAME)), reactor)
         assert_false(Bool(after.deleted_date))
 
 

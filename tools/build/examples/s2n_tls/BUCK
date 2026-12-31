@@ -27,12 +27,28 @@ mojo_binary(
     expected_stdout = "s2n_init: ok\nhandshake: TLS 1.3, certificate verified, ping/pong exchanged\n",
 )
 
-# test_s2n_handshake overrides the binary default: its compiles are at -O1 (read at
-# analysis from its `mojo build` command line, mojo/opt_level.bzl).
+# The same handshake static (`static = True`, tools/build/mojo/static.bzl):
+# handshake.c, s2n-tls and aws-lc compiled for musl, with s2n-tls's musl
+# features (third_party/s2n-tls/features_musl.bzl), linked into one ELF file
+# with no interpreter and no shared library; `[run_check]` runs it from a
+# directory that holds the program only.
+mojo_binary(
+    name = "test_s2n_handshake_static",
+    srcs = ["handshake_test.mojo"],
+    deps = [":handshake"],
+    optimization_level = "1",
+    expected_stdout = "s2n_init: ok\nhandshake: TLS 1.3, certificate verified, ping/pong exchanged\n",
+    static = True,
+)
+
+# test_s2n_handshake and test_s2n_handshake_static override the binary
+# default: their compiles are at -O1 (read at analysis from their `mojo
+# build` command lines, mojo/opt_level.bzl).
 mojo_opt_level_check(
     name = "opt_levels",
     rows = [
         (":test_s2n_handshake", "mojo_build", "1"),
         (":test_s2n_handshake", "mojo_build_shared", "1"),
+        (":test_s2n_handshake_static", "mojo_build_static", "1"),
     ],
 )
