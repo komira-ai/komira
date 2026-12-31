@@ -1,7 +1,7 @@
 # sdk_exec_iceberg
 
 The registration of an Iceberg table that a catalog resolves, on an
-[`sdk_exec`](../sdk_exec/README.md) engine context. After it SQL says `SELECT
+[`sdk_exec`](https://github.com/komira-ai/komira/blob/main/src/sdk_exec/README.md) engine context. After it SQL says `SELECT
 ... FROM <name>`, and the scan is the one `iceberg_scan('<metadata path>')`
 builds, pinned to the snapshot that was current when the table was registered.
 
@@ -73,7 +73,7 @@ call raises `NestedRuntimeError`.
 
 ## Tests
 
-The tests are the files of `test_srcs` in [BUCK](BUCK), each run when the
+The tests are the files of `test_srcs` in [BUCK](https://github.com/komira-ai/komira/blob/main/src/sdk_exec_iceberg/BUCK), each run when the
 package is built; each file's header says what it covers.
 
 | Test file | Calls | Cases / assertions |

@@ -10,7 +10,7 @@ record batches:
 - over Parquet files;
 - over CSV files named by `read_csv` (plain or `.gz`, `.zst`, `.lz4`);
 - over local Iceberg tables (`iceberg_scan`, or a table a catalog resolves,
-  registered by [`sdk_exec_iceberg`](../sdk_exec_iceberg/README.md)).
+  registered by [`sdk_exec_iceberg`](https://github.com/komira-ai/komira/blob/main/src/sdk_exec_iceberg/README.md)).
 
 Around the context:
 
