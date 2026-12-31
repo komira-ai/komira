@@ -3,6 +3,7 @@ load("@komira//tools/build/gen:built_checks.bzl", "built_from_generator")
 load("@komira//tools/build/gen:defs.bzl", "gen_transition")
 load("@komira//tools/build/gen:form_cases.bzl", "library_form_cases")
 load("@komira//tools/build/gen:generated_paths.bzl", "form_fixtures", "generated_paths")
+load("@komira//tools/build/gen:library_cases.bzl", "library_cases")
 load("@komira//tools/build/gen:mopm_generated.bzl", "mopm_generated_cases")
 load("@komira//tools/build/lint:doc_tree.bzl", "docs_checked")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
@@ -16,6 +17,10 @@ load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 # Fails loading this package when `library_form` (defs.bzl) does not answer as
 # form_cases.bzl says.
 library_form_cases()
+
+# Fails loading this package when `library_form` accepts a committed generated directory in any
+# cell, or does not answer as library_cases.bzl says.
+library_cases()
 
 # Fails loading this package when a library of a mopm package in a directory named `generated` is not
 # its generator's output in the package's unit graph (mopm_generated.bzl).
