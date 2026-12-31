@@ -59,6 +59,9 @@ load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 # - test_no_sql: no call the package makes or requires of a library is a SQL
 #   call, with no library.
 # - test_plan: a frame's plan, its types and its refusals, with no library.
+# - test_quantile_methods: quantile by each of polars' interpolation methods
+#   against libkomira itself, over every row and per group, equal to the
+#   answers polars' documented rule gives.
 # - test_readers_writers: scan_csv, scan_ndjson and the three sinks against
 #   libkomira itself, and what the library refuses of them.
 # - test_refusals: each refusal of libkomira itself, with its stage, code,
@@ -132,6 +135,7 @@ mojo_library(
         "tests/test_namespaces_plan.mojo",
         "tests/test_no_sql.mojo",
         "tests/test_plan.mojo",
+        "tests/test_quantile_methods.mojo",
         "tests/test_readers_writers.mojo",
         "tests/test_refusals.mojo",
         "tests/test_rows.mojo",
