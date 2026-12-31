@@ -36,6 +36,7 @@ SRC_C_LIBRARIES = [
     "//src/fs:komira_fs_posix",
     "//src/fuse:komira_fuse_dev",
     "//src/hostkeeper_hook:komira_hostkeeper_hook_posix",
+    "//src/http_core:komira_http_core_peer_chain",
     "//src/komira:komira_mojo_run",
     "//src/libc:komira_libc_posix",
     "//src/log:komira_log_holder",

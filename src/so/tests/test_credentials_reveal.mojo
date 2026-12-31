@@ -51,7 +51,7 @@ from parquet_writer.record_batch_writer import (
 from plan_expr.fs_descriptor_pod import FS_SCHEME_S3, FsDescriptorPod
 from scan_source.parquet_source import ParquetSource
 from secret_registry.credential_consumer import CredentialConsumer
-from sdk_exec.engine_context import EngineContext
+from sdk_exec.engine_context import EngineContext, EngineRuntime
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_sql import STEP_EXECUTE, SqlOutcome, run_sql_with
 from sdk_exec.secret_capability import SecretCapability
@@ -70,6 +70,7 @@ from so import (
     SessionCredentials,
     SessionSecretStore,
 )
+from so.engine_reactor import engine_reactor
 
 comptime _Opener = S3ScanFs[FakeS3Connector, StaticCredsSource, FixedClock]
 comptime _RIGHT_KEY = "AKIDRIGHT"
@@ -102,9 +103,10 @@ def _seal_aws(mut c: SessionCredentials, name: String, key_id: String, secret: S
 def _reveal(c: SessionCredentials, name: String, field: Int32) raises -> String:
     """One field of a sealed credential, through its SecretCapability."""
     var consumer = _Text()
+    var reactor = engine_reactor()
     SecretCapability(c.node_id_of(name, field)).open_connection_for[
-        SessionSecretStore, _Text
-    ](c.secret_bindings(), c.secret_store(), consumer)
+        SessionSecretStore, _Text, EngineRuntime
+    ](c.secret_bindings(), c.secret_store(), consumer, reactor)
     assert_equal(consumer.count, 1, "one reveal")
     return consumer.text.copy()
 
@@ -218,9 +220,10 @@ def test_a_node_the_session_never_bound_reveals_nothing() raises:
     var consumer = _Text()
     var raised = False
     try:
-        SecretCapability(1000).open_connection_for[SessionSecretStore, _Text](
-            c.secret_bindings(), c.secret_store(), consumer
-        )
+        var reactor = engine_reactor()
+        SecretCapability(1000).open_connection_for[
+            SessionSecretStore, _Text, EngineRuntime
+        ](c.secret_bindings(), c.secret_store(), consumer, reactor)
     except:
         raised = True
     assert_true(raised, "an unbound node raised")
@@ -239,9 +242,10 @@ def test_a_field_dropped_by_a_reseal_reveals_nothing() raises:
     var consumer = _Text()
     var message = String("")
     try:
-        SecretCapability(node).open_connection_for[SessionSecretStore, _Text](
-            c.secret_bindings(), c.secret_store(), consumer
-        )
+        var reactor = engine_reactor()
+        SecretCapability(node).open_connection_for[
+            SessionSecretStore, _Text, EngineRuntime
+        ](c.secret_bindings(), c.secret_store(), consumer, reactor)
     except e:
         message = String(e)
     assert_equal(message, "SessionSecretStore: no value for temp/3")

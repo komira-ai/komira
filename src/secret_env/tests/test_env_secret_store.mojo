@@ -16,6 +16,9 @@
 
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+
 from secret_store import MAX_SECRET_LEN, SecretStore, SecretValue
 
 from secret_env import (
@@ -26,14 +29,26 @@ from secret_env import (
 )
 
 
+comptime _Blocking = BlockingRuntime[NoopSink]
+
+
+def _blocking_resolve[
+    S: SecretStore
+](mut store: S, secret_ref: String) raises -> SecretValue:
+    """`store.resolve` as a synchronous program calls it: on the reactor of
+    the `BlockingRuntime` it built."""
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
+    return store.resolve[_Blocking](secret_ref, rt.reactor())
+
+
 def _resolve_through[S: SecretStore](mut store: S, handle: String) raises -> SecretValue:
-    return store.resolve(handle)
+    return _blocking_resolve(store, handle)
 
 
 def _refusal(mut store: EnvSecretStore[MapEnv], handle: String) -> String:
     """The message `resolve(handle)` raises, or "<resolved>" if it does not."""
     try:
-        _ = store.resolve(handle)
+        _ = _blocking_resolve(store, handle)
     except e:
         return String(e)
     return String("<resolved>")
@@ -81,7 +96,7 @@ def test_unset_after_set_stops_resolving() raises:
     env.set("A_TOKEN", "v")
     var handle = env.share()
     var store = EnvSecretStore[MapEnv](env^)
-    _ = store.resolve("A_TOKEN")
+    _ = _blocking_resolve(store, "A_TOKEN")
     handle.unset("A_TOKEN")
     assert_true(_refusal(store, "A_TOKEN").find("is not set").or_else(-1) >= 0)
 
@@ -127,14 +142,14 @@ def test_over_length_value_is_refused_naming_the_handle_only() raises:
     var at_limit = MapEnv()
     at_limit.set("MAX_TOKEN", String("q") * MAX_SECRET_LEN)
     var store2 = EnvSecretStore[MapEnv](at_limit^)
-    assert_equal(store2.resolve("MAX_TOKEN").len(), MAX_SECRET_LEN)
+    assert_equal(_blocking_resolve(store2, "MAX_TOKEN").len(), MAX_SECRET_LEN)
 
 
 def test_display_is_redacted() raises:
     var env = MapEnv()
     env.set("API_TOKEN", "hunter2-xyz")
     var store = EnvSecretStore[MapEnv](env^)
-    var v = store.resolve("API_TOKEN")
+    var v = _blocking_resolve(store, "API_TOKEN")
     var shown = String(v)
     assert_equal(shown, "SecretValue(<redacted:11B>)")
     assert_true("hunter2" not in shown)
@@ -146,11 +161,11 @@ def test_each_resolve_is_one_lookup() raises:
     env.set("T2", "")
     var probe = env.share()
     var store = EnvSecretStore[MapEnv](env^)
-    _ = store.resolve("T1")
+    _ = _blocking_resolve(store, "T1")
     _ = _refusal(store, "T2")
     _ = _refusal(store, "T3")
     _ = _refusal(store, "bad-name")
-    _ = store.resolve("T1")
+    _ = _blocking_resolve(store, "T1")
     assert_equal(probe.lookup_count(), 4, "4 valid handles, 4 lookups")
 
 

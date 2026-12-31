@@ -1,13 +1,13 @@
 """The generated libraries of //src that are built from their generator's output and commit none of it.
 
-`library_form` (defs.bzl) refuses to load a generated library of //src that commits nothing and has no line here,
-and one that commits its sources and has a line. So this list is what a check reads that looks at every Mojo
-library, or at every Mojo file, of the checkout and would not see a library whose sources are a build output:
+`library_form` (defs.bzl) refuses to load a generated library of //src that has no line here. So this list is what
+a check reads that looks at every Mojo library, or at every Mojo file, of the checkout and would not see a library
+whose sources are a build output:
 
 - //:pointer_lint_generated and //:runtime_choice_lint_generated read the output of each (//:mojo_tree, the root BUCK);
 - //release:unpublished_cases counts each as a Mojo library (release/unpublished.bzl).
 
-One label per line, sorted (form_cases.bzl).
+One label per line, sorted (library_cases.bzl).
 """
 
 BUILT = [
@@ -62,7 +62,7 @@ BUILT = [
 ]
 
 def built_outputs(built = BUILT):
-    """`{path in the cell: generator target}` of `built`: each output at the directory a library that commits it has."""
+    """`{path in the cell: generator target}` of `built`: each output placed at `<package>/generated/<name>`, inside its package, the directory no checkout holds."""
     out = {}
     for label in built:
         package, name = label.removeprefix("komira//").split(":")

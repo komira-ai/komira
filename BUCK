@@ -618,7 +618,7 @@ _RUNTIME_ENTRY_POINTS = [
 
 # The same two lints over the sources no checkout holds: those of each library
 # that is built from its generator's output and commits none (BUILT of
-# tools/build/gen/built.bzl), at the path a library that commits them has. Targets
+# tools/build/gen/built.bzl), each at `<package>/generated/<name>/`. Targets
 # of their own, because a generator is built behind its conformance tests, which
 # build engine libraries: the two lints above read the checkout and wait for
 # nothing.

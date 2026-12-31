@@ -2,6 +2,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # A SecretStore whose handle is the NAME of an environment variable: the
 # store behind `--secret-store=env`. It depends on
+# async_rt (the runtime and reactor `resolve` takes from its caller),
 # secret_store (the port), libc (the one getenv
 # declaration) and crypto (the buffer wipe).
 #
@@ -13,6 +14,7 @@ mojo_library(
     name = "secret_env",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     deps = [
+        "//src/async_rt:async_rt",
         "//src/libc:libc",
         "//src/crypto:crypto",
         "//src/secret_store:secret_store",
