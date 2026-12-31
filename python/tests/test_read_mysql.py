@@ -61,7 +61,6 @@ PASSWORD = "pw_marker_8f3a"
 WRONG = "wrong_marker_51c9"
 DATABASE = "crm"
 
-UTC = datetime.timezone.utc
 ORDERS_COLUMNS = [
     ("id", "bigint", "bigint", 19, 0, None),
     ("name", "varchar", "varchar(32)", None, None, "utf8mb4_0900_ai_ci"),
@@ -81,11 +80,11 @@ ORDERS = ("InnoDB", ORDERS_COLUMNS, ORDERS_ROWS)
 ROWS = [
     {
         "id": 1, "name": "ann", "price": 2.5, "paid": True, "qty": 7, "day": datetime.date(2026, 1, 2),
-        "made": datetime.datetime(2026, 1, 2, 3, 4, 5, 250000), "seen": datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC),
+        "made": datetime.datetime(2026, 1, 2, 3, 4, 5, 250000), "seen": datetime.datetime(2026, 1, 2, 3, 4, 5),
     },
     {
         "id": 2, "name": "bob", "price": 3.25, "paid": False, "qty": 4294967295, "day": datetime.date(2026, 12, 31),
-        "made": datetime.datetime(2026, 12, 31, 23, 59, 59), "seen": datetime.datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC),
+        "made": datetime.datetime(2026, 12, 31, 23, 59, 59), "seen": datetime.datetime(2026, 12, 31, 23, 59, 59),
     },
     {"id": 3, "name": None, "price": None, "paid": None, "qty": None, "day": None, "made": None, "seen": None},
 ]

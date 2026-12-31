@@ -257,13 +257,10 @@
     "slug": "load-database-query-result-dataframe",
     "category": "Databases",
     "question": "How do I load a database query result into a DataFrame?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2334"
-    ],
+    "status": "works",
     "forms": {
       "sql": {"status": "no-tab", "reason": "a SQL statement returns rows to the SDK that runs it; loading a database's query result into a DataFrame is a call of that SDK, which SQL text cannot make"},
-      "python": {"status": "partial"},
+      "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -1125,13 +1122,10 @@
     "slug": "read-whole-table-postgres-mysql-sqlite",
     "category": "Databases",
     "question": "How do I read a whole table from Postgres, MySQL or SQLite?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2334"
-    ],
+    "status": "works",
     "forms": {
       "sql": {"status": "no-tab", "reason": "komira's SQL has no function that reads a database table; the table is read by a reader of the SDK, which SQL text cannot call"},
-      "python": {"status": "partial"},
+      "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }

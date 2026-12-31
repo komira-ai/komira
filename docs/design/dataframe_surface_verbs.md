@@ -571,8 +571,8 @@ polars-shaped (`kpl`):
 
 - `expr.str.contains(p)` (not built): raises `UnsupportedOperation` unless `literal=True`
 - `expr.str.extract(p, group_index)` (not built)
-- `expr.str.replace(p, v)` (first match) (not built)
-- `expr.str.replace_all(p, v)` (not built)
+- `expr.str.replace(p, v)`: the first match; `n=1` only; `literal=True` escapes the pattern; `$1`, `${1}`, `$0` and `$$` of `v` read as polars reads them
+- `expr.str.replace_all(p, v)`: every match; `v` read as for `replace`
 
 ### `scan_arrow_ipc`
 
@@ -792,7 +792,8 @@ whose arm for a NULL operand is that operand (the engine's `concat` skips a
 NULL; SQL's `||` uses the string-typed NULL literal instead, and both give the
 same answer), `concat_str(ignore_nulls=True)`
 is `concat_ws`; a strip is a regular-expression replace of every run of the
-characters at the end or ends (the engine's `trim` removes spaces only); a
+characters at the end or ends (a regular expression reads a column only,
+where `trim(s, chars)` takes any string, and the frames do not use it yet); a
 split into columns is one regular-expression extract per piece, NULL past a
 string's last piece (a CASE over `like`, `extract` and `substr`); a split into
 a list is `split_to_array`; a partition is two extracts and a CASE over
@@ -829,7 +830,7 @@ polars-shaped (`kpl`):
 - `expr.str.len_chars`
 - `expr.str.pad_end` (not built)
 - `expr.str.pad_start` (not built)
-- `expr.str.replace(p, v, literal=True)` (not built)
+- `expr.str.replace_all(p, v, literal=True)`
 - `expr.str.slice` (not built)
 - `expr.str.split(by)`
 - `expr.str.starts_with`

@@ -34,7 +34,7 @@
 # the verb refuses before it reaches the store (a `chunk_bytes` or
 # `max_keys` below 1, a part number outside 1..10000).
 #
-# Pointer discipline: ZERO UnsafePointer in any signature. Bodies cross the
+# Pointer discipline: ZERO Pointer in any signature. Bodies cross the
 # trait boundary as `Span`s with concrete origins, lent for one call.
 # =============================================================================
 
