@@ -35,8 +35,8 @@
 #     started.
 #
 # Fixtures: the test certificates of http_core (root_ca signs leaf_cert;
-# other_leaf_cert chains to a CA the client does not trust). No clock assertion: each case joins its
-# task and then its server.
+# other_leaf_cert chains to a CA the client does not trust). No clock
+# assertion: each case joins its task and then its server.
 # =============================================================================
 
 from std.pathlib import Path
@@ -127,7 +127,9 @@ def _accept(listener: TcpListener) raises -> Int32:
         if r.is_ready():
             return Int32(r.value())
         if r.is_error():
-            raise Error("test server: accept failed, errno " + String(r.value()))
+            raise Error(
+                "test server: accept failed, errno " + String(r.value())
+            )
         _ = wait_readable(listener.fd(), Int32(-1), _WAIT_SLICE_MS)
     raise Error("test server: no client connected")
 
@@ -232,7 +234,10 @@ struct _TlsServer(IoWork):
     var served: List[String]
 
     def __init__(
-        out self, var listener: TcpListener, var tls: ServerTls, connections: Int
+        out self,
+        var listener: TcpListener,
+        var tls: ServerTls,
+        connections: Int,
     ):
         self.listener = listener^
         self.tls = tls^
@@ -373,7 +378,9 @@ def _join_done(var handle: WorkStealingJoinHandle[_Request]) raises -> String:
     fails here with its message, so a NestedRuntimeError is named."""
     var outcome = handle^.join()
     if outcome.kind() != OUTCOME_DONE:
-        raise Error(String("the task did not finish DONE: ") + outcome.message())
+        raise Error(
+            String("the task did not finish DONE: ") + outcome.message()
+        )
     return outcome.take_value()
 
 
@@ -387,7 +394,8 @@ def _listen() raises -> TcpListener:
 # -----------------------------------------------------------------------------
 
 
-def test_requests_from_a_work_stealing_task_need_no_runtime_of_their_own() raises:
+def test_requests_from_a_work_stealing_task_need_no_runtime_of_their_own(
+) raises:
     """A GET, a POST with a body and a DELETE, each from a task on a worker,
     reach the server with the auth header and body given, and come back 200
     on a marked thread."""
@@ -420,14 +428,19 @@ def test_requests_from_a_work_stealing_task_need_no_runtime_of_their_own() raise
     _ = rt^
 
 
-def test_an_untrusted_server_from_a_work_stealing_task_ends_with_the_handshake_error() raises:
+def test_an_untrusted_server_from_a_work_stealing_task_ends_with_the_handshake_error(
+) raises:
     """A request from a task to a server whose certificate chains to
     another CA ends ERR with the client's handshake error, not with a
     runtime the call started; the server saw no handshake complete."""
     tls_init()
     var lane = _lane()
     var listener = _listen()
-    var url = String("https://127.0.0.1:") + String(listener.local_port()) + "/v1/items"
+    var url = (
+        String("https://127.0.0.1:")
+        + String(listener.local_port())
+        + "/v1/items"
+    )
     var server = _serve(
         lane, listener^, "other_leaf_cert.pem", "other_leaf_key.pem", 1
     )

@@ -77,14 +77,23 @@ def test_scripted_transport_answers_the_first_matching_row_and_records() raises:
     t.add(String('"n":1'), 201, String('{"id":7}'))
     t.add(String(""), 404, String("{}"))
 
-    var a = _send(t, PM_METHOD_GET, String("https://api.example.com/v1/items"), String(""), rt)
+    var a = _send(
+        t, PM_METHOD_GET, String("https://api.example.com/v1/items"),
+        String(""), rt,
+    )
     assert_equal(a.status, 200)
     assert_equal(a.body, '{"items":[]}')
     assert_true(a.is_success())
-    var b = _send(t, PM_METHOD_POST, String("https://api.example.com/v2/x"), String('{"n":1}'), rt)
+    var b = _send(
+        t, PM_METHOD_POST, String("https://api.example.com/v2/x"),
+        String('{"n":1}'), rt,
+    )
     assert_equal(b.status, 201)
     assert_equal(b.body, '{"id":7}')
-    var c = _send(t, PM_METHOD_PUT, String("https://api.example.com/v2/y"), String("{}"), rt)
+    var c = _send(
+        t, PM_METHOD_PUT, String("https://api.example.com/v2/y"),
+        String("{}"), rt,
+    )
     assert_equal(c.status, 404)
     assert_false(c.is_success())
 
@@ -119,10 +128,17 @@ def test_shared_scripted_transport_recording_survives_the_move() raises:
     # A row added through the spy is answered by the moved handle.
     spy.add(String("/v1/secrets"), 401, String('{"error":"denied"}'))
 
-    var a = _send(holder[0], PM_METHOD_GET, String("https://api.example.com/v1/items"), String(""), rt)
+    var a = _send(
+        holder[0], PM_METHOD_GET, String("https://api.example.com/v1/items"),
+        String(""), rt,
+    )
     assert_equal(a.status, 200)
     assert_equal(a.body, '{"items":[]}')
-    var b = _send(holder[0], PM_METHOD_POST, String("https://api.example.com/v1/secrets"), String('{"k":"v"}'), rt)
+    var b = _send(
+        holder[0], PM_METHOD_POST,
+        String("https://api.example.com/v1/secrets"), String('{"k":"v"}'),
+        rt,
+    )
     assert_equal(b.status, 401)
     assert_equal(b.body, '{"error":"denied"}')
 
