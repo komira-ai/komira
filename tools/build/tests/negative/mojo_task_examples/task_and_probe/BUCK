@@ -1,0 +1,18 @@
+load("@komira//tools/build/mojo:task_examples.bzl", "mojo_task_example")
+
+# RED at analysis (//tools/build/selftest:analysis_refusals_mojo): a run
+# names a task and a probe, and runs one program.
+mojo_task_example(
+    name = "both",
+    deps = [],
+    display = "tools/build/tests/negative/mojo_task_examples/task_and_probe",
+    probe = "1-a/x",
+    task = "1-a",
+    tree = ":tree",
+)
+
+# No file: the run is refused before it reads its tree.
+filegroup(
+    name = "tree",
+    srcs = [],
+)

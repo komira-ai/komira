@@ -1,7 +1,9 @@
 # Task examples in SQL, Python, TypeScript and Mojo
 
 Status: design; slices 1 and 2 are built (section 8), slice 4 is landing in batches of tasks in rank
-order (the catalogue's records say which tasks each form shows), and slices 3, 5 and 6 are not. The owner has answered every
+order (the catalogue's records say which tasks each form shows), slice 5's tree, runner and
+refusals are built with no Mojo example yet (rank 75 waits for the Mojo frames' joins), and slices
+3 and 6 are not. The owner has answered every
 question it put to him. This document adds SQL,
 TypeScript and Mojo examples to the task pages of [docs/tasks/README.md](../tasks/README.md). It
 uses the framework of [testing the code in our documents](documentation_tests.md): the same
@@ -632,8 +634,8 @@ Every profile has `expected_output.txt` (`text`), `page.md` and `probe_<name>.er
 may share a fence word; no two rows share a tree.
 
 - **The new flag.** `tasks-check` takes `--profile <name>`, and it is required. Each tree's `:pages`
-  target passes its own. Its `--display` goes: the profile's tree names the files, and a profile
-  with no tree yet (`mojo` today) is a usage error, exit 2. `task_pages_check` and the helpers `task_dirs` and `task_probes` move to a
+  target passes its own. Its `--display` goes: the profile's tree names the files, and every
+  profile names its tree (a form gets its row with its tree). `task_pages_check` and the helpers `task_dirs` and `task_probes` move to a
   shared `.bzl`, with the probe extension as an argument.
 - **What stays strict, for every profile.**
   - Folder names are `<rank>-<slug>`, and the rank matches the entry.
@@ -661,13 +663,11 @@ may share a fence word; no two rows share a tree.
     or `no-tab` has none;
   - a probe needs that form `partial`.
 
-  For a profile with no tree (Mojo today), every run refuses an entry that marks that form
-  as shown. A row gets its tree in the same pull request that adds the tree's BUCK file. For a Mojo
-  tree, that BUCK file's `:pages` names the Mojo library its examples import, and its analysis
-  fails when that library is not a package of `release/readme_e2e/packages.bzl`, so no Mojo tab
-  shows an example for a library a reader cannot install. Until a row names a tree, nothing reads
-  a stray folder; the site draws tabs only from the trees the profile table names, so such a folder
-  is never shown.
+  A row gets its tree in the same pull request that adds the tree's BUCK file. For a Mojo
+  tree, that BUCK file's `mojo_task_examples` names the Mojo package its examples import, and its
+  analysis fails when that package is not one of `release/readme_e2e/packages.bzl`, so no Mojo tab
+  shows an example for a library a reader cannot install. The site draws tabs only from the trees
+  the profile table names, so a folder outside them is never shown.
 - **Why each tree runs its own check, not one check over all of them:** the Python tree's files
   cannot be read by a target outside `python/` (`//:python_closure`). Each run checks the whole
   catalogue and its own form, and no claim goes unchecked. A form is shown only when its tree's run
@@ -752,7 +752,12 @@ would pass the pull request's check and fail for every reader.
    profile's tree, `mojo_task_examples` (the runner both Mojo forms use) and its six `refuses_*`
    targets, the compare phase in the release's
    README e2e, the byte-for-byte compare of each output with its `expected_output.txt`, and the
-   Mojo examples of the tasks it can show, rank 75 among them.
+   Mojo examples of the tasks it can show, rank 75 among them. Built: the tree, the runner (each
+   example compiled against `//src/komira:komira` and run through the gate from an empty folder,
+   with a macOS twin that release-macos.yml builds after the merge) and its refusals, and the
+   catalogue's `mojo` reasons. Rank 75 joins two files, and komira's Mojo frames have no join yet
+   (the Mojo SDK design's slice 3), so its record stays `not-shown` and the tree holds no task
+   directory until then.
 6. **The Mojo direct tree** (`mojo_plan`), after `komira_direct` is published
    ([komira_direct.md](komira_direct.md), slice 5): its profile row, tree, records and examples, run by the runner of slice 5. Its examples link the engine's
    Mojo libraries, so each pays the engine's compile, which the `mojo` examples do not; that
@@ -770,9 +775,9 @@ Every row has a negative case that must go red and name the line or the entry.
 | SQL page's run lines | a page that shows other run lines or steps than the ones the tests ran | one changed byte of the `run_sql.py` fence on a SQL page; one changed byte of the steps on one SQL page; a SQL page without the `run_sql.py` include; an `example.sql` that does not end with a `;` line and a line feed; an `example.sql` with a string literal over two lines, a `/* */` comment, or a `--` comment line ending in `;` |
 | Catalogue: `forms` | a form left out without a word | a non-gap entry with no `mojo`; a `not-shown` with no reason; a key no profile names |
 | Catalogue: status | an entry whose word disagrees with its forms | `status` `works` with every form `partial`; every form `not-shown` or `no-tab` on a non-gap entry |
-| Tree against catalogue | a tab with no tested example, or a tested example the catalogue hides | `typescript` `works` with no folder, the catalogue the only file changed; a folder with `typescript` `not-shown`, or with `sql` `no-tab`; a `no-tab` with no reason; `mojo` shown while the profile has no tree |
+| Tree against catalogue | a tab with no tested example, or a tested example the catalogue hides | `typescript` `works` with no folder, the catalogue the only file changed; a folder with `typescript` `not-shown`, or with `sql` `no-tab`; a `no-tab` with no reason; `mojo` `works` with no folder under `src/komira/docs/tasks` |
 | Probes per form | a probe rule that reads the wrong status | a Python `partial` folder with probes whose entry is `works` through TypeScript passes; a probe in a `works` form is refused |
-| Mojo tree's library | a Mojo tab for a library a reader cannot install | a Mojo `:pages` naming a library that is not in `release/readme_e2e/packages.bzl` fails analysis |
+| Mojo tree's library | a Mojo tab for a library a reader cannot install | a `mojo_task_examples` naming a package that is not in `release/readme_e2e/packages.bzl` fails analysis |
 | TypeScript run | changed output, a throw, a type error, a probe that passes, fails another way or fails on a syntax error | the six `refuses_*` targets |
 | Mojo run | changed output, a raise, a compile error, a probe that passes, fails another way or does not compile | the six `refuses_*` targets, for each Mojo form |
 | SQL run | changed output, a failing statement, a probe that passes or fails another way | the four `refuses_*` targets |

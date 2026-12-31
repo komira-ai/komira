@@ -1,4 +1,4 @@
-"""The check of the common-task pages of every language's tree (python/docs/tasks/BUCK, node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK: `:pages`).
+"""The check of the common-task pages of every language's tree (python/docs/tasks/BUCK, node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK, src/komira/docs/tasks/BUCK: `:pages`).
 
 `task_pages_check(name, profile, catalogue, catalogue_display, tree, shared)`
 runs `tasks-check --profile <profile>` of the README examples tool

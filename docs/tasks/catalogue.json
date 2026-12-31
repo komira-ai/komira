@@ -9,7 +9,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -22,7 +22,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -35,7 +35,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -48,7 +48,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -61,7 +61,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -74,7 +74,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -87,7 +87,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -100,7 +100,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -113,7 +113,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -126,7 +126,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -139,7 +139,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -152,7 +152,7 @@
       "sql": {"status": "partial"},
       "python": {"status": "works"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -165,7 +165,7 @@
       "sql": {"status": "works"},
       "python": {"status": "partial"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -181,7 +181,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
       "python": {"status": "partial"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -194,7 +194,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -207,7 +207,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -220,7 +220,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2330"]},
       "python": {"status": "works"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2330"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -233,7 +233,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -249,7 +249,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2385"]},
       "python": {"status": "partial"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2385"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -265,7 +265,7 @@
       "sql": {"status": "no-tab", "reason": "a SQL statement returns rows to the SDK that runs it; loading a database's query result into a DataFrame is a call of that SDK, which SQL text cannot make"},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -281,7 +281,7 @@
       "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "the database write is Python only until the names of the other SDKs are approved (docs/design/database_table_write.md)"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -298,7 +298,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2335"]},
       "python": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
       "typescript": {"status": "not-shown", "reason": "Node.js writes SQLite with node:sqlite, which the pinned @types/node 20 does not declare, so an example using it does not type-check"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -314,7 +314,7 @@
       "sql": {"status": "partial"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -327,7 +327,7 @@
       "sql": {"status": "works"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -340,7 +340,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -363,7 +363,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -379,7 +379,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2592"]},
       "python": {"status": "partial"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2369"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -392,7 +392,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -405,7 +405,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -421,7 +421,7 @@
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -444,7 +444,7 @@
       "sql": {"status": "no-tab", "reason": "a SQL statement returns rows to the SDK that runs it; making a pandas, polars or Arrow object of them is a call of that SDK, which SQL text cannot make"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -457,7 +457,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -470,7 +470,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -483,7 +483,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -496,7 +496,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -509,7 +509,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -522,7 +522,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -535,7 +535,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -548,7 +548,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -561,7 +561,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -574,7 +574,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -590,7 +590,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2375"]},
       "python": {"status": "partial"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2375"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -606,7 +606,7 @@
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -629,7 +629,7 @@
       "sql": {"status": "works"},
       "python": {"status": "partial", "issues": ["komira-ai/komira#2377"]},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -642,7 +642,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -655,7 +655,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -668,7 +668,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -681,7 +681,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -694,7 +694,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -707,7 +707,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "python": {"status": "works"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -720,7 +720,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -736,7 +736,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2401"]},
       "python": {"status": "partial"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2401"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -749,7 +749,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -762,7 +762,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -775,7 +775,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -788,7 +788,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -804,7 +804,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2402"]},
       "python": {"status": "partial"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2402"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -817,7 +817,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -830,7 +830,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -843,7 +843,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -866,7 +866,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -879,7 +879,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -892,7 +892,7 @@
       "sql": {"status": "no-tab", "reason": "a list of dicts is a value of the language that runs the statement (a Python list, a JavaScript array); a SQL statement returns rows to the SDK that runs it, and SQL text cannot make that SDK's values"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -905,7 +905,7 @@
       "sql": {"status": "no-tab", "reason": "SQL has no loop over rows: a statement returns its rows to the SDK that runs it, and the loop over them is code of that SDK's language"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -918,7 +918,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -931,7 +931,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -944,7 +944,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -967,7 +967,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -980,7 +980,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -993,7 +993,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "komira's Mojo frames have no join yet, which slice 3 of docs/design/mojo_sdk.md brings"}
     }
   },
   {
@@ -1006,7 +1006,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1019,7 +1019,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1042,7 +1042,7 @@
       "sql": {"status": "works"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1055,7 +1055,7 @@
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1078,7 +1078,7 @@
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1091,7 +1091,7 @@
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1104,7 +1104,7 @@
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1130,7 +1130,7 @@
       "sql": {"status": "no-tab", "reason": "komira's SQL has no function that reads a database table; the table is read by a reader of the SDK, which SQL text cannot call"},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1147,7 +1147,7 @@
       "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1163,7 +1163,7 @@
       "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "the database write is Python only until the names of the other SDKs are approved (docs/design/database_table_write.md)"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1179,7 +1179,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2335"]},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1196,7 +1196,7 @@
       "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1209,7 +1209,7 @@
       "sql": {"status": "no-tab", "reason": "komira's SQL has no function that reads a SQLite file; the query is SQLite's own text, sent by read_sql_query, which SQL text cannot call"},
       "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1225,7 +1225,7 @@
       "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "the database write is Python only until the names of the other SDKs are approved (docs/design/database_table_write.md)"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1241,7 +1241,7 @@
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1284,7 +1284,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1297,7 +1297,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1310,7 +1310,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2385"]},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   },
   {
@@ -1323,7 +1323,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
     }
   }
 ]

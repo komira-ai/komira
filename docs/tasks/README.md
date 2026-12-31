@@ -31,8 +31,7 @@ has:
 
 The entry's `status` is the best of its forms: `works` when any form works, else `partial`. An
 entry none of whose forms is `works` or `partial` is a `gap`, and has no `forms`. A form is shown
-only by a tested example: a form that has no tree yet (Mojo today) is `not-shown` or
-`no-tab` in every entry, and a tree holds a directory for exactly the entries whose form is `works`
+only by a tested example: a tree holds a directory for exactly the entries whose form is `works`
 or `partial`. [docs/design/task_examples_languages.md](../design/task_examples_languages.md) is the
 design.
 
@@ -51,13 +50,13 @@ when its `forms` record for that form is `works` or `partial`; a `gap` has none 
 | `sql` | [python/docs/sql_tasks/](../../python/docs/sql_tasks/) | `example.sql`, `expected_output.txt`, `page.md` |
 | `python` | [python/docs/tasks/](../../python/docs/tasks/) | `example.py`, `expected_output.txt`, `page.md` |
 | `typescript` | [node/docs/tasks/](../../node/docs/tasks/) | `example.ts`, `expected_output.txt`, `page.md` |
-| `mojo` | none yet | |
+| `mojo` | [src/komira/docs/tasks/](../../src/komira/docs/tasks/) | `example.mojo`, `expected_output.txt`, `page.md` |
 
 Each form is one row of the checker's profile table, `PROFILES` in
 `tools/build/readme_examples/profiles.zig`: its tree, its file names and its fence word. A new tree
 is a profile row that names it, with its BUCK file, in one pull request.
 
-In each tree (`<ext>` is the form's extension, `.sql`, `.py` or `.ts`):
+In each tree (`<ext>` is the form's extension, `.sql`, `.py`, `.ts` or `.mojo`):
 
 - `example<ext>` is a complete program. It makes its own small input files in the directory it runs
   in, and uses no network.
@@ -65,7 +64,8 @@ In each tree (`<ext>` is the form's extension, `.sql`, `.py` or `.ts`):
 - `probe_<name><ext>` with `probe_<name>.error.txt` (optional, for a form that is `partial` only)
   is a probe: a program written the way the task would be done if komira could, and the one line it
   fails with today: `<Type>: <message>` of the exception in Python, `<name>: <message>` of the
-  error in TypeScript, and the engine's message alone in SQL (no error type). A probe must fail with exactly that line. The day it runs to the end, its
+  error in TypeScript, the message of the error `main` raises in Mojo, and the engine's message
+  alone in SQL (no error type). A probe must fail with exactly that line. The day it runs to the end, its
   target goes red, and the page, the catalogue record and the probe change together. A page need
   not show a probe.
 - `page.md` is the task's page in that form: its first line is `# ` and the question, then a
@@ -81,7 +81,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 ```
 
-Every page of the three trees has this form. The pages check (`tasks-check` of the README examples
+Every page of the four trees has this form. The pages check (`tasks-check` of the README examples
 tool, `tools/build/readme_examples/task_page.zig`) holds it to these rules, each refusal named as
 `page.md:<line>`, or `page.md` alone when it has no line:
 
@@ -142,11 +142,12 @@ SQL shell runs the tree, what follows is how the tree was written and run.
 ## What the pull request's check holds
 
 Each tree's BUCK file declares the same kinds of targets, all in the pull request's check:
-`python/docs/tasks/BUCK` and `node/docs/tasks/BUCK` (the SQL tree has none, above).
+`python/docs/tasks/BUCK`, `node/docs/tasks/BUCK` and `src/komira/docs/tasks/BUCK` (the SQL tree
+has none, above).
 
 - `:pages` holds the catalogue to the tree:
   - every entry has the keys above with their forms, every `gap` names its issues, every entry's
-    `status` is the best of its forms, and no form without a tree is shown;
+    `status` is the best of its forms;
   - every directory is named after an entry that is not a `gap`: its slug finds the entry, its rank
     is the entry's, and the entry's record for the tree's form is `works` or `partial`;
   - every entry whose record for the tree's form is `works` or `partial` has a directory;
@@ -179,10 +180,19 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
     `example.ts:<line>:<col>`. Then the pinned Node.js 24 runs it, as written, from a new empty
     directory. An error it throws is named as `example.ts:<line>: threw <name>: <message>`, the
     line taken from the first stack frame in the file.
+  - Mojo (`mojo_task_examples`, `tools/build/mojo/task_examples.bzl`; `run-task-example` of the
+    README examples tool): `example.mojo` compiled by the pinned Mojo compiler against `komira`,
+    the untyped SDK of [src/komira](../../src/komira/), as the build holds the installed package
+    (its library, built once its own tests passed, and the shared library libkomira beside it),
+    with no other library of the repository on the include path. A compile error is named as the
+    compiler's first `example.mojo:<line>:<col>: error:` line. Then the program runs through the
+    gate of every welded test, from a new empty directory. An error `main` raises is named as
+    `example.mojo: main raised "<message>"`: the runtime prints no line for it.
 - `:<rank>-<slug>__probe_<name>`, one per probe, runs the probe the same way. It is red when the
   probe runs to the end, or fails with another line than its `.error.txt`. A TypeScript probe is
   type-checked first, and one that throws a `SyntaxError`, or imports a module that cannot be
-  found, is refused whatever its `.error.txt` says: a probe fails for what komira cannot do yet.
+  found, is refused whatever its `.error.txt` says: a probe fails for what komira cannot do yet. A
+  Mojo probe that does not compile is refused the same way.
 - `:examples` builds every one of those runs. It is the package's one row for them in the check
   set's committed roots (its one file, `ci/roots/komira/<package>:examples`): each run is its
   dependency, declared from the directories, so a pull request that adds or removes a task
@@ -221,7 +231,13 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
     75's example against an expected output that differs in one line),
     `refuses_example_that_throws`, `refuses_example_that_does_not_typecheck`,
     `refuses_probe_that_runs`, `refuses_probe_with_another_error` and
-    `refuses_probe_with_syntax_error`.
+    `refuses_probe_with_syntax_error`;
+  - Mojo, with fixtures from `src/komira/docs/tasks/tests/fixtures/` laid out as a task directory:
+    `passes_example_that_prints_its_expected_output` (the run passes), `refuses_wrong_expected_output`
+    (the same program against an expected output that differs in one line),
+    `refuses_example_that_raises`, `refuses_example_that_does_not_compile`,
+    `refuses_probe_that_runs`, `refuses_probe_with_another_error` and
+    `refuses_probe_that_does_not_compile`.
 
 **Platforms.** The pull request's check runs every example on linux-x86_64, the TypeScript ones on
 the pinned Node.js 24. Each Python
@@ -231,7 +247,11 @@ macOS CPython 3.13, on the farm's Macs. No pull request builds a twin: macOS is 
 the merge. Each Python target reads its own task directory only (`<rank>-<slug>__files`), so a
 change to one directory reaches no other. After merge, `release-macos.yml` builds every twin, as
 `//python/docs/tasks:examples_macos_arm64`, in its step `build the macOS Python harness tests`. An
-example that cannot run on macOS by design says so on its page; none does today. The
+example that cannot run on macOS by design says so on its page; none does today. Each Mojo
+example and probe has a macOS twin the same way, `//src/komira/docs/tasks:<rank>-<slug>_macos_arm64`:
+the example compiled against the komira package built for macOS arm64 and run on a farm Mac.
+`release-macos.yml` builds them, as `//src/komira/docs/tasks:examples_macos_arm64`, with the twin of
+`passes_example_that_prints_its_expected_output`, in the same step after merge. The
 TypeScript examples have no macOS run yet.
 
 The TypeScript examples also run against the package as anyone installs it:
@@ -279,3 +299,6 @@ Each form prints rows its own way, and every example of a form prints them the s
   example spells this out in a small `print` function,
   [example.ts](../../node/docs/tasks/75-join-value-falls-two-bounds/example.ts), which each
   TypeScript example copies as it is.
+- **Mojo** prints a collected result with `print(result)`: the table komira's frames write, between
+  `+---+` rules, with a row of column names, a row of type names (`i64`, `f64`, `str`), a line per
+  row (at most 20), numbers aligned right, a null written `NULL`, and a last line `<n> rows`.
