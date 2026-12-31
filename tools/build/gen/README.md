@@ -106,7 +106,10 @@ scan) takes `:<name>_gen` as its data.
 - The first line of every generated file carries `@generated` (see
   [`header.rs`](../proto-codegen/src/header.rs)); a tool that must tell a
   generated file from a written one matches it there. The last line of the
-  header says not to edit the file and what generated it.
+  header says not to edit the file and what generated it. The `__init__.mojo`
+  headers the Zig rule actions write (`aws_act.zig`, `proto_gen.zig`) are held
+  to the same constants and form by
+  `komira//tools/build/proto-codegen:header_text_agreement`.
 - The `generated` rows of a package's `coverage_census.tsv` (the files its
   coverage gate sets aside) are not compared with the gate by
   `komira//:coverage_census`: the check validates their form (sorted, `.mojo`
