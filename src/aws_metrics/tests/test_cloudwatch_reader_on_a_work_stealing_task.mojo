@@ -22,6 +22,7 @@ from std.testing import assert_equal, assert_false, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.nested_runtime import thread_drives_runtime
+from async_rt.runtime.runtime_trait import Runtime
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
     WorkStealingRuntime,
@@ -67,7 +68,8 @@ struct _Answer(AwsHttpTransport, Movable, Deinitable):
         self._status = status
         self._body = body.copy()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
+        _ = reactor
         var bytes = List[UInt8]()
         bytes.extend(Span(self._body.as_bytes()))
         return HttpResult(self._status, bytes^)
