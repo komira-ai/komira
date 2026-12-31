@@ -24,7 +24,7 @@
 # it must raise (a seq-only check would silently return True). The
 # CONSISTENT case (won offset >= target) still no-ops cleanly.
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins,
+# Hard-rule audit: no Pointer in any signature, no wildcard origins,
 # no unsafe_from_address / take_pointee.
 # =============================================================================
 
@@ -96,7 +96,7 @@ def test_inconsistent_concurrent_advance_raises() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("INCONSISTENT") >= 0,
+            String(e).find("INCONSISTENT").or_else(-1) >= 0,
             "raise names the inconsistent concurrent advance",
         )
     assert_true(

@@ -143,7 +143,7 @@ def padded_path(real: String, length: Int, table: String) raises -> String:
     """`real` as a path of exactly `length` bytes naming the same file: slashes
     are added before its last component. Raises, naming `table`, when `real` is
     longer than that allows."""
-    var slash = real.rfind("/")
+    var slash = real.rfind("/").or_else(-1)
     var dir = String(".")
     var file = real.copy()
     if slash >= 0:

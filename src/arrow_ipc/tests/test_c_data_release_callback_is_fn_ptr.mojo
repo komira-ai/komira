@@ -39,7 +39,6 @@
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
-from std.memory import alloc
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -52,6 +51,7 @@ from arrow_ipc.c_data_stream import (
     build_record_batch_stream,
 )
 from containers.slab import Slab
+from std.memory.alloc import unsafe_alloc
 from byte_buffer.heap_region import HeapRegion
 
 
@@ -64,10 +64,10 @@ from byte_buffer.heap_region import HeapRegion
 # is a callable code pointer, independently of any Mojo-side convenience
 # wrapper. A conforming C consumer has nothing else to go on.
 
-comptime _OpaquePtr = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _CSchemaPtr = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _CArrayPtr = UnsafePointer[CArrowArray, MutUntrackedOrigin]
-comptime _CStreamPtr = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _OpaquePtr = Pointer[NoneType, MutUntrackedOrigin]
+comptime _CSchemaPtr = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _CArrayPtr = Pointer[CArrowArray, MutUntrackedOrigin]
+comptime _CStreamPtr = Pointer[CArrowArrayStream, MutUntrackedOrigin]
 
 comptime _SchemaReleaseFn = def (_CSchemaPtr) thin -> None
 comptime _ArrayReleaseFn = def (_CArrayPtr) thin -> None
@@ -85,7 +85,7 @@ def _as_schema_release_fn(p: _OpaquePtr) -> _SchemaReleaseFn:
     # a C consumer's `((void(*)(ArrowSchema*))s->release)(s)` compiles to. Test
     # -local; no raw pointer crosses back out.
     """
-    return UnsafePointer(to=p).bitcast[_SchemaReleaseFn]()[]
+    return Pointer(to=p).unsafe_bitcast[_SchemaReleaseFn]()[]
 
 
 @always_inline
@@ -94,7 +94,7 @@ def _as_array_release_fn(p: _OpaquePtr) -> _ArrayReleaseFn:
 
     # SAFETY: see `_as_schema_release_fn`.
     """
-    return UnsafePointer(to=p).bitcast[_ArrayReleaseFn]()[]
+    return Pointer(to=p).unsafe_bitcast[_ArrayReleaseFn]()[]
 
 
 @always_inline
@@ -103,7 +103,7 @@ def _as_stream_release_fn(p: _OpaquePtr) -> _StreamReleaseFn:
 
     # SAFETY: see `_as_schema_release_fn`.
     """
-    return UnsafePointer(to=p).bitcast[_StreamReleaseFn]()[]
+    return Pointer(to=p).unsafe_bitcast[_StreamReleaseFn]()[]
 
 
 # =============================================================================
@@ -118,7 +118,7 @@ def test_schema_release_slot_is_callable_and_nulls_itself() raises:
     jump into it (SIGBUS/SIGSEGV, the binary dies here).
     """
     var field = Field("x", ArrowType.INT32, nullable=False)
-    var sp = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(export_schema(field))
 
     # Live struct per the spec.
@@ -134,21 +134,21 @@ def test_schema_release_slot_is_callable_and_nulls_itself() raises:
     # And it actually freed what it owns, rather than merely nulling a marker.
     assert_equal(Int(sp[].format), 0)
     assert_equal(Int(sp[].name), 0)
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_schema_release_slot_repeated_cycles() raises:
     """200 export -> call-the-slot cycles. A callback that frees the wrong
     thing (or a slot that is really a heap byte the allocator later reuses)
     corrupts tcmalloc long before this loop ends."""
-    var sp = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     for _ in range(200):
         var field = Field("col", ArrowType.INT64, nullable=True)
         sp.unsafe_write(export_schema(field))
         assert_false(sp[].is_released())
         _as_schema_release_fn(sp[].release)(sp)
         assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 # =============================================================================
@@ -162,7 +162,7 @@ def test_array_release_slot_is_callable_and_nulls_itself() raises:
     A heap-byte slot fails exactly like the schema case.
     """
     var arr = PrimitiveArray[DType.int32].allocate(16)
-    var ap = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var ap = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     ap.unsafe_write(export_primitive[DType.int32](arr))
 
     assert_false(ap[].is_released())
@@ -175,7 +175,7 @@ def test_array_release_slot_is_callable_and_nulls_itself() raises:
     assert_true(ap[].is_released())
     assert_equal(Int(ap[].release), 0)
     assert_equal(Int(ap[].buffers), 0)
-    ap.free()
+    ap.unsafe_free()
 
 
 def test_array_release_slot_repeated_cycles() raises:
@@ -184,13 +184,13 @@ def test_array_release_slot_repeated_cycles() raises:
     var arr = PrimitiveArray[DType.int32].allocate_nullable(16)
     arr._set_null(3)
     arr.null_count = 1
-    var ap = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var ap = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     for _ in range(200):
         ap.unsafe_write(export_primitive[DType.int32](arr))
         assert_false(ap[].is_released())
         _as_array_release_fn(ap[].release)(ap)
         assert_true(ap[].is_released())
-    ap.free()
+    ap.unsafe_free()
 
 
 # =============================================================================
@@ -226,7 +226,7 @@ def test_stream_release_slot_is_callable_and_nulls_itself() raises:
     sb.add_field(Field("a", ArrowType.INT64, nullable=False))
     sb.add_field(Field("c", ArrowType.STRING, nullable=False))
 
-    var stp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var stp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     stp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(batches^, sb.build(), stp)
 
@@ -242,7 +242,7 @@ def test_stream_release_slot_is_callable_and_nulls_itself() raises:
     # The producer-private `_CStreamState` (which owns the batches' heap) is
     # freed and the slot nulled — otherwise the batches leak.
     assert_equal(Int(stp[].private_data), 0)
-    stp.free()
+    stp.unsafe_free()
 
 
 # =============================================================================
@@ -265,13 +265,13 @@ def test_stream_chunk_array_release_slot_recurses_into_children() raises:
     sb.add_field(Field("a", ArrowType.INT64, nullable=False))
     sb.add_field(Field("c", ArrowType.STRING, nullable=False))
 
-    var stp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var stp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     stp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(batches^, sb.build(), stp)
 
-    var ap = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var ap = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     ap.unsafe_write(CArrowArray())
-    var rc = stp[].get_next(stp.bitcast[NoneType](), ap)
+    var rc = stp[].get_next(stp.unsafe_bitcast[NoneType](), ap)
     assert_equal(Int(rc), 0)
 
     assert_false(ap[].is_released())
@@ -284,12 +284,12 @@ def test_stream_chunk_array_release_slot_recurses_into_children() raises:
     assert_true(ap[].is_released())
     assert_equal(Int(ap[].n_children), 0)
     assert_equal(Int(ap[].children), 0)
-    ap.free()
+    ap.unsafe_free()
 
     # Then release the stream itself, through its own slot.
     _as_stream_release_fn(stp[].release)(stp)
     assert_true(stp[].is_released())
-    stp.free()
+    stp.unsafe_free()
 
 
 # =============================================================================
@@ -312,8 +312,8 @@ def test_release_slot_is_a_constant_address_not_a_fresh_allocation() raises:
     """
     var f1 = Field("a", ArrowType.INT32, nullable=False)
     var f2 = Field("b", ArrowType.FLOAT64, nullable=True)
-    var s1 = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
-    var s2 = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var s1 = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var s2 = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     s1.unsafe_write(export_schema(f1))
     s2.unsafe_write(export_schema(f2))
 
@@ -322,8 +322,8 @@ def test_release_slot_is_a_constant_address_not_a_fresh_allocation() raises:
 
     var a1 = PrimitiveArray[DType.int32].allocate(4)
     var a2 = PrimitiveArray[DType.int32].allocate(8)
-    var p1 = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
-    var p2 = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p1 = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p2 = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     p1.unsafe_write(export_primitive[DType.int32](a1))
     p2.unsafe_write(export_primitive[DType.int32](a2))
     assert_equal(Int(p1[].release), Int(p2[].release))
@@ -336,10 +336,10 @@ def test_release_slot_is_a_constant_address_not_a_fresh_allocation() raises:
     _as_schema_release_fn(s2[].release)(s2)
     _as_array_release_fn(p1[].release)(p1)
     _as_array_release_fn(p2[].release)(p2)
-    s1.free()
-    s2.free()
-    p1.free()
-    p2.free()
+    s1.unsafe_free()
+    s2.unsafe_free()
+    p1.unsafe_free()
+    p2.unsafe_free()
 
 
 def main() raises:

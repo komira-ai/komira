@@ -265,7 +265,7 @@ def test_get_queue_url_on_the_wire() raises:
     except e:
         var text = String(e)
         var marker = String("GetQueueUrl failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-        var at = text.find(marker)
+        var at = text.find(marker).or_else(-1)
         assert_true(at >= 0, text)
         wire = String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
     assert_true(wire.startswith("post / http/1.1 | "), wire)
@@ -276,7 +276,7 @@ def test_get_queue_url_on_the_wire() raises:
         "content-type: application/x-amz-json-1.0",
         "/us-east-1/sqs/aws4_request, signedheaders=",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
 
 
 def test_send_message_on_the_wire() raises:
@@ -287,7 +287,7 @@ def test_send_message_on_the_wire() raises:
     except e:
         var text = String(e)
         var marker = String("SendMessage failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-        var at = text.find(marker)
+        var at = text.find(marker).or_else(-1)
         assert_true(at >= 0, text)
         wire = String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
     assert_true(wire.startswith("post / http/1.1 | "), wire)
@@ -298,7 +298,7 @@ def test_send_message_on_the_wire() raises:
         "content-type: application/x-amz-json-1.0",
         "/us-east-1/sqs/aws4_request, signedheaders=",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
 
 
 def main() raises:

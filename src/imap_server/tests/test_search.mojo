@@ -164,7 +164,7 @@ def _rig() raises -> _Rig:
     r.id = r.s.connect()
     _ = r.s.login(r.id, String("bob@example.com"), String("pw"))
     var sel = r.s.send(r.id, String("s1 SELECT INBOX\r\n"))
-    assert_true(sel.find("s1 OK") >= 0, sel)
+    assert_true(sel.find("s1 OK").or_else(-1) >= 0, sel)
     # A is \Seen; B \Answered and \Flagged; C \Deleted and \Draft.
     _ = r.ask(String("t1 STORE ") + String(r.seq_of(0)) + " +FLAGS (\\Seen)\r\n")
     _ = r.ask(

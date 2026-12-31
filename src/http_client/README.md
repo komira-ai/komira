@@ -43,6 +43,14 @@ and a deadline on every phase. What it offers:
 - `UnixConnector`: HTTP over a Unix-domain socket path;
 - `retry_after_seconds`: a response's `Retry-After` in whole seconds; the
   date form reads as absent;
+- `SharedPool`: an h1 connection pool for tasks that move between threads,
+  as on `WorkStealingRuntime`. Its clones share one pool under a lock, so a
+  connection checked out on one thread may be checked in on another. It
+  holds `max_hosts` hosts, each sized by `PoolSizingKnobs`, all fixed when
+  it is made; a new host past them raises `PoolHostLimitError`. A client on
+  a runtime of the work-stealing model counts its h1 dials in the pool
+  `share_h1_pool` gave it (or one of its own), on any other model in its
+  `PerCorePool`;
 - ranged answers: `parse_content_range` reads a 206's `Content-Range`
   (`ContentRange`; a total of `*` is -1) and `check_partial` holds it
   against the closed range asked for and the body's length, for any server;
@@ -272,6 +280,131 @@ except:
 assert_equal(client.last_send_outcome(), HTTP_ERROR_CONNECT_FAILED)
 ```
 
+A `SharedPool` that the clients of many tasks share. Each task's client is
+given a clone of the program's pool; a send on the work-stealing runtime
+counts its dial there:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import StealableTask, TaskStep
+from http_client import (
+    HeaderMap,
+    HttpClient,
+    PoolKey,
+    PoolSizingKnobs,
+    SharedPool,
+    Url,
+    build_get_request,
+)
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+from std.sys import CompilationTarget
+
+comptime Pool = SharedPool[ScriptedStream]
+
+
+struct Fetch(StealableTask):
+    comptime Output = Int
+    var pool: Pool
+
+    def __init__(out self, pool: Pool):
+        self.pool = pool.clone()
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        try:
+            var answer = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK"
+            var bytes = answer.as_bytes()
+            var script = List[UInt8]()
+            for i in range(len(bytes)):
+                script.append(bytes[i])
+            var client = HttpClient[ScriptedConnector].with_defaults(
+                ScriptedConnector.with_stream(ScriptedStream.from_read_script(script^))
+            )
+            client.share_h1_pool(self.pool.clone())
+            var backend = BACKEND_EPOLL if CompilationTarget.is_linux() else BACKEND_KQUEUE
+            var reactor = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+            var resp = client.send_buffered[WorkStealingRuntime[Fetch]](
+                build_get_request(Url.parse(String("http://127.0.0.1:8080/k")), HeaderMap()), reactor
+            )
+            return TaskStep[Int].done(Int(resp.status))
+        except e:
+            return TaskStep[Int].error(String(e))
+
+
+def main() raises:
+    var pool = Pool(PoolSizingKnobs.defaults(), max_hosts=16)
+    assert_true(pool.try_checkout(PoolKey.http(String("127.0.0.1"), UInt16(8080)), 0).is_needs_dial())
+    var rt = WorkStealingRuntime[Fetch](
+        WorkStealingConfig(
+            blocking_queue=1, blocking_threads=1, max_registrations=8, max_tasks=4
+        )
+    )
+    var first = rt.spawn(Fetch(pool))
+    var second = rt.spawn(Fetch(pool))
+    var first_outcome = first^.join()
+    var second_outcome = second^.join()
+    assert_equal(first_outcome.take_value(), 200)
+    assert_equal(second_outcome.take_value(), 200)
+    assert_equal(pool.dials_total(), 2)  # both tasks counted in one pool
+
+    var refused = String()
+    try:
+        _ = Pool(PoolSizingKnobs.defaults(), max_hosts=0)
+    except e:
+        refused = String(e)
+    assert_equal(refused, "http_client: SharedPool max_hosts must be at least 1 (max_hosts=0)")
+    _ = rt^  # keep the runtime alive until the joins have returned
+
+    # A client holds a shared pool once it is given one.
+    var client = HttpClient[ScriptedConnector].with_defaults(ScriptedConnector())
+    assert_true(not client.h1_shared_pool_is_init())
+    client.share_h1_pool(pool.clone())
+    assert_true(client.h1_shared_pool_is_init())
+```
+
+A connection's way through a `SharedPool`, by hand: a dial the caller made
+is counted in use, the connection is checked in idle, checked out again,
+and dropped once it has been idle longer than the eviction threshold. Time
+is a number the caller passes, in microseconds:
+
+```mojo module
+from std.memory import OwnedPointer
+from std.testing import assert_equal, assert_true
+from http_client import PoolKey, PoolSizingKnobs, SharedPool
+from http_client.pool import ClientConn
+from http_core.transport.scripted import ScriptedStream
+
+
+def main() raises:
+    var sizing = PoolSizingKnobs.defaults()
+    sizing.max_conns_per_host = 1
+    var pool = SharedPool[ScriptedStream](sizing, max_hosts=4)
+    var key = PoolKey.http(String("api.example.com"), UInt16(80))
+
+    assert_true(pool.try_checkout(key, 0).is_needs_dial())
+    pool.insert_dialed(key)  # the caller dialed one; it is in use
+    assert_equal(pool.in_use_for(key), 1)
+    assert_true(pool.try_checkout(key, 0).is_at_capacity())  # one per host
+
+    var stream = ScriptedStream.from_read_script(List[UInt8]())
+    pool.checkin(OwnedPointer(ClientConn[ScriptedStream].new(stream^, key, 0)), 100)
+    assert_equal(pool.idle_count_for(key), 1)
+    var again = pool.try_checkout(key, 200)
+    assert_true(again.is_ready())  # the idle connection, not a dial
+    pool.checkin(again.take_conn(), 200)
+
+    assert_equal(pool.evict_idle(1_000, 1_000), 0)  # idle 800 us: kept
+    assert_equal(pool.evict_idle(1_201, 1_000), 1)  # idle 1001 us: dropped
+    assert_equal(pool.total_for(key), 0)
+    assert_equal(pool.hosts_held(), 0)  # its place is free for another host
+```
+
 The connectors that pick where a request goes. `AddressGuard` refuses a
 private address before its inner connector is asked to connect;
 `allow_private` lets one host and port through. `JudgedAddressConnector`
@@ -300,16 +433,16 @@ def main() raises:
 
     var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
-    var guard = AddressGuard[ScriptedConnector](ScriptedConnector())
-    guard.set_dial_host("registry.example")
+    var `guard` = AddressGuard[ScriptedConnector](ScriptedConnector())
+    `guard`.set_dial_host("registry.example")
     with assert_raises(contains="a private address"):
-        _ = guard.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
-    assert_equal(guard.inner().connect_call_count(), 0)
-    guard.allow_private("registry.example", 443)  # an operator's own registry
-    guard.inner().arm(ScriptedStream())
-    var stream = guard.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
+        _ = `guard`.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
+    assert_equal(`guard`.inner().connect_call_count(), 0)
+    `guard`.allow_private("registry.example", 443)  # an operator's own registry
+    `guard`.inner().arm(ScriptedStream())
+    var stream = `guard`.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
     _ = stream^
-    assert_equal(guard.inner().connect_call_count(), 1)
+    assert_equal(`guard`.inner().connect_call_count(), 1)
 
     var judged = JudgedAddressConnector[ScriptedConnector](ScriptedConnector(), private)
     assert_true(judged.ignores_dial_address())

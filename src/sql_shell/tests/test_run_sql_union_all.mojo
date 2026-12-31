@@ -97,7 +97,7 @@ def _write(name: String, var batch: RecordBatch) raises -> String:
     var bytes = write_record_batch_to_parquet_bytes(batch)
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 

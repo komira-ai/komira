@@ -7,7 +7,7 @@
 # passed the same way on both supported targets); NULL is the word 0.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import CompilationTarget
 
 comptime LIB = "./libkomira.dylib" if CompilationTarget.is_macos() else "./libkomira.so"
@@ -19,7 +19,7 @@ def main() raises:
     if ctx == 0:
         raise Error("komira_ctx_new returned NULL")
     # SAFETY: allocated here and freed below; the library must not write it.
-    var buf = alloc[UInt8](4)
+    var buf = unsafe_alloc[UInt8](4)
     buf[0] = UInt8(5)
     var rc = lib.call["komira_last_error", Int32](ctx, buf, UInt64(4), Int(0))
     if rc != -2:
@@ -30,5 +30,5 @@ def main() raises:
     if buf[0] != 5:
         raise Error("a refused call wrote into the buffer")
     lib.call["komira_ctx_free", NoneType](ctx)
-    buf.free()
+    buf.unsafe_free()
     print("ok")

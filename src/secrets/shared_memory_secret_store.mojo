@@ -89,7 +89,7 @@ struct SharedMemorySecretStore(
                 String("SharedMemorySecretStore: no secret for ") + secret_ref
             )
         ref bytes = self._p[].scripted[secret_ref]
-        return SecretValue(Span[UInt8, origin_of(bytes)](bytes))
+        return SecretValue(Span(bytes))
 
     def has(self, secret_ref: String) -> Bool:
         """True iff a value was written under `secret_ref` (a non-raising

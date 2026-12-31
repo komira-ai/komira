@@ -131,7 +131,7 @@ def test_hugeint_against_decimal_38_0_with_unequal_values_fails() raises:
     var v = _compare(komira, duck)
     assert_false(v.identical)
     assert_true(v.label().startswith(String("DIVERGENT")), v.label())
-    assert_true(v.label().find(String("DEPARTURE")) < 0, v.label())
+    assert_true(v.label().find(String("DEPARTURE")).or_else(-1) < 0, v.label())
     var back = _compare(duck, komira)
     assert_false(back.identical)
     assert_true(back.label().startswith(String("DIVERGENT")), back.label())
@@ -150,8 +150,8 @@ def test_hugeint_against_int64_fails_by_type() raises:
         var v = _compare(komira, duck) if pair == 0 else _compare(duck, komira)
         assert_false(v.identical)
         assert_true(len(v.type_reasons) >= 1)
-        assert_true(v.type_reasons[0].find(String("HUGEINT")) >= 0, v.type_reasons[0])
-        assert_true(v.type_reasons[0].find(String("BIGINT")) >= 0, v.type_reasons[0])
+        assert_true(v.type_reasons[0].find(String("HUGEINT")).or_else(-1) >= 0, v.type_reasons[0])
+        assert_true(v.type_reasons[0].find(String("BIGINT")).or_else(-1) >= 0, v.type_reasons[0])
         assert_true(v.label().startswith(String("DIVERGENT")), v.label())
 
 
@@ -168,8 +168,8 @@ def _fails_naming(duck: ResultSet, komira: ResultSet, first: String, second: Str
         var v = _compare(komira, duck) if pair == 0 else _compare(duck, komira)
         assert_false(v.identical, first + String(" against ") + second)
         assert_true(len(v.type_reasons) >= 1, first + String(" against ") + second)
-        assert_true(v.type_reasons[0].find(first) >= 0, v.type_reasons[0])
-        assert_true(v.type_reasons[0].find(second) >= 0, v.type_reasons[0])
+        assert_true(v.type_reasons[0].find(first).or_else(-1) >= 0, v.type_reasons[0])
+        assert_true(v.type_reasons[0].find(second).or_else(-1) >= 0, v.type_reasons[0])
         assert_true(v.label().startswith(String("DIVERGENT")), v.label())
 
 

@@ -450,8 +450,9 @@ Changelog = "https://github.com/komira-ai/komira/blob/main/python/CHANGELOG.md"
   runtime libraries are in the wheel (decision 6).
 - **The tag is `py3-none-manylinux_2_35_x86_64`.** `libAsyncRTRuntimeGlobals.so` needs
   `GLIBC_2.35`, so a `manylinux_2_34` tag would promise a glibc the library does not run on; the highest
-  C++ runtime versions the three need are `GLIBCXX_3.4.30` and `CXXABI_1.3.11`
-  (`libKGENCompilerRTShared.so`), which manylinux_2_35's limits admit. The wheel rule
+  C++ runtime versions they need are `GLIBCXX_3.4.30` (`libKGENCompilerRTShared.so` and
+  `libLLVMSupport.so`) and `CXXABI_1.3.13` (`libLLVMSupport.so`), which manylinux_2_35's limits
+  admit. The wheel rule
   takes the floor as an attribute, set per platform in `python/BUCK` with those two symbol-version
   limits, and its read-back check holds the wheel's native files to them.
 - **No internal names.** Authors are "The komira authors", not a person; the URLs name only this

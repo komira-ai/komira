@@ -296,9 +296,9 @@ def test_auth_refusals() raises:
 
 
 def _no_secret(text: String) raises:
-    assert_false(text.find("s3cret") >= 0, text)
-    assert_false(text.find(_PLAIN_B64) >= 0, text)
-    assert_false(text.find(_PASS_B64) >= 0, text)
+    assert_false(text.find("s3cret").or_else(-1) >= 0, text)
+    assert_false(text.find(_PLAIN_B64).or_else(-1) >= 0, text)
+    assert_false(text.find(_PASS_B64).or_else(-1) >= 0, text)
 
 
 def test_password_never_in_text() raises:
@@ -314,7 +314,7 @@ def test_password_never_in_text() raises:
     )
     var r = echo.session.authenticate(echo.rt.reactor(), _creds(), False)
     assert_equal(r.code, 535)
-    assert_true(r.text().find("***") >= 0, r.text())
+    assert_true(r.text().find("***").or_else(-1) >= 0, r.text())
     _no_secret(r.text())
 
     var errors = List[String]()
@@ -436,7 +436,7 @@ def test_all_recipients_refused() raises:
     assert_equal(r.enhanced, "5.1.1")
     assert_equal(r.accepted_count(), 0)
     assert_true(perm.sent().endswith("RCPT TO:<y@example.com>\r\nRSET\r\n"))
-    assert_false(perm.sent().find("DATA") >= 0)
+    assert_false(perm.sent().find("DATA").or_else(-1) >= 0)
 
     var trans = _ready(
         String("250 ok\r\n550 5.1.1 no\r\n451 4.3.0 later\r\n250 reset\r\n")
@@ -450,7 +450,7 @@ def test_all_recipients_refused() raises:
     assert_true(t.is_transient())
     assert_equal(t.code, 451)
     assert_equal(t.enhanced, "4.3.0")
-    assert_false(trans.sent().find("DATA") >= 0)
+    assert_false(trans.sent().find("DATA").or_else(-1) >= 0)
 
 
 def _one_rcpt_script(tail: String) -> String:
@@ -487,7 +487,7 @@ def test_data_outcomes() raises:
     assert_true(d.is_permanent())
     assert_equal(d.stage, "data")
     assert_true(refused.sent().endswith("DATA\r\nRSET\r\n"))
-    assert_false(refused.sent().find("Subject") >= 0)
+    assert_false(refused.sent().find("Subject").or_else(-1) >= 0)
 
     var closing = _ready(String("250 ok\r\n421 4.3.2 shutting down\r\n"))
     var c = closing.session.send(
@@ -497,7 +497,7 @@ def test_data_outcomes() raises:
     assert_equal(c.outcome, SEND_TRANSIENT)
     assert_equal(c.stage, "rcpt")
     assert_true(closing.session.is_closed())
-    assert_false(closing.sent().find("RSET") >= 0)
+    assert_false(closing.sent().find("RSET").or_else(-1) >= 0)
 
 
 def test_data_bytes_exact() raises:
@@ -509,12 +509,12 @@ def test_data_bytes_exact() raises:
     )
     assert_true(res.is_accepted())
     var sent = rig.sent()
-    var at = sent.find("DATA\r\n")
+    var at = sent.find("DATA\r\n").or_else(-1)
     assert_true(at >= 0)
     var body = String(sent[byte = at + 6 : sent.byte_length()])
     assert_equal(body, "..hello\r\nsecond\r\n...dot\r\nthird\r\n.\r\n")
     # SIZE counted the normalised message, not the input.
-    assert_true(sent.find("SIZE=30") >= 0, sent)
+    assert_true(sent.find("SIZE=30").or_else(-1) >= 0, sent)
 
 
 def test_size_and_eight_bit() raises:
@@ -551,7 +551,7 @@ def test_size_and_eight_bit() raises:
     except e:
         m2 = String(e)
     assert_true(m2.startswith("SmtpEnvelope"), m2)
-    assert_true(m2.find("8BITMIME") >= 0, m2)
+    assert_true(m2.find("8BITMIME").or_else(-1) >= 0, m2)
     assert_equal(no8.sent(), "EHLO client.test\r\n")
 
     var with8 = _ready(String("250 ok\r\n250 ok\r\n354 go\r\n250 queued\r\n"))
@@ -561,7 +561,7 @@ def test_size_and_eight_bit() raises:
     )
     assert_true(ok8.is_accepted())
     assert_true(
-        with8.sent().find("MAIL FROM:<a@sender.test> SIZE=7 BODY=8BITMIME\r\n") >= 0,
+        with8.sent().find("MAIL FROM:<a@sender.test> SIZE=7 BODY=8BITMIME\r\n").or_else(-1) >= 0,
         with8.sent(),
     )
 
@@ -578,7 +578,7 @@ def test_size_and_eight_bit() raises:
     except e:
         m3 = String(e)
     assert_true(m3.startswith("SmtpEnvelope"), m3)
-    assert_true(m3.find("SMTPUTF8") >= 0, m3)
+    assert_true(m3.find("SMTPUTF8").or_else(-1) >= 0, m3)
 
     var withu = _open(
         String(_G)
@@ -592,8 +592,8 @@ def test_size_and_eight_bit() raises:
         String("a@sender.test"), _rcpts(utf8_rcpt), Span(_b(_MSG))
     )
     assert_true(ru.is_accepted())
-    assert_true(withu.sent().find("MAIL FROM:<a@sender.test> SMTPUTF8\r\n") >= 0, withu.sent())
-    assert_true(withu.sent().find("RCPT TO:<" + utf8_rcpt + ">\r\n") >= 0, withu.sent())
+    assert_true(withu.sent().find("MAIL FROM:<a@sender.test> SMTPUTF8\r\n").or_else(-1) >= 0, withu.sent())
+    assert_true(withu.sent().find("RCPT TO:<" + utf8_rcpt + ">\r\n").or_else(-1) >= 0, withu.sent())
 
 
 def test_rset_between_messages_and_quit() raises:
@@ -619,12 +619,12 @@ def test_rset_between_messages_and_quit() raises:
     assert_true(rig.session.is_closed())
     var sent = rig.sent()
     assert_true(
-        sent.find("\r\n.\r\nRSET\r\nMAIL FROM:") >= 0,
+        sent.find("\r\n.\r\nRSET\r\nMAIL FROM:").or_else(-1) >= 0,
         "no RSET between the messages: " + sent,
     )
-    var first_rset = sent.find("RSET\r\n")
+    var first_rset = sent.find("RSET\r\n").or_else(-1)
     assert_true(first_rset >= 0)
-    assert_true(sent.find("RSET\r\n", first_rset + 1) < 0, sent)
+    assert_true(sent.find("RSET\r\n", first_rset + 1).or_else(-1) < 0, sent)
     assert_true(sent.endswith("\r\n.\r\nQUIT\r\n"), sent)
 
 
@@ -643,7 +643,7 @@ def test_reply_caps() raises:
     except e:
         m1 = String(e)
     assert_true(m1.startswith("SmtpProtocol"), m1)
-    assert_true(m1.find("longer than 64") >= 0, m1)
+    assert_true(m1.find("longer than 64").or_else(-1) >= 0, m1)
     assert_true(framed.session.is_closed())
 
     var unframed = _open_with(
@@ -655,7 +655,7 @@ def test_reply_caps() raises:
     except e:
         m2 = String(e)
     assert_true(m2.startswith("SmtpProtocol"), m2)
-    assert_true(m2.find("longer than 64") >= 0, m2)
+    assert_true(m2.find("longer than 64").or_else(-1) >= 0, m2)
 
     # The whole line arrives in one read: the cap still holds.
     var slurped = _open_with(
@@ -679,7 +679,7 @@ def test_reply_caps() raises:
     except e:
         m4 = String(e)
     assert_true(m4.startswith("SmtpProtocol"), m4)
-    assert_true(m4.find("size caps") >= 0, m4)
+    assert_true(m4.find("size caps").or_else(-1) >= 0, m4)
     assert_false(error_is_retryable(m4))
 
 
@@ -821,7 +821,7 @@ def test_server_close_and_injection() raises:
     except e:
         m3 = String(e)
     assert_true(m3.startswith("SmtpSecurity"), m3)
-    assert_true(m3.find("descriptor") >= 0, m3)
+    assert_true(m3.find("descriptor").or_else(-1) >= 0, m3)
 
 
 def test_huge_budgets_do_not_wrap() raises:
@@ -878,7 +878,7 @@ def test_unsolicited_bytes_before_a_command() raises:
     except e:
         m = String(e)
     assert_true(m.startswith("SmtpProtocol"), m)
-    assert_true(m.find("unsolicited") >= 0, m)
+    assert_true(m.find("unsolicited").or_else(-1) >= 0, m)
     assert_true(rig.session.is_closed())
     assert_equal(rig.sent(), "EHLO client.test\r\n")
 
@@ -895,7 +895,7 @@ def test_upgrade_refusals_close_the_session() raises:
     except e:
         m1 = String(e)
     assert_true(m1.startswith("SmtpSecurity"), m1)
-    assert_true(m1.find("server name") >= 0, m1)
+    assert_true(m1.find("server name").or_else(-1) >= 0, m1)
     assert_true(noname.session.is_closed())
 
     var nofd = _open(String("220 go ahead\r\n"))
@@ -907,7 +907,7 @@ def test_upgrade_refusals_close_the_session() raises:
         )
     except e:
         m2 = String(e)
-    assert_true(m2.find("descriptor") >= 0, m2)
+    assert_true(m2.find("descriptor").or_else(-1) >= 0, m2)
     assert_true(nofd.session.is_closed())
 
 

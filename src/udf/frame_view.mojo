@@ -32,7 +32,7 @@
 # new lifetime machinery.
 #
 # # Encapsulation invariants
-#   - NO UnsafePointer in any signature; NO wildcard origins; NO
+#   - NO Pointer in any signature; NO wildcard origins; NO
 #     unsafe_from_address; NO take_pointee; NO ArcPointer. The canonical
 #     `BatchView` shape: a `Pointer[RecordBatch, origin]` field with a CONCRETE
 #     origin parameter, re-deriving the typed cell read per call. The view's
@@ -60,7 +60,7 @@ struct FrameView[origin: Origin[mut=False]](Copyable, Movable):
 
     Fields:
         _batch: borrowed sorted partition buffer (concrete origin — no
-            wildcard, no UnsafePointer).
+            wildcard, no Pointer).
         _cols : resolved UDF-input-position -> batch-column-index map (POD,
             slab-safe — no heap-owning element).
         _lo   : inclusive lower bound (absolute row index into `_batch`).

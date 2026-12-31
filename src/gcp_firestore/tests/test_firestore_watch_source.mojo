@@ -249,7 +249,7 @@ def test_reset_discards_unemitted_buffer() raises:
     for i in range(len(e3)):
         if e3[i].kind == LE_DOCUMENT_CHANGE:
             var nm = e3[i].document.name
-            if nm.find(String("stale")) >= 0:
+            if nm.find(String("stale")).or_else(-1) >= 0:
                 saw_stale = True
     assert_false(saw_stale, "discarded stale docs do NOT resurface")
     print("    OK")
@@ -277,7 +277,7 @@ def test_reset_then_watermark_in_same_feed() raises:
     for i in range(len(e2)):
         if (
             e2[i].kind == LE_DOCUMENT_CHANGE
-            and e2[i].document.name.find(String("stale")) >= 0
+            and e2[i].document.name.find(String("stale")).or_else(-1) >= 0
         ):
             saw_stale = True
     assert_false(saw_stale, "the pre-RESET stale doc is discarded, not emitted")

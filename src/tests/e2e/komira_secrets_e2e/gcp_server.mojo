@@ -32,7 +32,9 @@
 from std.pathlib import Path
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import GcpTokenSource
 from gcp_secretmanager.service import SecretManagerServiceClient
 from http_client.client import HttpClient
@@ -128,7 +130,7 @@ struct NoTokenSource(GcpTokenSource, Movable, Deinitable):
     def __init__(out self):
         pass
 
-    def access_token(mut self) raises -> String:
+    def access_token[R: Runtime](mut self, mut reactor: Reactor[R.Sink]) raises -> String:
         return String("")
 
 

@@ -500,7 +500,7 @@ def test_seal_step_missing_producer_raises() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find(String("torn")) >= 0 or msg.find(String("subset")) >= 0,
+        assert_true(msg.find(String("torn")).or_else(-1) >= 0 or msg.find(String("subset")).or_else(-1) >= 0,
                     "raise message names the torn/subset condition")
     # reverts if seal_step's committed==expected set check is weakened to a count
     # (a count of 3 != 4 still raises, but the SET check is what catches a

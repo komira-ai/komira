@@ -59,7 +59,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 
 # The starting capacity of a group table (4,096 entries). At 12 B/slot (Int64
@@ -139,14 +140,14 @@ def cd_group_ht_initial_cap(groups_bound: Int, num_workers: Int) -> Int:
 
 def _init_cd_group_ht_slots() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: total group-table SLOTS allocated, once per process."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
 
 def _init_cd_group_ht_resizes() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: total group-table DOUBLINGS, once per process."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 

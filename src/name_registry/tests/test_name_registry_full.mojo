@@ -51,7 +51,7 @@ struct _RegisterInWindow[other: StringLiteral](_ClaimWindow):
 def _expected_name(i: Int) -> String:
     var digits = String(i)
     while digits.byte_length() < 3:
-        digits = "0" + digits
+        digits = "0" + digits.copy()
     return "n" + digits
 
 

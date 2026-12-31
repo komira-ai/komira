@@ -15,7 +15,7 @@
 # Connect unary uses bare body (no envelope). Streaming is handled in
 # stream.mojo; this file owns ONLY unary.
 #
-# Encapsulation: NO UnsafePointer in any public sig. Inputs are
+# Encapsulation: NO Pointer in any public sig. Inputs are
 # `Span[UInt8, _]` (origin-inferred) and `List[UInt8]` (owned).
 # =============================================================================
 

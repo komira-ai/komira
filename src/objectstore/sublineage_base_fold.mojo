@@ -73,7 +73,7 @@
 #
 # -----------------------------------------------------------------------------
 # Encapsulation / heap-reuse.
-#   * ZERO UnsafePointer in any signature; everything is value / List[UInt8] /
+#   * ZERO Pointer in any signature; everything is value / List[UInt8] /
 #     POD. ZERO wildcard origins. ZERO unsafe_from_address.
 #   * The fold's in-memory tables are plain `List[...]` value structs — NOT
 # byte-slab elements, so heap-reuse is N/A (no Movable struct with a heap-owning

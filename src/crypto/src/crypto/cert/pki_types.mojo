@@ -34,9 +34,7 @@ comptime PKI_LIBRARY: StaticString = "LibraryFailure"
 """aws-lc failed in a step that no input makes fail (an allocation, say)."""
 
 
-def pki_error(
-    kind: StaticString, function: StaticString, what: StaticString
-) -> Error:
+def pki_error(kind: StaticString, function: StaticString, what: String) -> Error:
     """The refusal `<kind>: <function>: <what>`."""
     return Error(String(kind) + ": " + String(function) + ": " + String(what))
 
@@ -91,9 +89,12 @@ struct CertificateTemplate(Copyable, Movable):
       included; `not_before` is at most `not_after`. aws-lc writes a year
       before 2050 as UTCTime and a later one as GeneralizedTime.
     - `common_name`: the subject, one commonName as a UTF8String.
-    - `uri_names`, `dns_names`: the subjectAltName extension (non-critical),
-      the URIs first, then the DNS names, each in list order; both empty
-      means no such extension. Each name is ASCII (an IA5String).
+    - `uri_names`, `dns_names`, `ip_addresses`: the subjectAltName
+      extension (non-critical), the URIs first, then the DNS names, then the
+      IP addresses, each in list order; all three empty means no such
+      extension. Each URI and DNS name is ASCII (an IA5String). Each IP
+      address is in network byte order, 4 bytes (IPv4) or 16 bytes (IPv6),
+      written as an iPAddress (RFC 5280 section 4.2.1.6).
     - `is_ca`, `path_len`: the basicConstraints extension, always written and
       marked critical; `path_len` is for a CA only and is at least 0.
     - `key_usage`: the keyUsage extension (see `KeyUsage`).
@@ -110,6 +111,7 @@ struct CertificateTemplate(Copyable, Movable):
     var common_name: String
     var uri_names: List[String]
     var dns_names: List[String]
+    var ip_addresses: List[List[UInt8]]
     var is_ca: Bool
     var path_len: Optional[Int]
     var key_usage: KeyUsage
@@ -131,6 +133,7 @@ struct CertificateTemplate(Copyable, Movable):
         self.common_name = common_name^
         self.uri_names = List[String]()
         self.dns_names = List[String]()
+        self.ip_addresses = List[List[UInt8]]()
         self.is_ca = False
         self.path_len = None
         self.key_usage = KeyUsage(False, False, False)

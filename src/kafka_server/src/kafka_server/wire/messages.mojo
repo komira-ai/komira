@@ -37,7 +37,7 @@
 #   * Produce / Fetch / ListOffsets: advertised minimally in the base version
 #     set; their message codecs are in produce_fetch.mojo.
 #
-# Encapsulation: ZERO UnsafePointer in any public signature. Inputs are
+# Encapsulation: ZERO Pointer in any public signature. Inputs are
 # `Span[UInt8, _]` (decode) / owned `List[UInt8]` (encode). All structs are
 # stack values with POD / owned fields — none stored in a byte-slab (no
 # pointer field).

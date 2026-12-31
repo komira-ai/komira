@@ -187,7 +187,7 @@ def _opening(line: String, mut fence: Fence) -> Bool:
     if run < 3:
         return False
     var info = strip(String(line[byte = i + run : len(b)]))
-    if b[i] == _BACKTICK and info.find("`") >= 0:
+    if b[i] == _BACKTICK and info.find("`").or_else(-1) >= 0:
         return False
     fence.indent = i
     fence.char = b[i]
@@ -237,8 +237,8 @@ def block_lines(lines: List[String], first: Int, mut fences: List[Fence]) -> Lis
             i = j + 1
         elif strip(lines[i]).startswith("<!--"):
             var j = i
-            var from_ = lines[i].find("<!--") + 4
-            while j < len(lines) and lines[j].find("-->", from_ if j == i else 0) < 0:
+            var from_ = lines[i].find("<!--").or_else(-1) + 4
+            while j < len(lines) and lines[j].find("-->", from_ if j == i else 0).or_else(-1) < 0:
                 j += 1
             i = j + 1
         else:

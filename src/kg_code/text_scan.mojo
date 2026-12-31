@@ -53,10 +53,10 @@ def _dotted_name_end(b: Span[UInt8, _], var i: Int) -> Int:
 def _triple_quotes(line: String) -> Int:
     """How many `\"\"\"` the line holds."""
     var n = 0
-    var at = line.find('"""')
+    var at = line.find('"""').or_else(-1)
     while at >= 0:
         n += 1
-        at = line.find('"""', at + 3)
+        at = line.find('"""', at + 3).or_else(-1)
     return n
 
 
@@ -86,15 +86,15 @@ def imported_modules(text: String) -> List[String]:
             continue
         var b = line.as_bytes()
         var i = _skip_spaces(b, 0)
-        if line.find("from ", i) == i:
+        if line.find("from ", i).or_else(-1) == i:
             var s = _skip_spaces(b, i + 5)
             var e = _dotted_name_end(b, s)
             # No name (e == s): `after` is `e` (`s` is past the spaces
             # already), so the line is not taken.
             var after = _skip_spaces(b, e)
-            if after > e and line.find("import", after) == after:
+            if after > e and line.find("import", after).or_else(-1) == after:
                 out.append(String(line[byte=s:e]))
-        elif line.find("import ", i) == i:
+        elif line.find("import ", i).or_else(-1) == i:
             var s = _skip_spaces(b, i + 7)
             while True:
                 var e = _dotted_name_end(b, s)
@@ -102,7 +102,7 @@ def imported_modules(text: String) -> List[String]:
                     break
                 out.append(String(line[byte=s:e]))
                 var j = _skip_spaces(b, e)
-                if line.find("as ", j) == j:
+                if line.find("as ", j).or_else(-1) == j:
                     j = _skip_spaces(b, j + 3)
                     while j < len(b) and _is_ident_byte(b[j]):
                         j += 1
@@ -122,7 +122,7 @@ def _header_matches(line: String, indent: Int, keyword: String, name: String) ->
         if i >= len(b) or b[i] != UInt8(ord(" ")):
             return False
     var head = keyword + " " + name
-    if line.find(head, indent) != indent:
+    if line.find(head, indent).or_else(-1) != indent:
         return False
     var end = indent + head.byte_length()
     if end == len(b):

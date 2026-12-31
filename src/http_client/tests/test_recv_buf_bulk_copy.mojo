@@ -37,7 +37,7 @@
 # are the regression guard: they GUARANTEE that future refactors of the
 # bulk-extend path cannot silently regress on byte-identity.
 #
-# Encapsulation hard-bans honored: ZERO UnsafePointer in test code,
+# Encapsulation hard-bans honored: ZERO Pointer in test code,
 # ZERO wildcard origins, ZERO unsafe_from_address, ZERO take_pointee.
 # =============================================================================
 

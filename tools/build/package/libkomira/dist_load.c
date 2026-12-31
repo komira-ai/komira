@@ -38,11 +38,12 @@
 #define MAX_HOST_LIBS 8
 
 /* The Mojo runtime libraries: libkomira needs the first, which needs the
- * other two. */
+ * next two, and all three need the last. */
 static const char *const RUNTIME[] = {
     "libKGENCompilerRTShared.so",
     "libAsyncRTRuntimeGlobals.so",
     "libMSupportGlobals.so",
+    "libLLVMSupport.so",
 };
 
 static char failure[4096];

@@ -31,12 +31,13 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 
 def _init_route_slot() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn (non-raising): one counter per process, set to 0."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: module-private init. `Atomic` is not movable by value, so its
     # scalar is written in place before `OwnedPointer` takes ownership; the raw
     # pointer never leaves this function.

@@ -321,7 +321,7 @@ def test_frame_err() raises:
     assert_true(frame.drain_complete(), "a truncated DataRow is terminal")
     assert_true(frame.is_error(), "a truncated DataRow lands ERR")
     var err = frame.err_text()
-    assert_true(err.find("DataRow truncated") >= 0, err)
+    assert_true(err.find("DataRow truncated").or_else(-1) >= 0, err)
     assert_equal(frame.row_count(), 0, "no short row was accumulated")
 
     var cut_desc = List[UInt8]()
@@ -332,7 +332,7 @@ def test_frame_err() raises:
     assert_true(f2.drain_complete(), "a truncated RowDescription is terminal")
     assert_true(f2.is_error(), "a truncated RowDescription lands ERR")
     var err2 = f2.err_text()
-    assert_true(err2.find("RowDescription truncated") >= 0, err2)
+    assert_true(err2.find("RowDescription truncated").or_else(-1) >= 0, err2)
     print("  [5] PgReadFrame: truncated DataRow / RowDescription land ERR OK")
 
 

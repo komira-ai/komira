@@ -46,7 +46,7 @@
 #
 # Encapsulation discipline:
 #   - All public function signatures take `Span[UInt8, _]` / value types;
-#     no `UnsafePointer` in the surface.
+#     no `Pointer` in the surface.
 #   - Internal byte indexing uses Span subscripting (Mojo lowers without
 #     bounds-check overhead in -O3).
 #
@@ -57,7 +57,7 @@
 # =============================================================================
 
 from std.collections import Optional
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import num_physical_cores, size_of
 
 
@@ -1685,7 +1685,7 @@ struct _JsonlMatInputWithIdx[byte_o: Origin[mut=False]](Deinitable):
     # exposed publicly. All other fields are owned by the bundle.
     """
 
-    var bytes_ptr: UnsafePointer[UInt8, Self.byte_o]
+    var bytes_ptr: Pointer[UInt8, Self.byte_o]
     var bytes_len: Int
     var schema: Schema
     var partitions: JsonlPartitions
@@ -1703,7 +1703,7 @@ struct _JsonlMatInputBuildIdx[byte_o: Origin[mut=False]](
     # for the synchronous dispatch; never exposed publicly.
     """
 
-    var bytes_ptr: UnsafePointer[UInt8, Self.byte_o]
+    var bytes_ptr: Pointer[UInt8, Self.byte_o]
     var bytes_len: Int
     var schema: Schema
     var los: List[Int]
@@ -1730,7 +1730,7 @@ struct _JsonlMatWithIdxWork[byte_o: Origin[mut=False]](ChunkWork):
         # SAFETY: the helper binds In=_JsonlMatInputWithIdx[byte_o],
         # O=RecordBatch at the parallel_fork_join[...] call site; the
         # bitcasts resolve to those concrete types. Internal to this module.
-        var ip = UnsafePointer(to=input).bitcast[
+        var ip = Pointer(to=input).unsafe_bitcast[
             _JsonlMatInputWithIdx[Self.byte_o]
         ]()
         var lo = ip[].partitions.los[chunk_id]
@@ -1742,7 +1742,7 @@ struct _JsonlMatWithIdxWork[byte_o: Origin[mut=False]](ChunkWork):
         var batch = _materialize_checked(
             slice, ip[].schema.copy(), idx, before, 0
         )
-        var op = UnsafePointer(to=out_slot).bitcast[Optional[RecordBatch]]()
+        var op = Pointer(to=out_slot).unsafe_bitcast[Optional[RecordBatch]]()
         op[] = Optional[RecordBatch](batch^)
 
 
@@ -1766,7 +1766,7 @@ struct _JsonlMatBuildIdxWork[byte_o: Origin[mut=False]](ChunkWork):
         # SAFETY: the helper binds In=_JsonlMatInputBuildIdx[byte_o],
         # O=RecordBatch at the parallel_fork_join[...] call site; the
         # bitcasts resolve to those concrete types. Internal to this module.
-        var ip = UnsafePointer(to=input).bitcast[
+        var ip = Pointer(to=input).unsafe_bitcast[
             _JsonlMatInputBuildIdx[Self.byte_o]
         ]()
         var lo = ip[].los[chunk_id]
@@ -1778,7 +1778,7 @@ struct _JsonlMatBuildIdxWork[byte_o: Origin[mut=False]](ChunkWork):
         var batch = _materialize_checked(
             slice, ip[].schema.copy(), idx, before, 0
         )
-        var op = UnsafePointer(to=out_slot).bitcast[Optional[RecordBatch]]()
+        var op = Pointer(to=out_slot).unsafe_bitcast[Optional[RecordBatch]]()
         op[] = Optional[RecordBatch](batch^)
 
 

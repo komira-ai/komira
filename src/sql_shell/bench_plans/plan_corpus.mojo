@@ -135,7 +135,7 @@ def sort_names(mut names: List[String]):
 
 
 def _dir_of(path: String) -> String:
-    var slash = path.rfind("/")
+    var slash = path.rfind("/").or_else(-1)
     return String(path[byte=0:slash])
 
 

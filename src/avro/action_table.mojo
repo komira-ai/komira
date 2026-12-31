@@ -22,7 +22,7 @@
 #     via `match action.kind` (Mojo if/elif on the Int8 tag) into the
 #     direct-to-Arrow column builders. NO intermediate `Value` enum.
 #
-# Encapsulation: no UnsafePointer crosses any module boundary. Column builders
+# Encapsulation: no Pointer crosses any module boundary. Column builders
 # accumulate into owned List storage; the interpreter consumes a borrowed
 # block-payload Span via the AvroByteReader cursor.
 # =============================================================================

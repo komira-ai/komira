@@ -207,7 +207,7 @@ def test_h2spec_suite_against_http_server() raises:
     var from_stdout = parse_summary(suite.stdout)
     print("h2spec summary: " + from_stdout.describe())
     for line in suite.stdout.split("\n"):
-        if String(line).find("Finished in ") >= 0:
+        if String(line).find("Finished in ").or_else(-1) >= 0:
             print("h2spec " + String(String(line).strip()))
     if from_report != from_stdout:
         raise Error(

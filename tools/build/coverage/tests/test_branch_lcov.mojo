@@ -36,7 +36,7 @@ def _refused(text: String, want: String) raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find(want) >= 0, msg + String(" lacks ") + want)
+        assert_true(msg.find(want).or_else(-1) >= 0, msg + String(" lacks ") + want)
     assert_true(raised, String("accepted: ") + text)
 
 
@@ -198,7 +198,7 @@ def _raises(reports: List[Input], want: String) raises:
         _ = _gate(reports, String("line\n"))
     except e:
         raised = True
-        assert_true(String(e).find(want) >= 0, String(e) + String(" lacks ") + want)
+        assert_true(String(e).find(want).or_else(-1) >= 0, String(e) + String(" lacks ") + want)
     assert_true(raised, String("accepted, wanted: ") + want)
 
 
@@ -229,7 +229,7 @@ def test_branch_numbers_replace_branch_not_measured() raises:
     # Its message names both sources: kcov's (none) and the branch records
     # a gate reads only for a library of COVERAGE_BRANCH_GATE.
     var msg = _message(n, String("BranchNotMeasured"))
-    assert_true(msg.find("kcov's Cobertura holds none") >= 0 and msg.find("COVERAGE_BRANCH_GATE") >= 0, msg)
+    assert_true(msg.find("kcov's Cobertura holds none").or_else(-1) >= 0 and msg.find("COVERAGE_BRANCH_GATE").or_else(-1) >= 0, msg)
     var half = List[String]()
     half.append(_rec(String("BRDA:2,9:br:0/1,0,4\nBRDA:2,9:br:0/1,1,-\n")) + String(B_NONE))
     var h = _gate(_inputs(String(COB_FULL), half), String("line\n"))

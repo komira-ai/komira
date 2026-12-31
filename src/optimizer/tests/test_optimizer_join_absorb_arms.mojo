@@ -181,10 +181,10 @@ def test_all_four_slots_are_substituted_and_preserved() raises:
     assert_true(Bool(ae.child1), "slot 1 kept")
     assert_true(Bool(ae.child2), "slot 2 kept")
     assert_true(Bool(ae.child3), "slot 3 kept")
-    assert_true(_render(ae.child.value()).find("BinaryOp(MUL") >= 0)
-    assert_true(_render(ae.child1.value()).find("BinaryOp(MUL") >= 0)
-    assert_true(_render(ae.child2.value()).find("BinaryOp(MUL") >= 0)
-    assert_true(_render(ae.child3.value()).find("BinaryOp(MUL") >= 0)
+    assert_true(_render(ae.child.value()).find("BinaryOp(MUL").or_else(-1) >= 0)
+    assert_true(_render(ae.child1.value()).find("BinaryOp(MUL").or_else(-1) >= 0)
+    assert_true(_render(ae.child2.value()).find("BinaryOp(MUL").or_else(-1) >= 0)
+    assert_true(_render(ae.child3.value()).find("BinaryOp(MUL").or_else(-1) >= 0)
     assert_equal(ae.alias_name.value(), "c")
 
 
@@ -195,7 +195,7 @@ def test_group_keys_are_substituted_and_the_schema_kept() raises:
     k.append(Expr.col_ref("x"))
     var out = absorb_expression_into_aggregate(_agg(k^, _sum_x()))
     assert_true(_absorbed(out))
-    assert_true(_render(out._aggregate.value()[].group_by[0]).find("BinaryOp(MUL") >= 0)
+    assert_true(_render(out._aggregate.value()[].group_by[0]).find("BinaryOp(MUL").or_else(-1) >= 0)
     assert_equal(out.output_schema.num_columns(), 2)
     assert_equal(out.output_schema.field_name(1), "sx")
 

@@ -10,7 +10,7 @@
 #   3. A gRPC-status integer (gRPC HTTP/2 trailer encoding)
 #
 # This module is the single source of truth for that mapping. It's pure
-# data + comptime-friendly accessors; no UnsafePointer, no allocations beyond
+# data + comptime-friendly accessors; no Pointer, no allocations beyond
 # the String return values.
 #
 # All 17 codes are included — UNKNOWN is the catch-all when a handler raises

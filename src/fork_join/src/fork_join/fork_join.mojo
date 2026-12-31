@@ -32,7 +32,7 @@
 #     and `fork_join` raises "started k of n".
 # =============================================================================
 
-from std.memory import Pointer, UnsafePointer
+from std.memory import Pointer
 
 from ._pthread import (
     FFI_ORIGIN,
@@ -74,7 +74,7 @@ def _entry[B: ForkJoinBody, o: Origin](arg: FfiHandle) -> FfiHandle:
     # every started thread is joined. Slots are distinct per thread, so no two
     # threads write the same slot.
     """
-    var slot = arg.bitcast[_Slot[B, o]]().unsafe_mut_cast[True]()
+    var slot = arg.unsafe_bitcast[_Slot[B, o]]().unsafe_mut_cast[True]()
     try:
         slot[].body[].run(slot[].tid)
     except e:
@@ -109,8 +109,8 @@ def fork_join[
         # SAFETY: `slots` has its final capacity, so this address is stable
         # until `slots` is dropped, which happens after the join loop below.
         var arg = (
-            UnsafePointer(to=slots[i])
-            .bitcast[NoneType]()
+            Pointer(to=slots[i])
+            .unsafe_bitcast[NoneType]()
             .unsafe_mut_cast[False]()
             .unsafe_origin_cast[FFI_ORIGIN]()
         )

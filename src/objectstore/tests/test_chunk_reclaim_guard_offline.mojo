@@ -239,7 +239,7 @@ def test_reap_refuses_at_and_above_log_start() raises:
         m.reap(Int64(0))
     except e:
         raised0 = True
-        assert_true(String(e).find("at or above log_start_seq") >= 0, String(e))
+        assert_true(String(e).find("at or above log_start_seq").or_else(-1) >= 0, String(e))
     assert_true(raised0, "reap of chunk 0 under an absent log start refused")
     assert_true(_chunk_present(inner, p, Int64(0)), "chunk 0 kept")
 
@@ -254,7 +254,7 @@ def test_reap_refuses_at_and_above_log_start() raises:
     except e:
         raised1 = True
         var msg = String(e)
-        assert_true(msg.find("chunk 1 is at or above log_start_seq 1") >= 0, msg)
+        assert_true(msg.find("chunk 1 is at or above log_start_seq 1").or_else(-1) >= 0, msg)
         assert_false(is_not_found(msg), "refusal never reads as absence")
         assert_false(is_precondition(msg), "refusal never reads as a lost race")
     assert_true(raised1, "reap of the chunk AT log_start_seq is refused")
@@ -299,7 +299,7 @@ def test_reap_fails_closed_on_log_start_read_error() raises:
         m.reap(Int64(0))
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "an unreadable log start fails the reap")
     assert_true(_chunk_present(inner, p, Int64(0)), "nothing deleted")
     assert_true(_tomb_present(inner, p, Int64(0)), "marker kept")
@@ -345,7 +345,7 @@ def test_rewrite_does_not_recreate_reaped_chunk() raises:
         raised = True
         var msg = String(e)
         assert_true(is_not_found(msg), "a reaped target reads as absent: " + msg)
-        assert_true(msg.find("was not recreated") >= 0, msg)
+        assert_true(msg.find("was not recreated").or_else(-1) >= 0, msg)
     assert_true(raised, "the rewrite of a reaped chunk raises")
     assert_false(
         _chunk_present(inner, p, Int64(1)), "the reaped chunk key stays gone"
@@ -387,7 +387,7 @@ def test_rewrite_does_not_recreate_reaped_chunk() raises:
     except e:
         raised4 = True
         var msg = String(e)
-        assert_true(msg.find("injected fault") >= 0, msg)
+        assert_true(msg.find("injected fault").or_else(-1) >= 0, msg)
         assert_false(is_not_found(msg), "a transport error is not absence")
     assert_true(raised4, "the failed PUT is reported")
     _disarm(inner, _FAIL_PUT, chunk_key(p, Int64(2)).raw())
@@ -494,7 +494,7 @@ def test_base_fold_failed_advance_keeps_index() raises:
         _ = f.compact(Int64(4))
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "a failed advance raises")
     _assert_index_intact(f, inner, "failed advance")
     for s in range(6):
@@ -538,7 +538,7 @@ def test_base_fold_failed_reap_keeps_index() raises:
         _ = f.compact(Int64(4))
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "a failed reap raises")
     _assert_index_follows_floor(f, "failed reap")
     assert_true(_chunk_present(inner, _base_prefix(), Int64(0)), "chunk 0 kept")
@@ -588,7 +588,7 @@ def test_base_fold_restart_after_advance_reclaims() raises:
         _ = f.compact(Int64(4))
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "the reap after the advance fails")
     _disarm(inner, _FAIL_DELETE, ck)
     f.reload_from_base()
@@ -615,7 +615,7 @@ def test_base_fold_restart_after_failed_tombstone_reclaims() raises:
         _ = f.compact(Int64(4))
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "the tombstone write for chunk 2 fails")
     _disarm(inner, _FAIL_PUT, tk)
     f.reload_from_base()
@@ -637,7 +637,7 @@ def test_base_fold_failed_tombstone_keeps_index() raises:
         _ = f.compact(Int64(4))
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "a failed tombstone write raises")
     _assert_index_intact(f, inner, "failed tombstone")
     _disarm(inner, _FAIL_PUT, tk)
@@ -671,7 +671,7 @@ def test_advance_log_start_refuses_to_move_backwards() raises:
         except e:
             raised = True
             var msg = String(e)
-            assert_true(msg.find("backwards") >= 0, msg)
+            assert_true(msg.find("backwards").or_else(-1) >= 0, msg)
             assert_true(is_precondition(msg), "reads as a lost race: " + msg)
         assert_true(raised, "a backwards advance is refused")
         var cur = m.read_log_start()
@@ -736,7 +736,7 @@ def test_source_retire_raises_on_a_live_chunk_read_error() raises:
         f._retire_folded_source(String("a0"), Int64(3))
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "the read error is raised")
     _disarm(inner, _FAIL_GET, ck)
     var s = _manifest(inner, sp)
@@ -765,7 +765,7 @@ def test_reload_raises_on_a_live_base_chunk_read_error() raises:
         f.reload_from_base()
     except e:
         raised0 = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised0, "a failed tail recovery is raised")
     _disarm(inner, _FAIL_GET, ck)
     # The tail recovery reads block 2; the walk's read of it then fails.
@@ -775,7 +775,7 @@ def test_reload_raises_on_a_live_base_chunk_read_error() raises:
         f.reload_from_base()
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "the walk's read error is raised")
     _disarm(inner, _FAIL_GET, ck)
     f.reload_from_base()

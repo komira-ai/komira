@@ -34,7 +34,7 @@
 # one step (`mask.select(values, init).reduce_add()`).
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any method signature.
+#   - NO `Pointer` in any method signature.
 #   - NO wildcard origins — `bo: Origin[mut=False]` threads the per-batch
 #     lifetime witness.
 #   - `StateTy` bound is `Movable & Copyable & Deinitable` — the

@@ -41,7 +41,7 @@
 #          (binding survives source reaping), SINGLE-WRITER (_base CAS +
 #          base==dense + contiguity + CRC) — each pinned.
 #
-# Encapsulation / heap-reuse: ZERO UnsafePointer / wildcard origin / unsafe_from_address.
+# Encapsulation / heap-reuse: ZERO Pointer / wildcard origin / unsafe_from_address.
 # All state is value / List / POD. No byte-slab element introduced.
 # =============================================================================
 

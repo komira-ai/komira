@@ -59,7 +59,7 @@
 # ⚠ NO PARQUET FILE IS WRITTEN OR READ HERE. Every page below is hand-built
 #   bytes.
 #
-# Hard-rule audit: no UnsafePointer in any signature (the raw pointer stays
+# Hard-rule audit: no Pointer in any signature (the raw pointer stays
 # inside `_buf_from`); no wildcard origins; no address made from an integer.
 # =============================================================================
 

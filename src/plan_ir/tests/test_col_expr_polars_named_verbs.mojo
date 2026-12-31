@@ -200,7 +200,7 @@ def test_name_of_a_computed_expression_refuses_by_name() raises:
         _ = (col("v") * 2).name().suffix("_x")
     except e:
         raised = True
-        assert_true(String(e).find("name().suffix()") >= 0, String(e))
+        assert_true(String(e).find("name().suffix()").or_else(-1) >= 0, String(e))
     assert_true(raised, "a computed receiver has no current name here")
 
 
@@ -227,7 +227,7 @@ def test_sum_horizontal_of_nothing_raises() raises:
         _ = sum_horizontal()
     except e:
         raised = True
-        assert_true(String(e).find("sum_horizontal") >= 0, String(e))
+        assert_true(String(e).find("sum_horizontal").or_else(-1) >= 0, String(e))
     assert_true(raised)
 
 

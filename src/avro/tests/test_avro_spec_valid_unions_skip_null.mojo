@@ -131,9 +131,9 @@ def test_writer_union_branch_without_match_raises_on_read() raises:
     _enc_str("hi", p)
     var err = _resolve_error(_ocf(writer, 1, p), reader)
     assert_true(
-        err.find("AvroResolutionError.UNION_NO_MATCHING_BRANCH") >= 0, err
+        err.find("AvroResolutionError.UNION_NO_MATCHING_BRANCH").or_else(-1) >= 0, err
     )
-    assert_true(err.find("string") >= 0, err)
+    assert_true(err.find("string").or_else(-1) >= 0, err)
 
 
 # A three-branch writer union with null into a double reader: the int and long
@@ -164,7 +164,7 @@ def test_writer_union_tag_out_of_range_raises() raises:
     var p = List[UInt8]()
     _enc_long(2, p)
     var err = _resolve_error(_ocf(writer, 1, p), reader)
-    assert_true(err.find("AvroDecodeError.MALFORMED") >= 0, err)
+    assert_true(err.find("AvroDecodeError.MALFORMED").or_else(-1) >= 0, err)
 
 
 # -----------------------------------------------------------------------------
@@ -237,7 +237,7 @@ def test_reader_union_without_matching_branch_refused() raises:
         p.append(0)
     var err = _resolve_error(_ocf(writer, 1, p), reader)
     assert_true(
-        err.find("AvroResolutionError.UNION_NO_MATCHING_BRANCH") >= 0, err
+        err.find("AvroResolutionError.UNION_NO_MATCHING_BRANCH").or_else(-1) >= 0, err
     )
 
 

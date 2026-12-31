@@ -164,7 +164,7 @@ struct _Head(AuthHeadReader, Movable, Deinitable):
         return CasReadResult(absent=False, body=b^, etag=String("e"))
 
     def classify_read_error(self, msg: String) -> UInt8:
-        if msg.find("torn") >= 0:
+        if msg.find("torn").or_else(-1) >= 0:
             return READ_ERR_TORN
         return READ_ERR_FATAL
 
@@ -234,7 +234,7 @@ struct _RekeyHead(AuthHeadReader, Movable, Deinitable):
         self.inner.stage_blob_take()
 
     def classify_stage_blob_error(self, msg: String) -> UInt8:
-        if msg.find("rekey") >= 0:
+        if msg.find("rekey").or_else(-1) >= 0:
             return STAGE_BLOB_ERR_REKEY
         return STAGE_BLOB_ERR_FATAL
 
@@ -345,7 +345,7 @@ struct _Appender(BatchAppender, Movable, Deinitable):
         )
 
     def classify_append_error(self, msg: String) -> UInt8:
-        if msg.find("412") >= 0:
+        if msg.find("412").or_else(-1) >= 0:
             return APPEND_LOST_SLOT
         return APPEND_ERR
 

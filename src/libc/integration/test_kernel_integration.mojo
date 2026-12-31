@@ -90,7 +90,7 @@ def _read(path: String) raises -> String:
 def _line_after(text: String, label: String) raises -> List[UInt8]:
     """The bytes of the line of `text` that starts with `label`, after it."""
     var bytes = text.as_bytes()
-    var at = text.find(label)
+    var at = text.find(label).or_else(-1)
     if at < 0:
         raise Error("no line starts with " + label)
     var out = List[UInt8]()

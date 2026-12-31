@@ -56,7 +56,7 @@
 # to run before the caller's scan-statistics precompute as well (a smaller path
 # list means less statistics work).
 #
-# Mojo discipline: no UnsafePointer crosses a module boundary; the in-place
+# Mojo discipline: no Pointer crosses a module boundary; the in-place
 # rewrite mutates through `Optional[OwnedPointer[...]]` ref-mutation (the
 # same shape as `flatten_dependent_joins_inplace`).
 # =============================================================================

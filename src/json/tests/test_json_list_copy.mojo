@@ -176,11 +176,11 @@ def check_copy_constructor() raises:
 
 
 def main() raises:
-    comptime assert not JsonValue.__copy_ctor_is_trivial, (
+    comptime assert not JsonValue.__unsafe_is_trivially_copyable, (
         "JsonValue must have a non-trivial copy constructor: a trivial one"
         " lets List.copy() memcpy elements and share their heap buffers"
     )
-    comptime assert not JsonValue.__del__is_trivial, (
+    comptime assert not JsonValue.__unsafe_is_trivially_deinitable, (
         "JsonValue must have a non-trivial destructor: it owns heap buffers"
     )
     var failed = 0

@@ -44,7 +44,7 @@ def encode_dict_values_plain_numeric[dtype: DType](
         # of scalars; both alive for the copy.
         unsafe_memcpy(
             dest=out.unsafe_ptr(),
-            src=dict_values.unsafe_ptr().bitcast[UInt8](),
+            src=dict_values.unsafe_ptr().unsafe_bitcast[UInt8](),
             count=total,
         )
     return out^

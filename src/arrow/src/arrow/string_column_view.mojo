@@ -30,14 +30,14 @@
 #         (mirror; semantic-only distinction -- bytes are NOT validated as UTF-8)
 #
 # Encapsulation invariants:
-# - No `UnsafePointer` in any public method signature.
+# - No `Pointer` in any public method signature.
 # - All borrows are tracked via `Pointer[RecordBatch, origin]` with a concrete
 #   `origin: Origin[mut=False]` parameter.
 # - The wrapped `RecordBatch` lifetime is bound by `origin`; the views cannot
 #   outlive the borrowed RecordBatch.
 #
 # IMPLEMENTATION NOTE — origin coercion (Mojo 1.0.0b1, mirrors `ColView`):
-#   `RecordBatch.column_at(idx)` returns `ref [self._columns._bytes] Column`,
+#   `RecordBatch.column_at(idx)` returns `ref [type_of(Span(self._columns._bytes)).origin] Column`,
 #   a sub-origin of the parent batch's lifetime. Mojo 1.0.0b1 does NOT
 #   auto-coerce that sub-origin to the parent `origin` parameter, so we
 #   side-step the issue by having `StringColumnView` / `BinaryColumnView`

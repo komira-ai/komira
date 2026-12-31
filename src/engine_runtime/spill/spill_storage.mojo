@@ -32,7 +32,7 @@
 # # Encapsulation rule
 #
 # - Public trait surface uses `String`, `Int`, `SharedAlignedBuffer
-#   [HeapRegion]`, `ChunkId`. NO `UnsafePointer` at the trait boundary.
+#   [HeapRegion]`, `ChunkId`. NO `Pointer` at the trait boundary.
 # - NO wildcard origins. The trait does not declare any pointer fields.
 # - Conformers (`LocalDiskSpillStorage` etc.) confine FFI / pointer
 #   arithmetic to their own bodies, guarded by `# SAFETY:` comments.
@@ -159,7 +159,7 @@ trait SpillStorage(Movable, Deinitable):
 
     # Encapsulation
 
-    NO `UnsafePointer` on the public trait surface. Bytes flow as `SharedAlignedBuffer[HeapRegion]` (an Arc-wrapped
+    NO `Pointer` on the public trait surface. Bytes flow as `SharedAlignedBuffer[HeapRegion]` (an Arc-wrapped
     aligned buffer; the public API exposes `as_view() -> ByteView
     [origin]` for consumption). The conformer's internal FFI / pointer
     arithmetic is confined to its own body, guarded by `# SAFETY:`

@@ -106,7 +106,7 @@ struct _Provider(IoWork):
         var reactor = _reactor()
         var conn = self.listener.accept(reactor)
         var buf = List[UInt8](length=4096, fill=0)
-        while self.request.find("\r\n\r\n") < 0:
+        while self.request.find("\r\n\r\n").or_else(-1) < 0:
             var frame = conn.recv(reactor, Span(buf))
             if frame.byte_count == 0:
                 raise Error("provider: the client closed before its request")
@@ -149,7 +149,7 @@ def test_a_get_travels_over_the_socket() raises:
     scratch.leave("k31_provider.sock")
     var head = provider.request.lower()
     assert_true(head.startswith("get /v1/mounts http/1.1\r\n"), head)
-    assert_true(head.find("\r\nhost: provider.invalid\r\n") >= 0, head)
+    assert_true(head.find("\r\nhost: provider.invalid\r\n").or_else(-1) >= 0, head)
 
 
 def test_a_path_nobody_listens_on_is_refused_by_name() raises:
@@ -168,7 +168,7 @@ def test_a_path_nobody_listens_on_is_refused_by_name() raises:
     except e:
         message = String(e)
     scratch.leave("k31_nobody.sock")
-    assert_true(message.find("unix_connect('k31_nobody.sock'): ") >= 0, message)
+    assert_true(message.find("unix_connect('k31_nobody.sock'): ").or_else(-1) >= 0, message)
 
 
 def test_the_stream_reads_and_writes_as_the_client_expects() raises:

@@ -113,7 +113,7 @@ def test_cas_put_start_412_returns_err_not_raise() raises:
     )
     var em = prog.err_text()
     assert_true(
-        em.find("412") >= 0 or em.find("precondition") >= 0,
+        em.find("412").or_else(-1) >= 0 or em.find("precondition").or_else(-1) >= 0,
         "the ERR text carries the 412/precondition signal the driver's"
         " _is_lost_slot_412 classifier matches: " + em,
     )

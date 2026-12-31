@@ -15,7 +15,7 @@
 # A budget that read the count and stored it back in two steps would hand two
 # workers the same range, or lose a take; both show here.
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
@@ -57,7 +57,7 @@ struct _Draw(Segment):
         # SAFETY: the test passes a `_Draws` as the dispatch state, so the
         # bitcast restores the type it was built with. Each task writes only
         # the slots of its own worker id; the budget is atomic.
-        var sp = UnsafePointer(to=state).bitcast[_Draws]()
+        var sp = Pointer(to=state).unsafe_bitcast[_Draws]()
         var w = Int(task_id)
         for k in range(CALLS):
             var got = sp[].budget.take(w + 1)

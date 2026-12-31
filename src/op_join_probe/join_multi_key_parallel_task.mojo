@@ -25,7 +25,8 @@
 # =============================================================================
 
 from std.atomic import Atomic
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from async_api.worker_pool_traits import KeepAlive, Segment
 from containers.slab import Slab
@@ -128,7 +129,7 @@ struct MultiKeyParallelProbeState[
         self.worker_probe = worker_probe^
         self.builder = builder
         self.probe_keys = probe_keys
-        var raw = alloc[Atomic[Int64]](1)
+        var raw = unsafe_alloc[Atomic[Int64]](1)
         raw.unsafe_write(Atomic[Int64](Int64(0)))
         self.morsel_counter = OwnedPointer[Atomic[Int64]](
             unsafe_from_raw_pointer=raw
@@ -151,7 +152,7 @@ struct MultiKeyParallelProbeTask[
         # run_with_state[MultiKeyParallelProbeState[Self.probe_origin,
         # Self.builder_origin], ...]. The bitcast below recovers that
         # concrete State type.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             MultiKeyParallelProbeState[Self.probe_origin, Self.builder_origin]
         ]()
         var wid = Int(task_id)
@@ -172,16 +173,16 @@ struct MultiKeyParallelProbeTask[
         # dispatch); none leaves this task.
         comptime po = Self.probe_origin
         comptime bo = Self.builder_origin
-        var probe_ptrs = List[UnsafePointer[Scalar[DType.int64], po]]()
-        var build_ptrs = List[UnsafePointer[Scalar[DType.int64], bo]]()
+        var probe_ptrs = List[Pointer[Scalar[DType.int64], po]]()
+        var build_ptrs = List[Pointer[Scalar[DType.int64], bo]]()
         var is_string = List[Bool]()
-        var p_str_offs = List[UnsafePointer[Scalar[DType.int32], po]]()
-        var p_str_data = List[UnsafePointer[Scalar[DType.uint8], po]]()
-        var b_str_offs = List[UnsafePointer[Scalar[DType.int32], bo]]()
-        var b_str_data = List[UnsafePointer[Scalar[DType.uint8], bo]]()
+        var p_str_offs = List[Pointer[Scalar[DType.int32], po]]()
+        var p_str_data = List[Pointer[Scalar[DType.uint8], po]]()
+        var b_str_offs = List[Pointer[Scalar[DType.int32], bo]]()
+        var b_str_data = List[Pointer[Scalar[DType.uint8], bo]]()
         var is_same_dict = List[Bool]()
-        var p_dict_idx = List[UnsafePointer[Scalar[DType.int32], po]]()
-        var b_dict_idx = List[UnsafePointer[Scalar[DType.int32], bo]]()
+        var p_dict_idx = List[Pointer[Scalar[DType.int32], po]]()
+        var b_dict_idx = List[Pointer[Scalar[DType.int32], bo]]()
 
         for k in range(n_keys):
             ref pref = pk.int_keys.value()[k]
@@ -206,7 +207,7 @@ struct MultiKeyParallelProbeTask[
                 p_str_offs.append(
                     pstr.offsets.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.int32]]()
+                        .unsafe_bitcast[Scalar[DType.int32]]()
                         .unsafe_mut_cast[po.mut]()
                         .unsafe_origin_cast[po]()
                 )
@@ -221,7 +222,7 @@ struct MultiKeyParallelProbeTask[
                 b_str_offs.append(
                     bstr.offsets.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.int32]]()
+                        .unsafe_bitcast[Scalar[DType.int32]]()
                         .unsafe_mut_cast[bo.mut]()
                         .unsafe_origin_cast[bo]()
                 )

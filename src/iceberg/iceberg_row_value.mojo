@@ -27,7 +27,7 @@
 # its type's zero value. Callers that need NULL keep to the Parquet path.
 #
 # Encapsulation: every function takes owned/borrowed typed values and returns
-# owned List[UInt8] / typed values. ZERO UnsafePointer in any signature; ZERO
+# owned List[UInt8] / typed values. ZERO Pointer in any signature; ZERO
 # wildcard origins.
 # =============================================================================
 

@@ -120,7 +120,7 @@ struct _FaultStore(CloneableConditionalWriteStore, ConditionalWriteStore, Object
         var raw = path.raw()
         if raw.startswith(_FK):
             return
-        if raw.find(self._get(verb + "/sub").value()) < 0:
+        if raw.find(self._get(verb + "/sub").value()).or_else(-1) < 0:
             return
         var skip = Int(self._get(verb + "/skip").value())
         if skip > 0:

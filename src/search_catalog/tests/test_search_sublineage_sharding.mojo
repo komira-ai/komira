@@ -27,13 +27,14 @@
 #   6. test_merged_split_hides_inputs_across_shards: a merged split in `_base`
 #      hides its inputs even when they live in other writers' shards.
 #
-# Pointers: UnsafePointer appears only in the pthread void* ABI arguments. Each
+# Pointers: Pointer appears only in the pthread void* ABI arguments. Each
 # writer's results slot is an ArcPointer shared with the main thread, which
 # reads it after join. No struct field holds a raw pointer or an address.
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import (
     TestSuite,
     assert_equal,
@@ -64,16 +65,16 @@ from search_catalog.metastore import (
 )
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin, for the C NULL arguments
     of pthread_create / pthread_join and the thread entry's return value.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer and `None` is the all-zero (NULL) bit pattern. Origin `o` is
     # concrete; the NULL value is never dereferenced.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -283,11 +284,11 @@ struct _WriterArg(Movable, Deinitable):
 
 
 def _writer_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin]
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
+    arg: Pointer[NoneType, MutUntrackedOrigin]
+) -> Pointer[NoneType, MutUntrackedOrigin]:
     # SAFETY: `arg` is the heap `_WriterArg*` from `alloc + init_pointee_move`.
     # Reconstruct the OwnedPointer so it frees at scope exit.
-    var typed = arg.bitcast[_WriterArg]()
+    var typed = arg.unsafe_bitcast[_WriterArg]()
     var owned = OwnedPointer[_WriterArg](unsafe_from_raw_pointer=typed)
     try:
         _run_writer(owned[])
@@ -335,14 +336,14 @@ def _spawn_writer(var arg: _WriterArg, mut tid_slot: Int64) raises -> Int32:
     # SAFETY: heap-box the arg, hand its address to pthread_create; the thread
     # reconstructs + frees it. The untracked origin appears only on the void*
     # ABI arguments.
-    var raw = alloc[_WriterArg](1)
-    UnsafePointer(to=raw[]).unsafe_write(arg^)
-    var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[
+    var raw = unsafe_alloc[_WriterArg](1)
+    Pointer(to=raw[]).unsafe_write(arg^)
+    var raw_void = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
-    var slot_addr = UnsafePointer(to=tid_slot)
+    var slot_addr = Pointer(to=tid_slot)
     return external_call["pthread_create", Int32](
-        slot_addr.bitcast[UInt8](),
+        slot_addr.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         _writer_entry,
         raw_void,

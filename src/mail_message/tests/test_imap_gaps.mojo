@@ -310,7 +310,7 @@ def _chain(levels: Int) -> String:
     innermost holding plain text."""
     var s = String("Content-Type: text/plain\r\n\r\nend\r\n")
     for _ in range(levels):
-        s = String("Content-Type: message/rfc822\r\n\r\n") + s
+        s = String("Content-Type: message/rfc822\r\n\r\n") + s.copy()
     return s
 
 

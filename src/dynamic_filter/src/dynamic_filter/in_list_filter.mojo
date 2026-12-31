@@ -11,7 +11,7 @@
 # dynamic-filter dispatch needs them.
 #
 # Pointer rules:
-#   - No UnsafePointer in public API; uses stdlib `Dict[Int64, Bool]`.
+#   - No Pointer in public API; uses stdlib `Dict[Int64, Bool]`.
 #   - Public API exposes typed values only.
 #   - Movable + Copyable so the filter can flow through Optional /
 #     ArcPointer for ownership transfer to probe-side scan.

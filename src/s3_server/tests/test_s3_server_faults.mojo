@@ -67,17 +67,17 @@ def _send(fake: _Fake, method: String, target: String, body: String = "", checks
 
 
 def _status(answer: String) -> String:
-    return String(answer[byte = 9 : answer.find("\r\n")])
+    return String(answer[byte = 9 : answer.find("\r\n").or_else(-1)])
 
 
 def _body(answer: String) -> String:
-    return String(answer[byte = answer.find("\r\n\r\n") + 4 :])
+    return String(answer[byte = answer.find("\r\n\r\n").or_else(-1) + 4 :])
 
 
 def _outcome(answer: String) -> String:
     var b = _body(answer)
-    var at = b.find("<Code>")
-    var code = String(b[byte = at + 6 : b.find("</Code>")]) if at >= 0 else String("<none>")
+    var at = b.find("<Code>").or_else(-1)
+    var code = String(b[byte = at + 6 : b.find("</Code>").or_else(-1)]) if at >= 0 else String("<none>")
     return _status(answer) + " " + code
 
 
