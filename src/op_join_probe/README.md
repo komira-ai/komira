@@ -136,8 +136,8 @@ compares as FLOAT64, as DuckDB casts the integer to DOUBLE (`1 = 1.0`). Nothing 
 
 ## Examples
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -148,8 +148,7 @@ from op_join_probe.join_multi_key_builder import MultiKeyHashJoinBuilder
 from op_join_probe.join_multi_key_filter import multi_key_probe_anti
 from op_join_probe.join_probe_settings import MK_PROBE_BATCH_DEFAULT, mk_probe_batch_width
 
-# A two-key join on (a, b). Build rows: (1, 10), (1, 20), (2, 10).
-# Probe rows: (1, 20), (2, 99), (1, 10).
+
 def batch(a: List[Int64], b: List[Int64]) raises -> RecordBatch:
     var sb = SchemaBuilder()
     sb.add_field(Field("a", ArrowType.INT64, False))
@@ -159,25 +158,29 @@ def batch(a: List[Int64], b: List[Int64]) raises -> RecordBatch:
     rb.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(b)))
     return rb.build(sb.build())
 
-var keys: List[String] = ["a", "b"]
-var build = batch([1, 1, 2], [10, 20, 10])
-var probe = batch([1, 2, 1], [20, 99, 10])
-var join = MultiKeyHashJoinBuilder.build(extract_join_key_columns_serial(build, keys))
 
-var build_rows = List[Int]()
-var probe_rows = List[Int]()
-join.probe_inner_into(extract_join_key_columns_serial(probe, keys), build_rows, probe_rows)
-assert_equal(len(probe_rows), 2)
-assert_equal(probe_rows[0], 0)  # (1, 20) matches build row 1
-assert_equal(build_rows[0], 1)
-assert_equal(probe_rows[1], 2)  # (1, 10) matches build row 0
-assert_equal(build_rows[1], 0)
+def main() raises:
+    # A two-key join on (a, b). Build rows: (1, 10), (1, 20), (2, 10).
+    # Probe rows: (1, 20), (2, 99), (1, 10).
+    var keys: List[String] = ["a", "b"]
+    var build = batch([1, 1, 2], [10, 20, 10])
+    var probe = batch([1, 2, 1], [20, 99, 10])
+    var join = MultiKeyHashJoinBuilder.build(extract_join_key_columns_serial(build, keys))
 
-# ANTI keeps the probe row with no match: (2, 99).
-var anti = multi_key_probe_anti(join, extract_join_key_columns_serial(probe, keys))
-assert_equal(len(anti), 1)
-assert_equal(anti[0], 1)
+    var build_rows = List[Int]()
+    var probe_rows = List[Int]()
+    join.probe_inner_into(extract_join_key_columns_serial(probe, keys), build_rows, probe_rows)
+    assert_equal(len(probe_rows), 2)
+    assert_equal(probe_rows[0], 0)  # (1, 20) matches build row 1
+    assert_equal(build_rows[0], 1)
+    assert_equal(probe_rows[1], 2)  # (1, 10) matches build row 0
+    assert_equal(build_rows[1], 0)
 
-# Unconfigured, the parallel probe walks 512 rows' chains together.
-assert_equal(mk_probe_batch_width(), MK_PROBE_BATCH_DEFAULT)
+    # ANTI keeps the probe row with no match: (2, 99).
+    var anti = multi_key_probe_anti(join, extract_join_key_columns_serial(probe, keys))
+    assert_equal(len(anti), 1)
+    assert_equal(anti[0], 1)
+
+    # Unconfigured, the parallel probe walks 512 rows' chains together.
+    assert_equal(mk_probe_batch_width(), MK_PROBE_BATCH_DEFAULT)
 ```
