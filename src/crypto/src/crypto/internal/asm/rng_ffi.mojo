@@ -21,7 +21,7 @@
 #
 # # Encapsulation discipline
 #
-#   * ZERO UnsafePointer in public sig (takes Span[UInt8, _]).
+#   * ZERO Pointer in public sig (takes Span[UInt8, _]).
 #   * ZERO wildcard origins on public surface.
 #   * RAND_bytes is thread-safe in AWS-LC (internal locking).
 #
@@ -41,13 +41,13 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 # -----------------------------------------------------------------------------
 # The package's FFI origin (FFI-BOUNDARY).
 #
-# Mojo 1.0.0b2 removed the `UnsafePointer[T]()` null constructor and
+# Mojo 1.0.0b2 removed the `Pointer[T]()` null constructor and
 # `Boolable`/`__bool__` (non-null-by-design; see
 # the Mojo non-null-pointer proposal). A wildcard origin such as
 # `MutExternalOrigin` is banned; this uses `StaticConstantOrigin`,
@@ -60,8 +60,8 @@ from std.memory import UnsafePointer
 # the synchronous external_call (AWS-LC retains no pointer past the call).
 # -----------------------------------------------------------------------------
 comptime _FFI_ORIGIN = ImmStaticOrigin
-comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiHandle = Pointer[NoneType, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 
 
 @always_inline

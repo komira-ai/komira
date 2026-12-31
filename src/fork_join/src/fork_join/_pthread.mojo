@@ -13,13 +13,13 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 # Canonical FFI origin (FFI-BOUNDARY: pthread). A concrete (non-wildcard)
 # origin; the `void *` args and returns are opaque and cross the ABI by value.
 comptime FFI_ORIGIN = ImmStaticOrigin
-comptime FfiHandle = UnsafePointer[NoneType, FFI_ORIGIN]
-comptime FfiByte = UnsafePointer[UInt8, FFI_ORIGIN]
+comptime FfiHandle = Pointer[NoneType, FFI_ORIGIN]
+comptime FfiByte = Pointer[UInt8, FFI_ORIGIN]
 comptime ThreadEntry = def (FfiHandle) thin -> FfiHandle
 
 
@@ -27,12 +27,12 @@ comptime ThreadEntry = def (FfiHandle) thin -> FfiHandle
 def ffi_null() -> FfiHandle:
     """A NULL opaque handle (the stdlib has no null pointer constructor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer; `None` is the all-zero NULL bit pattern. No removed null
     # constructor and no `unsafe_from_address`.
     """
     var none: Optional[FfiHandle] = None
-    return UnsafePointer(to=none).bitcast[FfiHandle]()[]
+    return Pointer(to=none).unsafe_bitcast[FfiHandle]()[]
 
 
 @always_inline
@@ -44,8 +44,8 @@ def pthread_create_thread(
     Returns the `pthread_create` return code (0 on success).
     """
     return external_call["pthread_create", Int32](
-        UnsafePointer(to=tid).bitcast[UInt8](),
-        ffi_null().bitcast[UInt8](),
+        Pointer(to=tid).unsafe_bitcast[UInt8](),
+        ffi_null().unsafe_bitcast[UInt8](),
         entry,
         arg,
     )
@@ -55,7 +55,7 @@ def pthread_create_thread(
 def pthread_join_thread(tid: UInt64) -> Int32:
     """Block until thread `tid` exits; the thread's return value is dropped."""
     return external_call["pthread_join", Int32](
-        tid, ffi_null().bitcast[UInt8]()
+        tid, ffi_null().unsafe_bitcast[UInt8]()
     )
 
 

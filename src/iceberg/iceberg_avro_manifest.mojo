@@ -41,7 +41,7 @@
 # field order); they do not resolve an arbitrary writer's schema.
 #
 # Encapsulation: public functions take owned/borrowed typed values and return
-# owned `List[UInt8]`. ZERO UnsafePointer in any signature; ZERO wildcard
+# owned `List[UInt8]`. ZERO Pointer in any signature; ZERO wildcard
 # origins; the OCF entropy FFI is confined inside avro.
 # =============================================================================
 

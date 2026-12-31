@@ -86,7 +86,7 @@ def date_text(days: Int) -> String:
     var year = String(y)
     if y >= 0:
         while year.byte_length() < 4:
-            year = "0" + year
+            year = "0" + year.copy()
     return year + "-" + _two(m) + "-" + _two(d)
 
 
@@ -116,7 +116,7 @@ def decimal_text(unscaled: SIMD[DType.int128, 1], scale: Int) -> String:
     var digits = String(magnitude)
     if scale > 0:
         while digits.byte_length() <= scale:
-            digits = "0" + digits
+            digits = "0" + digits.copy()
         var cut = digits.byte_length() - scale
         digits = String(digits[byte=0:cut]) + "." + String(digits[byte=cut:])
     return ("-" if negative else "") + digits

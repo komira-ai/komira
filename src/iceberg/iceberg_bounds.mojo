@@ -24,7 +24,7 @@
 # for the upper one, so a bound is never above or below a value it covers.
 #
 # Encapsulation: public helpers take borrowed Arrow arrays / typed scalars and
-# return owned `List[UInt8]` / `ColumnBound`. ZERO UnsafePointer in any
+# return owned `List[UInt8]` / `ColumnBound`. ZERO Pointer in any
 # signature; ZERO wildcard origins.
 # =============================================================================
 

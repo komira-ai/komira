@@ -158,14 +158,14 @@ def test_01_from_plus_size_does_not_wrap() raises:
             '{"query":{"match":{"body":"a"}},"from":9223372036854775807,"size":10}'
         )
     )
-    assert_true(err.find("Result window is too large") >= 0, "1: " + err)
+    assert_true(err.find("Result window is too large").or_else(-1) >= 0, "1: " + err)
     var err2 = _search_raises(
         String(
             '{"query":{"match":{"body":"a"}},"from":9223372036854775800,'
             '"size":9223372036854775800}'
         )
     )
-    assert_true(err2.find("Result window is too large") >= 0, "1b: " + err2)
+    assert_true(err2.find("Result window is too large").or_else(-1) >= 0, "1b: " + err2)
 
 
 def test_02_from_or_size_alone_above_window_refused() raises:
@@ -173,11 +173,11 @@ def test_02_from_or_size_alone_above_window_refused() raises:
     var e_size = _search_raises(
         String('{"query":{"match":{"body":"a"}},"size":') + big + "}"
     )
-    assert_true(e_size.find("Result window is too large") >= 0, "2: size")
+    assert_true(e_size.find("Result window is too large").or_else(-1) >= 0, "2: size")
     var e_from = _search_raises(
         String('{"query":{"match":{"body":"a"}},"size":0,"from":') + big + "}"
     )
-    assert_true(e_from.find("Result window is too large") >= 0, "2: from")
+    assert_true(e_from.find("Result window is too large").or_else(-1) >= 0, "2: from")
     # The window itself is allowed.
     var ok = _search_raises(
         String('{"query":{"match":{"body":"a"}},"from":9990,"size":10}')
@@ -206,14 +206,14 @@ def test_03_bool_clause_count_is_bounded() raises:
         "3: at the limit parses",
     )
     var err = _search_raises(_bool_body(MAX_BOOL_CLAUSES))
-    assert_true(err.find("too many bool clauses") >= 0, "3: over limit: " + err)
+    assert_true(err.find("too many bool clauses").or_else(-1) >= 0, "3: over limit: " + err)
     # Filter and must arms count together.
     var split = String('{"query":{"bool":{"must":[{"match":{"body":"a"}}')
     for i in range(MAX_BOOL_CLAUSES):
         split += ',{"term":{"status":"s"}}'
     split += '],"filter":[{"term":{"status":"x"}}]}}}'
     assert_true(
-        _search_raises(split).find("too many bool clauses") >= 0,
+        _search_raises(split).find("too many bool clauses").or_else(-1) >= 0,
         "3: must + filter counted together",
     )
 
@@ -226,29 +226,29 @@ def test_03_bool_clause_count_is_bounded() raises:
 def _nested_bool(depth: Int) -> String:
     var q = String('{"match":{"body":"a"}}')
     for _ in range(depth):
-        q = String('{"bool":{"must":[') + q + "]}}"
+        q = String('{"bool":{"must":[') + q.copy() + "]}}"
     return String('{"query":') + q + "}"
 
 
 def _nested_aggs(depth: Int) -> String:
     var aggs = String('{"v":{"avg":{"field":"price"}}}')
     for _ in range(depth):
-        aggs = String('{"g":{"terms":{"field":"genre"},"aggs":') + aggs + "}}"
+        aggs = String('{"g":{"terms":{"field":"genre"},"aggs":') + aggs.copy() + "}}"
     return String('{"query":{"match":{"body":"a"}},"aggs":') + aggs + "}"
 
 
 def test_04_nested_bool_and_nested_aggs_refused() raises:
     # Within the JSON depth limit: the translator refuses the nesting itself.
     var e1 = _search_raises(_nested_bool(30))
-    assert_true(e1.find("nested bool") >= 0, "4: nested bool: " + e1)
+    assert_true(e1.find("nested bool").or_else(-1) >= 0, "4: nested bool: " + e1)
     var e2 = _search_raises(_nested_aggs(30))
-    assert_true(e2.find("nested sub-aggregations") >= 0, "4: nested aggs: " + e2)
+    assert_true(e2.find("nested sub-aggregations").or_else(-1) >= 0, "4: nested aggs: " + e2)
     # Past it: the JSON parser refuses before any translation.
     assert_true(
-        _search_raises(_nested_bool(200)).find("JsonError") >= 0, "4: deep bool"
+        _search_raises(_nested_bool(200)).find("JsonError").or_else(-1) >= 0, "4: deep bool"
     )
     assert_true(
-        _search_raises(_nested_aggs(200)).find("JsonError") >= 0, "4: deep aggs"
+        _search_raises(_nested_aggs(200)).find("JsonError").or_else(-1) >= 0, "4: deep aggs"
     )
 
 
@@ -257,7 +257,7 @@ def test_05_json_nesting_past_depth_limit_refused() raises:
     for _ in range(5000):
         s += "["
     var err = _search_raises(s)
-    assert_true(err.find("JsonError") >= 0, "5: " + err)
+    assert_true(err.find("JsonError").or_else(-1) >= 0, "5: " + err)
 
 
 # =============================================================================
@@ -435,9 +435,9 @@ def test_12_non_finite_score_renders_null() raises:
 def test_13_size_and_from_values_are_checked() raises:
     var base = String('{"query":{"match":{"body":"a"}},')
     var e = _search_raises(base + '"size":-1}')
-    assert_true(e.find("non-negative") >= 0, "13: size -1: " + e)
+    assert_true(e.find("non-negative").or_else(-1) >= 0, "13: size -1: " + e)
     e = _search_raises(base + '"from":-1}')
-    assert_true(e.find("non-negative") >= 0, "13: from -1: " + e)
+    assert_true(e.find("non-negative").or_else(-1) >= 0, "13: from -1: " + e)
     # Not an integer: a fraction, an exponent, a string, a bool, an Int64
     # overflow.
     for bad in [
@@ -464,7 +464,7 @@ def test_13b_numeric_string_size_is_coerced() raises:
     var base = String('{"query":{"match":{"body":"a"}},')
     assert_equal(_search_raises(base + '"size":"5"}'), String(""), "13b: ok")
     var e = _search_raises(base + '"size":"10001"}')
-    assert_true(e.find("Result window is too large") >= 0, "13b: " + e)
+    assert_true(e.find("Result window is too large").or_else(-1) >= 0, "13b: " + e)
 
 
 def test_14_sibling_clauses_are_refused_not_dropped() raises:
@@ -477,7 +477,7 @@ def test_14_sibling_clauses_are_refused_not_dropped() raises:
             '[{"term":{"team":"a"}}]}}}'
         )
     )
-    assert_true(e.find(one) >= 0, "14: match + bool: " + e)
+    assert_true(e.find(one).or_else(-1) >= 0, "14: match + bool: " + e)
     # `match_all` and `term` with aggs: the term would be dropped and the whole
     # split aggregated.
     e = _search_raises(
@@ -486,7 +486,7 @@ def test_14_sibling_clauses_are_refused_not_dropped() raises:
             '"aggs":{"a":{"avg":{"field":"f"}}}}'
         )
     )
-    assert_true(e.find(one) >= 0, "14: match_all + term: " + e)
+    assert_true(e.find(one).or_else(-1) >= 0, "14: match_all + term: " + e)
     # A field map naming two fields.
     e = _search_raises(
         String(
@@ -494,16 +494,16 @@ def test_14_sibling_clauses_are_refused_not_dropped() raises:
             '{"term":{"team":"a","status":"b"}}]}}}'
         )
     )
-    assert_true(e.find(one) >= 0, "14: term with two fields: " + e)
+    assert_true(e.find(one).or_else(-1) >= 0, "14: term with two fields: " + e)
     e = _search_raises(
         String(
             '{"query":{"bool":{"must":[{"match":{"body":"x"}},'
             '{"range":{"a":{"gte":1},"b":{"lte":2}}}]}}}'
         )
     )
-    assert_true(e.find(one) >= 0, "14: range with two fields: " + e)
+    assert_true(e.find(one).or_else(-1) >= 0, "14: range with two fields: " + e)
     e = _search_raises(String('{"query":{"match":{"body":"x","title":"y"}}}'))
-    assert_true(e.find(one) >= 0, "14: match with two fields: " + e)
+    assert_true(e.find(one).or_else(-1) >= 0, "14: match with two fields: " + e)
     # A bool-arm element holding both `match` and `term`.
     e = _search_raises(
         String(
@@ -511,7 +511,7 @@ def test_14_sibling_clauses_are_refused_not_dropped() raises:
             '"term":{"team":"a"}}]}}}'
         )
     )
-    assert_true(e.find(one) >= 0, "14: arm element with two clauses: " + e)
+    assert_true(e.find(one).or_else(-1) >= 0, "14: arm element with two clauses: " + e)
 
 
 # =============================================================================
@@ -532,7 +532,7 @@ def _aggs_body(n: Int) -> String:
 def test_15_aggs_count_and_terms_size_are_capped() raises:
     assert_equal(_search_raises(_aggs_body(MAX_AGGS)), String(""), "15: at cap")
     var e = _search_raises(_aggs_body(MAX_AGGS + 1))
-    assert_true(e.find("too many aggregations") >= 0, "15: over cap: " + e)
+    assert_true(e.find("too many aggregations").or_else(-1) >= 0, "15: over cap: " + e)
     var terms = String(
         '{"query":{"match":{"body":"a"}},"aggs":{"g":{"terms":{"field":"f",'
         '"size":'
@@ -544,7 +544,7 @@ def test_15_aggs_count_and_terms_size_are_capped() raises:
     )
     for big in [String(MAX_TERMS_SIZE + 1), String("9223372036854775807")]:
         e = _search_raises(terms + big + "}}}}")
-        assert_true(e.find("terms.size") >= 0, "15: terms size " + big + e)
+        assert_true(e.find("terms.size").or_else(-1) >= 0, "15: terms size " + big + e)
     # The same aggregation name twice is a duplicate key.
     e = _search_raises(
         String(
@@ -552,7 +552,7 @@ def test_15_aggs_count_and_terms_size_are_capped() raises:
             '"a":{"sum":{"field":"f"}}}}'
         )
     )
-    assert_true(e.find("duplicate") >= 0, "15: duplicate agg name: " + e)
+    assert_true(e.find("duplicate").or_else(-1) >= 0, "15: duplicate agg name: " + e)
 
 
 # =============================================================================
@@ -564,7 +564,7 @@ def test_16_duplicate_keys_are_refused() raises:
     var e = _search_raises(
         String('{"query":{"match":{"body":"a"}},"size":1,"size":10000}')
     )
-    assert_true(e.find("duplicate") >= 0, "16: search body: " + e)
+    assert_true(e.find("duplicate").or_else(-1) >= 0, "16: search body: " + e)
     var parsed = _parse(
         String(
             '{"index":{"_id":"a"},"index":{"_id":"b"}}\n{"body":"alpha"}\n'
@@ -594,7 +594,7 @@ def test_17_result_changing_options_are_refused() raises:
         String('"terminate_after":1'),
     ]:
         assert_true(
-            _search_raises(m + key + "}").find("unsupported") >= 0,
+            _search_raises(m + key + "}").find("unsupported").or_else(-1) >= 0,
             "17: " + key,
         )
     # match options that change which documents match.
@@ -605,7 +605,7 @@ def test_17_result_changing_options_are_refused() raises:
         var e = _search_raises(
             String('{"query":{"match":{"body":{"query":"a",') + opt + "}}}}"
         )
-        assert_true(e.find("unsupported") >= 0, "17: match " + opt + e)
+        assert_true(e.find("unsupported").or_else(-1) >= 0, "17: match " + opt + e)
     # Harmless forms still parse.
     assert_equal(
         _search_raises(
@@ -687,7 +687,7 @@ def test_19b_dangling_action_raises() raises:
             String('{"index":{"_id":"a"}}\n{"body":"x"}\n{"index":{}}\n')
         )
     except e:
-        raised = String(e).find("dangling") >= 0
+        raised = String(e).find("dangling").or_else(-1) >= 0
     assert_true(raised, "19b: a final index action with no source raises")
 
 
@@ -716,7 +716,7 @@ def test_20_batch_cell_budget_bounds_memory() raises:
     assert_equal(
         parsed.items[fit].error_type, String("mapper_parsing_exception"), "20"
     )
-    assert_true(parsed.items[fit].error_reason.find("cells") >= 0, "20: reason")
+    assert_true(parsed.items[fit].error_reason.find("cells").or_else(-1) >= 0, "20: reason")
     assert_false(parsed.items[fit + 1].ok, "20: later documents fail too")
     assert_true(parsed.any_error, "20: errors true")
     _assert_rectangular(parsed, "20")
@@ -850,7 +850,7 @@ def test_24_filter_only_bool_with_aggs_refused() raises:
             '"aggs":{"a":{"avg":{"field":"f"}}}}'
         )
     )
-    assert_true(e.find("filter-only") >= 0, "24: " + e)
+    assert_true(e.find("filter-only").or_else(-1) >= 0, "24: " + e)
 
 
 def main() raises:

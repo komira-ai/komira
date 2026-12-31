@@ -240,8 +240,8 @@ def test_vtimezones() raises:
     assert_equal(len(julian.split("BEGIN:DAYLIGHT")) - 1, 101)
     assert_equal(len(julian.split("BEGIN:STANDARD")) - 1, 101)
     assert_true("RRULE" not in julian)
-    assert_true(julian.find("BEGIN:STANDARD\r\nDTSTART:20291027T020000\r\n") >= 0)
-    assert_true(julian.find("BEGIN:DAYLIGHT\r\nDTSTART:21300301T020000\r\n") >= 0)
+    assert_true(julian.find("BEGIN:STANDARD\r\nDTSTART:20291027T020000\r\n").or_else(-1) >= 0)
+    assert_true(julian.find("BEGIN:DAYLIGHT\r\nDTSTART:21300301T020000\r\n").or_else(-1) >= 0)
     assert_true("DTSTART:21301027" not in julian)
     print("  test_vtimezones PASS")
 
@@ -353,7 +353,7 @@ def test_round_trip() raises:
         )
     )
     var text = write_ics(more, _zones(), _stamp()).text.copy()
-    assert_true(text.find("TZID:Europe/London\r\nBEGIN:DAYLIGHT\r\nDTSTART:20290325T010000\r\n") >= 0)
+    assert_true(text.find("TZID:Europe/London\r\nBEGIN:DAYLIGHT\r\nDTSTART:20290325T010000\r\n").or_else(-1) >= 0)
     _round_trip(more^)
     print("  test_round_trip PASS")
 
@@ -372,8 +372,8 @@ def test_fold() raises:
         if line.byte_length() > longest:
             longest = line.byte_length()
     assert_true(longest <= 75, "a line of " + String(longest) + " octets")
-    assert_true(text.find("SUMMARY:éé") >= 0)
-    assert_true(text.find("\r\n é") >= 0)
+    assert_true(text.find("SUMMARY:éé").or_else(-1) >= 0)
+    assert_true(text.find("\r\n é").or_else(-1) >= 0)
     var back = read_ics(text.as_bytes(), _zones())
     assert_equal(back.events[0].event.title, title)
     print("  test_fold PASS")

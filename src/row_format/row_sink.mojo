@@ -19,7 +19,7 @@
 # Type identity: `RowOutput` is one struct in one package, so the carrier value
 # is batch-safe across the boundary.
 #
-# Encapsulation: zero `UnsafePointer` in any public signature; zero wildcard
+# Encapsulation: zero `Pointer` in any public signature; zero wildcard
 # origin; zero `unsafe_from_address`. The carrier owns its `Slab[RowBlock]` by
 # value and is moved by `^`.
 # =============================================================================

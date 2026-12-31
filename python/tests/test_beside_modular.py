@@ -21,6 +21,9 @@ What each case holds (docs/design/python_package.md, decision 6, says why):
 - the installed mojo-compiler is `--modular-version`; with `--runtime same`
   that is the toolchain's Mojo, and with `newer` or `older` (Modular's
   version is a later or an earlier release than the toolchain's) it is not;
+- Modular's first: every Mojo runtime library <site>/modular/lib holds is
+  mapped from there only (an earlier release than 1.3.0 has no
+  libLLVMSupport.so; at `same` it holds all of komira's);
 - `same`, Modular's first: komira loads and answers, and every Mojo runtime
   library is mapped from <site>/modular/lib only: libkomira bound to Modular's
   runtime, and komira's copy was never opened;
@@ -48,7 +51,7 @@ import os
 import sys
 from importlib import metadata
 
-_RUNTIME = ("libKGENCompilerRTShared.so", "libAsyncRTRuntimeGlobals.so", "libMSupportGlobals.so")
+_RUNTIME = ("libKGENCompilerRTShared.so", "libAsyncRTRuntimeGlobals.so", "libMSupportGlobals.so", "libLLVMSupport.so")
 
 _VALUED = ("--site", "--order", "--runtime", "--modular-version", "--toolchain-mojo-version", "--parquet")
 
@@ -129,13 +132,18 @@ def main(argv):
         return ctypes.CDLL(os.path.join(modular, "libKGENCompilerRTShared.so"))
 
     if opts["order"] == "modular-first":
+        # The libraries of komira's runtime that Modular's directory holds:
+        # all of them at `same`, fewer at a release that has fewer.
+        held = tuple(name for name in _RUNTIME if os.path.exists(os.path.join(modular, name)))
+        if opts["runtime"] == "same":
+            assert held == _RUNTIME, "Modular's {} runtime holds {}, komira's holds {}".format(installed, held, _RUNTIME)
         load_modular()
-        for name in _RUNTIME:
+        for name in held:
             assert mapped_dirs(name) == {modular}, "{} is mapped from {}".format(name, mapped_dirs(name))
         # `newer` or `older`: the runtime check refuses here, and that line is
         # the case's.
         answers(komira, opts["parquet"])
-        for name in _RUNTIME:
+        for name in held:
             assert mapped_dirs(name) == {modular}, "after komira loaded, {} is mapped from {}".format(name, mapped_dirs(name))
         print("beside: Modular's runtime first; libkomira bound to it, komira's copy not mapped")
         return

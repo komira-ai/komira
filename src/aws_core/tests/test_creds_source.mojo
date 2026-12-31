@@ -195,8 +195,8 @@ def test_chain_refuses_an_expired_answer() raises:
         raise Error("an expired credential was handed out")
     except e:
         var m = String(e)
-        assert_true(m.find("already expired") >= 0, m)
-        assert_true(m.find("FAKE") < 0, "a secret is in the error: " + m)
+        assert_true(m.find("already expired").or_else(-1) >= 0, m)
+        assert_true(m.find("FAKE").or_else(-1) < 0, "a secret is in the error: " + m)
 
 
 def _container_source(
@@ -224,8 +224,8 @@ def _assert_refresh_raises(
     except e:
         raised = True
         var m = String(e)
-        assert_true(m.find(expect) >= 0, m)
-        assert_true(m.find("FAKE") < 0, "a secret is in the error: " + m)
+        assert_true(m.find(expect).or_else(-1) >= 0, m)
+        assert_true(m.find("FAKE").or_else(-1) < 0, "a secret is in the error: " + m)
     assert_true(raised, "a credential in the mandatory window was handed out")
 
 

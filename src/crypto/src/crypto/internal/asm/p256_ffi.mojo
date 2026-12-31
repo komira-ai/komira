@@ -63,7 +63,7 @@
 # Public API:
 #   * 3 free functions (p256_sign_with_nonce / p256_verify /
 #     p256_pubkey_from_priv). Take Span[UInt8, _] + Array
-#     outputs. ZERO UnsafePointer in public signatures.
+#     outputs. ZERO Pointer in public signatures.
 #
 # Internal FFI:
 #   * `_span_ptr_mut` helper coerces Span[UInt8, _] to the FFI byte
@@ -74,7 +74,7 @@
 #     the FFI-POD opaque-handle carve-out.
 #     Same shape as AesGcmCtx._ctx.
 #   * NULL handles via `_ffi_null()` (raw NULL from an Optional-None
-#     layout-compat slot; stands in for the removed `UnsafePointer[T]()`
+#     layout-compat slot; stands in for the removed `Pointer[T]()`
 #     null ctor). NEVER unsafe_from_address=Int(0).
 #   * Per-call try/finally cleanup: each opaque handle is freed in the
 #     finally block (idempotent, NULL-safe).
@@ -84,13 +84,13 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 # -----------------------------------------------------------------------------
 # The package's FFI origin (FFI-BOUNDARY).
 #
-# Mojo 1.0.0b2 removed the `UnsafePointer[T]()` null constructor and the
+# Mojo 1.0.0b2 removed the `Pointer[T]()` null constructor and the
 # `Boolable`/`__bool__` conversion (non-null-by-design; see
 # the Mojo non-null-pointer proposal). A wildcard origin such as
 # `MutExternalOrigin` is banned; this uses `StaticConstantOrigin`,
@@ -104,17 +104,17 @@ from std.memory import UnsafePointer
 # the synchronous external_call (AWS-LC retains no pointer past the call).
 # -----------------------------------------------------------------------------
 comptime _FFI_ORIGIN = ImmStaticOrigin
-comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiHandle = Pointer[NoneType, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 
 
 @always_inline
 def _ffi_null() -> _FfiHandle:
-    """A raw NULL opaque-handle (replaces the removed `UnsafePointer[T]()`
+    """A raw NULL opaque-handle (replaces the removed `Pointer[T]()`
     null ctor) for pre-declared-then-reassigned handle locals and explicit
     C-NULL arguments.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer (the Mojo non-null-pointer proposal), and `None`
     # is the all-zero (NULL) bit pattern. We reinterpret an `Optional`-None
     # slot to obtain a raw NULL handle WITHOUT the removed null ctor and
@@ -122,7 +122,7 @@ def _ffi_null() -> _FfiHandle:
     # detect NULL via `Int(h) == 0` and AWS-LC's free fns are NULL-safe.
     """
     var none: Optional[_FfiHandle] = None
-    return UnsafePointer(to=none).bitcast[_FfiHandle]()[]
+    return Pointer(to=none).unsafe_bitcast[_FfiHandle]()[]
 
 
 # -----------------------------------------------------------------------------
@@ -174,7 +174,7 @@ def _inline32_ptr_mut(
     # number of bytes (BN_bn2binpad: 32).
     """
     return (
-        UnsafePointer(to=a[0])
+        Pointer(to=a[0])
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[_FFI_ORIGIN]()
     )
@@ -190,7 +190,7 @@ def _inline65_ptr_mut(
     # exactly `len` bytes (65 for uncompressed P-256 = format||x||y).
     """
     return (
-        UnsafePointer(to=a[0])
+        Pointer(to=a[0])
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[_FFI_ORIGIN]()
     )

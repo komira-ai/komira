@@ -79,7 +79,7 @@ def test_conditional_put_create_then_create_is_precondition() raises:
         assert_equal(
             gcs_store_error_kind_from_message(msg), GCS_ERR_PRECONDITION
         )
-        assert_true(msg.find(String("status=412")) >= 0)
+        assert_true(msg.find(String("status=412")).or_else(-1) >= 0)
     assert_true(raised)
 
 
@@ -106,7 +106,7 @@ def test_compare_and_swap_success_then_stale_is_precondition() raises:
         assert_equal(
             gcs_store_error_kind_from_message(msg), GCS_ERR_PRECONDITION
         )
-        assert_true(msg.find(String("status=412")) >= 0)
+        assert_true(msg.find(String("status=412")).or_else(-1) >= 0)
     assert_true(raised)
 
     # The live handle still works, chained off etag this time.
@@ -199,7 +199,7 @@ def test_get_range_short_read_raises() raises:
         _ = store.get_range(path, Int64(0), Int64(5))
     except e:
         raised = True
-        assert_true(String(e).find(String("short read")) >= 0)
+        assert_true(String(e).find(String("short read")).or_else(-1) >= 0)
     assert_true(raised)
 
 
@@ -337,7 +337,7 @@ def test_if_match_refuses_malformed_handles_before_any_call() raises:
             raised = True
             var msg = String(e)
             assert_true(
-                msg.find(String("GcsConditionalStore.compare_and_swap")) >= 0,
+                msg.find(String("GcsConditionalStore.compare_and_swap")).or_else(-1) >= 0,
                 String("refused by the conformer: ") + bad[i],
             )
             assert_equal(gcs_store_error_kind_from_message(msg), UInt8(0))
@@ -357,14 +357,14 @@ def test_get_range_refuses_negative_start_or_length() raises:
         _ = store.get_range(path, Int64(-2), Int64(2))
     except e:
         raised_start = True
-        assert_true(String(e).find(String("negative")) >= 0)
+        assert_true(String(e).find(String("negative")).or_else(-1) >= 0)
     assert_true(raised_start)
     var raised_len = False
     try:
         _ = store.get_range(path, Int64(0), Int64(-1))
     except e:
         raised_len = True
-        assert_true(String(e).find(String("negative")) >= 0)
+        assert_true(String(e).find(String("negative")).or_else(-1) >= 0)
     assert_true(raised_len)
 
 

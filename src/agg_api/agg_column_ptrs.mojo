@@ -6,15 +6,15 @@
 # kind code and column offset. Built once per batch via `from_batch_padded`.
 #
 # TypedColumnPtrs owns the lane storage AND does the Column classification,
-# so no UnsafePointer appears in any constructor or public method parameter.
+# so no Pointer appears in any constructor or public method parameter.
 #
 # PUBLIC API BOUNDARY:
 #   TypedColumnPtrs.from_batch_padded() takes RecordBatch + AggExprArray
-#   and returns a fully classified TypedColumnPtrs. No UnsafePointer in
+#   and returns a fully classified TypedColumnPtrs. No Pointer in
 #   any constructor or public method parameter. Internal hot-path methods
-#   prefixed with `_` return UnsafePointer for zero-overhead row dispatch.
+#   prefixed with `_` return Pointer for zero-overhead row dispatch.
 #
-# SAFETY: UnsafePointer is used INTERNALLY in struct fields because:
+# SAFETY: Pointer is used INTERNALLY in struct fields because:
 #   1. Caching the base address avoids per-row Column->buffer->ptr
 #      indirection in the 6M-row inner loop.
 #   2. Mojo has no stored refs or Arc for cheap Column sharing.
@@ -33,7 +33,7 @@
 # their element's origin, anchoring them to a named, concrete lifetime.
 #
 # The fields store
-#   List[UnsafePointer[Scalar[T], Self.batch_origin]]
+#   List[Pointer[Scalar[T], Self.batch_origin]]
 # — a single, named origin shared across all pointers in the struct. A
 # wildcard origin here would defeat ASAP-destruction tracking.
 #
@@ -51,7 +51,7 @@
 # Perf: origin parameters erase at codegen; no runtime impact.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -62,19 +62,19 @@ from plan_ir.logical_plan import AggExprArray
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a CONCRETE origin (Mojo no longer
-    provides an `UnsafePointer[T, o]()` null constructor).
+    provides a `Pointer[T, o]()` null constructor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer (Mojo's non-null pointer design); `None` is
     # the all-zero (NULL) bit pattern. The origin `o` is the caller's
     # concrete origin (here `Self.batch_origin` — NOT a wildcard). These
     # NULL pointers are unused placeholder lane entries; the LANE_KIND tag
     # gates whether they are ever dereferenced.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 # Kind codes for dtype classification.
@@ -105,7 +105,7 @@ comptime AGG_KIND_I64: UInt8 = LANE_KIND_I64     # 3
 #
 # This is that input, in the shape the value pointers already have: one lane
 # per agg slot, borrowed from the same parent batch under the same named
-# origin, with no `UnsafePointer` in any public signature.
+# origin, with no `Pointer` in any public signature.
 #
 # ⚠ THE PRESENCE GATE IS `_validity`, NOT `_null_count > 0`. A stale zero in
 #   `_null_count` over a bitmap that really does hold zeros would make this
@@ -135,9 +135,9 @@ struct ValidityLanes[batch_origin: Origin](Movable):
     this struct is in use — the standard "build at function top, keepalive at
     function end" pattern satisfies it, exactly as for `TypedColumnPtrs`.
 
-    SAFETY: `UnsafePointer` is used in the private fields for the same reason
+    SAFETY: `Pointer` is used in the private fields for the same reason
     the value channel does — one cached base address instead of a
-    Column -> Optional -> Bitmap -> buffer chase per row. No `UnsafePointer`
+    Column -> Optional -> Bitmap -> buffer chase per row. No `Pointer`
     crosses this struct's public surface: the only reader is `is_null_at`,
     which takes two `Int`s and returns a `Bool`.
     """
@@ -146,7 +146,7 @@ struct ValidityLanes[batch_origin: Origin](Movable):
     # RecordBatch whose origin is `Self.batch_origin`. A lane with no bitmap
     # stores the NULL sentinel and is gated by `_present[lane] == False`, so
     # the sentinel is never dereferenced.
-    var _bits: List[UnsafePointer[UInt8, Self.batch_origin]]
+    var _bits: List[Pointer[UInt8, Self.batch_origin]]
     # Per-lane bit offset — the column's `_offset` (slice start).
     var _bit_offset: List[Int]
     # Per-lane: does this lane HAVE a validity bitmap at all?
@@ -157,7 +157,7 @@ struct ValidityLanes[batch_origin: Origin](Movable):
 
     def __init__(out self):
         """Create an empty ValidityLanes with no lanes."""
-        self._bits = List[UnsafePointer[UInt8, Self.batch_origin]]()
+        self._bits = List[Pointer[UInt8, Self.batch_origin]]()
         self._bit_offset = List[Int]()
         self._present = List[Bool]()
         self._any = False
@@ -182,7 +182,7 @@ struct ValidityLanes[batch_origin: Origin](Movable):
             return
         # SAFETY: the Bitmap's buffer is owned (transitively) by `batch`,
         # whose origin is `Self.batch_origin`. `view_ro()._unsafe_ptr()`
-        # yields an immutable-origin `UnsafePointer[UInt8, ...]`; the
+        # yields an immutable-origin `Pointer[UInt8, ...]`; the
         # `unsafe_mut_cast` + `unsafe_origin_cast` tail re-tags it to the
         # struct's named parent origin so it can live in the field List —
         # the identical widening the value channel performs in
@@ -254,12 +254,12 @@ struct ValidityLanes[batch_origin: Origin](Movable):
 struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
     """Per-lane classified typed base pointers for agg value columns.
 
-    Stores three parallel Lists of typed UnsafePointers (f64/i64/i32) plus
+    Stores three parallel Lists of typed Pointers (f64/i64/i32) plus
     a per-lane kind code and column offset — all indexed by lane index.
     Non-matching types hold null sentinels.
 
     Built once per batch via `from_batch_padded`. Pointer extraction from
-    Column objects is fully encapsulated — no UnsafePointer in any
+    Column objects is fully encapsulated — no Pointer in any
     constructor or public method parameter.
 
     Parameters:
@@ -276,21 +276,21 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
     standard pattern — build at function top, keepalive at function end —
     satisfies this.
 
-    SAFETY: UnsafePointer is used in struct fields because:
+    SAFETY: Pointer is used in struct fields because:
     1. Caching the base address avoids per-row Column->buffer->ptr
        indirection in the 6M-row inner loop.
     2. Mojo has no stored refs or Arc for cheap Column sharing.
     """
 
     # SAFETY: These Lists store base pointers extracted from Arrow column
-    # data buffers (MmapAlignedBuffer._unsafe_data_ptr().bitcast[T]()). They
+    # data buffers (MmapAlignedBuffer._unsafe_data_ptr().unsafe_bitcast[T]()). They
     # borrow from the RecordBatch's column storage; all three lists share
     # `batch_origin`, the single parent origin of that batch. The
     # RecordBatch must outlive this TypedColumnPtrs. Null sentinels
-    # (default UnsafePointer()) fill non-matching type slots.
-    var _f64: List[UnsafePointer[Scalar[DType.float64], Self.batch_origin]]
-    var _i64: List[UnsafePointer[Scalar[DType.int64], Self.batch_origin]]
-    var _i32: List[UnsafePointer[Scalar[DType.int32], Self.batch_origin]]
+    # (default Pointer()) fill non-matching type slots.
+    var _f64: List[Pointer[Scalar[DType.float64], Self.batch_origin]]
+    var _i64: List[Pointer[Scalar[DType.int64], Self.batch_origin]]
+    var _i32: List[Pointer[Scalar[DType.int32], Self.batch_origin]]
 
     # Per-lane: kind code (LANE_KIND_*), column buffer offset.
     var _kind: List[UInt8]
@@ -308,9 +308,9 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
 
     def __init__(out self):
         """Create an empty TypedColumnPtrs with no lanes."""
-        self._f64 = List[UnsafePointer[Scalar[DType.float64], Self.batch_origin]]()
-        self._i64 = List[UnsafePointer[Scalar[DType.int64], Self.batch_origin]]()
-        self._i32 = List[UnsafePointer[Scalar[DType.int32], Self.batch_origin]]()
+        self._f64 = List[Pointer[Scalar[DType.float64], Self.batch_origin]]()
+        self._i64 = List[Pointer[Scalar[DType.int64], Self.batch_origin]]()
+        self._i32 = List[Pointer[Scalar[DType.int32], Self.batch_origin]]()
         self._kind = List[UInt8]()
         self._offset = List[Int]()
         self._valid = ValidityLanes[Self.batch_origin]()
@@ -322,9 +322,9 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
             capacity: Expected number of lanes. Avoids reallocation during
                 classify calls.
         """
-        self._f64 = List[UnsafePointer[Scalar[DType.float64], Self.batch_origin]](capacity=capacity)
-        self._i64 = List[UnsafePointer[Scalar[DType.int64], Self.batch_origin]](capacity=capacity)
-        self._i32 = List[UnsafePointer[Scalar[DType.int32], Self.batch_origin]](capacity=capacity)
+        self._f64 = List[Pointer[Scalar[DType.float64], Self.batch_origin]](capacity=capacity)
+        self._i64 = List[Pointer[Scalar[DType.int64], Self.batch_origin]](capacity=capacity)
+        self._i32 = List[Pointer[Scalar[DType.int32], Self.batch_origin]](capacity=capacity)
         self._kind = List[UInt8](capacity=capacity)
         self._offset = List[Int](capacity=capacity)
         self._valid = ValidityLanes[Self.batch_origin]()
@@ -347,7 +347,7 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
           2. Reads the Column's ArrowType and data buffer, extracts the
              typed pointer internally, and pushes it into the appropriate lane.
 
-        No UnsafePointer crosses this method's boundary — all pointer
+        No Pointer crosses this method's boundary — all pointer
         extraction from Column buffers happens inside the classify
         dispatch.
 
@@ -403,20 +403,20 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
                 # as the RecordBatch owns the buffer, which outlives the
                 # TypedColumnPtrs.
                 # Tight-origin typed read: `view_ro()._unsafe_ptr()` on a
-                # uint8 buffer returns `UnsafePointer[UInt8, origin]`
+                # uint8 buffer returns `Pointer[UInt8, origin]`
                 # directly; the per-arm `bitcast[Scalar[T]]` narrows to the
                 # lane's scalar type. The widening tail
                 # `.unsafe_mut_cast[Self.batch_origin.mut]()
                 # .unsafe_origin_cast[Self.batch_origin]()` on each per-arm
                 # append is required for
-                # `List[UnsafePointer[..., Self.batch_origin]]` storage.
+                # `List[Pointer[..., Self.batch_origin]]` storage.
                 var base_view = vp._data.view_ro()
                 var base_u8 = base_view._unsafe_ptr()
                 if vat == ArrowType.FLOAT64:
                     plan._kind.append(LANE_KIND_F64)
                     plan._offset.append(offset)
                     plan._f64.append(
-                        base_u8.bitcast[Scalar[DType.float64]]()
+                        base_u8.unsafe_bitcast[Scalar[DType.float64]]()
                             .unsafe_mut_cast[Self.batch_origin.mut]()
                             .unsafe_origin_cast[Self.batch_origin]()
                     )
@@ -428,7 +428,7 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
                     plan._f64.append(_null_ptr[Scalar[DType.float64], Self.batch_origin]())
                     plan._i64.append(_null_ptr[Scalar[DType.int64], Self.batch_origin]())
                     plan._i32.append(
-                        base_u8.bitcast[Scalar[DType.int32]]()
+                        base_u8.unsafe_bitcast[Scalar[DType.int32]]()
                             .unsafe_mut_cast[Self.batch_origin.mut]()
                             .unsafe_origin_cast[Self.batch_origin]()
                     )
@@ -438,7 +438,7 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
                     plan._offset.append(offset)
                     plan._f64.append(_null_ptr[Scalar[DType.float64], Self.batch_origin]())
                     plan._i64.append(
-                        base_u8.bitcast[Scalar[DType.int64]]()
+                        base_u8.unsafe_bitcast[Scalar[DType.int64]]()
                             .unsafe_mut_cast[Self.batch_origin.mut]()
                             .unsafe_origin_cast[Self.batch_origin]()
                     )
@@ -505,18 +505,18 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
         return self._valid.any_nullable()
 
     @always_inline
-    def _f64_ptr(self, lane: Int) -> UnsafePointer[Scalar[DType.float64], Self.batch_origin]:
+    def _f64_ptr(self, lane: Int) -> Pointer[Scalar[DType.float64], Self.batch_origin]:
         """[MODULE-INTERNAL] Float64 base pointer for a lane. Null sentinel
         if the lane is not a Float64 value column."""
         return self._f64[lane]
 
     @always_inline
-    def _i64_ptr(self, lane: Int) -> UnsafePointer[Scalar[DType.int64], Self.batch_origin]:
+    def _i64_ptr(self, lane: Int) -> Pointer[Scalar[DType.int64], Self.batch_origin]:
         """[MODULE-INTERNAL] Int64 base pointer for a lane."""
         return self._i64[lane]
 
     @always_inline
-    def _i32_ptr(self, lane: Int) -> UnsafePointer[Scalar[DType.int32], Self.batch_origin]:
+    def _i32_ptr(self, lane: Int) -> Pointer[Scalar[DType.int32], Self.batch_origin]:
         """[MODULE-INTERNAL] Int32 base pointer for a lane."""
         return self._i32[lane]
 
@@ -542,22 +542,22 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
     # just the raw pointers.
     #
     # The INNER element type of `_unsafe_f64_ptr` / `_unsafe_i64_ptr`
-    # / `_unsafe_i32_ptr` is `UnsafePointer[Scalar[T], Self.batch_origin]`
+    # / `_unsafe_i32_ptr` is `Pointer[Scalar[T], Self.batch_origin]`
     # (a named origin, not a wildcard). Downstream scatter / SIMD kernels
     # consume the inner origin via their own origin parameters.
     # =========================================================================
 
     @always_inline
-    def _unsafe_kind_ptr(self) -> UnsafePointer[UInt8, origin_of(self._kind)]:
+    def _unsafe_kind_ptr(self) -> Pointer[UInt8, type_of(Span(self._kind)).origin]:
         """[MODULE-INTERNAL] Raw pointer to kind-code backing storage."""
         return self._kind.unsafe_ptr()
 
     @always_inline
     def _unsafe_f64_ptr(
         self,
-    ) -> UnsafePointer[
-        UnsafePointer[Scalar[DType.float64], Self.batch_origin],
-        origin_of(self._f64),
+    ) -> Pointer[
+        Pointer[Scalar[DType.float64], Self.batch_origin],
+        type_of(Span(self._f64)).origin,
     ]:
         """[MODULE-INTERNAL] Raw pointer to f64 pointer backing storage."""
         return self._f64.unsafe_ptr()
@@ -565,9 +565,9 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
     @always_inline
     def _unsafe_i64_ptr(
         self,
-    ) -> UnsafePointer[
-        UnsafePointer[Scalar[DType.int64], Self.batch_origin],
-        origin_of(self._i64),
+    ) -> Pointer[
+        Pointer[Scalar[DType.int64], Self.batch_origin],
+        type_of(Span(self._i64)).origin,
     ]:
         """[MODULE-INTERNAL] Raw pointer to i64 pointer backing storage."""
         return self._i64.unsafe_ptr()
@@ -575,14 +575,14 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
     @always_inline
     def _unsafe_i32_ptr(
         self,
-    ) -> UnsafePointer[
-        UnsafePointer[Scalar[DType.int32], Self.batch_origin],
-        origin_of(self._i32),
+    ) -> Pointer[
+        Pointer[Scalar[DType.int32], Self.batch_origin],
+        type_of(Span(self._i32)).origin,
     ]:
         """[MODULE-INTERNAL] Raw pointer to i32 pointer backing storage."""
         return self._i32.unsafe_ptr()
 
     @always_inline
-    def _unsafe_offset_ptr(self) -> UnsafePointer[Int, origin_of(self._offset)]:
+    def _unsafe_offset_ptr(self) -> Pointer[Int, type_of(Span(self._offset)).origin]:
         """[MODULE-INTERNAL] Raw pointer to offset backing storage."""
         return self._offset.unsafe_ptr()

@@ -41,7 +41,7 @@ def var_ok(value: String, pattern: String, want: String) raises:
 def _no_echo(what: String, value: String, msg: String) raises:
     # Values that must not be echoed carry the token `secret`; the fixed
     # text never does (the exact-text check above holds the rest).
-    if value.find("secret") >= 0 and msg.find("secret") >= 0:
+    if value.find("secret").or_else(-1) >= 0 and msg.find("secret").or_else(-1) >= 0:
         raise Error(what + ": the error echoes the value: " + msg)
 
 
@@ -105,7 +105,7 @@ def drop_refused(json: String) raises:
         _ = _rest_drop_members(json, names)
     except e:
         refused = True
-        if String(e).find("secret") >= 0:
+        if String(e).find("secret").or_else(-1) >= 0:
             raise Error(String("_rest_drop_members echoes the text: ") + String(e))
     if not refused:
         raise Error(String("_rest_drop_members(") + json + ") was accepted")

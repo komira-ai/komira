@@ -42,7 +42,7 @@
 # restarted process (whose sequence starts at 0 again) must not mint the key an
 # earlier process already published; the epoch keeps the keys apart.
 #
-# Encapsulation: no UnsafePointer in any signature. The views carry owned Strings;
+# Encapsulation: no Pointer in any signature. The views carry owned Strings;
 # the RecordBatch columns are List-owned; the gate and handoff are borrowed
 # mutably by the methods that use them (sharing them with a producer on another
 # thread needs the owner's thread-launch design, see flush_thread); the

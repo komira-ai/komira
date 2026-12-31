@@ -30,7 +30,8 @@
 # =============================================================================
 
 from std.atomic import Atomic
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.record_batch import RecordBatch
 from async_rt.cancellation.token import CancellationToken
@@ -182,11 +183,11 @@ struct _PartitionByParallelState(KeepAlive, Movable):
         # fresh heap slot, written once before the pointer is wrapped. The
         # OwnedPointer owns the slot and frees it when the state is dropped;
         # no other owner exists.
-        var fraw = alloc[Atomic[Int8]](1)
+        var fraw = unsafe_alloc[Atomic[Int8]](1)
         fraw.unsafe_write(Atomic[Int8](Int8(0)))
         self.err_flag = OwnedPointer[Atomic[Int8]](unsafe_from_raw_pointer=fraw)
         self.err_msg = OwnedPointer(String(""))
-        var craw = alloc[Atomic[Int64]](1)
+        var craw = unsafe_alloc[Atomic[Int64]](1)
         craw.unsafe_write(Atomic[Int64](Int64(0)))
         self.bucket_counter = OwnedPointer[Atomic[Int64]](
             unsafe_from_raw_pointer=craw
@@ -209,7 +210,7 @@ struct _PartitionByParallelTask(Segment):
     ) raises:
         # SAFETY: the driver binds `run_with_state[_PartitionByParallelState,
         # ...]`, so `State` is that type; the cast only names it.
-        var sp = UnsafePointer(to=state).bitcast[_PartitionByParallelState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_PartitionByParallelState]()
         var num_buckets = sp[].num_buckets
         while True:
             if sp[].err_flag[].load() != Int8(0):

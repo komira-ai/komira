@@ -17,23 +17,24 @@
 
 from std.sys.info import CompilationTarget
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_true
 
 from async_rt.sync.async_mutex import AsyncMutex
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed null
-    UnsafePointer ctor / the `_unsafe_null=()` b1 idiom).
+    Pointer ctor / the `_unsafe_null=()` b1 idiom).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Origin `o` is concrete; the NULL sentinel is never
     # dereferenced (placeholder / explicit C-NULL arg).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -44,24 +45,24 @@ struct _SmokeMutexArg(Copyable, Movable, Deinitable):
 
 
 def _worker_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin],
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
-    var typed_arg = arg.bitcast[_SmokeMutexArg]()
+    arg: Pointer[NoneType, MutUntrackedOrigin],
+) -> Pointer[NoneType, MutUntrackedOrigin]:
+    var typed_arg = arg.unsafe_bitcast[_SmokeMutexArg]()
     var mutex_addr = typed_arg[].mutex_addr
     var n_cycles = typed_arg[].n_cycles
-    typed_arg.bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().unsafe_free()
 
-    var mutex_ptr = UnsafePointer[AsyncMutex[Int], MutUntrackedOrigin](
+    var mutex_ptr = Pointer[AsyncMutex[Int], MutUntrackedOrigin](
         unsafe_from_address=mutex_addr,
     )
 
     var i = 0
     while i < n_cycles:
         try:
-            var guard = mutex_ptr[].lock()
-            var cur = guard.data()
-            guard.set_data(cur + 1)
-            _ = guard^
+            var `guard` = mutex_ptr[].lock()
+            var cur = `guard`.data()
+            `guard`.set_data(cur + 1)
+            _ = `guard`^
         except:
             return _null_ptr[NoneType, MutUntrackedOrigin]()
         i = i + 1
@@ -71,12 +72,12 @@ def _worker_entry(
 
 def _pthread_create(
     ref [_] thread_id_slot: Int64,
-    entry: def (UnsafePointer[NoneType, MutUntrackedOrigin]) thin -> UnsafePointer[NoneType, MutUntrackedOrigin],
-    arg_addr: UnsafePointer[NoneType, MutUntrackedOrigin],
+    entry: def (Pointer[NoneType, MutUntrackedOrigin]) thin -> Pointer[NoneType, MutUntrackedOrigin],
+    arg_addr: Pointer[NoneType, MutUntrackedOrigin],
 ) -> Int32:
-    var slot_addr = UnsafePointer(to=thread_id_slot)
+    var slot_addr = Pointer(to=thread_id_slot)
     return external_call["pthread_create", Int32](
-        slot_addr.bitcast[UInt8](),
+        slot_addr.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         entry,
         arg_addr,
@@ -101,19 +102,19 @@ def test_mutex_contention_smoke() raises:
     comptime EXPECTED_FINAL: Int = N_THREADS * N_CYCLES
 
     # Heap-stash mutex (intentionally leaked).
-    var mutex_raw = alloc[AsyncMutex[Int]](1)
-    UnsafePointer(to=mutex_raw[]).unsafe_write(AsyncMutex[Int].new(0))
+    var mutex_raw = unsafe_alloc[AsyncMutex[Int]](1)
+    Pointer(to=mutex_raw[]).unsafe_write(AsyncMutex[Int].new(0))
     var mutex_addr = Int(mutex_raw)
 
-    var thread_args = List[UnsafePointer[NoneType, MutUntrackedOrigin]]()
+    var thread_args = List[Pointer[NoneType, MutUntrackedOrigin]]()
     var thread_tids = List[Int64](capacity=N_THREADS)
     var t = 0
     while t < N_THREADS:
-        var arg_raw = alloc[_SmokeMutexArg](1)
-        UnsafePointer(to=arg_raw[]).unsafe_write(
+        var arg_raw = unsafe_alloc[_SmokeMutexArg](1)
+        Pointer(to=arg_raw[]).unsafe_write(
             _SmokeMutexArg(mutex_addr=mutex_addr, n_cycles=N_CYCLES),
         )
-        var arg_void = arg_raw.bitcast[NoneType]().unsafe_origin_cast[
+        var arg_void = arg_raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         thread_args.append(arg_void)
@@ -132,7 +133,7 @@ def test_mutex_contention_smoke() raises:
         t = t + 1
 
     # Final value: take a guard, read data, release.
-    var mutex_ptr = UnsafePointer[AsyncMutex[Int], MutUntrackedOrigin](
+    var mutex_ptr = Pointer[AsyncMutex[Int], MutUntrackedOrigin](
         unsafe_from_address=mutex_addr,
     )
     var final_guard = mutex_ptr[].lock()

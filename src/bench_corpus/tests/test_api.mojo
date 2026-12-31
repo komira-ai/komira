@@ -40,7 +40,7 @@ def _refused(key: String, what: String) raises:
         _ = find_query(key)
     except e:
         message = String(e)
-    assert_true(message.find(what) >= 0, "message for " + key + ": " + message)
+    assert_true(message.find(what).or_else(-1) >= 0, "message for " + key + ": " + message)
 
 
 def test_lookups() raises:
@@ -60,7 +60,7 @@ def test_lookups() raises:
         _ = dataset("hits")
     except e:
         message = String(e)
-    assert_true(message.find("no dataset hits") >= 0, message)
+    assert_true(message.find("no dataset hits").or_else(-1) >= 0, message)
     var ids = suite_ids()
     assert_equal(len(ids), 2)
     assert_equal(len(dataset_names()), 3)

@@ -175,6 +175,8 @@ def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, c
     DT_SONAME is the output's file name (the caller names it, with no `lib`
     prefix forced) and the run path is the default `$ORIGIN/lib`
     (`mojo_shared_lib` adds `$ORIGIN` on Linux through `link_extra`).
+    Above -O0 it compiles on one thread (`--num-threads 1`; see the
+    comment at the flag).
     `link_extra` is appended to the link tail after the C libraries (the
     force-loaded archives of mojo_shared_lib). `link_head` is put before
     them (the owners' shared libraries of mojo_shared_lib: a symbol one of
@@ -251,6 +253,16 @@ def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, c
             "-Xlinker",
             ("@rpath/" + exe.basename) if tc.os == "darwin" else exe.basename,
         ]
+        # An optimized C-ABI library is compiled on one thread. Built on
+        # several, Mojo 1.3.0 leaves the call from
+        # `lowering::cut_walk::cut_plan` to `_walk` in libkomira's object
+        # with no definition of `_walk`, `_walk_node` or `_walk_range`, at
+        # -O1, -O2 and -O3 alike; at -O0, or on one thread at any level, all
+        # three are defined. A program would fail its link on the undefined
+        # symbol; a shared library links and fails only when loaded (the
+        # gate's RTLD_NOW open). The -O0 builds (coverage) keep every thread.
+        if opt_args[1] != "0":
+            emit += ["--num-threads", "1"]
     tail = _link_tail(c_link)
     if link_head:
         tail = cmd_args(link_head, tail) if tail else cmd_args(link_head)

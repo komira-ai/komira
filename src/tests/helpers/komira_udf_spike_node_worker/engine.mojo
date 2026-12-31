@@ -36,7 +36,7 @@ def _cstr(s: String) -> Void:
     """
     var b = s.as_bytes()
     var p = zeroed(len(b) + 1)
-    var d = p.bitcast[UInt8]()
+    var d = p.unsafe_bitcast[UInt8]()
     for k in range(len(b)):
         d[k] = b[k]
     return p

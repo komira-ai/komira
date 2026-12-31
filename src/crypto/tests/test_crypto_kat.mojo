@@ -330,8 +330,8 @@ def test_base64_url_encode_uses_dash_underscore() raises:
     var std_enc = base64_encode(data)
     var url_enc = base64_url_encode(data)
     # Difference at the index where '+' / '/' would appear.
-    var ok_std = std_enc.find("+") >= 0 or std_enc.find("/") >= 0
-    var ok_url = url_enc.find("-") >= 0 or url_enc.find("_") >= 0
+    var ok_std = std_enc.find("+").or_else(-1) >= 0 or std_enc.find("/").or_else(-1) >= 0
+    var ok_url = url_enc.find("-").or_else(-1) >= 0 or url_enc.find("_").or_else(-1) >= 0
     assert_true(ok_std)
     assert_true(ok_url)
 

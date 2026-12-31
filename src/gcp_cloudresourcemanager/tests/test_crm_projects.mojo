@@ -95,15 +95,15 @@ def _wire(capture: ArcPointer[List[UInt8]]) -> String:
 
 
 def _request_line(wire: String) -> String:
-    return String(wire[byte = 0 : wire.find("\r\n")])
+    return String(wire[byte = 0 : wire.find("\r\n").or_else(-1)])
 
 
 def _body(wire: String) -> String:
-    return String(wire[byte = wire.find("\r\n\r\n") + 4 :])
+    return String(wire[byte = wire.find("\r\n\r\n").or_else(-1) + 4 :])
 
 
 def _has_header(wire: String, name: String) -> Bool:
-    var head = String(wire[byte = 0 : wire.find("\r\n\r\n")]).lower()
+    var head = String(wire[byte = 0 : wire.find("\r\n\r\n").or_else(-1)]).lower()
     return (String("\r\n") + name.lower() + ":") in head
 
 

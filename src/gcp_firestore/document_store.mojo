@@ -37,7 +37,7 @@
 # happens is a mechanical move (the trait names no Firestore type — only FsValue,
 # which is already the shared CDC value type).
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard
 # origins; ZERO unsafe_from_address. `def`-based, Mojo 1.0.0b2.
 # =============================================================================
 
@@ -86,7 +86,7 @@ trait DocumentStore(Movable, Deinitable):
 
     Every verb takes the caller's reactor, and sends on it.
 
-    No UnsafePointer crosses any boundary — String keys + FsValue field-maps in,
+    No Pointer crosses any boundary — String keys + FsValue field-maps in,
     Optional[FsValue] / List[DocumentEntry] out."""
 
     def get[
@@ -158,7 +158,7 @@ struct FirestoreDocumentStore[
     (and `FirestoreConditionalStore` over it).
 
     Layout: wraps a `FirestoreClient[C, S]` value (the generated client, its
-    connector and String config). No wildcard-origin field, no UnsafePointer
+    connector and String config). No wildcard-origin field, no Pointer
     field."""
 
     var _client: FirestoreClient[Self.C, Self.S]

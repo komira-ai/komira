@@ -11,7 +11,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI64
-from std.memory import alloc, unsafe_memset, OwnedPointer, UnsafePointer
+from std.memory import unsafe_memset, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.primitive_array import PrimitiveArray
 from join_assembly.join_payload_inline import JOIN_KN_WORDS_PAY
@@ -94,7 +95,7 @@ struct ChainBuildBuffers(Movable):
     # Swap-out extractors: move the field out and leave an empty
     # valid List behind, so `self` stays whole and the caller can drop it without
     # a "field destroyed out of the middle of a value" partial-move error. NEVER
-    # `UnsafePointer(to=self.field).take_pointee()`.
+    # `Pointer(to=self.field).unsafe_take_pointee()`.
 
     def take_build_keys(mut self) -> List[Int64]:
         var v = self.build_keys^
@@ -234,13 +235,13 @@ struct ChainBuildState(KeepAlive):
         self.pay_values = pay_values^
         # SAFETY: one `AtomicI64` cell, zero-initialised on the next line, then
         # handed to the `OwnedPointer` that owns and frees it.
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
         self.morsel_counter = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=raw
         )
         # SAFETY: as `raw`: one zero-initialised cell owned by `workers_active`.
-        var raw2 = alloc[AtomicI64](1)
+        var raw2 = unsafe_alloc[AtomicI64](1)
         raw2.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
         self.workers_active = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=raw2
@@ -336,7 +337,7 @@ struct ChainFillTask(Segment):
         # SAFETY: `run_with_state` erases the concrete state type; the driver
         # below is the only dispatcher of this Segment and always pairs it with
         # `ChainBuildState`. Borrowed for the fork-join window only.
-        var sp = UnsafePointer(to=state).bitcast[ChainBuildState]()
+        var sp = Pointer(to=state).unsafe_bitcast[ChainBuildState]()
         var num_fill = sp[].num_fill_morsels
         # THE STATE'S OWN `cap` and `fill_morsel` — the SAME fields the driver
         # derived `num_fill_morsels` from. See those fields' declarations.
@@ -364,7 +365,7 @@ struct ChainFillTask(Segment):
             # SAFETY: `[start, end)` is this morsel's disjoint slot range inside
             # the owned, pre-sized table.
             unsafe_memset(
-                (ht_ptr + start).bitcast[UInt8](),
+                (ht_ptr + start).unsafe_bitcast[UInt8](),
                 UInt8(0xFF),
                 (end - start) * 8,
             )

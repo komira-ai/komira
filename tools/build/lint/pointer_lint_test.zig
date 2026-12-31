@@ -69,6 +69,32 @@ test "partial move: one line, over three lines, with type parameters" {
     });
 }
 
+test "partial move: Pointer and its aliases with unsafe_take_pointee, one line and two statements" {
+    try expectSites(lib,
+        \\def _f(mut r: Record):
+        \\    var a = Pointer(to=r.f).unsafe_take_pointee()
+        \\    var b = MutPointer[Record, o](to=r.g).unsafe_take_pointee()
+        \\    var c = ImmPointer(to=r.h).take_pointee()
+        \\    var p = Pointer(to=r.name)
+        \\    var v = p . unsafe_take_pointee()
+    , &.{
+        "2: partial_move: var a = Pointer(to=r.f).unsafe_take_pointee()",
+        "3: partial_move: var b = MutPointer[Record, o](to=r.g).unsafe_take_pointee()",
+        "4: partial_move: var c = ImmPointer(to=r.h).take_pointee()",
+        "6: partial_move: var v = p . unsafe_take_pointee() (bound to a field's address at line 5)",
+    });
+}
+
+test "not a partial move: Pointer to a whole value, a longer name, a pointer's own take" {
+    try expectSites(lib,
+        \\def _f(mut r: Record, p: Pointer[Record, o]):
+        \\    var a = Pointer(to=r).unsafe_take_pointee()
+        \\    var b = OwnedPointer(to=r.f).unsafe_take_pointee()
+        \\    var c = p.unsafe_take_pointee()
+        \\    var d = Pointer(to=r.g).unsafe_take_pointee_later()
+    , &.{});
+}
+
 test "partial move, two statements: the take is the site and names the binding line" {
     try expectSites(lib,
         \\def _f(mut r: Record):
@@ -231,6 +257,41 @@ test "public pointer: a function, a return type, a dunder, a trait method, a lon
         "4: public_pointer: fn raw() -> OpaquePointer:",
         "10: public_pointer: def __init__(out self, p: UnsafePointer[UInt8, o]):",
         "17: public_pointer: def data( self, n: Int, ) -> UnsafePointer[ UInt8, o ]:",
+    });
+}
+
+test "public pointer: Pointer, its aliases and an optional Pointer; not OwnedPointer, ArcPointer or a longer name" {
+    try expectSites(lib,
+        \\def get(p: Pointer[UInt8, o]) -> Int:
+        \\    return 0
+        \\
+        \\def out() -> MutPointer[UInt8, o]:
+        \\    ...
+        \\
+        \\def view(p: ImmPointer[UInt8, o]):
+        \\    ...
+        \\
+        \\def handle() -> MutOpaquePointer[o]:
+        \\    ...
+        \\
+        \\def peek(p: ImmOpaquePointer[o]):
+        \\    ...
+        \\
+        \\def maybe(p: Optional[Pointer[UInt8, o]]):
+        \\    ...
+        \\
+        \\def owned(var p: OwnedPointer[Int]) -> ArcPointer[Int]:
+        \\    ...
+        \\
+        \\def like(p: PointerLike) -> Int:
+        \\    ...
+    , &.{
+        "1: public_pointer: def get(p: Pointer[UInt8, o]) -> Int:",
+        "4: public_pointer: def out() -> MutPointer[UInt8, o]:",
+        "7: public_pointer: def view(p: ImmPointer[UInt8, o]):",
+        "10: public_pointer: def handle() -> MutOpaquePointer[o]:",
+        "13: public_pointer: def peek(p: ImmOpaquePointer[o]):",
+        "16: public_pointer: def maybe(p: Optional[Pointer[UInt8, o]]):",
     });
 }
 

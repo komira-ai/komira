@@ -176,7 +176,7 @@ the repository's `komira_test_rss` helper, which is not a mopm package (`:arrow_
 (`:arrow_c_abi_probe`).
 
 `:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package
-(`mojo-komira-ai.arrow_ipc-0.1.0-mojo1.1.0_0.conda`), packed with the siblings' manifests beside its own (`members`),
+(`mojo-komira-ai.arrow_ipc-0.1.0-mojo1.3.0_0.conda`), packed with the siblings' manifests beside its own (`members`),
 which therefore exists only once the tests have passed. Publishing it (`mopm publish`) uploads, so it is a step of a
 CI job that takes that file, not a build action.
 

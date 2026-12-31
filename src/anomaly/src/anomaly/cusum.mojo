@@ -108,7 +108,7 @@
 # points against statistics computed from themselves. The chart starts at the
 # first point AFTER the window.
 #
-# Encapsulation: value types only, ZERO UnsafePointer, no wildcard origins.
+# Encapsulation: value types only, ZERO Pointer, no wildcard origins.
 # =============================================================================
 
 from std.math import isfinite

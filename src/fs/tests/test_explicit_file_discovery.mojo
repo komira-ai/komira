@@ -54,7 +54,7 @@ def _row(a: String, b: String) -> List[String]:
 def _touch(path: String) raises:
     var fh = open(path, "w")
     fh.write(String("x"))
-    fh.close()
+    fh^.close()
 
 
 def _fresh_dir(tag: String) raises -> String:

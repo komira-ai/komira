@@ -74,10 +74,10 @@ def main() raises:
     var ok = service_log_response(reader, req, access, now_ns)
     assert_equal(ok.status, Int32(200))
     var body = String(unsafe_from_utf8=ok.body.copy())
-    assert_true(body.find('"q":"stopped"') >= 0)
-    assert_true(body.find('"limit":10') >= 0)
-    assert_true(body.find('"returned":1') >= 0)
-    assert_true(body.find('"source":{"msg":"stopped"}') >= 0)
+    assert_true(body.find('"q":"stopped"').or_else(-1) >= 0)
+    assert_true(body.find('"limit":10').or_else(-1) >= 0)
+    assert_true(body.find('"returned":1').or_else(-1) >= 0)
+    assert_true(body.find('"source":{"msg":"stopped"}').or_else(-1) >= 0)
 
     var refused = service_log_response(reader, log_request("", "wrong"), access, now_ns)
     var unwired = Optional[ErasedServiceLogSearch](None)
@@ -117,5 +117,5 @@ def main() raises:
         reader, req, HeaderTokenAccess("x-log-token", "reader-token"), Int64(0)
     )
     assert_equal(r.status, Int32(400))
-    assert_true(String(unsafe_from_utf8=r.body.copy()).find("is after 'until_ms'") >= 0)
+    assert_true(String(unsafe_from_utf8=r.body.copy()).find("is after 'until_ms'").or_else(-1) >= 0)
 ```

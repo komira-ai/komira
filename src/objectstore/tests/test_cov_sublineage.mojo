@@ -121,7 +121,7 @@ struct _FaultStore(
         ref r = self.rules[]
         for i in range(len(r.rules)):
             ref rule = r.rules[i]
-            if rule.verb == verb and rule.times != 0 and key.find(rule.key_sub) >= 0:
+            if rule.verb == verb and rule.times != 0 and key.find(rule.key_sub).or_else(-1) >= 0:
                 rule.times -= 1
                 raise Error(rule.msg + " key=" + key)
 
@@ -225,8 +225,8 @@ def test_reload_refuses_corrupt_base_blocks() raises:
     var bm2 = _base_manifest(shared2, String("p/crc"))
     _ = bm2.append(corrupt, Int64(2))
     var cmsg = _err_reload(g)
-    assert_true(cmsg.find("_base chunk CRC mismatch (corrupt block): stored=") >= 0, cmsg)
-    assert_true(cmsg.find(" computed=") >= 0, cmsg)
+    assert_true(cmsg.find("_base chunk CRC mismatch (corrupt block): stored=").or_else(-1) >= 0, cmsg)
+    assert_true(cmsg.find(" computed=").or_else(-1) >= 0, cmsg)
 
 
 def test_reload_clamps_negative_base_log_start() raises:
@@ -440,7 +440,7 @@ def test_listing_errors_and_strays() raises:
         _ = sl.enumerate_live_shards()
     except e:
         msg = String(e)
-    assert_true(msg.find("status=503") >= 0, msg)
+    assert_true(msg.find("status=503").or_else(-1) >= 0, msg)
     # Stray entries (foreign, shorter than the prefix, empty segment) are
     # never shards, in either arm, for either enumerator.
     rules[].stray.append(String("q/st/_lineage/zz/_HEAD"))

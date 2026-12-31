@@ -16,7 +16,7 @@
 # through Int.
 # =============================================================================
 
-from std.memory import unsafe_memcpy, UnsafePointer
+from std.memory import unsafe_memcpy, Pointer
 from std.sys import size_of
 
 from arrow.primitive_array import PrimitiveArray
@@ -38,7 +38,7 @@ from arrow.decimal_array import Decimal128Array, DECIMAL128_BYTE_WIDTH
 def _def_bit_is_set[
     o: Origin[mut=True]
 ](
-    def_bits: UnsafePointer[UInt8, o], i: Int
+    def_bits: Pointer[UInt8, o], i: Int
 ) -> Bool:
     """Read a single definition-level bit from a little-endian bit-packed
     buffer. Bit `i` lives at `byte (i >> 3)`, position `(i & 7)`, with
@@ -75,7 +75,7 @@ def _copy_def_bits_to_validity[
     o: Origin[mut=True]
 ](
     mut arr_validity: Bitmap[HeapRegion],
-    def_bits: UnsafePointer[UInt8, o],
+    def_bits: Pointer[UInt8, o],
     total: Int,
 ):
     """Replace an all-valid validity bitmap's bytes with def_bits.
@@ -98,7 +98,7 @@ def _copy_def_bits_to_validity[
     var trailing = total & 7
     if trailing > 0:
         var mask = UInt8((1 << trailing) - 1)
-        var last = dest + num_bytes - 1
+        var last = dest + (num_bytes - 1)
         last[] = last[] & mask
 
 
@@ -106,7 +106,7 @@ def _expand_with_nulls_int32[
     o: Origin[mut=True]
 ](
     values: PrimitiveArray[DType.int32],
-    def_bits: UnsafePointer[UInt8, o],
+    def_bits: Pointer[UInt8, o],
     total: Int,
 ) -> PrimitiveArray[DType.int32]:
     """Expand a dense array using bit-packed definition levels to insert
@@ -116,9 +116,9 @@ def _expand_with_nulls_int32[
     var arr = PrimitiveArray[DType.int32].allocate_nullable(total)
     _copy_def_bits_to_validity(arr.validity.value(), def_bits, total)
     var val_view = values.view_ro()
-    var val_ptr = val_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var val_ptr = val_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var out_view = arr.view_mut()
-    var out_ptr = out_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var out_ptr = out_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var val_idx = 0
 
     # Scatter only the valid values. Null slots stay zero (allocate_nullable
@@ -137,7 +137,7 @@ def _expand_with_nulls_int64[
     o: Origin[mut=True]
 ](
     values: PrimitiveArray[DType.int64],
-    def_bits: UnsafePointer[UInt8, o],
+    def_bits: Pointer[UInt8, o],
     total: Int,
 ) -> PrimitiveArray[DType.int64]:
     """Expand a dense Int64 array with nulls from bit-packed definition
@@ -145,9 +145,9 @@ def _expand_with_nulls_int64[
     var arr = PrimitiveArray[DType.int64].allocate_nullable(total)
     _copy_def_bits_to_validity(arr.validity.value(), def_bits, total)
     var val_view = values.view_ro()
-    var val_ptr = val_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var val_ptr = val_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var out_view = arr.view_mut()
-    var out_ptr = out_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var out_ptr = out_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var val_idx = 0
 
     for i in range(total):
@@ -163,7 +163,7 @@ def _expand_with_nulls_float32[
     o: Origin[mut=True]
 ](
     values: PrimitiveArray[DType.float32],
-    def_bits: UnsafePointer[UInt8, o],
+    def_bits: Pointer[UInt8, o],
     total: Int,
 ) -> PrimitiveArray[DType.float32]:
     """Expand a dense Float32 array with nulls from bit-packed definition
@@ -171,9 +171,9 @@ def _expand_with_nulls_float32[
     var arr = PrimitiveArray[DType.float32].allocate_nullable(total)
     _copy_def_bits_to_validity(arr.validity.value(), def_bits, total)
     var val_view = values.view_ro()
-    var val_ptr = val_view._unsafe_ptr().bitcast[Scalar[DType.float32]]()
+    var val_ptr = val_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float32]]()
     var out_view = arr.view_mut()
-    var out_ptr = out_view._unsafe_ptr().bitcast[Scalar[DType.float32]]()
+    var out_ptr = out_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float32]]()
     var val_idx = 0
 
     for i in range(total):
@@ -189,7 +189,7 @@ def _expand_with_nulls_float64[
     o: Origin[mut=True]
 ](
     values: PrimitiveArray[DType.float64],
-    def_bits: UnsafePointer[UInt8, o],
+    def_bits: Pointer[UInt8, o],
     total: Int,
 ) -> PrimitiveArray[DType.float64]:
     """Expand a dense Float64 array with nulls from bit-packed definition
@@ -197,9 +197,9 @@ def _expand_with_nulls_float64[
     var arr = PrimitiveArray[DType.float64].allocate_nullable(total)
     _copy_def_bits_to_validity(arr.validity.value(), def_bits, total)
     var val_view = values.view_ro()
-    var val_ptr = val_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var val_ptr = val_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     var out_view = arr.view_mut()
-    var out_ptr = out_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var out_ptr = out_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     var val_idx = 0
 
     for i in range(total):
@@ -215,7 +215,7 @@ def _expand_with_nulls_decimal128[
     o: Origin[mut=True]
 ](
     values: Decimal128Array[HeapRegion],
-    def_bits: UnsafePointer[UInt8, o],
+    def_bits: Pointer[UInt8, o],
     total: Int,
 ) raises -> Decimal128Array[HeapRegion]:
     """Expand a dense Decimal128Array[HeapRegion] with nulls from bit-packed definition
@@ -245,7 +245,7 @@ def _expand_with_nulls_string[
     o: Origin[mut=True]
 ](
     values: StringArray[HeapRegion],
-    def_bits: UnsafePointer[UInt8, o],
+    def_bits: Pointer[UInt8, o],
     total: Int,
 ) raises -> StringArray[HeapRegion]:
     """Expand a dense StringArray with nulls from bit-packed definition levels.
@@ -285,7 +285,7 @@ def _expand_with_nulls_boolean[
 ](
     dense: Bitmap[HeapRegion],
     dense_count: Int,
-    def_bits: UnsafePointer[UInt8, o],
+    def_bits: Pointer[UInt8, o],
     total: Int,
 ) raises -> BooleanArray:
     """Expand a dense bit-packed boolean run with nulls from def levels.

@@ -28,7 +28,7 @@
 # rather than introducing a sibling abstraction.
 #
 # Pointer discipline:
-#   * No UnsafePointer in any method signature.
+#   * No Pointer in any method signature.
 #   * Conformers hold their cached metadata internally
 #     (Slab[Entry] etc.); trait surface returns by-value
 #     (Self.T.copy() on hit).
@@ -52,7 +52,7 @@ trait MetadataCache(Movable, Deinitable):
         copy). Preserves today's
         `ParquetMetadataCache.get_or_parse_via_fs` semantics.
 
-    Pointer discipline: no UnsafePointer in any method signature.
+    Pointer discipline: no Pointer in any method signature.
     """
 
     comptime T: Movable & Copyable & Deinitable

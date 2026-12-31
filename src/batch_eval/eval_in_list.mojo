@@ -277,7 +277,7 @@ def _eval_in_list_int64(
     # The offset is resolved ONCE here, outside both probe loops. Guarded by
     # `tests/test_in_list_offset_honoring.mojo`.
     var data_view = arr.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.int64]]().as_imm()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]().as_imm()
     var bm_view = bm.buffer.view_mut()
 
     var full_bytes = n >> 3
@@ -364,7 +364,7 @@ def _eval_in_list_int32(
     # kernel above for the full rationale. This arm also serves DATE32 /
     # TIME32_* columns.
     var data_view = arr.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.int32]]().as_imm()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]().as_imm()
     var bm_view = bm.buffer.view_mut()
 
     var full_bytes = n >> 3
@@ -438,7 +438,7 @@ def _eval_in_list_float64(
     # ★ OFFSET: `arr.view_ro`, not `arr.data.view_ro` — see the int64
     # kernel above for the full rationale.
     var data_view = arr.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.float64]]().as_imm()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]().as_imm()
     var bm_view = bm.buffer.view_mut()
 
     var full_bytes = n >> 3
@@ -610,7 +610,7 @@ def _eval_in_list_string(
     # `string_val` is owned by the value list (`values`) which is
     # borrowed by this function — pointer + length are stable for the
     # duration of the per-row loop.
-    # NOTE: Mojo 0.26 does not let us hold UnsafePointer + Int in a
+    # NOTE: Mojo 0.26 does not let us hold Pointer + Int in a
     # parallel List easily across origins; instead we keep the Lists
     # of (start, length) and re-probe `values[j]` byte ptr per branch.
     var val_lens = List[Int](capacity=k)
@@ -732,7 +732,7 @@ def _eval_in_list_dictionary(
     # Scatter: scan indices, probe dict_match[idx].
     # origin-tied view_ro pattern.
     var indices_view = dict_arr.indices.data.view_ro()
-    var indices_ptr = indices_view._unsafe_ptr().bitcast[Scalar[DType.int32]]().as_imm()
+    var indices_ptr = indices_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]().as_imm()
 
     var full_bytes = n >> 3
     for byte_idx in range(full_bytes):

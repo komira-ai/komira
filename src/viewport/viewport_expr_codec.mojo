@@ -32,7 +32,7 @@
 # a remote client cannot blow the worker stack with a pathologically deep tree.
 #
 # Encapsulation: pure value logic over `Expr` + `ViewportWriter`/`ViewportReader`. No
-# UnsafePointer crosses the boundary. Mojo 1.0.0b2 (def-only).
+# Pointer crosses the boundary. Mojo 1.0.0b2 (def-only).
 # =============================================================================
 
 from plan_expr.scalar_value import ScalarValue

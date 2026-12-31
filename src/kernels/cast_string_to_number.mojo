@@ -571,7 +571,7 @@ def _f64_of(t: _FloatText) raises -> Float64:
     try:
         return parse_decimal_f64(t.text)
     except e:
-        if String(e).find("out of double range") < 0:
+        if String(e).find("out of double range").or_else(-1) < 0:
             raise Error("parse_text_float64: " + String(e))
         return -_inf64() if t.negative else _inf64()
 
@@ -588,7 +588,7 @@ def _f32_of(t: _FloatText) raises -> Float32:
     try:
         return parse_decimal_f32(t.text)
     except e:
-        if String(e).find("out of float32 range") < 0:
+        if String(e).find("out of float32 range").or_else(-1) < 0:
             raise Error("parse_text_float32: " + String(e))
         var inf = Float32(_inf64())
         return -inf if t.negative else inf

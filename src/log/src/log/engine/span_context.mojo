@@ -25,7 +25,7 @@
 # Encapsulation: every field is a scalar or a fixed `Array` — POD
 # by construction, exactly the obs `WorkerContextSlot` shape. Lives in a
 # `Slab[SpanContextSlot]` on the engine (the obs ring pattern); NO heap-owning
-# inner field, NO `UnsafePointer`, NO wildcard origin.
+# inner field, NO `Pointer`, NO wildcard origin.
 # =============================================================================
 
 

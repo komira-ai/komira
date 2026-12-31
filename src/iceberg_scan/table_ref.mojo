@@ -129,7 +129,7 @@ def _decimal_ps(type_name: String) -> Optional[_Decimal]:
     if not type_name.startswith("decimal(") or not type_name.endswith(")"):
         return None
     var inner = String(type_name[byte = 8 : type_name.byte_length() - 1])
-    var comma = inner.find(",")
+    var comma = inner.find(",").or_else(-1)
     if comma < 1 or comma >= inner.byte_length() - 1:
         return None
     var p = _digits(String(inner[byte=0:comma]))

@@ -43,7 +43,7 @@
 #     composite-key shape the corpus actually runs, proving the stored-hash
 #     rehash is a no-op there.
 #
-# Encapsulation: public surface only — no UnsafePointer, no wildcard origin.
+# Encapsulation: public surface only — no Pointer, no wildcard origin.
 # =============================================================================
 
 from column_format.column_format_storage import (

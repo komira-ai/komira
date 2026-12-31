@@ -49,7 +49,7 @@ from iceberg import (
 
 
 def _has(s: String, needle: String) -> Bool:
-    return s.find(needle) >= 0
+    return s.find(needle).or_else(-1) >= 0
 
 
 def _schema() -> IcebergSchema:

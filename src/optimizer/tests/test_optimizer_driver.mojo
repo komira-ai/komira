@@ -268,8 +268,8 @@ def test_decorrelation_runs_before_scalar_resolution() raises:
     var out = optimize(_scalar_subquery_filter(_global_agg()), OptimizerConfig(), deps)
     var r = _render(out)
     assert_equal(deps.num_requests(), 0, r)
-    assert_true(r.find("Join(type=CROSS") >= 0, r)
-    assert_true(r.find("__scalar_subq_0") >= 0, r)
+    assert_true(r.find("Join(type=CROSS").or_else(-1) >= 0, r)
+    assert_true(r.find("__scalar_subq_0").or_else(-1) >= 0, r)
 
 
 def test_an_unbound_subquery_records_one_request_and_returns_a_plan() raises:
@@ -297,7 +297,7 @@ def test_node_kinds_are_scanned_after_subquery_lowering() raises:
     var out = optimize(_scalar_subquery_filter(_grouped_agg()), OptimizerConfig(), deps)
     var r = _render(out)
     assert_true("Project(" not in r, r)
-    assert_true(r.find("Join(type=LEFT") >= 0, r)
+    assert_true(r.find("Join(type=LEFT").or_else(-1) >= 0, r)
 
 
 def _filter_over_scan(var pred: Expr) -> LogicalPlan:
@@ -314,7 +314,7 @@ def test_constants_are_folded_before_pushdown() raises:
     var out = _run(_filter_over_scan(pred^))
     var r = _render(out)
     assert_equal(Int(out.tag), Int(PLAN_SCAN), r)
-    assert_true(r.find("filter=BinaryOp(GT, ColRef(a), Literal(ScalarValue(int64, 3)))") >= 0, r)
+    assert_true(r.find("filter=BinaryOp(GT, ColRef(a), Literal(ScalarValue(int64, 3)))").or_else(-1) >= 0, r)
 
 
 def test_predicates_are_simplified_before_pushdown() raises:
@@ -327,7 +327,7 @@ def test_predicates_are_simplified_before_pushdown() raises:
     var out = _run(_filter_over_scan(pred^))
     var r = _render(out)
     assert_true("NOT" not in r, r)
-    assert_true(r.find("filter=BinaryOp(GT, ColRef(a), Literal(ScalarValue(int64, 3)))") >= 0, r)
+    assert_true(r.find("filter=BinaryOp(GT, ColRef(a), Literal(ScalarValue(int64, 3)))").or_else(-1) >= 0, r)
 
 
 def test_filter_gate_is_rescanned_after_join_residual_pushdown() raises:
@@ -340,7 +340,7 @@ def test_filter_gate_is_rescanned_after_join_residual_pushdown() raises:
     rewrite is skipped and the scan filter stays an OR chain."""
     var out = _run(_or_of_equalities_residual_join())
     var r = _render(out)
-    assert_true(r.find("filter=InList(ColRef(o_orderkey)") >= 0, r)
+    assert_true(r.find("filter=InList(ColRef(o_orderkey)").or_else(-1) >= 0, r)
     assert_true("BinaryOp(OR" not in r, r)
 
 
@@ -387,7 +387,7 @@ def test_eager_agg_on_pushes_a_partial_aggregate_below_the_join() raises:
     read inverted, or the call dropped)."""
     var out = _run(_star_aggregate())
     var r = _render(out)
-    assert_true(r.find("__eager_sum_total") >= 0, r)
+    assert_true(r.find("__eager_sum_total").or_else(-1) >= 0, r)
     assert_equal(_names(out), "dim_attr,total,", r)
 
 
@@ -412,8 +412,8 @@ def test_semi_pushdown_on_moves_the_semi_below_the_inner_join() raises:
     running it after the reorder."""
     var out = _run(_semi_over_inner())
     var r = _render(out)
-    assert_true(r.find("Join(type=INNER") >= 0, r)
-    assert_true(r.find("Join(type=INNER") < r.find("Join(type=SEMI"), r)
+    assert_true(r.find("Join(type=INNER").or_else(-1) >= 0, r)
+    assert_true(r.find("Join(type=INNER").or_else(-1) < r.find("Join(type=SEMI").or_else(-1), r)
     assert_equal(_names(out), "ak,av,bk,bv,", r)
 
 

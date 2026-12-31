@@ -214,7 +214,7 @@ def parse_err(text: String) raises -> ErrExpectation:
         var line = String(raw)
         if line.byte_length() == 0 or line.startswith("#"):
             continue
-        var colon = line.find(": ")
+        var colon = line.find(": ").or_else(-1)
         if colon < 0:
             raise Error(
                 "err: line " + String(line_no) + " is not '<key>: <value>'"

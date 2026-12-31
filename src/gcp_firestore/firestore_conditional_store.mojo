@@ -114,7 +114,7 @@
 #
 # =============================================================================
 # Encapsulation discipline (CLAUDE.md hard bans) — all satisfied:
-#   * ZERO UnsafePointer in any signature. Bytes flow as owned `List[UInt8]`.
+#   * ZERO Pointer in any signature. Bytes flow as owned `List[UInt8]`.
 #   * ZERO wildcard origins. The client and the reactor are reached MUTABLY
 #     from immutable `self`
 #     through `ArcPointer.__getitem__` — a CONCRETE tracked origin (the Arc's own
@@ -338,7 +338,7 @@ def key_from_document_name(name: String) raises -> String:
     `list_with_delimiter` return keys a caller can feed straight back to
     `get`."""
     var marker = String("/documents/")
-    var at = name.find(marker)
+    var at = name.find(marker).or_else(-1)
     if at < 0:
         raise _store_error(
             String(STORE_KIND_MALFORMED),

@@ -47,7 +47,7 @@
 # implementation, which is precisely where a policy must never live.
 #
 # ENCAPSULATION (all satisfied)
-#   * ZERO UnsafePointer in any signature; in/out are `String` / `Int` / owned
+#   * ZERO Pointer in any signature; in/out are `String` / `Int` / owned
 #     value structs.
 #   * ZERO wildcard origins, ZERO `unsafe_from_address`, ZERO take_pointee.
 # * heap-reuse N/A: no heap-owning element is stored in a byte-backed slab.

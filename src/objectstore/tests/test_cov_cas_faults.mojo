@@ -109,7 +109,7 @@ struct _FaultStore(ConditionalWriteStore, ObjectStore, Movable, Deinitable):
             ref rule = r.rules[i]
             if rule.verb != verb or rule.times == 0:
                 continue
-            if key.find(rule.key_sub) < 0:
+            if key.find(rule.key_sub).or_else(-1) < 0:
                 continue
             if rule.skip > 0:
                 rule.skip -= 1
@@ -253,7 +253,7 @@ def test_head_reads_raise_transport() raises:
         _ = cold.read_head()
     except e:
         e1 = String(e)
-    assert_true(e1.find("status=503") >= 0, e1)
+    assert_true(e1.find("status=503").or_else(-1) >= 0, e1)
     # read_durable_head: the same GET, the same refusal.
     f.add(_rule(V_GET, String("_HEAD"), String(TRANSPORT)))
     var e2 = String("")
@@ -261,7 +261,7 @@ def test_head_reads_raise_transport() raises:
         _ = cold.read_durable_head()
     except e:
         e2 = String(e)
-    assert_true(e2.find("status=503") >= 0, e2)
+    assert_true(e2.find("status=503").or_else(-1) >= 0, e2)
     # The gate was released on both raises: the next read succeeds.
     assert_equal(cold.read_head().chunk_seq, Int64(0))
     # The LIST recovery reads `_LOG_START`: a 503 there is raised too.
@@ -271,7 +271,7 @@ def test_head_reads_raise_transport() raises:
         _ = cold.read_head_authoritative()
     except e:
         e3 = String(e)
-    assert_true(e3.find("status=503") >= 0, e3)
+    assert_true(e3.find("status=503").or_else(-1) >= 0, e3)
     # A HEAD failure on the top chunk only loses the advisory etag.
     f.add(_rule(V_HEAD, String("/manifest/"), String(TRANSPORT)))
     var h = cold.read_head_authoritative()
@@ -378,7 +378,7 @@ def test_escalation_hole_in_gap_fails_loud() raises:
     f.add(_rule(V_PUT, String("/manifest/"), String(FAKE_412), times=3))
     # A hole above the seed is a torn lineage: refuse, never renumber.
     var msg = _err_of_append(cold)
-    assert_true(msg.find("MISSING committed chunk at seq 2") >= 0, msg)
+    assert_true(msg.find("MISSING committed chunk at seq 2").or_else(-1) >= 0, msg)
 
 
 def test_escalation_gap_read_transport() raises:
@@ -398,7 +398,7 @@ def test_escalation_gap_read_transport() raises:
     f.add(_rule(V_GET, String("00000000000000000002.chunk"), String("not_found (404) injected"), times=1))
     f.add(_rule(V_GET, String("00000000000000000002.chunk"), String(TRANSPORT), times=1))
     var msg = _err_of_append(cold)
-    assert_true(msg.find("status=503") >= 0, msg)
+    assert_true(msg.find("status=503").or_else(-1) >= 0, msg)
 
 
 def test_escalation_top_etag_miss_tolerated() raises:
@@ -429,7 +429,7 @@ def test_probe_transport_is_raised() raises:
     f.add(_rule(V_PUT, String("/manifest/"), String(FAKE_412), times=1))
     f.add(_rule(V_GET, String("00000000000000000001.chunk"), String(TRANSPORT), times=1))
     var msg = _err_of_append(cold)
-    assert_true(msg.find("status=503") >= 0, msg)
+    assert_true(msg.find("status=503").or_else(-1) >= 0, msg)
 
 
 def test_zero_backoff_is_counted() raises:
@@ -548,14 +548,14 @@ def test_listing_errors_and_strays() raises:
         _ = f.m.tombstone_seqs()
     except e:
         e1 = String(e)
-    assert_true(e1.find("status=503") >= 0, e1)
+    assert_true(e1.find("status=503").or_else(-1) >= 0, e1)
     f.add(_rule(V_LIST, String("/moved_tombstones/"), String(TRANSPORT)))
     var e2 = String("")
     try:
         _ = f.m.moved_tombstone_seqs()
     except e:
         e2 = String(e)
-    assert_true(e2.find("status=503") >= 0, e2)
+    assert_true(e2.find("status=503").or_else(-1) >= 0, e2)
     # A moved-marker read failing with a non-404 is raised, not "no marker".
     f.add(_rule(V_GET, String("/moved_tombstones/"), String(TRANSPORT)))
     var e3 = String("")
@@ -563,7 +563,7 @@ def test_listing_errors_and_strays() raises:
         _ = f.m.moved_tombstone_ts(Int64(0))
     except e:
         e3 = String(e)
-    assert_true(e3.find("status=503") >= 0, e3)
+    assert_true(e3.find("status=503").or_else(-1) >= 0, e3)
     # The gate is free again: a write-locked verb runs.
     f.m.schedule_for_delete(Int64(1))
     assert_equal(len(f.m.tombstone_seqs()), 2)
@@ -590,7 +590,7 @@ def test_purge_all_sweeps_sentinels_and_raises() raises:
         _ = f.m.purge_all()
     except e:
         msg = String(e)
-    assert_true(msg.find("status=503") >= 0, msg)
+    assert_true(msg.find("status=503").or_else(-1) >= 0, msg)
     assert_equal(f.m.purge_all() >= Int64(1), True)
 
 
@@ -612,7 +612,7 @@ def test_fresh_and_schedule_reads_raise() raises:
         _ = cold.read_head_fresh()
     except e:
         e1 = String(e)
-    assert_true(e1.find("status=503") >= 0, e1)
+    assert_true(e1.find("status=503").or_else(-1) >= 0, e1)
     # A tombstone's schedule read failing is raised (and frees the gate).
     f.add(_rule(V_GET, String("t/fr/tombstones/"), String(TRANSPORT)))
     var e2 = String("")
@@ -620,7 +620,7 @@ def test_fresh_and_schedule_reads_raise() raises:
         _ = f.m.tombstone_schedule_ts(Int64(0))
     except e:
         e2 = String(e)
-    assert_true(e2.find("status=503") >= 0, e2)
+    assert_true(e2.find("status=503").or_else(-1) >= 0, e2)
     assert_equal(cold.read_head_fresh().chunk_seq, Int64(0))
     f.m.schedule_for_delete_at(Int64(0), Int64(99))
     assert_equal(f.m.tombstone_schedule_ts(Int64(0)), Int64(99))
@@ -637,7 +637,7 @@ def test_discover_shard_ids_listing_edges() raises:
         _ = f.m.discover_shard_ids(String("idx/meta"))
     except e:
         msg = String(e)
-    assert_true(msg.find("status=503") >= 0, msg)
+    assert_true(msg.find("status=503").or_else(-1) >= 0, msg)
     # Malformed listing entries never become shard ids: the bare prefix, a
     # foreign key of the same length class, an empty segment, in both arms.
     _ = f.shared.put(Path.parse(String("idx/meta/_lineage/real/_HEAD")), _body(1))

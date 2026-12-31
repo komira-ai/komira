@@ -12,7 +12,7 @@
 # are byte-identical on every output column. The parameter is forwarded per
 # column, so a column that ignored it would show up here as a divergence.
 #
-# Encapsulation: public surfaces only; no UnsafePointer, no wildcard origin,
+# Encapsulation: public surfaces only; no Pointer, no wildcard origin,
 # no unsafe_from_address.
 # =============================================================================
 

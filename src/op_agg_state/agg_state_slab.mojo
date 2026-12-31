@@ -20,7 +20,7 @@
 #      shape; consumed by CompositeHashTable stage primitive.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any public method signature.
+#   - NO `Pointer` in any public method signature.
 #   - NO wildcard origins.
 #   - All conformers are field-less marker structs (Q6/H2O spike pattern)
 #     — state is held externally in the hash-table slot, not on the AggOp.

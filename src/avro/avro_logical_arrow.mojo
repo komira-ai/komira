@@ -38,7 +38,7 @@
 # at most ONE `"logicalType"` slot, and the reader consults only that slot.
 #
 # Encapsulation: pure typed-value transforms over AvroSchema / ArrowType /
-# String. No UnsafePointer, no pointer arithmetic, no wildcard origins.
+# String. No Pointer, no pointer arithmetic, no wildcard origins.
 # =============================================================================
 
 from arrow.arrow_types import ArrowType

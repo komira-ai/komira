@@ -135,13 +135,13 @@ def _dir(name: String) raises -> String:
 def _write_text(path: String, text: String) raises:
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
 
 
 def _write_bytes(path: String, bytes: List[UInt8]) raises:
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 def _i64_array(values: List[Int]) raises -> PrimitiveArray[DType.int64]:

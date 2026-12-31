@@ -294,7 +294,7 @@ def test_auth_in_the_clear_when_allowed() raises:
     var s = SmtpTestSession(config^)
     s.verifier.add_user(String("alice"), String("s3cret"))
     var r = s.send(String("EHLO c.test\r\n"))
-    assert_true(r.find("AUTH PLAIN LOGIN") >= 0)
+    assert_true(r.find("AUTH PLAIN LOGIN").or_else(-1) >= 0)
     assert_equal(
         s.send(String("AUTH PLAIN ") + _good_plain() + "\r\n"),
         "235 2.7.0 Authentication successful\r\n",

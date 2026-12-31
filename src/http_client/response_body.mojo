@@ -27,7 +27,7 @@
 #     available for callers explicitly requesting the slurp shape.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * BufferedResponseBody owns its `_buf: List[UInt8]`. Movable, NOT
@@ -307,7 +307,7 @@ struct BufferedResponseBody(ResponseBody, Movable, Deinitable):
 # remains in the trait/type surface for forward compatibility.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins.
 #   * ZERO unsafe_from_address.
 #   * Internal fields are owned (List[UInt8], ChunkedDecoder POD, Int
@@ -779,7 +779,7 @@ struct RecvRingBody[S: IoStream](
         moved into this body), so N concurrent gRPC RPCs can multiplex on
         ONE conn while each still yields a streaming ClientResponse.
 
-        Encapsulation: `_stream = None`; no UnsafePointer, no wildcard
+        Encapsulation: `_stream = None`; no Pointer, no wildcard
         origin, no unsafe_from_address. The seeded bytes are owned
         (consumed by move). Behaviorally identical to
         `BufferedResponseBody.from_bytes` for the poll_frame sequence

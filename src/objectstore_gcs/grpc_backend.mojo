@@ -94,7 +94,7 @@
 #
 # Ownership: the generated client owns its GrpcClient, which owns the
 # HttpClient through an OwnedPointer; the reactor (moved in by the caller),
-# clock and token are owned fields. No UnsafePointer in any signature.
+# clock and token are owned fields. No Pointer in any signature.
 # =============================================================================
 
 from async_rt.cancellation.token import CancellationToken

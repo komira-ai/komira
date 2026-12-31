@@ -23,7 +23,8 @@
 # test attaches workers + starts the runtime + tears down with shutdown.
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_false, assert_true
 
@@ -52,7 +53,7 @@ struct _CounterState(KeepAlive, Movable, Deinitable):
     var counter: OwnedPointer[AtomicI64]
 
     def __init__(out self):
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: fresh allocation we own.
         raw[] = AtomicI64(Int64(0))
         self.counter = OwnedPointer[AtomicI64](
@@ -72,7 +73,7 @@ struct _CountSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_CounterState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_CounterState]()
         _ = sp[].counter[].fetch_add(Int64(1))
         _ = worker_id
         _ = task_id
@@ -94,7 +95,7 @@ struct _MultiplierSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_CounterState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_CounterState]()
         # Read the SHARED Segment's own field (self.multiplier) AND fold into
         # the SHARED State — both reached through the bound concrete-origin ctx.
         _ = sp[].counter[].fetch_add(self.multiplier)
@@ -135,7 +136,7 @@ struct _NestedDispatchSegment(Segment, Deinitable):
         _ = state
         _ = worker_id
         _ = task_id
-        var disp_ptr = UnsafePointer[
+        var disp_ptr = Pointer[
             LocalDispatcher[NoopSink], MutUntrackedOrigin,
         ](unsafe_from_address=self._disp_addr_int)
         var s = _CounterState()
@@ -396,7 +397,7 @@ def test_nested_dispatch_raises_re_entrance() raises:
     var rt = _make_started_runtime(1)
     ref d = rt.dispatcher()
     var s = _CounterState()
-    var disp_addr = Int(UnsafePointer(to=d))
+    var disp_addr = Int(Pointer(to=d))
     var seg = _NestedDispatchSegment(_disp_addr_int=disp_addr)
     var raised = False
     try:

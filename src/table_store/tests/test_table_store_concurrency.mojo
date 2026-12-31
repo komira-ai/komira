@@ -17,7 +17,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.time import perf_counter_ns
 from std.testing import assert_equal, assert_true
 
@@ -75,17 +76,17 @@ def _scratch_dir() raises -> String:
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed null
-    UnsafePointer ctor / the `_unsafe_null=()` b1 idiom).
+    Pointer ctor / the `_unsafe_null=()` b1 idiom).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Origin `o` is concrete; the NULL sentinel is never
     # dereferenced (placeholder / explicit C-NULL arg).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 def _b(s: String) -> List[UInt8]:
@@ -697,7 +698,7 @@ def test_torn_head_pointer_does_not_kill_begin() raises:
     except e:
         stuck_raised = True
         assert_true(
-            String(e).find(String("truncated")) >= 0,
+            String(e).find(String("truncated")).or_else(-1) >= 0,
             "torn-head: the un-settled pointer surfaces its REAL error"
             " unchanged, got: " + String(e),
         )
@@ -727,7 +728,7 @@ def test_torn_head_pointer_does_not_kill_begin() raises:
     except e:
         hard_raised = True
         assert_true(
-            String(e).find(String("NON-transient")) >= 0,
+            String(e).find(String("NON-transient")).or_else(-1) >= 0,
             "torn-head: a non-transient error is re-raised UNCHANGED, got: "
             + String(e),
         )
@@ -803,11 +804,11 @@ struct _WriterArg(Movable, Deinitable):
 
 
 def _writer_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin]
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
+    arg: Pointer[NoneType, MutUntrackedOrigin]
+) -> Pointer[NoneType, MutUntrackedOrigin]:
     # SAFETY: `arg` is the heap `_WriterArg*` from `alloc + init_pointee_move`.
     # Reconstruct the OwnedPointer so it frees at scope exit.
-    var typed = arg.bitcast[_WriterArg]()
+    var typed = arg.unsafe_bitcast[_WriterArg]()
     var owned = OwnedPointer[_WriterArg](unsafe_from_raw_pointer=typed)
     try:
         _run_writer(owned[])
@@ -822,7 +823,7 @@ def _run_writer(mut arg: _WriterArg) raises:
     # address is a main-thread `OwnedPointer[_WriterResults]` pointee, alive
     # until the main thread joins this pthread. DISJOINTNESS: writer `w` writes
     # ONLY its own results slot. No realloc of the slot.
-    var results_ptr = UnsafePointer[_WriterResults, MutUntrackedOrigin](
+    var results_ptr = Pointer[_WriterResults, MutUntrackedOrigin](
         unsafe_from_address=arg.results_addr
     )
     # Each thread builds its OWN TableStore over a clone() of the shared store
@@ -888,14 +889,14 @@ def _run_writer(mut arg: _WriterArg) raises:
 def _spawn_writer(var arg: _WriterArg, mut tid_slot: Int64) raises -> Int32:
     # SAFETY: heap-box the arg, hand its address to pthread_create; the thread
     # reconstructs + frees it. MutExternalOrigin only on the void* ABI args.
-    var raw = alloc[_WriterArg](1)
-    UnsafePointer(to=raw[]).unsafe_write(arg^)
-    var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[
+    var raw = unsafe_alloc[_WriterArg](1)
+    Pointer(to=raw[]).unsafe_write(arg^)
+    var raw_void = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
-    var slot_addr = UnsafePointer(to=tid_slot)
+    var slot_addr = Pointer(to=tid_slot)
     return external_call["pthread_create", Int32](
-        slot_addr.bitcast[UInt8](),
+        slot_addr.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         _writer_entry,
         raw_void,
@@ -942,7 +943,7 @@ def test_d_real_thread_occ() raises:
     # Each thread does ONE round, all write the HOT key (max contention).
     var w = 0
     while w < k:
-        var addr = Int(UnsafePointer(to=results[w][]))
+        var addr = Int(Pointer(to=results[w][]))
         var arg = _WriterArg(
             store=shared.clone(),
             prefix=prefix.copy(),
@@ -1052,7 +1053,7 @@ def _run_soak(
 
     var w = 0
     while w < k:
-        var addr = Int(UnsafePointer(to=results[w][]))
+        var addr = Int(Pointer(to=results[w][]))
         var arg = _WriterArg(
             store=shared.clone(),
             prefix=prefix.copy(),
@@ -1177,9 +1178,9 @@ struct _FsWriterArg(Movable, Deinitable):
 
 
 def _fs_writer_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin]
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
-    var typed = arg.bitcast[_FsWriterArg]()
+    arg: Pointer[NoneType, MutUntrackedOrigin]
+) -> Pointer[NoneType, MutUntrackedOrigin]:
+    var typed = arg.unsafe_bitcast[_FsWriterArg]()
     var owned = OwnedPointer[_FsWriterArg](unsafe_from_raw_pointer=typed)
     try:
         _run_fs_writer(owned[])
@@ -1193,7 +1194,7 @@ def _run_fs_writer(mut arg: _FsWriterArg) raises:
     # SAFETY (FFI-BOUNDARY — pthread-launch carve-out): results address is a
     # main-thread heap-stable pointee alive until join; this thread touches
     # only its own slot.
-    var results_ptr = UnsafePointer[_WriterResults, MutUntrackedOrigin](
+    var results_ptr = Pointer[_WriterResults, MutUntrackedOrigin](
         unsafe_from_address=arg.results_addr
     )
     var ts = TableStore[LocalFsConditionalStore].open(
@@ -1238,14 +1239,14 @@ def _run_fs_writer(mut arg: _FsWriterArg) raises:
 
 
 def _spawn_fs_writer(var arg: _FsWriterArg, mut tid_slot: Int64) raises -> Int32:
-    var raw = alloc[_FsWriterArg](1)
-    UnsafePointer(to=raw[]).unsafe_write(arg^)
-    var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[
+    var raw = unsafe_alloc[_FsWriterArg](1)
+    Pointer(to=raw[]).unsafe_write(arg^)
+    var raw_void = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
-    var slot_addr = UnsafePointer(to=tid_slot)
+    var slot_addr = Pointer(to=tid_slot)
     return external_call["pthread_create", Int32](
-        slot_addr.bitcast[UInt8](),
+        slot_addr.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         _fs_writer_entry,
         raw_void,
@@ -1273,7 +1274,7 @@ def _run_soak_fs(k: Int, rounds: Int64) raises:
 
     var w = 0
     while w < k:
-        var addr = Int(UnsafePointer(to=results[w][]))
+        var addr = Int(Pointer(to=results[w][]))
         var arg = _FsWriterArg(
             root=root.copy(),
             prefix=prefix.copy(),

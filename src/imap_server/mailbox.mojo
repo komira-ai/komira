@@ -222,7 +222,7 @@ def handle_list[
         # A name with a `%` is an escaped one (`mail_store` writes
         # such a segment for an empty or dot-only name); SELECT cannot reach
         # it, so it is not offered.
-        if name.find("%") >= 0:
+        if name.find("%").or_else(-1) >= 0:
             continue
         if not match_pattern(full, name):
             continue

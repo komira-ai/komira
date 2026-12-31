@@ -53,7 +53,7 @@
 #
 # -----------------------------------------------------------------------------
 # Encapsulation / slab safety.
-#   * ZERO UnsafePointer in any signature; the surface is value / List / POD / the
+#   * ZERO Pointer in any signature; the surface is value / List / POD / the
 #     Movable substrate structs (`CasManifestStore`, `SubLineageBaseFold`) returned
 #     BY VALUE. ZERO wildcard origins. ZERO unsafe_from_address. ZERO take_pointee.
 #   * The substrate (`Store` + the per-shard / `_base` `CasManifestStore`s + the
@@ -110,7 +110,7 @@ from .partition_assignment import sublineage_prefix
 #
 # Slab safety / encapsulation: these caches are STACK values held by the resolver for
 # the span of ONE resolve, threaded by `ref`/value across the in-module call.
-# They carry POD Int64s + owned `String`/`List` only — no UnsafePointer, no
+# They carry POD Int64s + owned `String`/`List` only — no Pointer, no
 # wildcard origin, no byte-slab element. Bounded: O(live `_base` chunks) +
 # O(snapshot shards x live shard chunks), the SAME bound the un-cached path
 # walked (the cache stores what was already read, it does not widen the scan).

@@ -150,13 +150,13 @@ def _assert_only(dir: String, want: List[String]) raises:
 def _write_text(path: String, text: String) raises:
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
 
 
 def _file_text(path: String) raises -> String:
     var fh = open(path, "r")
     var bytes = fh.read_bytes()
-    fh.close()
+    fh^.close()
     return String(unsafe_from_utf8=Span(bytes))
 
 
@@ -177,7 +177,7 @@ def _put_table(path: String, ids: List[Int], years: List[Int]) raises:
     var bytes = write_record_batch_to_parquet_bytes(rbb.build(sb.build()))
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 def _table(name: String) raises -> SqlEngine:
