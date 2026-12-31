@@ -25,7 +25,6 @@ from std.memory import (
     OwnedPointer,
 )
 from std.memory.alloc import unsafe_alloc
-from std.sys.info import CompilationTarget
 from std.testing import (
     assert_equal,
     assert_false,
@@ -320,15 +319,23 @@ def _take(mut end: OwnedFd) -> OwnedFd:
     return fd^
 
 
-def _is_nonblocking(fd: Int32) raises -> Bool:
-    """Whether `fd`'s status flags hold `O_NONBLOCK` (0x4 on macOS, 0x800 on
-    Linux), read with `fcntl(fd, F_GETFL)`, which takes no third argument."""
-    var flags = external_call["fcntl", Int32](fd, Int32(3))  # F_GETFL
+def _status_flags(fd: Int32) raises -> Int32:
+    """`fd`'s file status flags, through async_rt's fixed-arity shim of
+    `fcntl(fd, F_GETFL)`."""
+    var flags = external_call["komira_fcntl_get_flags", Int32](fd)
     assert_true(flags >= Int32(0), "fcntl(F_GETFL) must not fail")
-    var nonblock = Int32(0x800)
-    comptime if CompilationTarget.is_macos():
-        nonblock = Int32(0x4)
-    return (flags & nonblock) != Int32(0)
+    return flags
+
+
+def _nonblock_bit() raises -> Int32:
+    """The `O_NONBLOCK` bit of the system, read off a socket that
+    `set_nonblocking` changes, so no number is written here."""
+    var probe = unix_socketpair()
+    var before = _status_flags(probe.first.raw())
+    set_nonblocking(probe.first.raw())
+    var bit = _status_flags(probe.first.raw()) & ~before
+    assert_not_equal(bit, Int32(0))
+    return bit
 
 
 def _drain_ready(fd: Int32, mut out: List[UInt8]) raises -> Int:
@@ -754,9 +761,10 @@ def test_connection_on_a_blocking_socket_parks_a_full_write_and_resumes_it() rai
     var reactor = SharedReactor(max_registrations=2)
     var pair = unix_socketpair()
     var raw = pair.first.raw()
-    assert_false(_is_nonblocking(raw))
+    var nonblock = _nonblock_bit()
+    assert_equal(_status_flags(raw) & nonblock, Int32(0))
     var task = _by_hand(reactor, pair.first, _config())
-    assert_true(_is_nonblocking(raw), "the connection's socket must not block")
+    assert_equal(_status_flags(raw) & nonblock, nonblock, "the connection's socket must not block")
     set_nonblocking(pair.second.raw())
     _send(pair.second.raw(), _get("/big", "connection: close\r\n"))
     var got = List[UInt8]()
@@ -768,6 +776,25 @@ def test_connection_on_a_blocking_socket_parks_a_full_write_and_resumes_it() rai
     assert_true(parks > 0, "the answer is larger than the socket's buffer")
     got.extend(_recv_bytes_to_end(pair.second.raw()))
     _assert_big_answer(got)
+    _ = pair^
+
+
+def test_connection_on_a_descriptor_that_is_not_open_is_refused() raises:
+    """A connection handed a descriptor that is not open cannot make it
+    non-blocking: making the task raises, naming the descriptor, and
+    nothing is registered."""
+    var reactor = SharedReactor(max_registrations=1)
+    var board = ArcPointer[_Board](_Board())
+    var message = String()
+    try:
+        _ = _Task.connection(OwnedFd(Int32(-1)), reactor, _Echo(board), _config())
+    except e:
+        message = String(e)
+    assert_equal(message, "set_nonblocking: fcntl(2) failed on descriptor -1")
+    # The table's one entry is still free.
+    var pair = unix_socketpair()
+    var task = _by_hand(reactor, pair.first, _config())
+    _ = task^
     _ = pair^
 
 
@@ -822,6 +849,8 @@ def main() raises:
     test_peer_gone_ends_the_connection_with_nothing_answered()
     print("test_spent_budget_makes_each_operation_yield")
     test_spent_budget_makes_each_operation_yield()
+    print("test_connection_on_a_descriptor_that_is_not_open_is_refused")
+    test_connection_on_a_descriptor_that_is_not_open_is_refused()
     print("test_connection_past_the_registration_limit_is_refused")
     test_connection_past_the_registration_limit_is_refused()
     print("PASS http_server task_server")
