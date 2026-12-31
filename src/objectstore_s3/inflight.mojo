@@ -3,8 +3,8 @@
 # =============================================================================
 #
 # aws_core's send blocks its thread (store.mojo), so the one way to
-# have K requests in flight is K threads, each sending over a store of its
-# own. `run_bounded_inflight` is that: it runs jobs 0..n-1 on
+# have K requests in flight is K threads, each sending over a store, and so
+# a reactor, of its own. `run_bounded_inflight` is that: it runs jobs 0..n-1 on
 # `inflight_workers(n, k)` threads (fork_join), each thread taking the
 # next job from a shared atomic counter and running it to completion before
 # taking another. No more than that many jobs are ever running at once, and

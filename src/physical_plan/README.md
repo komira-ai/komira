@@ -11,67 +11,71 @@ The PhysicalPlan IR (segment descriptors: a source, a chain of morsel operators 
 
 A Parquet source of several files, with one Hive partition column, is a `SourceSpecPod` made by `parquet_files`. `parquet_path` is the first file, `parquet_paths` lists them all, and `parquet_partition_values` holds one row of decoded values per file:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field
 from physical_plan.physical_plan import SourceSpecPod
 
-var paths = List[String]()
-paths.append("sales/dt=2026-10-01/a.parquet")
-paths.append("sales/dt=2026-10-02/b.parquet")
-var cols = List[Field]()
-cols.append(Field("dt", ArrowType.DATE32, False))
-var first = List[String]()
-first.append("2026-10-01")
-var second = List[String]()
-second.append("2026-10-02")
-var values = List[List[String]]()
-values.append(first^)
-values.append(second^)
 
-var spec = SourceSpecPod.parquet_files(paths^, cols^, values^, None, None)
-assert_equal(spec.parquet_path, "sales/dt=2026-10-01/a.parquet")
-assert_equal(len(spec.parquet_paths), 2)
-assert_equal(spec.parquet_partition_cols[0].name, "dt")
-assert_equal(spec.parquet_partition_values[0][0], "2026-10-01")
-assert_equal(spec.parquet_partition_values[1][0], "2026-10-02")
-assert_true(spec.parquet_spec_is_total)
+def main() raises:
+    var paths = List[String]()
+    paths.append("sales/dt=2026-10-01/a.parquet")
+    paths.append("sales/dt=2026-10-02/b.parquet")
+    var cols = List[Field]()
+    cols.append(Field("dt", ArrowType.DATE32, False))
+    var first = List[String]()
+    first.append("2026-10-01")
+    var second = List[String]()
+    second.append("2026-10-02")
+    var values = List[List[String]]()
+    values.append(first^)
+    values.append(second^)
+
+    var spec = SourceSpecPod.parquet_files(paths^, cols^, values^, None, None)
+    assert_equal(spec.parquet_path, "sales/dt=2026-10-01/a.parquet")
+    assert_equal(len(spec.parquet_paths), 2)
+    assert_equal(spec.parquet_partition_cols[0].name, "dt")
+    assert_equal(spec.parquet_partition_values[0][0], "2026-10-01")
+    assert_equal(spec.parquet_partition_values[1][0], "2026-10-02")
+    assert_true(spec.parquet_spec_is_total)
 ```
 
 The logical plan, which this package builds on, is in `plan_ir`. `optimizer` emits a LogicalPlan and does not depend on this package, so an import of it from the optimizer does not resolve and fails the optimizer's build. Users import the modules (`from physical_plan.physical_plan import MorselOp`); the package's `__init__.mojo` exports nothing.
 
 A `SOURCE_CSV` spec, as lowering mints one for `read_csv`:
 
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from physical_plan.csv_source_spec import CsvSourceSpec
 from physical_plan.physical_plan import SourceSpecPod
 
-var names = List[String]()
-names.append("id")
-names.append("name")
-var types = List[ArrowType]()
-types.append(ArrowType.INT64)
-types.append(ArrowType.STRING)
-var spec = SourceSpecPod.csv(
-    CsvSourceSpec("t.csv.gz", UInt8(ord("|")), True, 0, names^, types^)
-)
-assert_equal(spec.csv_spec.path, "t.csv.gz")
-assert_equal(Int(spec.csv_spec.delimiter), ord("|"))
-assert_equal(len(spec.csv_spec.column_names), 2)
-assert_true(spec.csv_spec.column_types[1] == ArrowType.STRING)
-# Any other arm's spec holds the CSV defaults: a comma and a header row.
-var other = SourceSpecPod.batch(0)
-assert_equal(Int(other.csv_spec.delimiter), ord(","))
-assert_true(other.csv_spec.has_header)
+
+def main() raises:
+    var names = List[String]()
+    names.append("id")
+    names.append("name")
+    var types = List[ArrowType]()
+    types.append(ArrowType.INT64)
+    types.append(ArrowType.STRING)
+    var spec = SourceSpecPod.csv(
+        CsvSourceSpec("t.csv.gz", UInt8(ord("|")), True, 0, names^, types^)
+    )
+    assert_equal(spec.csv_spec.path, "t.csv.gz")
+    assert_equal(Int(spec.csv_spec.delimiter), ord("|"))
+    assert_equal(len(spec.csv_spec.column_names), 2)
+    assert_true(spec.csv_spec.column_types[1] == ArrowType.STRING)
+    # Any other arm's spec holds the CSV defaults: a comma and a header row.
+    var other = SourceSpecPod.batch(0)
+    assert_equal(Int(other.csv_spec.delimiter), ord(","))
+    assert_true(other.csv_spec.has_header)
 ```
 
 A `SOURCE_ICEBERG` spec, as lowering mints one for a scan of an Iceberg table whose files the host planned:
 
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -82,40 +86,42 @@ from physical_plan.iceberg_scan_spec import (
 )
 from physical_plan.physical_plan import SourceSpecPod
 
-var names = List[String]()
-names.append("id")
-var types = List[ArrowType]()
-types.append(ArrowType.INT64)
-var ids = List[Int]()
-ids.append(1)
-var position_deletes = List[Int]()
-position_deletes.append(0)
-var files = List[IcebergDataFileSpec]()
-files.append(
-    IcebergDataFileSpec(
-        "/warehouse/orders/data/a.parquet",
-        "file:///warehouse/orders/data/a.parquet",
-        position_deletes^,
-        List[Int](),
+
+def main() raises:
+    var names = List[String]()
+    names.append("id")
+    var types = List[ArrowType]()
+    types.append(ArrowType.INT64)
+    var ids = List[Int]()
+    ids.append(1)
+    var position_deletes = List[Int]()
+    position_deletes.append(0)
+    var files = List[IcebergDataFileSpec]()
+    files.append(
+        IcebergDataFileSpec(
+            "/warehouse/orders/data/a.parquet",
+            "file:///warehouse/orders/data/a.parquet",
+            position_deletes^,
+            List[Int](),
+        )
     )
-)
-var deletes = List[IcebergDeleteSpec]()
-deletes.append(
-    IcebergDeleteSpec(
-        "/warehouse/orders/data/a-deletes.parquet",
-        1,
-        "PARQUET",
-        List[String](),
+    var deletes = List[IcebergDeleteSpec]()
+    deletes.append(
+        IcebergDeleteSpec(
+            "/warehouse/orders/data/a-deletes.parquet",
+            1,
+            "PARQUET",
+            List[String](),
+        )
     )
-)
-var spec = SourceSpecPod.iceberg(
-    IcebergScanSpec(names^, types^, ids^, files^, deletes^)
-)
-assert_equal(len(spec.iceberg_spec.data_files), 1)
-assert_equal(spec.iceberg_spec.data_files[0].position_deletes[0], 0)
-assert_equal(spec.iceberg_spec.deletes[0].content, 1)
-# Any other arm's spec holds no file and no column.
-var other = SourceSpecPod.batch(0)
-assert_equal(len(other.iceberg_spec.data_files), 0)
-assert_true(spec.iceberg_spec.column_types[0] == ArrowType.INT64)
+    var spec = SourceSpecPod.iceberg(
+        IcebergScanSpec(names^, types^, ids^, files^, deletes^)
+    )
+    assert_equal(len(spec.iceberg_spec.data_files), 1)
+    assert_equal(spec.iceberg_spec.data_files[0].position_deletes[0], 0)
+    assert_equal(spec.iceberg_spec.deletes[0].content, 1)
+    # Any other arm's spec holds no file and no column.
+    var other = SourceSpecPod.batch(0)
+    assert_equal(len(other.iceberg_spec.data_files), 0)
+    assert_true(spec.iceberg_spec.column_types[0] == ArrowType.INT64)
 ```

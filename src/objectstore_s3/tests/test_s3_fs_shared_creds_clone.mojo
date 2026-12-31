@@ -11,6 +11,9 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AWS_CREDENTIAL_ADVISORY_REFRESH_SECONDS,
     AwsClock,
@@ -81,7 +84,14 @@ struct _Endpoint(CredentialTransport, Copyable, Movable, Deinitable):
 comptime _Creds = SharedCredsSource[
     DefaultChainCredsSource[MapEnv, MapFiles, _Endpoint, _CredClock]
 ]
-comptime _Fs = S3Fs[AwsEchoConnector, _Creds, SystemAwsClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+
+
+comptime _Fs = S3Fs[_RT, AwsEchoConnector, _Creds, SystemAwsClock]
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -117,6 +127,7 @@ def _fs(var creds: _Creds) raises -> _Fs:
             ),
         ),
         _mk_echo,
+        _reactor,
         HttpClientConfig.defaults(),
         creds^,
         # SystemAwsClock: the file system signs at the wall clock; only the key id and

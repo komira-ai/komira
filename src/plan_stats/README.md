@@ -27,8 +27,8 @@ on).
 
 A provider over an in-memory table, and the group counts it gives:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
 ```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from plan_expr.scalar_value import ScalarValue
 from plan_stats.cardinality_estimator import estimate_groups
 from plan_stats.physical_type import PhysicalType
@@ -100,8 +100,8 @@ def main() raises:
 Two sources' statistics merged. Neither carries sketch registers, so a
 column's distinct count is the larger of the two, and the result says so:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from plan_stats.cardinality_estimator import merge_table_stats
 from plan_stats.table_stats import (
     ColumnStats,
@@ -109,41 +109,45 @@ from plan_stats.table_stats import (
     TableStats,
 )
 
-var jan = List[ColumnStats]()
-jan.append(ColumnStats(distinct_count=Optional[Int](40), null_count=Optional[Int](2)))
-var feb = List[ColumnStats]()
-feb.append(ColumnStats(distinct_count=Optional[Int](65), null_count=Optional[Int](5)))
-var sources = List[TableStats]()
-sources.append(TableStats(600, ["customer"], jan^))
-sources.append(TableStats(400, ["customer"], feb^))
 
-var merged = merge_table_stats(sources)
-assert_equal(merged.row_count, 1000)  # rows add
-assert_equal(merged.column_distinct_count("customer").value(), 65)  # the larger
-assert_false(merged.column_distinct_count_from_hll("customer"))  # not a sketch union
-assert_equal(merged.column_stats[0].null_count.value(), 7)  # nulls add
-assert_equal(merged.source, STATS_SOURCE_PARQUET_METADATA)
-assert_false(Bool(merged.column_distinct_count("coupon")))  # no such column
+def main() raises:
+    var jan = List[ColumnStats]()
+    jan.append(ColumnStats(distinct_count=Optional[Int](40), null_count=Optional[Int](2)))
+    var feb = List[ColumnStats]()
+    feb.append(ColumnStats(distinct_count=Optional[Int](65), null_count=Optional[Int](5)))
+    var sources = List[TableStats]()
+    sources.append(TableStats(600, ["customer"], jan^))
+    sources.append(TableStats(400, ["customer"], feb^))
+
+    var merged = merge_table_stats(sources)
+    assert_equal(merged.row_count, 1000)  # rows add
+    assert_equal(merged.column_distinct_count("customer").value(), 65)  # the larger
+    assert_false(merged.column_distinct_count_from_hll("customer"))  # not a sketch union
+    assert_equal(merged.column_stats[0].null_count.value(), 7)  # nulls add
+    assert_equal(merged.source, STATS_SOURCE_PARQUET_METADATA)
+    assert_false(Bool(merged.column_distinct_count("coupon")))  # no such column
 ```
 
 The precision lattice:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from plan_expr.scalar_value import ScalarValue
 from plan_stats.precision_scalar import PrecisionScalar
 
-var footer_max = PrecisionScalar.exact(ScalarValue.from_int(99))
-var sampled_ndv = PrecisionScalar.inexact(ScalarValue.from_int(1200))
-var unknown = PrecisionScalar.absent()
 
-assert_true(footer_max.is_exact())
-assert_true(footer_max.is_present())
-assert_true(footer_max.value.value() == ScalarValue.from_int(99))
-assert_true(sampled_ndv.is_inexact())
-assert_true(sampled_ndv.is_present())
-assert_false(sampled_ndv.is_exact())
-assert_true(unknown.is_absent())
-assert_false(unknown.is_present())
-assert_false(Bool(unknown.value))
+def main() raises:
+    var footer_max = PrecisionScalar.exact(ScalarValue.from_int(99))
+    var sampled_ndv = PrecisionScalar.inexact(ScalarValue.from_int(1200))
+    var unknown = PrecisionScalar.absent()
+
+    assert_true(footer_max.is_exact())
+    assert_true(footer_max.is_present())
+    assert_true(footer_max.value.value() == ScalarValue.from_int(99))
+    assert_true(sampled_ndv.is_inexact())
+    assert_true(sampled_ndv.is_present())
+    assert_false(sampled_ndv.is_exact())
+    assert_true(unknown.is_absent())
+    assert_false(unknown.is_present())
+    assert_false(Bool(unknown.value))
 ```

@@ -34,12 +34,15 @@ Against libkomira itself:
 - a cancelled query raises QUERY_CANCELLED at stage RUNTIME, step `execute`,
   and no rows; the context its run used then answers the same plan, and so
   does the next `collect`;
+- a cancelled join raises QUERY_CANCELLED and no rows, and the next
+  `collect` of it answers;
 - a handle dropped while it runs leaves the next `collect` answering;
 - an unknown column is refused by `collect_background` itself, before a
   handle exists.
 
 No check waits on a clock: a held run waits for its cancel, and a loop waits
-for the run's call to return or for its progress to be counted.
+for the run's call to return or for its progress to be counted, at most
+_SPINS looks, so a stand-in that never does fails the test.
 """
 
 from std.ffi import external_call
@@ -48,7 +51,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from komira import InProcessQuery, LazyFrame, QueryProgress, col, scan_csv, scan_parquet
 from komira._lib import new_context, open_library
-from komira._run import run_frame
+from komira._run import run_query, source_names
 from komira._session import Session
 from komira_error import KomiraError, Stage
 
@@ -66,6 +69,9 @@ comptime _CANCELLED = "QUERY_CANCELLED: execute: cancel() cancelled the run"
 comptime _FETCHED = "the query's answer was already fetched"
 comptime _RELEASED = "the result could not be read: from_arrow_c_stream: stream is already released"
 comptime _LATCH: Int32 = 3
+comptime _SPINS = 50_000_000
+"""How many looks a loop takes for a stand-in's call to return or to count
+its progress before the test fails: a bound on iterations, not on time."""
 comptime _LEAVE: Int32 = -1
 
 
@@ -109,11 +115,26 @@ def _assert_reading(p: QueryProgress, done: Int, total: Int) raises:
     assert_equal(String(p.done) + " of " + String(p.total), String(done) + " of " + String(total))
 
 
+def _until_returned(mut query: InProcessQuery) raises:
+    """Looks until the query's call returned, at most _SPINS times."""
+    for _ in range(_SPINS):
+        if query._returned():
+            return
+    raise Error("the stand-in's call did not return")
+
+
+def _until_counted(mut query: InProcessQuery) raises:
+    """Looks until the run's progress has a total, at most _SPINS times."""
+    for _ in range(_SPINS):
+        if query.progress().total != 0:
+            return
+    raise Error("the stand-in's run never counted its progress")
+
+
 def test_a_cancelled_run_raises_query_cancelled() raises:
     var query = _query(_RUNS, _HOLDS)
     assert_true(not query.fetch())
-    while query.progress().total == 0:
-        pass
+    _until_counted(query)
     _assert_reading(query.progress(), 0, 1)
     query.cancel()
     query.cancel()
@@ -173,8 +194,7 @@ def test_fetch_answers_nothing_while_the_run_runs() raises:
 
 def test_fetch_blocking_after_the_run_returned() raises:
     var query = _query(_RUNS, _ANSWERS)
-    while not query._returned():
-        pass
+    _until_returned(query)
     _assert_reading(query.progress(), 2, 2)
     var e = _blocking_refusal(query)
     assert_equal(String(e), _RELEASED)
@@ -201,12 +221,10 @@ def test_dropping_a_handle_cancels_its_run() raises:
     _ = cancelled^
     var stopped = _query(_RUNS, _HOLDS)
     stopped.cancel()
-    while not stopped._returned():
-        pass
+    _until_returned(stopped)
     _ = stopped^
     var answered = _query(_RUNS, _ANSWERS)
-    while not answered._returned():
-        pass
+    _until_returned(answered)
     _ = answered^
     assert_equal(external_call["komira_mojo_sigint_mode", Int32](_LEAVE), before)
 
@@ -279,9 +297,23 @@ def test_a_cancelled_query_answers_no_rows_and_its_session_answers_after() raise
     var query = groups.collect_background()
     query.cancel()
     _assert_cancelled(_blocking_refusal(query))
-    var again = run_frame(query._session._lib, query._session._ctx, groups._scan, groups._verbs)
+    var names = source_names(groups._query, query._session)
+    var again = run_query(query._session._lib, query._session._ctx, groups._query, names)
     assert_equal(String(again), expected)
     assert_equal(String(groups.collect()), expected)
+
+
+def test_a_cancelled_join_answers_no_rows() raises:
+    var dir = _scratch("join")
+    with open(dir + "/cities.csv", "w") as f:
+        f.write("city,country\nLyon,FR\nParis,FR\n")
+    scan_csv(dir + "/cities.csv").sink_parquet(dir + "/cities.parquet")
+    var joined = scan_parquet(_trips("join")).join(scan_parquet(dir + "/cities.parquet"), on="city").sort("fare")
+    var expected = String(joined.collect())
+    var query = joined.collect_background()
+    query.cancel()
+    _assert_cancelled(_blocking_refusal(query))
+    assert_equal(String(joined.collect()), expected)
 
 
 def test_a_dropped_query_leaves_the_next_collect_answering() raises:

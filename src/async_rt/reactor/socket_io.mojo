@@ -494,17 +494,32 @@ def try_io_connect(fd: Int32, addr: Span[UInt8, _]) -> TryIoResult:
 comptime _SOCK_NONBLOCK_LINUX: Int32 = Int32(0o4000)
 
 
+def _sock_cloexec() -> Int32:
+    """SOCK_CLOEXEC, the flag of accept4(2) that opens the descriptor
+    close-on-exec, from the platform's <sys/socket.h>; 0 on macOS, which has
+    no such flag."""
+    # FFI-BOUNDARY: `komira_sock_cloexec` (reactor/_posix_shim.c) takes no
+    # argument and returns an int; no pointer crosses.
+    return external_call["komira_sock_cloexec", Int32]()
+
+
 def try_io_accept(listen_fd: Int32) -> TryIoResult:
     """Try to accept a pending connection on a non-blocking
     listener fd.
 
-    On Linux: uses `accept4(listen_fd, NULL, NULL, SOCK_NONBLOCK)` so
-    the accepted fd is born non-blocking (one syscall, no follow-up
-    fcntl). Per, this avoids the post-accept fcntl race window.
+    The accepted fd is non-blocking and close-on-exec, so a program the
+    process starts with exec does not inherit the connection.
 
-    On macOS: uses `accept(listen_fd, NULL, NULL)` then `fcntl(F_SETFL,
-    O_NONBLOCK)` (accept4 not available). The caller still observes a
-    born-non-blocking fd; the syscall pair is hidden inside this fn.
+    On Linux: uses `accept4(listen_fd, NULL, NULL, SOCK_NONBLOCK |
+    SOCK_CLOEXEC)` so the accepted fd is born non-blocking and
+    close-on-exec (one syscall, no follow-up fcntl, and no window in which
+    another thread's fork and exec could inherit it).
+
+    On macOS: uses `accept(listen_fd, NULL, NULL)` then `fcntl(F_SETFD,
+    FD_CLOEXEC)` and `fcntl(F_SETFL, O_NONBLOCK)` (accept4 not available).
+    The caller still observes a born-non-blocking fd; the syscalls are
+    hidden inside this fn. When FD_CLOEXEC cannot be set, the accepted fd
+    is closed and the result is TRY_IO_ERROR with that errno.
 
     Returns:
       - TRY_IO_READY with `_value = accepted_fd` (cast to Int64) on
@@ -520,12 +535,12 @@ def try_io_accept(listen_fd: Int32) -> TryIoResult:
             _state=TRY_IO_ERROR, _value=Int64(9),  # EBADF
         )
     comptime if CompilationTarget.is_linux():
-        # accept4(listen_fd, NULL, NULL, SOCK_NONBLOCK).
+        # accept4(listen_fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC).
         var new_fd = external_call["accept4", Int32](
             listen_fd,
             _null_ptr[UInt8, MutUntrackedOrigin](),
             _null_ptr[UInt32, MutUntrackedOrigin](),
-            _SOCK_NONBLOCK_LINUX,
+            _SOCK_NONBLOCK_LINUX | _sock_cloexec(),
         )
         if new_fd >= Int32(0):
             # No SIGPIPE work needed on Linux: `try_send` passes MSG_NOSIGNAL
@@ -538,7 +553,8 @@ def try_io_accept(listen_fd: Int32) -> TryIoResult:
             return TryIoResult(_state=TRY_IO_WOULD_BLOCK, _value=Int64(0))
         return TryIoResult(_state=TRY_IO_ERROR, _value=Int64(Int(err)))
     else:
-        # macOS: accept(listen_fd, NULL, NULL) then fcntl O_NONBLOCK.
+        # macOS: accept(listen_fd, NULL, NULL) then fcntl FD_CLOEXEC and
+        # O_NONBLOCK.
         var new_fd = external_call["accept", Int32](
             listen_fd,
             _null_ptr[UInt8, MutUntrackedOrigin](),
@@ -553,6 +569,15 @@ def try_io_accept(listen_fd: Int32) -> TryIoResult:
             return TryIoResult(
                 _state=TRY_IO_ERROR, _value=Int64(Int(err)),
             )
+        # Close-on-exec, so a program this process starts with exec does
+        # not inherit the connection. macOS has no accept4: FD_CLOEXEC is
+        # set here through the non-variadic shim (see `_posix_shim.c`). A
+        # failure closes the fd and answers the errno, as a failed accept
+        # does: the connection is not handed out inheritable.
+        if external_call["komira_fcntl_set_cloexec", Int32](new_fd) < Int32(0):
+            var err = errno_get()
+            _ = external_call["close", Int32](new_fd)
+            return TryIoResult(_state=TRY_IO_ERROR, _value=Int64(Int(err)))
         # Set O_NONBLOCK on the accepted fd. Best-effort; if the shim
         # fails we still return Ready with the raw fd, and the caller's
         # first try_io will surface the issue.
