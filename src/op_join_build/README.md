@@ -52,50 +52,52 @@ operator. The package root re-exports nothing; import from the modules.
 
 ## Examples
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from arrow.primitive_array import PrimitiveArray
 from op_join_build.join import HashJoinBuilder
 from op_join_build.hash_directory import HashDirectory, SLOT_EMPTY
 from op_join_build.join_blocking import BinBlocking
 from op_join_build.join_bloom_l1_resident import BLOOM_L1_DEFAULT_BUDGET_BYTES, bloom_l1_index_bytes, bloom_l1_should_decline
 
-# An INNER, a SEMI and a LEFT join of probe keys [2, 4, 9] against build keys
-# [2, 9, 2]: key 2 matches build rows 0 and 2.
-var bk: List[Int64] = [2, 9, 2]
-var pk: List[Int64] = [2, 4, 9]
-var build = PrimitiveArray[DType.int64].from_list(bk)
-var probe = PrimitiveArray[DType.int64].from_list(pk)
-var b = HashJoinBuilder.build(build)
-var inner = b.probe_inner(probe)
-assert_equal(len(inner[0]), 3)
-var semi = b.probe_semi(probe)
-assert_equal(len(semi), 2)
-assert_equal(semi[0], 0)
-assert_equal(semi[1], 2)
-var left = b.probe_left(probe)
-assert_equal(len(left[0]), 4)  # the unmatched probe row 1 once, with -1
 
-# A band join on `value` in bins of width 10: the range [5, 35] can match a
-# point in any of bins 0..3.
-var bins = BinBlocking.for_range(0, 1, 10.0)
-var lo: List[Float64] = [5.0]
-var hi: List[Float64] = [35.0]
-var keys = bins.block_keys_range(Span(lo), Span(hi))
-assert_equal(len(keys[0]), 4)
-assert_equal(BinBlocking.for_point(0, 10.0).value_to_bin(12.0), keys[0][1])
+def main() raises:
+    # An INNER, a SEMI and a LEFT join of probe keys [2, 4, 9] against build keys
+    # [2, 9, 2]: key 2 matches build rows 0 and 2.
+    var bk: List[Int64] = [2, 9, 2]
+    var pk: List[Int64] = [2, 4, 9]
+    var build = PrimitiveArray[DType.int64].from_list(bk)
+    var probe = PrimitiveArray[DType.int64].from_list(pk)
+    var b = HashJoinBuilder.build(build)
+    var inner = b.probe_inner(probe)
+    assert_equal(len(inner[0]), 3)
+    var semi = b.probe_semi(probe)
+    assert_equal(len(semi), 2)
+    assert_equal(semi[0], 0)
+    assert_equal(semi[1], 2)
+    var left = b.probe_left(probe)
+    assert_equal(len(left[0]), 4)  # the unmatched probe row 1 once, with -1
 
-# The directory maps a hash to a storage slot.
-var dir = HashDirectory(16)
-var h = UInt64(0xABCD_0000_0000_0007)
-_ = dir.insert_raw(h, Int32(3))
-assert_equal(dir.read_slot_at(dir.bucket_of(h)), Int32(3))
-assert_equal(dir.read_slot_at(dir.next_bucket(dir.bucket_of(h))), SLOT_EMPTY)
+    # A band join on `value` in bins of width 10: the range [5, 35] can match a
+    # point in any of bins 0..3.
+    var bins = BinBlocking.for_range(0, 1, 10.0)
+    var lo: List[Float64] = [5.0]
+    var hi: List[Float64] = [35.0]
+    var keys = bins.block_keys_range(Span(lo), Span(hi))
+    assert_equal(len(keys[0]), 4)
+    assert_equal(BinBlocking.for_point(0, 10.0).value_to_bin(12.0), keys[0][1])
 
-# A 100-row build side indexes 3,648 bytes (a 256-bucket table plus 16-byte
-# entries): inside a 16 KiB budget, so its bloom filter cannot pay.
-var bytes = bloom_l1_index_bytes(100, 256, 2, True, True)
-assert_equal(bytes, 3_648)
-assert_true(bloom_l1_should_decline(bytes, BLOOM_L1_DEFAULT_BUDGET_BYTES))
-assert_false(bloom_l1_should_decline(bytes, 0))  # 0 is the OFF setting
+    # The directory maps a hash to a storage slot.
+    var dir = HashDirectory(16)
+    var h = UInt64(0xABCD_0000_0000_0007)
+    _ = dir.insert_raw(h, Int32(3))
+    assert_equal(dir.read_slot_at(dir.bucket_of(h)), Int32(3))
+    assert_equal(dir.read_slot_at(dir.next_bucket(dir.bucket_of(h))), SLOT_EMPTY)
+
+    # A 100-row build side indexes 3,648 bytes (a 256-bucket table plus 16-byte
+    # entries): inside a 16 KiB budget, so its bloom filter cannot pay.
+    var bytes = bloom_l1_index_bytes(100, 256, 2, True, True)
+    assert_equal(bytes, 3_648)
+    assert_true(bloom_l1_should_decline(bytes, BLOOM_L1_DEFAULT_BUDGET_BYTES))
+    assert_false(bloom_l1_should_decline(bytes, 0))  # 0 is the OFF setting
 ```

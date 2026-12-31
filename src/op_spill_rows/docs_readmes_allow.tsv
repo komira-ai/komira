@@ -1,1 +1,1 @@
-69	The block's hidden setup reads TEST_TMPDIR; docblocks gives a block only PATH, HOME, LC_ALL and NO_COLOR, so the spill directory is not there.
+64	The block reads TEST_TMPDIR; docblocks gives a block only PATH, HOME, LC_ALL and NO_COLOR, so the spill directory is not there.

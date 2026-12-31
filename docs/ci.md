@@ -195,7 +195,7 @@ repository variables (Settings > Secrets and variables > Actions > Variables):
 | `FARM_INSTANCE` | its instance name |
 | `FARM_LINUX_X86_64_PROPERTIES` | the worker property set of the linux x86_64 actions |
 | `FARM_DARWIN_ARM64_PROPERTIES`, `FARM_DARWIN_MACOS_HOSTS`, `FARM_MACOS_LIBRARY_DIRS` | the macOS arm64 worker property set, the host identities of those workers, and the directories a macOS test run searches for a library (the last is optional): the `darwin-properties`, `darwin-macos-hosts` and `macos-library-dirs` inputs, passed by the job `release-macos` of `release-macos.yml`, by the job `build-macos-arm64` of `pypi.yml`, by the job `build-macos-arm64` of `npm.yml` and by the job `mopm-stage` of `release.yml` (which also passes `darwin-config-file`, so that only its step `build the packages`, the build of `//release:mopm_release_artifacts`, sees them: [the mopm jobs](#the-mopm-jobs)), and by no other job |
-| `FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES` | the pairs a macOS job adds to the macOS worker property set to bind Unix sockets below its directory (optional): the `darwin-loopback-properties` input of farm-connect, written as `[komira_re] darwin_arm64_loopback_properties`, passed by the job `release-macos` of `release-macos.yml` only; without it a Mojo library with `access = ["loopback"]` fails analysis for macOS, naming the key (tools/build/mojo/access.bzl) |
+| `FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES` | the pairs a macOS job adds to the macOS worker property set to bind Unix sockets below its directory (optional): the `darwin-loopback-properties` input of farm-connect, written as `[komira_re] darwin_arm64_loopback_properties`, passed by every step that passes `darwin-properties` (`//:farm_connect_cases` refuses a farm-connect step that passes the one without the other); without it a Mojo library with `access = ["loopback"]` fails analysis for macOS, naming the key (tools/build/mojo/access.bzl) |
 | `FARM_TLS` | `true` when the service serves REAPI over TLS; unset or empty means `false`. Each workflow passes it as farm-connect's `tls`, so the address and its transport change together |
 
 Variables are not masked, and a job's logs are public. The action masks the
@@ -2391,7 +2391,7 @@ A failing lint prints `Validation for <target> failed:` and its findings.
 ## A cold build of the Linux check set
 
 How long the farm takes when nothing is cached: the Linux set that `pr / check` builds when a change
-is built as the aggregate (`//ci:pr`; `//ci:pr_default` is the same set while `HEAVY` is empty), and
+is built as the aggregate (`//ci:pr`; `//ci:pr_default` is the same set less the roots of `HEAVY`), and
 the smaller set of `//src/arrow:arrow` and `//src/bench:bench`. A cold measurement is a sanctioned
 use of `--no-remote-cache` (B2), never a step of CI. Run it from a fresh worktree at the commit to
 measure, when the farm's queue is quiet:

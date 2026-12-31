@@ -13,7 +13,7 @@ MANIFEST_SHA256 = {
     "../wkt/mopm.toml": "f2b0ca12c3f7a41a3c41745ae453f4629f2131659f2e22e9398af0464a955994",
     "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
     "mopm.lock": "00d0509d60cb91df6fb80682de56b085467362ee57a4d83b5321840fa9b1e578",
-    "mopm.toml": "cdc751b4654205e9bdd08ecbdcea0d25f97083dd0b62b90c371bd8c1ef28c492",
+    "mopm.toml": "8d4ea56e91c3d9e0277545a1244323f9952cdde99e9529441c1ad5db5acab5b6",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 8,
@@ -38,14 +38,14 @@ GRAPH_JSON = r'''{
       "import": "crm_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/crm_proto/generated/crm_proto",
       "srcs": [
         {"path": "src/crm_proto/komira/crm/v1/crm.proto", "sha256": "8ff29d95085089dd99ea981b3c3c39f419ca2bc506e3b7e46f8964dfd7d5e4ef"}
       ],
       "deps": [],
       "natives": [],
-      "key": "5caf048dbd05d775c437bd06dd19f43fdbb7166d81a84b20660052be3cff8aa6"
+      "key": "c841483da356500a40e0ffe8ce6e0f0b582c5f26bcd9e5fe2a186b811a0bb20a"
     },
     {
       "id": "komira-ai/crm_proto@0.1.0#mojo1.3.0/lib",
@@ -173,14 +173,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "import": "crm_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/crm_proto/generated/crm_proto",
       "srcs": [
         {"path": "src/crm_proto/komira/crm/v1/crm.proto", "sha256": "8ff29d95085089dd99ea981b3c3c39f419ca2bc506e3b7e46f8964dfd7d5e4ef"}
       ],
       "deps": [],
       "natives": [],
-      "key": "5caf048dbd05d775c437bd06dd19f43fdbb7166d81a84b20660052be3cff8aa6"
+      "key": "c841483da356500a40e0ffe8ce6e0f0b582c5f26bcd9e5fe2a186b811a0bb20a"
     },
     {
       "id": "komira-ai/crm_proto@0.1.0#mojo1.3.0/lib",
@@ -305,14 +305,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "import": "crm_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/crm_proto/generated/crm_proto",
       "srcs": [
         {"path": "src/crm_proto/komira/crm/v1/crm.proto", "sha256": "8ff29d95085089dd99ea981b3c3c39f419ca2bc506e3b7e46f8964dfd7d5e4ef"}
       ],
       "deps": [],
       "natives": [],
-      "key": "5caf048dbd05d775c437bd06dd19f43fdbb7166d81a84b20660052be3cff8aa6"
+      "key": "c841483da356500a40e0ffe8ce6e0f0b582c5f26bcd9e5fe2a186b811a0bb20a"
     },
     {
       "id": "komira-ai/crm_proto@0.1.0#mojo1.3.0/lib",

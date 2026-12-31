@@ -81,7 +81,7 @@ interface, and it keeps the bundle, the wheel and the workers equal by construct
 generated source, so the table exists only as a build output: a Buck2 rule runs the generator on the pinned
 `//third_party/tzdata:files` and hands the Mojo module it writes to `src/tzdb`'s compile. The build already compiles a
 generator's output this way: `aws_logs` is built from its generator's output, not from a committed directory
-(`tools/build/gen/defs.bzl`, `generated_state`). The module spells each file as one hex
+(`tools/build/gen/defs.bzl`, `generated_target`). The module spells each file as one hex
 literal, as `src/crypto/src/crypto/cert/root_store_data.mojo` spells its certificates; that file's header measures
 the spelling against one statement per byte.
 

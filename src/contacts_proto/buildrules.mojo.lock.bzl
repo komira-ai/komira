@@ -11,7 +11,7 @@ MANIFEST_SHA256 = {
     "../protobuf/mopm.toml": "c559a670e9d669231750af7a5ef62d6ae5ab7817fc99cfffbf04310bbb5c8474",
     "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
     "mopm.lock": "271aa63abe1f9b967c7fa761f9bd0fcca86d9e71158e087f3665443b279b3396",
-    "mopm.toml": "67e15a3523e9e576c15d5a822e0501997e7d19602fa084f3a3713d6b65792915",
+    "mopm.toml": "8ef455edf4abfa9a48c2d9dceb317c7f33ba9b8e6216cb666863e82126fefc1d",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 8,
@@ -36,14 +36,14 @@ GRAPH_JSON = r'''{
       "import": "contacts_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/contacts_proto/generated/contacts_proto",
       "srcs": [
         {"path": "src/contacts_proto/komira/contacts/v1/contacts.proto", "sha256": "714f5f18ff947c58345dd9b089ef9d3dd40cf9a8ceeffe3d04af6fd620dcba90"}
       ],
       "deps": [],
       "natives": [],
-      "key": "e3d7cd99a250e56e97d19398bcb03d7c80c241da435c23d894ab9efa79392352"
+      "key": "9860dca01ad8d87ad24e15da9e657621ce6976ed474fd6e5389a5fdd250a7b98"
     },
     {
       "id": "komira-ai/contacts_proto@0.1.0#mojo1.3.0/lib",
@@ -147,14 +147,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "import": "contacts_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/contacts_proto/generated/contacts_proto",
       "srcs": [
         {"path": "src/contacts_proto/komira/contacts/v1/contacts.proto", "sha256": "714f5f18ff947c58345dd9b089ef9d3dd40cf9a8ceeffe3d04af6fd620dcba90"}
       ],
       "deps": [],
       "natives": [],
-      "key": "e3d7cd99a250e56e97d19398bcb03d7c80c241da435c23d894ab9efa79392352"
+      "key": "9860dca01ad8d87ad24e15da9e657621ce6976ed474fd6e5389a5fdd250a7b98"
     },
     {
       "id": "komira-ai/contacts_proto@0.1.0#mojo1.3.0/lib",
@@ -255,14 +255,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "import": "contacts_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/contacts_proto/generated/contacts_proto",
       "srcs": [
         {"path": "src/contacts_proto/komira/contacts/v1/contacts.proto", "sha256": "714f5f18ff947c58345dd9b089ef9d3dd40cf9a8ceeffe3d04af6fd620dcba90"}
       ],
       "deps": [],
       "natives": [],
-      "key": "e3d7cd99a250e56e97d19398bcb03d7c80c241da435c23d894ab9efa79392352"
+      "key": "9860dca01ad8d87ad24e15da9e657621ce6976ed474fd6e5389a5fdd250a7b98"
     },
     {
       "id": "komira-ai/contacts_proto@0.1.0#mojo1.3.0/lib",

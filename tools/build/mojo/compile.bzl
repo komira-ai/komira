@@ -160,7 +160,36 @@ def komira_main(
     return __wrap_and_execute_raising_main[_komira_program_main](argc, argv)
 """
 
-def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, category, identifier, c_link, shared = False, abi_lib = False, link_extra = None, debug_link = None, defines = [], levels = None, emit_object = False, link_head = None, src_prefix = "", define_record = None):
+# The compile thread count of an optimized C-ABI library (`mojo_shared_lib`;
+# `_build_executable` with `abi_lib`): every compile of one above -O0 gets
+# `--num-threads <n>`. 0 passes no flag, so the compiler uses its own default
+# (every thread). The -O0 builds (coverage) always keep every thread.
+#
+# 1 while Mojo 1.3.0 drops functions on several threads: built on several,
+# it leaves the call from `lowering::cut_walk::cut_plan` to `_walk` in
+# libkomira's object with no definition of `_walk`, `_walk_node` or
+# `_walk_range` (or `_resolve`, the rest of their mutually recursive group),
+# at -O1, -O2 and -O3 alike; at -O0, or on one thread at any level, they are
+# defined. A program would fail its link on the undefined symbol; a shared
+# library links, and fails only when it is loaded (the gate's RTLD_NOW open).
+# One thread costs libkomira's -O3 build more worker time (tools/build/mojo/
+# README.md, "Compile threads", has the figures).
+#
+# What raises it: a Mojo release whose compile on every thread defines them.
+# `//src/so:libkomira_compile_threads_probe` (threads_probe.bzl) compiles
+# libkomira's object that way and holds which of them it defines; once it
+# finds them all defined, set this to 0 and the libkomira gates (RTLD_NOW)
+# guard the new value.
+ABI_LIB_COMPILE_THREADS = 1
+
+def _compile_thread_args(threads, opt_level):
+    """The `--num-threads` arguments of a C-ABI library's compile at `opt_level`:
+    none at -O0, or for 0 (the compiler's default)."""
+    if threads == 0 or opt_level == "0":
+        return []
+    return ["--num-threads", str(threads)]
+
+def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, category, identifier, c_link, shared = False, abi_lib = False, link_extra = None, debug_link = None, defines = [], levels = None, emit_object = False, link_head = None, src_prefix = "", define_record = None, compile_threads = ABI_LIB_COMPILE_THREADS):
     """`mojo build` of `main` (one of `srcs`) against the packages in closure_tsets, linking c_link.
 
     Reads only `ctx.actions` and `ctx.label`, so a dynamic action passes
@@ -175,8 +204,8 @@ def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, c
     DT_SONAME is the output's file name (the caller names it, with no `lib`
     prefix forced) and the run path is the default `$ORIGIN/lib`
     (`mojo_shared_lib` adds `$ORIGIN` on Linux through `link_extra`).
-    Above -O0 it compiles on one thread (`--num-threads 1`; see the
-    comment at the flag).
+    Above -O0 it compiles on `compile_threads` threads (default
+    `ABI_LIB_COMPILE_THREADS`, 1; see the comment there).
     `link_extra` is appended to the link tail after the C libraries (the
     force-loaded archives of mojo_shared_lib). `link_head` is put before
     them (the owners' shared libraries of mojo_shared_lib: a symbol one of
@@ -196,7 +225,9 @@ def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, c
 
     With `emit_object`, emits the program's object file instead (`--emit
     object`), linked to nothing: every `external_call` the program reaches
-    is an undefined symbol of it (the README check, shared.bzl).
+    is an undefined symbol of it (the README check, shared.bzl). With
+    `abi_lib` too, it is the C-ABI library's object, compiled on
+    `compile_threads` threads like the library (threads_probe.bzl).
 
     `src_prefix` goes before each source's path in the staged tree, so the
     compiler names the file by it (a README example, staged at its path from
@@ -253,16 +284,6 @@ def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, c
             "-Xlinker",
             ("@rpath/" + exe.basename) if tc.os == "darwin" else exe.basename,
         ]
-        # An optimized C-ABI library is compiled on one thread. Built on
-        # several, Mojo 1.3.0 leaves the call from
-        # `lowering::cut_walk::cut_plan` to `_walk` in libkomira's object
-        # with no definition of `_walk`, `_walk_node` or `_walk_range`, at
-        # -O1, -O2 and -O3 alike; at -O0, or on one thread at any level, all
-        # three are defined. A program would fail its link on the undefined
-        # symbol; a shared library links and fails only when loaded (the
-        # gate's RTLD_NOW open). The -O0 builds (coverage) keep every thread.
-        if opt_args[1] != "0":
-            emit += ["--num-threads", "1"]
     tail = _link_tail(c_link)
     if link_head:
         tail = cmd_args(link_head, tail) if tail else cmd_args(link_head)
@@ -270,6 +291,8 @@ def _build_executable(ctx, tc, out_path, srcs, main, closure_tsets, opt_level, c
         tail = cmd_args(tail, link_extra) if tail else cmd_args(link_extra)
     if emit_object:
         emit, tail = ["--emit", "object"], None
+    if abi_lib:
+        emit = emit + _compile_thread_args(compile_threads, opt_args[1])
     ctx.actions.run(
         mojo_compile_cmd(tc, [
             "build",

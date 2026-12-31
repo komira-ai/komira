@@ -307,6 +307,32 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
+# threads_probe (tools/threads_probe.zig): which functions of a group a C-ABI
+# library's object, compiled on every thread, defines; the check of
+# mojo_compile_threads_probe (threads_probe.bzl). It reads objects with the
+# `native_objects` module. Built behind its unit tests.
+zig_test(
+    name = "threads_probe_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["tools/threads_probe.zig"],
+    src = "tools/threads_probe_test.zig",
+    deps = ["komira//tools/build/native:native_objects"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
+zig_exe(
+    name = "threads_probe",
+    exec_compatible_with = TOOL_EXEC,
+    src = "tools/threads_probe.zig",
+    target = exec_tool_target(),
+    deps = ["komira//tools/build/native:native_objects"],
+    unit_tests = [":threads_probe_unit", "komira//tools/build/toolchains:zig_next_version"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+    visibility = ["PUBLIC"],
+)
+
 # archive_files (tools/archive_files.zig): the `archive_files` rule's action
 # (archive.bzl): files out of a pinned archive, copied or with substitutions.
 # Built behind its unit tests; its cases are the archive_files targets of
