@@ -38,7 +38,7 @@
 #   * Refused by name when the sink is built: a third argument that is not a
 #     constant, not a string, or not one of the four names ("linear" and a
 #     name in another case included), a fourth argument, and a third without
-#     a fraction.
+#     a fraction or without a value.
 
 from std.math import isnan, nan
 from std.testing import (
@@ -447,6 +447,9 @@ def test_what_the_sink_refuses_when_it_is_built() raises:
     var no_fraction = _quantile(0.5, "higher")
     no_fraction.child1 = None
     assert_equal(_built_with(no_fraction^), arity)
+    var no_value = _quantile(0.5, "higher")
+    no_value.child = None
+    assert_equal(_built_with(no_value^), arity)
     # Each of the four names is served.
     for name in [
         String("nearest"),

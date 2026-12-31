@@ -519,6 +519,19 @@ its number).
     frame's column raises `UnsupportedOperation`: inside `&` or `|`, in `assign`, or as a value. Placed
     there, it would need a subquery inside an expression, which neither library has. `isin` with a list
     is an expression and works everywhere.
+17. **A polars-shaped `quantile` answers by polars' interpolation method.** `Expr.quantile(q,
+    interpolation)` (komira.pl and the Mojo builder) and komira.pl's `group_by(...).quantile(q,
+    interpolation)` take polars' `"nearest"` (its default), `"lower"`, `"higher"`, `"midpoint"` and
+    `"linear"`, and refuse any other by name, naming the five.
+    - Over the `n` values that are not null, sorted, the index is `(n - 1) * q`. `"nearest"` takes
+      the value at that index rounded half away from zero, `"lower"` and `"higher"` the values at
+      its floor and its ceiling, `"midpoint"` their mean, and `"linear"` interpolates between them,
+      SQL's `quantile_cont`.
+    - The plan is one aggregate, `AGG_QUANTILE_CONT`: the value in slot 0, the fraction in slot 1
+      and, for a method other than linear, its name as a string literal in slot 2. Linear has no
+      slot 2, so its plan is the plan of SQL's `quantile_cont`, which never fills slot 2. An engine
+      that predates slot 2 refuses a plan that fills it by name (`PLAN_WIRE_AGG_ARG_DROPPED`).
+    - The pandas skin's quantiles still take only `"linear"`, pandas' default.
 
 ### 9. Verbs the Mojo surface has and the Python skins lack
 

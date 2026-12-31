@@ -17,11 +17,14 @@ Expressions are built with `col`, `lit` and
 `when` (see [lazy frames](frames.md)).
 
 **Statistics.** `median()`, `std(ddof=1)`, `var(ddof=1)` (`ddof` 1 or 0) and
-(newer than 0.1.1623) `quantile(q, interpolation="linear")` are aggregates,
-null over no values. `quantile` interpolates linearly between the two nearest
-values, SQL's `quantile_cont`; polars' default interpolation is `"nearest"`,
-which is refused by name, as are its other methods, so write
-`interpolation="linear"`.
+(newer than 0.1.1623) `quantile(q, interpolation="nearest")` are aggregates,
+null over no values. `quantile` answers as polars does by each of its
+methods: over the `n` values that are not null, sorted, the index is
+`(n - 1) * q`; `"nearest"` (polars' default) takes the value at that index
+rounded half away from zero, `"lower"` the value at its floor, `"higher"` the
+value at its ceiling, `"midpoint"` the mean of those two, and `"linear"`
+interpolates between them, SQL's `quantile_cont`. Another interpolation is
+refused by name.
 
 **Strings.** `a + b` of two strings, or of a string and a str, joins them and
 is null where either is. `concat_str(exprs, separator="")` joins a list of

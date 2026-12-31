@@ -136,6 +136,8 @@ def test_quantile_cont_holds_its_fraction_as_a_float64_literal() raises:
     var fraction = node.agg_exprs[0].child1[0].literal.value().copy()
     assert_equal(Int(fraction.dtype_code.value), 12)
     assert_equal(fraction.float_val, 0.9)
+    assert_equal(node.agg_exprs[1].child1[0].literal.value().float_val, 1.0)
+    assert_equal(node.agg_exprs[0].child0[0].col_ref.value().name, "fare")
     # "linear" sends no method: the plan of SQL's quantile_cont.
     for i in range(2):
         assert_false(node.agg_exprs[i].has_child2)
@@ -169,8 +171,6 @@ def test_each_method_but_linear_is_the_third_slot_a_string_of_its_name() raises:
         assert_equal(method.string_val, names[i])
     assert_true(aggs[5].has_child1)
     assert_false(aggs[5].has_child2)
-    assert_equal(node.agg_exprs[1].child1[0].literal.value().float_val, 1.0)
-    assert_equal(node.agg_exprs[0].child0[0].col_ref.value().name, "fare")
 
 
 def test_a_ddof_that_is_neither_0_nor_1_is_refused_by_name() raises:
