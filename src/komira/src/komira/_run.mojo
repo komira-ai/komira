@@ -173,6 +173,14 @@ def run_frame_reporting[P: Progress](
     return Result(run_plan_reporting(lib, ctx, _plan_bytes(lib, ctx, scan_of, verbs, None, source_name), progress))
 
 
+def frame_plan(
+    lib: Library, ctx: Int, scan_of: Scan, verbs: List[Verb], source_name: String
+) raises KomiraError -> List[UInt8]:
+    """The plan bytes of `verbs` over the source `scan_of`, in `ctx`, for a
+    query handle to run; a `files` source is bound there as `source_name`."""
+    return _plan_bytes(lib, ctx, scan_of, verbs, None, source_name)
+
+
 def check_written(result: Result) raises KomiraError:
     """Checks the answer of a write: the one row of the one column `Count`
     (the number of rows written) that the library answers a plan with a write
