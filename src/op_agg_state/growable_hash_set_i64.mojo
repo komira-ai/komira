@@ -54,12 +54,12 @@
 #
 # # Encapsulation invariants
 #
-#   - NO `UnsafePointer` in any public method signature.
+#   - NO `Pointer` in any public method signature.
 #   - NO wildcard origins.
 #   - All inner `_DenseAggDirectory` fields are `List[POD]`; no heap-owning
 #     inner field, no `Movable` struct with `List[U]` payload that gap6
 #     could fire on.
-#   - No partial-move via `UnsafePointer(to=field).take_pointee()` —
+#   - No partial-move via `Pointer(to=field).unsafe_take_pointee()` —
 #     the directory is accessed through whole-struct refs / by-value
 #     copies; whole-struct Movable+Copyable auto-synthesized.
 #

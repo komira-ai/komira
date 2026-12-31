@@ -86,7 +86,7 @@ def _route_query(qs: String) raises -> List[_RouteQueryParam]:
         var p = String(part)
         if p.byte_length() == 0:
             continue
-        var eq = p.find("=")
+        var eq = p.find("=").or_else(-1)
         if eq < 0:
             out.append(_RouteQueryParam(_route_unescape(p, True), String("")))
         else:

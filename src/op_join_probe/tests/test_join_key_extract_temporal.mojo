@@ -78,7 +78,7 @@ def _col64(
     var arr = PrimitiveArray[I64].allocate_nullable(len(vals))
     var p = arr._typed_ptr_mut()
     for i in range(len(vals)):
-        p.store[width=1](i, vals[i])
+        p.unsafe_store[width=1](i, vals[i])
     for k in range(len(null_at)):
         arr._set_null(null_at[k])
     return Column.from_primitive_with_arrow_type[I64](arr, at)
@@ -91,7 +91,7 @@ def _col32(
     var arr = PrimitiveArray[I32].allocate_nullable(len(vals))
     var p = arr._typed_ptr_mut()
     for i in range(len(vals)):
-        p.store[width=1](i, vals[i])
+        p.unsafe_store[width=1](i, vals[i])
     for k in range(len(null_at)):
         arr._set_null(null_at[k])
     return Column.from_primitive_with_arrow_type[I32](arr, at)

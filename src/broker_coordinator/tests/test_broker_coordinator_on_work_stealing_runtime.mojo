@@ -93,7 +93,7 @@ def _connect(port: UInt16) raises -> Int32:
     var addr = _sockaddr_in_loopback(port)
     # SAFETY: `addr` is a local 16-byte array that outlives the `connect`
     # call, the only reader of this pointer; origin: the local `addr`.
-    var addr_ptr = UnsafePointer(to=addr).bitcast[UInt8]()
+    var addr_ptr = Pointer(to=addr).unsafe_bitcast[UInt8]()
     var rc = external_call["connect", Int32](fd, addr_ptr, UInt32(16))
     if rc < Int32(0):
         _ = external_call["close", Int32](fd)
@@ -125,7 +125,7 @@ def _recv_some(fd: Int32, max_bytes: Int) raises -> String:
     pfd[1] = Int32(1)
     # SAFETY: `pfd` is a local 8-byte pollfd that outlives the `poll` call,
     # which reads and writes only inside it; origin: the local `pfd`.
-    var pfd_ptr = UnsafePointer(to=pfd).bitcast[UInt8]()
+    var pfd_ptr = Pointer(to=pfd).unsafe_bitcast[UInt8]()
     var ready = external_call["poll", Int32](pfd_ptr, UInt64(1), _RECV_WAIT_MS)
     if ready < Int32(0):
         raise Error("test: poll() failed")
@@ -208,7 +208,7 @@ def _serve_request[
     _ = external_call["close", Int32](c)
     if not reply.startswith("HTTP/1.1 200"):
         raise Error(String("test: expected a 200 reply, got: ") + reply)
-    if reply.lower().find(String("content-type: ") + content_type) < 0:
+    if reply.lower().find(String("content-type: ") + content_type).or_else(-1) < 0:
         raise Error(
             String("test: expected content-type ")
             + content_type

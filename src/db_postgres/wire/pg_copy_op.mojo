@@ -24,7 +24,7 @@
 #     with SQLSTATE 57014, `DATABASE_SERVER_ERROR`, and the session is ready
 #     for its next statement.
 #
-# Encapsulation: no UnsafePointer in any signature; the reactor is threaded
+# Encapsulation: no Pointer in any signature; the reactor is threaded
 # per call; the fd is read from the owned connection at each registration.
 # =============================================================================
 

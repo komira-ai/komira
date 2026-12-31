@@ -199,7 +199,7 @@ def _is_word(text: String) -> Bool:
 
 def _is_case_key(key: String) -> Bool:
     """Whether `key` is `<corpus>/<case>`, each a word."""
-    var slash = key.find("/")
+    var slash = key.find("/").or_else(-1)
     if slash < 0:
         return False
     return _is_word(String(key[byte = 0 : slash])) and _is_word(
@@ -227,7 +227,7 @@ def parse_list(file: String, text: String) raises -> Dict[String, String]:
         var line = String(lines[i])
         if line.startswith("#"):
             continue
-        var tab = line.find("\t")
+        var tab = line.find("\t").or_else(-1)
         var key = line
         var value = String("")
         if tab >= 0:

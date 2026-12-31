@@ -31,7 +31,7 @@
 # footer once, route on has_l0_posting(), over-fetch to from+size, merge), so
 # the suite is the end-to-end proof of per-split format routing.
 #
-# No UnsafePointer in any signature. The L0 reader and the merge work over owned
+# No Pointer in any signature. The L0 reader and the merge work over owned
 # Lists and the parsed SplitViews (the views own their bytes; the region Spans
 # are tied to the inner _bytes origin).
 # =============================================================================

@@ -53,7 +53,7 @@ The `to_proto3_json()` / `from_proto3_json()` string helpers remain for
 standalone use (scalar text, unquoted for the string-shaped types).
 
 Encapsulation: every WKT struct stores only owned `Int64` / `Int32` /
-`String` / `List` / `Optional` fields. No `UnsafePointer`, no wildcard
+`String` / `List` / `Optional` fields. No `Pointer`, no wildcard
 origin, no `unsafe_from_address` crosses this module boundary. The
 recursive `Value` / `Struct` / `ListValue` triad breaks its size cycle with
 a `List[T]` 0-or-1 box (a `List` is a finitely-sized pointer+len+cap; this

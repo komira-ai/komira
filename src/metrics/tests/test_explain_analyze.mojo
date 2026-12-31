@@ -232,8 +232,8 @@ def test_format_execution_report_preserves_append_order() raises:
     record_operator_metrics(report, String("Second"), s2^)
 
     var rendered = format_execution_report(report)
-    var first_idx = rendered.find("First")
-    var second_idx = rendered.find("Second")
+    var first_idx = rendered.find("First").or_else(-1)
+    var second_idx = rendered.find("Second").or_else(-1)
     assert_true(first_idx >= 0)
     assert_true(second_idx > first_idx)
 

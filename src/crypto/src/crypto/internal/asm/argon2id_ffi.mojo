@@ -27,7 +27,7 @@
 #
 # # Encapsulation discipline
 #
-#   * ZERO UnsafePointer in public sigs (the function takes Spans and a
+#   * ZERO Pointer in public sigs (the function takes Spans and a
 #     mutable List, and returns the C status as an Int).
 #   * ZERO wildcard origins.
 #   * ZERO unsafe_from_address / take_pointee / ArcPointer.
@@ -36,7 +36,6 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
 
 
 # -----------------------------------------------------------------------------
@@ -45,7 +44,7 @@ from std.memory import UnsafePointer
 # caller holds each buffer's real origin in scope.
 # -----------------------------------------------------------------------------
 comptime _FFI_ORIGIN = ImmStaticOrigin
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 
 
 @always_inline

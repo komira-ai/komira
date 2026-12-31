@@ -107,7 +107,7 @@ def _three_row_parquet(path: String) raises -> String:
     var bytes = write_record_batch_to_parquet_bytes(rbb.build(sb.build()))
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path
 
 
@@ -266,7 +266,7 @@ def _assert_count(result: Table, rows: Int) raises:
 def _read(path: String) raises -> List[UInt8]:
     var fh = open(path, "r")
     var bytes = fh.read_bytes()
-    fh.close()
+    fh^.close()
     return bytes^
 
 
@@ -349,7 +349,7 @@ def _check_a_refused_write_touches_no_file(library: Int) raises:
     var existing = test_tmpdir() + "/plan_refused_existing.csv"
     var fh = open(existing, "w")
     fh.write(String("keep me\n"))
-    fh.close()
+    fh^.close()
     var before = _read(existing)
     var lz4 = _refusal(
         s, _write_bytes(authoring, query, existing, WFMT_CSV, WCOMP_LZ4)

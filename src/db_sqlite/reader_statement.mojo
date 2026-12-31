@@ -13,8 +13,6 @@
 # those owned handles.
 # =============================================================================
 
-from std.memory import UnsafePointer
-
 from db_sqlite.ffi import (
     SqliteHandle,
     sqlite_null_handle,
@@ -71,7 +69,7 @@ struct _Connection(Movable):
             path_buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
                 _FFI_ORIGIN
             ](),
-            UnsafePointer(to=handle_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+            Pointer(to=handle_local).unsafe_mut_cast[False]().unsafe_origin_cast[
                 _FFI_ORIGIN
             ](),
             SQLITE_OPEN_READONLY,
@@ -138,10 +136,10 @@ def _prepare(
         conn.handle,
         (base + start).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
         Int32(len(sql_buf) - 1 - start),
-        UnsafePointer(to=stmt_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+        Pointer(to=stmt_local).unsafe_mut_cast[False]().unsafe_origin_cast[
             _FFI_ORIGIN
         ](),
-        UnsafePointer(to=tail_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+        Pointer(to=tail_local).unsafe_mut_cast[False]().unsafe_origin_cast[
             _FFI_ORIGIN
         ](),
     )

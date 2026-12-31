@@ -45,7 +45,7 @@
 # through the EXISTING park/resume path with zero driver change).
 #
 # ── ENCAPSULATION ───────────────────────────────────────────────────────────
-# ZERO UnsafePointer in any signature; ZERO wildcard origin; ZERO
+# ZERO Pointer in any signature; ZERO wildcard origin; ZERO
 # unsafe_from_address. The reactor is threaded per-call (never stored). Every
 # field is POD or an owned value type. destroy-recreate: nothing is stored in a byte-slab;
 # the resume token is all-scalar; the burst connection is an owned `Optional[T]`.
@@ -354,7 +354,7 @@ struct MockIdleWakeOp(Copyable, Movable, Deinitable):
 #
 # Encapsulation: `start` takes the reactor by `mut reactor` per-call (never
 # stored); the reactor is reached through the per-dispatch context, exactly as
-# the SuspendableHandler.step contract threads it. No UnsafePointer, no wildcard
+# the SuspendableHandler.step contract threads it. No Pointer, no wildcard
 # origin, no stored reactor reference.
 
 

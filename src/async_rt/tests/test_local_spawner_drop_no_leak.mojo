@@ -40,7 +40,8 @@
 #   * Mixed: some joined, some dropped. Sentinel == n_joined.
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_true
 
@@ -61,25 +62,25 @@ from async_rt.spawner.spawner import SpawnableTask
 # increment it when its embedded `_DropCountedInt` result drops on the
 # remote (worker pthread) side.
 def _make_sentinel() -> Int:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw[] = AtomicI64(Int64(0))
-    return Int(UnsafePointer(to=raw[]))
+    return Int(Pointer(to=raw[]))
 
 
 def _read_sentinel(addr: Int) -> Int64:
-    var ptr = UnsafePointer[AtomicI64, MutUntrackedOrigin](
+    var ptr = Pointer[AtomicI64, MutUntrackedOrigin](
         unsafe_from_address=addr,
     )
     return ptr[].load()
 
 
 def _free_sentinel(addr: Int):
-    var ptr = UnsafePointer[AtomicI64, MutUntrackedOrigin](
+    var ptr = Pointer[AtomicI64, MutUntrackedOrigin](
         unsafe_from_address=addr,
     )
     var owned = OwnedPointer[AtomicI64](
         unsafe_from_raw_pointer=ptr.unsafe_origin_cast[MutUntrackedOrigin]()
-        .bitcast[AtomicI64](),
+        .unsafe_bitcast[AtomicI64](),
     )
     _ = owned^
 
@@ -102,7 +103,7 @@ struct _DropCountedInt(
     var sentinel_addr: Int
 
     def __deinit__(deinit self):
-        var ptr = UnsafePointer[AtomicI64, MutUntrackedOrigin](
+        var ptr = Pointer[AtomicI64, MutUntrackedOrigin](
             unsafe_from_address=self.sentinel_addr,
         )
         _ = ptr[].fetch_add(Int64(1))

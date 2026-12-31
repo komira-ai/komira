@@ -31,7 +31,7 @@ def _cpu_count(cpus: String) raises -> Int:
         var t = String(String(part).strip())
         if t.byte_length() == 0:
             continue
-        var dash = t.find("-")
+        var dash = t.find("-").or_else(-1)
         if dash < 0:
             _ = Int(t)
             n += 1
@@ -107,7 +107,7 @@ def main() raises:
     var path = getenv("PATH")
     var home = getenv("HOME")
     var tmp = getenv("TMPDIR")
-    assert_true(_ends(path, "/bin") and path.find(":") < 0, "PATH is one bin/ directory: " + path)
+    assert_true(_ends(path, "/bin") and path.find(":").or_else(-1) < 0, "PATH is one bin/ directory: " + path)
     assert_true(_ends(home, "/home"), "HOME is a home/ directory: " + home)
     assert_true(_ends(tmp, "/tmp"), "TMPDIR is a tmp/ directory: " + tmp)
     var run_dir = String(path[byte=0 : path.byte_length() - 4])

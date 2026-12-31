@@ -50,7 +50,7 @@
 # monomorphizes to one concrete builder type with no runtime branch.
 #
 # Encapsulation invariants:
-#   - NO UnsafePointer in any field or signature (POD-only struct).
+#   - NO Pointer in any field or signature (POD-only struct).
 #   - NO wildcard origins (no fields hold references).
 #   - File well under the size guideline.
 #

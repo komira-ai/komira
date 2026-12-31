@@ -34,7 +34,7 @@
 # =============================================================================
 
 from std.sys.intrinsics import prefetch, PrefetchOptions
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.column import Column
 from arrow.string_builder import ArrowStringBuilder
@@ -126,7 +126,7 @@ def cd_emit_string_key_column[
                 # never a dereference), formed from an index range-checked
                 # against `n_rev` on the line above.
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    UnsafePointer(to=lens[ip])
+                    Pointer(to=lens[ip])
                 )
         var idx_b = _id_of(gk, g, gk_identity)
         if idx_b >= 0 and idx_b < n_rev:
@@ -147,10 +147,10 @@ def cd_emit_string_key_column[
             var i2 = _id_of(gk, g2, gk_identity)
             if i2 >= 0 and i2 < n_rev:
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    UnsafePointer(to=starts[i2])
+                    Pointer(to=starts[i2])
                 )
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    UnsafePointer(to=lens[i2])
+                    Pointer(to=lens[i2])
                 )
         var g1 = g + pf1
         if pf1 > 0 and g1 < num_groups:

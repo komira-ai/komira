@@ -21,7 +21,7 @@
 # to a 2-col surface.
 #
 # Encapsulation invariants:
-#   - NO UnsafePointer in any signature.
+#   - NO Pointer in any signature.
 #   - NO wildcard origins.
 #   - NO partial-move-via-take_pointee.
 #   - POD `Float64` state (no heap; slab-safe in `Array[Float64,

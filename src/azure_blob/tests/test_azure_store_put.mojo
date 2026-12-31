@@ -149,10 +149,10 @@ def test_put_blob_sends_a_signed_block_blob() raises:
     assert_equal(svc.authorization, HELLO_GOLDEN)
     var wire = _wire_text(svc.wire)
     assert_true(wire.startswith("PUT /devstoreaccount1/c/hello.txt HTTP/1.1\r\n"), wire)
-    assert_true(wire.find("\r\nx-ms-blob-type: BlockBlob\r\n") > 0, wire)
-    assert_true(wire.find("\r\nx-ms-version: 2021-08-06\r\n") > 0, wire)
-    assert_true(wire.find("\r\ncontent-type: text/plain; charset=UTF-8\r\n") > 0, wire)
-    assert_true(wire.find("\r\nContent-Length: 11\r\n") > 0, wire)
+    assert_true(wire.find("\r\nx-ms-blob-type: BlockBlob\r\n").or_else(-1) > 0, wire)
+    assert_true(wire.find("\r\nx-ms-version: 2021-08-06\r\n").or_else(-1) > 0, wire)
+    assert_true(wire.find("\r\ncontent-type: text/plain; charset=UTF-8\r\n").or_else(-1) > 0, wire)
+    assert_true(wire.find("\r\nContent-Length: 11\r\n").or_else(-1) > 0, wire)
     assert_true(wire.endswith("\r\n\r\nhello world"), wire)
 
 
@@ -167,7 +167,7 @@ def test_put_empty_blob_signs_an_empty_length_slot() raises:
     ref svc = store._http._inner
     assert_equal(svc.authorization, EMPTY_GOLDEN)
     var wire = _wire_text(svc.wire)
-    assert_true(wire.find("\r\nContent-Length: 0\r\n") > 0, wire)
+    assert_true(wire.find("\r\nContent-Length: 0\r\n").or_else(-1) > 0, wire)
     assert_true("content-type" not in wire, wire)
     assert_true(wire.endswith("\r\n\r\n"), wire)
 

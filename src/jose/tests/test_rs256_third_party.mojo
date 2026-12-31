@@ -188,7 +188,7 @@ def test_a_changed_payload_or_signature_does_not_verify() raises:
     # Catches: a signature check skipped or run over the wrong bytes.
     var v = JwsVerifier("RS256", parse_jwk_set(_kat_jwks()))
     var tok = _kat_token()
-    var d2 = tok.rfind(".")
+    var d2 = tok.rfind(".").or_else(-1)
     comptime NO = "JoseError: the signature does not verify"
     assert_equal(_err(v, _replace_last(tok, d2)), NO)
     assert_equal(_err(v, _replace_last(tok, tok.byte_length())), NO)

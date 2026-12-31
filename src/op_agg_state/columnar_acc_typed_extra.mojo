@@ -38,7 +38,7 @@
 # =============================================================================
 # This file follows the same pointer / origin discipline as its sibling
 # columnar_acc_typed.mojo: typed `update_batch` takes parametric Origin,
-# no MutExternalOrigin fields, no UnsafePointer arithmetic outside the
+# no MutExternalOrigin fields, no Pointer arithmetic outside the
 # tight inner loops. The trait-conforming `update_batch` overloads take
 # borrowed `Span`s (a raw pointer never appears in a signature); each body
 # forms its typed pointer from them locally.
@@ -161,13 +161,13 @@ struct CountStarAcc(Accumulator):
         var simd_end = (n // W) * W
         var i = 0
         while i < simd_end:
-            var da = dst_ptr.load[width=W](i)
-            var sa = src_ptr.load[width=W](i)
-            dst_ptr.store[width=W](i, da + sa)
+            var da = dst_ptr.unsafe_load[width=W](i)
+            var sa = src_ptr.unsafe_load[width=W](i)
+            dst_ptr.unsafe_store[width=W](i, da + sa)
             i += W
         while i < n:
-            dst_ptr.store[width=1](
-                i, dst_ptr.load[width=1](i) + src_ptr.load[width=1](i)
+            dst_ptr.unsafe_store[width=1](
+                i, dst_ptr.unsafe_load[width=1](i) + src_ptr.unsafe_load[width=1](i)
             )
             i += 1
 
@@ -298,15 +298,15 @@ struct MinF64Acc(Accumulator):
         var simd_end = (n // W) * W
         var i = 0
         while i < simd_end:
-            var da = dst_ptr.load[width=W](i)
-            var sa = src_ptr.load[width=W](i)
-            dst_ptr.store[width=W](i, _simd_min_f64[W](da, sa))
+            var da = dst_ptr.unsafe_load[width=W](i)
+            var sa = src_ptr.unsafe_load[width=W](i)
+            dst_ptr.unsafe_store[width=W](i, _simd_min_f64[W](da, sa))
             i += W
         while i < n:
-            var a = dst_ptr.load[width=1](i)
-            var b = src_ptr.load[width=1](i)
+            var a = dst_ptr.unsafe_load[width=1](i)
+            var b = src_ptr.unsafe_load[width=1](i)
             if b < a:
-                dst_ptr.store[width=1](i, b)
+                dst_ptr.unsafe_store[width=1](i, b)
             i += 1
         # Fold seen bitmap.
         for j in range(n):
@@ -348,7 +348,7 @@ struct MinF64Acc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Float64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Float64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]
@@ -452,15 +452,15 @@ struct MaxF64Acc(Accumulator):
         var simd_end = (n // W) * W
         var i = 0
         while i < simd_end:
-            var da = dst_ptr.load[width=W](i)
-            var sa = src_ptr.load[width=W](i)
-            dst_ptr.store[width=W](i, _simd_max_f64[W](da, sa))
+            var da = dst_ptr.unsafe_load[width=W](i)
+            var sa = src_ptr.unsafe_load[width=W](i)
+            dst_ptr.unsafe_store[width=W](i, _simd_max_f64[W](da, sa))
             i += W
         while i < n:
-            var a = dst_ptr.load[width=1](i)
-            var b = src_ptr.load[width=1](i)
+            var a = dst_ptr.unsafe_load[width=1](i)
+            var b = src_ptr.unsafe_load[width=1](i)
             if b > a:
-                dst_ptr.store[width=1](i, b)
+                dst_ptr.unsafe_store[width=1](i, b)
             i += 1
         for j in range(n):
             if src.seen[j]:
@@ -501,7 +501,7 @@ struct MaxF64Acc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Float64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Float64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]
@@ -663,7 +663,7 @@ struct AvgAcc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Float64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Float64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]

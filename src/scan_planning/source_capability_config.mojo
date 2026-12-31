@@ -15,7 +15,7 @@
 # inversion. The free function imports the type from this module.
 #
 # Pointer discipline:
-#   - ZERO `UnsafePointer` in any field.
+#   - ZERO `Pointer` in any field.
 #   - All fields are POD or POD-Optional.
 # =============================================================================
 

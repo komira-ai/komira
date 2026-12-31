@@ -784,7 +784,7 @@ struct Bitmap[K: MemoryRegion = HeapRegion](Movable):
     # --- BITWISE COMBINERS ---
     #
     # PERF-CRITICAL: CASE-expression port depends on these.
-    # Why explicit SIMD: Mojo does NOT reliably auto-vectorize scalar loops over UnsafePointer, even
+    # Why explicit SIMD: Mojo does NOT reliably auto-vectorize scalar loops over Pointer, even
     # for trivially-linear bitwise ops. Use explicit SIMD[UInt64, W] stride
     # to get NEON/AVX codegen. This mirrors arrow-rs's bit_util::bitwise_bin_op.
     #
@@ -850,7 +850,7 @@ def _bitwise_combine[
     Trailing bits in the final partial u64 (those past `length & 63`) are
     cleared after the combine so popcount() / test() never observe stale bits.
 
-    Migrated from `_unsafe_data_ptr().bitcast[UInt64]()` onto
+    Migrated from `_unsafe_data_ptr().unsafe_bitcast[UInt64]()` onto
     `MmapAlignedBuffer.load_simd[DType.uint64, W]` / `store_simd` / `read_u64_le_at`
     / `write_u64_le_at` / `read_u8_at` / `write_u8_at`. The `byte_offset`
     argument to load_simd/store_simd is in bytes, so the w-th SIMD step is

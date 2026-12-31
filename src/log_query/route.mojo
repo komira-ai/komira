@@ -41,7 +41,7 @@
 #
 # ── ENCAPSULATION ───────────────────────────────────────────────────────────
 # Value-typed: `HttpRequest` (borrowed) in, `HttpResponse` (moved) out. ZERO
-# UnsafePointer crosses any boundary; no wildcard origin. NEVER raises: a store
+# Pointer crosses any boundary; no wildcard origin. NEVER raises: a store
 # fault becomes a 500 that names it (it reaches only a caller the hook let
 # through, so the fault text is information rather than a leak).
 # =============================================================================

@@ -46,7 +46,7 @@
 # a layering inversion: `eval -> the core packages`, not the reverse). The
 # `.tag` snapshot is the only thing the IR needs.
 #
-# Mojo discipline: zero `UnsafePointer` anywhere (the struct is plain
+# Mojo discipline: zero `Pointer` anywhere (the struct is plain
 # value-and-`List` fields); `Movable` + `Copyable` (the fields are all
 # `Copyable` — `String`, `List[Tuple[String, UInt8]]`, `List[String]`,
 # `UInt8`, `UInt32`, `Bool` — so the compiler synthesizes `__copyinit__`,
@@ -197,7 +197,7 @@ comptime _FNV1A_PRIME: UInt64 = 1099511628211
 
 @always_inline
 def _fnv_mix_bytes(mut h: UInt64, s: String):
-    """Fold a String's bytes into `h` (FNV-1a). No `UnsafePointer` —
+    """Fold a String's bytes into `h` (FNV-1a). No `Pointer` —
     walks via `as_bytes()`."""
     var b = s.as_bytes()
     for i in range(len(b)):

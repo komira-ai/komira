@@ -28,7 +28,7 @@ def _i64_arr(values: List[Int]) -> PrimitiveArray[DType.int64]:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int64](values[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](values[i]))
     return arr^
 
 
@@ -110,7 +110,7 @@ def _batches_equal(a: RecordBatch, b: RecordBatch) raises -> Bool:
             if aa.is_null(r) != ba.is_null(r):
                 return False
             if not aa.is_null(r):
-                if aa._typed_ptr_ro().load[width=1](r) != ba._typed_ptr_ro().load[width=1](r):
+                if aa._typed_ptr_ro().unsafe_load[width=1](r) != ba._typed_ptr_ro().unsafe_load[width=1](r):
                     return False
     return True
 

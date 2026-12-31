@@ -65,7 +65,7 @@ def main() raises:
 
     # Query 11 holds the fraction of scale factor 1; other scale factors divide it.
     assert_equal(tpch_q11_at_scale(1), suite("tpch").query("q11").text)
-    assert_true(tpch_q11_at_scale(10).find("* 0.0000100000") >= 0)
+    assert_true(tpch_q11_at_scale(10).find("* 0.0000100000").or_else(-1) >= 0)
 ```
 
 ## The text

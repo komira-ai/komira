@@ -25,7 +25,7 @@
 # (`reduce`, snapshot, EXPLAIN ANALYZE) iterates far enough to see.
 #
 # Encapsulation: pure value/ref flow — a local `MetricsSet`. No
-# `UnsafePointer`, no wildcard origin introduced here.
+# `Pointer`, no wildcard origin introduced here.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true

@@ -287,8 +287,8 @@ def _recv_nonblocking(fd: Int32) raises -> List[UInt8]:
     s2n layer (which needs a live server)."""
     var out = List[UInt8]()
     var msg_dontwait = Int32(0x40)  # MSG_DONTWAIT on Linux
-    var guard = 0
-    while guard < 1024:
+    var `guard` = 0
+    while `guard` < 1024:
         var scratch = Array[UInt8, 4096](fill=UInt8(0))
         var got = external_call["recv", Int](
             fd, scratch.unsafe_ptr(), UInt(4096), msg_dontwait,
@@ -300,7 +300,7 @@ def _recv_nonblocking(fd: Int32) raises -> List[UInt8]:
                 break  # drained what was available
         else:
             break  # EWOULDBLOCK or EOF
-        guard += 1
+        `guard` += 1
     return out^
 
 

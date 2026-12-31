@@ -177,7 +177,7 @@ struct FakeDuckDb(DuckDbTransport):
 
     def run_statement(mut self):
         for i in range(len(self.rules)):
-            if self.statement.find(self.rules[i].needle) >= 0:
+            if self.statement.find(self.rules[i].needle).or_else(-1) >= 0:
                 if self.statement.startswith(String("DESCRIBE ")):
                     # what DuckDB answers for DESCRIBE <query>: the rule's `types`
                     if self.mode == "json" and self.rules[i].types.byte_length() > 0:
@@ -195,7 +195,7 @@ struct FakeDuckDb(DuckDbTransport):
         self.sent[].append(text)
         var rest = text
         while rest.byte_length() > 0:
-            var nl = rest.find(String("\n"))
+            var nl = rest.find(String("\n")).or_else(-1)
             var line = rest
             if nl >= 0:
                 line = String(rest[byte=0:nl])
@@ -300,8 +300,8 @@ def test_timing_is_end_marker_minus_start_marker() raises:
     assert_equal(b.id, 2)
     assert_equal(b.elapsed_ns, 0)
     var text = _sent_text(sent)
-    assert_true(text.find(String(".mode trash\n.print @@S 1\nSELECT slow\n;\n.print @@E 1\n")) >= 0)
-    assert_true(text.find(String(".print @@S 2\nSELECT quick;\n.print @@E 2\n")) >= 0)
+    assert_true(text.find(String(".mode trash\n.print @@S 1\nSELECT slow\n;\n.print @@E 1\n")).or_else(-1) >= 0)
+    assert_true(text.find(String(".print @@S 2\nSELECT quick;\n.print @@E 2\n")).or_else(-1) >= 0)
     assert_equal(s.close(), 0)
 
 
@@ -360,10 +360,10 @@ def test_fetch_returns_the_rows_in_json_mode() raises:
     assert_equal(f.rows.rows[0][0].i, Int64(7))
     assert_equal(f.rows.rows[0][1].kind, KIND_TEXT)
     var text = _sent_text(sent)
-    assert_true(text.find(String(".mode json\n.print @@S 1\nSELECT rows\n;\n")) >= 0)
+    assert_true(text.find(String(".mode json\n.print @@S 1\nSELECT rows\n;\n")).or_else(-1) >= 0)
     _ = s.run_timed(String("SELECT rows"))
     # the fetch used two numbers: the query and its DESCRIBE
-    assert_true(_sent_text(sent).find(String(".mode trash\n.print @@S 3\n")) >= 0)
+    assert_true(_sent_text(sent).find(String(".mode trash\n.print @@S 3\n")).or_else(-1) >= 0)
 
 
 def test_start_sets_and_reads_back_the_fairness_settings() raises:
@@ -382,12 +382,12 @@ def test_start_sets_and_reads_back_the_fairness_settings() raises:
     assert_equal(got.extra_names[0], String("parquet_metadata_cache"))
     assert_equal(got.extra_readbacks[0], String("true"))
     var text = _sent_text(sent)
-    assert_true(text.find(String(".mode trash\n.print @@S 3\nSET threads=4\n;\n.print @@E 3\n")) >= 0)
-    assert_true(text.find(String("SET memory_limit='16KiB'\n;\n")) >= 0)
-    assert_true(text.find(String("SET parquet_metadata_cache='true'\n;\n")) >= 0)
-    assert_true(text.find(String("SET autoinstall_known_extensions=false\n;\n")) >= 0)
-    assert_true(text.find(String("SET autoload_known_extensions=false\n;\n")) >= 0)
-    assert_true(text.find(String(".mode json\n.print @@S 6\nSELECT current_setting('threads')")) >= 0)
+    assert_true(text.find(String(".mode trash\n.print @@S 3\nSET threads=4\n;\n.print @@E 3\n")).or_else(-1) >= 0)
+    assert_true(text.find(String("SET memory_limit='16KiB'\n;\n")).or_else(-1) >= 0)
+    assert_true(text.find(String("SET parquet_metadata_cache='true'\n;\n")).or_else(-1) >= 0)
+    assert_true(text.find(String("SET autoinstall_known_extensions=false\n;\n")).or_else(-1) >= 0)
+    assert_true(text.find(String("SET autoload_known_extensions=false\n;\n")).or_else(-1) >= 0)
+    assert_true(text.find(String(".mode json\n.print @@S 6\nSELECT current_setting('threads')")).or_else(-1) >= 0)
 
 
 def _refused(rules: List[Rule], threads: Int, memory: Int, version: String, extras: List[Tuple[String, String]]) -> Bool:
@@ -536,7 +536,7 @@ def test_a_wait_through_silence_raises_and_the_process_can_be_stopped() raises:
         _ = s.run_timed(String("SELECT 'unterminated"))
     except e:
         message = String(e)
-    assert_true(message.find(String("printed nothing for 250 ms")) >= 0)
+    assert_true(message.find(String("printed nothing for 250 ms")).or_else(-1) >= 0)
     var sent_before = len(sent[])
     var refused = False
     try:
@@ -566,7 +566,7 @@ def test_a_failed_write_raises_and_ends_the_session() raises:
         _ = s.fetch(String("SELECT 1"))
     except e:
         second_message = String(e)
-    assert_true(second_message.find(String("unusable")) >= 0)
+    assert_true(second_message.find(String("unusable")).or_else(-1) >= 0)
 
 
 def test_markers_read_together_are_reported_unresolved() raises:
@@ -597,9 +597,9 @@ def test_a_query_ending_in_a_comment_still_gets_its_terminator() raises:
     _ = s.run_timed(String("SELECT 2; "))
     _ = s.run_timed(String("SELECT 3"))
     var text = _sent_text(sent)
-    assert_true(text.find(String("SELECT 1\n-- done;\n;\n.print @@E 1\n")) >= 0)
-    assert_true(text.find(String("SELECT 2;\n.print @@E 2\n")) >= 0)
-    assert_true(text.find(String("SELECT 3\n;\n.print @@E 3\n")) >= 0)
+    assert_true(text.find(String("SELECT 1\n-- done;\n;\n.print @@E 1\n")).or_else(-1) >= 0)
+    assert_true(text.find(String("SELECT 2;\n.print @@E 2\n")).or_else(-1) >= 0)
+    assert_true(text.find(String("SELECT 3\n;\n.print @@E 3\n")).or_else(-1) >= 0)
 
 
 def _describe(ty: String) -> String:
@@ -657,8 +657,8 @@ def test_a_quoted_decimal_is_a_decimal_and_the_timed_run_is_untouched() raises:
     assert_true(c.kind != KIND_NULL)
     assert_true(c.kind != KIND_INT)
     var text = _sent_text(sent)
-    assert_true(text.find(String("DESCRIBE SELECT revenue")) >= 0, "the column types are read with DESCRIBE <query>")
-    assert_true(text.find(String("\nSELECT revenue\n;\n.print @@E")) >= 0, "the query text is sent as it is")
+    assert_true(text.find(String("DESCRIBE SELECT revenue")).or_else(-1) >= 0, "the column types are read with DESCRIBE <query>")
+    assert_true(text.find(String("\nSELECT revenue\n;\n.print @@E")).or_else(-1) >= 0, "the query text is sent as it is")
     var before = _count(text, String("DESCRIBE"))
     _ = s.run_timed(String("SELECT revenue"))
     assert_equal(_count(_sent_text(sent), String("DESCRIBE")), before)
@@ -668,7 +668,7 @@ def _count(text: String, needle: String) -> Int:
     var n = 0
     var at = 0
     while True:
-        var f = text.find(needle, at)
+        var f = text.find(needle, at).or_else(-1)
         if f < 0:
             return n
         n += 1
@@ -701,13 +701,13 @@ def test_wide_integers_are_exact_and_small_ones_are_integers() raises:
     assert_true(top.rows[0][0].kind != KIND_TEXT)
     assert_true(top.rows[0][0].kind != KIND_FLOAT)
     assert_true(_verdict_reason(top, top).byte_length() == 0)
-    assert_true(_verdict_reason(top, next).find(String("sum differs")) >= 0)
+    assert_true(_verdict_reason(top, next).find(String("sum differs")).or_else(-1) >= 0)
     var huge = _fetched(_one(String("170141183460469231731687303715884105727")), String("HUGEINT"))
     var huge_next = _fetched(_one(String("170141183460469231731687303715884105726")), String("HUGEINT"))
     var uhuge = _fetched(_one(String("340282366920938463463374607431768211455")), String("UHUGEINT"))
     assert_true(huge.rows[0][0].kind != KIND_TEXT)
     assert_true(uhuge.rows[0][0].kind != KIND_TEXT)
-    assert_true(_verdict_reason(huge, huge_next).find(String("sum differs")) >= 0)
+    assert_true(_verdict_reason(huge, huge_next).find(String("sum differs")).or_else(-1) >= 0)
 
 
 def test_decimals_compare_exactly_and_by_value() raises:
@@ -717,7 +717,7 @@ def test_decimals_compare_exactly_and_by_value() raises:
     var x = _fetched(_one(String("123141078.2283")), String("DECIMAL(38,4)"))
     var y = _fetched(_one(String("123141078.2284")), String("DECIMAL(38,4)"))
     assert_equal(_verdict_reason(x, x), String(""))
-    assert_true(_verdict_reason(x, y).find(String("sum differs")) >= 0)
+    assert_true(_verdict_reason(x, y).find(String("sum differs")).or_else(-1) >= 0)
     # two DECIMAL(38,0) maxima add up past 128 bits; a unit still shows
     var nines = String("99999999999999999999999999999999999999")
     var eights = String("99999999999999999999999999999999999998")
@@ -726,7 +726,7 @@ def test_decimals_compare_exactly_and_by_value() raises:
     var p = _fetched(pair, String("DECIMAL(38,0)"))
     var q = _fetched(pair_less, String("DECIMAL(38,0)"))
     assert_equal(_verdict_reason(p, p), String(""))
-    assert_true(_verdict_reason(p, q).find(String("sum differs")) >= 0)
+    assert_true(_verdict_reason(p, q).find(String("sum differs")).or_else(-1) >= 0)
 
 
 def test_a_decimal_against_a_double_is_a_kind_difference() raises:
@@ -737,7 +737,7 @@ def test_a_decimal_against_a_double_is_a_kind_difference() raises:
     row.append(Cell.real(1.5))
     f.add_row(row^)
     var reason = _verdict_reason(d, f)
-    assert_true(reason.find(String("has kind")) >= 0, "a decimal against a double is a kind difference: " + reason)
+    assert_true(reason.find(String("has kind")).or_else(-1) >= 0, "a decimal against a double is a kind difference: " + reason)
 
 
 def test_text_that_is_not_an_exact_number_in_an_exact_column_is_an_error() raises:
@@ -785,7 +785,7 @@ def test_every_fetch_records_the_declared_types() raises:
     assert_equal(f.rows.types[3], String("DECIMAL(10,2)"))
     assert_equal(_count(_sent_text(sent), String("DESCRIBE SELECT mixed")), 1)
     assert_true(
-        _sent_text(sent).find(String("\nSELECT mixed\n;\n.print @@E")) >= 0, "the query text is sent as it is"
+        _sent_text(sent).find(String("\nSELECT mixed\n;\n.print @@E")).or_else(-1) >= 0, "the query text is sent as it is"
     )
 
 
@@ -808,7 +808,7 @@ def test_a_type_outside_the_mapping_is_recorded_as_unmapped() raises:
     assert_true(f.ok(), f.error)
     assert_equal(len(f.rows.types), 1)
     assert_true(is_unmapped(f.rows.types[0]), f.rows.types[0])
-    assert_true(f.rows.types[0].find(String("TIMESTAMP")) >= 0, f.rows.types[0])
+    assert_true(f.rows.types[0].find(String("TIMESTAMP")).or_else(-1) >= 0, f.rows.types[0])
 
 
 def test_a_describe_with_the_wrong_number_of_columns_raises() raises:
@@ -821,7 +821,7 @@ def test_a_describe_with_the_wrong_number_of_columns_raises() raises:
         _ = s.fetch(String("SELECT one"))
     except e:
         raised = True
-        assert_true(String(e).find(String("column_type")) >= 0, String(e))
+        assert_true(String(e).find(String("column_type")).or_else(-1) >= 0, String(e))
     assert_true(raised, "two column types for a one-column answer must not be accepted")
 
 

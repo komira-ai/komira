@@ -62,14 +62,14 @@ def create_activity[
         a.modseq = next_modseq[DB, RT](db, reactor)
         _ = db.put[RT](reactor, String(ACTIVITIES), activity_cols(), activity_row(a))
         if deal_last >= 0 and deal_last < at:
-            var guard = List[Pred]()
-            guard.append(Pred.eq(String("id"), text(a.subject_id)))
-            guard.append(Pred.lt(String("last_activity_at"), DbValue.int8(at)))
+            var `guard` = List[Pred]()
+            `guard`.append(Pred.eq(String("id"), text(a.subject_id)))
+            `guard`.append(Pred.lt(String("last_activity_at"), DbValue.int8(at)))
             var updates = List[DbColVal]()
             updates.append(DbColVal.bind(String("last_activity_at"), DbValue.int8(at)))
             updates.append(DbColVal.bind(String("modseq"), int8(next_modseq[DB, RT](db, reactor))))
             _ = db.conditional_update[RT](
-                reactor, String(DEALS), Filter.all_of(guard^), updates^, False, Optional[String](), List[String]()
+                reactor, String(DEALS), Filter.all_of(`guard`^), updates^, False, Optional[String](), List[String]()
             )
         db.commit[RT](reactor)
         return a^

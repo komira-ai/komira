@@ -57,7 +57,7 @@ def test_child() raises -> Int:
     try:
         _ = t.child_text("Missing")
     except e:
-        raised = String(e).find("<Missing>") >= 0
+        raised = String(e).find("<Missing>").or_else(-1) >= 0
     f += _true(raised, "child_text of an absent child raises, naming it")
     return f
 

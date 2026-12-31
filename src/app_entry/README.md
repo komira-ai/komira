@@ -90,7 +90,7 @@ address the Runtime API client dials. The check reads through an
 (`ProcessEnvironment`), and a test hands `start_check` a
 `FixedEnvironment`, which records every name read:
 
-```mojo
+```mojo module
 from app_entry import FixedEnvironment, start_check
 from app_entry.places import PLACE_CLOUD_RUN, PLACE_MACHINE_SHARED
 

@@ -28,7 +28,7 @@
 # required for the Movable handle).
 #
 # Pointer discipline:
-#   - ZERO UnsafePointer in any public method signature.
+#   - ZERO Pointer in any public method signature.
 #   - ZERO wildcard origins on public surface.
 #   - ArcPointer encapsulated as `_shared:` internal field (matches
 #     Notify / Semaphore / AsyncMutex / oneshot — last resort for true
@@ -41,7 +41,8 @@
 # is safe under arbitrary pthread interleaving.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, alloc
+from std.memory import ArcPointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32
 
 from async_rt.runtime.wake_primitives import (
@@ -84,14 +85,14 @@ struct _SelectFirstShared(Movable, Deinitable):
     var _wake_word: OwnedPointer[AtomicI32]
 
     def __init__(out self):
-        var raw_g = alloc[AtomicI32](1)
+        var raw_g = unsafe_alloc[AtomicI32](1)
         # SAFETY: raw_g is a fresh allocation we own. Atomic ctor accepts
         # a Scalar value. Ownership transfers to OwnedPointer.
         raw_g[] = AtomicI32(_GATE_NO_FIRE)
         self._gate = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=raw_g,
         )
-        var raw_w = alloc[AtomicI32](1)
+        var raw_w = unsafe_alloc[AtomicI32](1)
         # SAFETY: same pattern as _gate.
         raw_w[] = AtomicI32(Int32(0))
         self._wake_word = OwnedPointer[AtomicI32](
@@ -124,7 +125,7 @@ struct SelectFirstNotify(Movable, Deinitable):
     fires source 1 from its own clone of the same shared state.
 
     Movable wrapper over ArcPointer[_SelectFirstShared] heap state.
-    Pointer discipline: ZERO UnsafePointer in public methods; ZERO
+    Pointer discipline: ZERO Pointer in public methods; ZERO
     wildcard origins.
     """
 

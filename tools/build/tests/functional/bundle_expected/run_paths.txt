@@ -5,8 +5,9 @@
 # that do not exist there, and are listed so that a change to them is seen.
 bin/hello RUNPATH $ORIGIN/../lib
 lib/glibc-hwcaps/x86-64-v3/libhello.so RUNPATH $ORIGIN/../..
-lib/libAsyncRTRuntimeGlobals.so RPATH $ORIGIN:$ORIGIN/../lib:$ORIGIN/../_solib_k8/_USupport:$ORIGIN/libAsyncRTRuntimeGlobals.so.runfiles/_main/_solib_k8/_USupport
-lib/libKGENCompilerRTShared.so RPATH $ORIGIN:$ORIGIN/../lib:$ORIGIN/../_solib_k8/_USupport:$ORIGIN/libKGENCompilerRTShared.so.runfiles/_main/_solib_k8/_USupport:$ORIGIN/../_solib_k8/_UAsyncRT:$ORIGIN/libKGENCompilerRTShared.so.runfiles/_main/_solib_k8/_UAsyncRT
-lib/libMSupportGlobals.so RPATH $ORIGIN:$ORIGIN/../lib
+lib/libAsyncRTRuntimeGlobals.so RPATH $ORIGIN:$ORIGIN/../lib:$ORIGIN/../_solib_k8/_Uoss_Smodular_Sbazel_Sinternal:$ORIGIN/libAsyncRTRuntimeGlobals.so.runfiles/_main/_solib_k8/_Uoss_Smodular_Sbazel_Sinternal:$ORIGIN/../_solib_k8/_USupport:$ORIGIN/libAsyncRTRuntimeGlobals.so.runfiles/_main/_solib_k8/_USupport
+lib/libKGENCompilerRTShared.so RPATH $ORIGIN:$ORIGIN/../lib:$ORIGIN/../_solib_k8/_UAsyncRT:$ORIGIN/libKGENCompilerRTShared.so.runfiles/_main/_solib_k8/_UAsyncRT:$ORIGIN/../_solib_k8/_USupport:$ORIGIN/libKGENCompilerRTShared.so.runfiles/_main/_solib_k8/_USupport:$ORIGIN/../_solib_k8/_Uoss_Smodular_Sbazel_Sinternal:$ORIGIN/libKGENCompilerRTShared.so.runfiles/_main/_solib_k8/_Uoss_Smodular_Sbazel_Sinternal
+lib/libLLVMSupport.so RPATH $ORIGIN:$ORIGIN/../lib
+lib/libMSupportGlobals.so RPATH $ORIGIN:$ORIGIN/../lib:$ORIGIN/../_solib_k8/_Uoss_Smodular_Sbazel_Sinternal:$ORIGIN/libMSupportGlobals.so.runfiles/_main/_solib_k8/_Uoss_Smodular_Sbazel_Sinternal
 lib/libgcc_s.so.1 RPATH $ORIGIN/.
 lib/libstdc++.so.6 RPATH $ORIGIN/.

@@ -386,7 +386,7 @@ def _write(dir: String, name: String, bytes: List[UInt8]) raises -> String:
     var path = dir + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -432,7 +432,7 @@ def test_an_endpoint_of_the_sources_own_is_read() raises:
     var fresh = _session()
     var refused = _refused(fresh, "x", _source("gs://emu/t/a.parquet"))
     assert_true(
-        refused.find("StoreError[NOT_FOUND] GetObject gs://emu/t/a.parquet") >= 0,
+        refused.find("StoreError[NOT_FOUND] GetObject gs://emu/t/a.parquet").or_else(-1) >= 0,
         refused,
     )
 
@@ -463,7 +463,7 @@ def test_the_token_sealed_now_is_the_one_read() raises:
     assert_true(refused.startswith("execute: "), refused)
     assert_true("StoreError[PERMISSION_DENIED]" in refused, refused)
     assert_true("gs://raw/t/a.parquet" in refused, refused)
-    assert_true(refused.find(_WRONG_TOKEN) < 0, refused)
+    assert_true(refused.find(_WRONG_TOKEN).or_else(-1) < 0, refused)
     _seal_token(s, "gcs", _TOKEN)
     assert_equal(_count(s, "remote_a"), 40)
 
@@ -473,7 +473,7 @@ def test_a_refused_token_is_refused_at_the_binding() raises:
     var refused = _refused(s, "remote_a", _source("gs://raw/t/a.parquet", "gcs-wrong"))
     assert_true("StoreError[PERMISSION_DENIED]" in refused, refused)
     assert_true("gs://raw/t/a.parquet" in refused, refused)
-    assert_true(refused.find(_WRONG_TOKEN) < 0, refused)
+    assert_true(refused.find(_WRONG_TOKEN).or_else(-1) < 0, refused)
     assert_true(
         _sql_refusal(s, "SELECT count(*) FROM remote_a").startswith("bind: ")
     )
@@ -579,8 +579,8 @@ def test_each_gcs_refusal_is_named_word_for_word() raises:
     assert_equal(len(got), len(want))
     for i in range(len(want)):
         assert_equal(got[i], want[i], "case " + String(i))
-        assert_true(got[i].find(_TOKEN) < 0, "case " + String(i) + " holds the token")
-        assert_true(got[i].find(_WRONG_TOKEN) < 0, "case " + String(i))
+        assert_true(got[i].find(_TOKEN).or_else(-1) < 0, "case " + String(i) + " holds the token")
+        assert_true(got[i].find(_WRONG_TOKEN).or_else(-1) < 0, "case " + String(i))
     # None of them bound the name.
     assert_true(_sql_refusal(s, "SELECT * FROM t").startswith("bind: "))
 

@@ -23,7 +23,7 @@
 # (mirrors decode_int_rle's `signed` parameter exactly).
 #
 # Encapsulation: every encoder consumes an owned `List[Int64]` (or List[UInt8])
-# and appends to an owned `List[UInt8]`. No UnsafePointer crosses any module
+# and appends to an owned `List[UInt8]`. No Pointer crosses any module
 # boundary; pure index arithmetic.
 # =============================================================================
 

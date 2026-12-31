@@ -138,10 +138,10 @@ def node_cases(dir: String) raises -> List[Case]:
             dropped += 1
             continue
         if c.spec.entry != "":
-            c.spec.entry = FIXTURE_BUNDLE + "#" + c.spec.entry
+            c.spec.entry = FIXTURE_BUNDLE + "#" + c.spec.entry.copy()
         if c.nested and c.nested.value().entry != "":
             var n = c.nested.value().copy()
-            n.entry = FIXTURE_BUNDLE + "#" + n.entry
+            n.entry = FIXTURE_BUNDLE + "#" + n.entry.copy()
             c.nested = n^
         out.append(c^)
     if dropped != len(faults):

@@ -26,10 +26,10 @@
 # cooperatively.
 #
 # Pointer discipline:
-#   - ZERO UnsafePointer in any public method signature.
+#   - ZERO Pointer in any public method signature.
 #   - ZERO wildcard origins on public surface.
 #   - ArcPointer encapsulated as `_shared:` internal field.
-#   - UnsafePointer ONLY for in-module Atomic-storage pointer arithmetic.
+#   - Pointer ONLY for in-module Atomic-storage pointer arithmetic.
 #
 # Destructor ordering:
 #   SemPermit must NOT hold `Pointer[Semaphore, sem_origin]` — an
@@ -51,7 +51,8 @@
 #   the wrapper).
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32, AtomicI64
 
 from async_rt.runtime.wake_primitives import (
@@ -84,14 +85,14 @@ struct _SemaphoreShared(Movable, Deinitable):
     var _max: Int64
 
     def __init__(out self, max_permits: Int64):
-        var raw_p = alloc[AtomicI64](1)
+        var raw_p = unsafe_alloc[AtomicI64](1)
         # SAFETY: raw_p is a fresh allocation we own. Atomic ctor accepts
         # a Scalar value. Ownership transfers to OwnedPointer.
         raw_p[] = AtomicI64(max_permits)
         self._permits = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=raw_p,
         )
-        var raw_g = alloc[AtomicI32](1)
+        var raw_g = unsafe_alloc[AtomicI32](1)
         # SAFETY: same pattern as _permits.
         raw_g[] = AtomicI32(Int32(0))
         self._wake_gen = OwnedPointer[AtomicI32](

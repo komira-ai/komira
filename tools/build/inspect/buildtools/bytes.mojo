@@ -135,7 +135,7 @@ def sorted_unique(xs: List[String]) -> List[String]:
 
 def dirname(p: String) -> String:
     """Python's os.path.dirname."""
-    var i = p.rfind("/")
+    var i = p.rfind("/").or_else(-1)
     if i < 0:
         return String("")
     var head = substr(p, 0, i + 1)
@@ -184,9 +184,9 @@ def normpath(p: String) -> String:
             _ = comps.pop()
     var out = join(comps, "/")
     if initial == 1:
-        out = "/" + out
+        out = "/" + out.copy()
     elif initial == 2:
-        out = "//" + out
+        out = "//" + out.copy()
     if out.byte_length() == 0:
         return String(".")
     return out^
@@ -205,6 +205,6 @@ def octal(v: Int) -> String:
     var out = String()
     var x = v
     while x > 0:
-        out = String(x % 8) + out
+        out = String(x % 8) + out.copy()
         x = x // 8
     return out^

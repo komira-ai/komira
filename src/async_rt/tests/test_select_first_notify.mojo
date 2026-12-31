@@ -33,7 +33,7 @@
 # the winner deterministic and assert nothing about the race.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.cancellation.token import CancellationToken
@@ -210,7 +210,7 @@ struct _FireRace(SharedChunkWork):
         # SAFETY: the call site below instantiates the driver with
         # In=_RaceInput and P=_RaceHandles; the bitcast recovers the concrete
         # payload type. The pointer does not escape this function.
-        var pp = UnsafePointer(to=payload).bitcast[_RaceHandles]()
+        var pp = Pointer(to=payload).unsafe_bitcast[_RaceHandles]()
         if chunk_id == 0:
             pp[].h0.fire_source_0()
         else:

@@ -124,7 +124,7 @@ def test_the_relation_answers_to_its_alias_or_the_function_name() raises:
     var bare = _rel("SELECT * FROM generate_series(1, 3)")
     assert_equal(bare.rel_alias, "generate_series")
     assert_equal(bare.name, SERIES_RELATION_PREFIX + "generate_series")
-    assert_true(bare.name.find(" ") >= 0)
+    assert_true(bare.name.find(" ").or_else(-1) >= 0)
     assert_equal(_rel("SELECT * FROM range(3)").rel_alias, "range")
     assert_equal(_rel("SELECT * FROM range(3) AS t").rel_alias, "t")
     assert_equal(_rel("SELECT * FROM range(3) t").rel_alias, "t")

@@ -130,8 +130,8 @@ def test_send_hands_the_transport() raises:
     # The body as built, byte for byte.
     var body = res.header(String("x-stub-body"))
     assert_equal(body, want_body)
-    assert_true(body.find('"logStreamName":"web-1"') >= 0)
-    assert_true(body.find('"logGroupName":"/example/app"') >= 0)
+    assert_true(body.find('"logStreamName":"web-1"').or_else(-1) >= 0)
+    assert_true(body.find('"logGroupName":"/example/app"').or_else(-1) >= 0)
     # X-Amz-Target rides in the signed extra headers; Content-Type is the
     # transport's own argument and is not repeated there.
     assert_equal(res.header(String("x-stub-extra-count")), "1")
@@ -263,10 +263,10 @@ def test_get_log_events_error_names_code_and_message() raises:
                 "CloudWatchLogs.GetLogEvents failed: HTTP 400"
             )
         )
-        assert_true(err.find("ResourceNotFoundException") >= 0)
-        assert_true(err.find("com.amazonaws.logs#") < 0)
-        assert_true(err.find("no such group") >= 0)
-        assert_true(err.find("/private/x") < 0)
+        assert_true(err.find("ResourceNotFoundException").or_else(-1) >= 0)
+        assert_true(err.find("com.amazonaws.logs#").or_else(-1) < 0)
+        assert_true(err.find("no such group").or_else(-1) >= 0)
+        assert_true(err.find("/private/x").or_else(-1) < 0)
     assert_true(raised)
 
 
@@ -286,10 +286,10 @@ def test_get_log_events_error_takes_the_errortype_header() raises:
                 "CloudWatchLogs.GetLogEvents failed: HTTP 404"
             )
         )
-        assert_true(err.find("ResourceNotFoundException") >= 0)
-        assert_true(err.find("internal.amazon.com") < 0)
-        assert_true(err.find("no such group") >= 0)
-        assert_true(err.find("/private/x") < 0)
+        assert_true(err.find("ResourceNotFoundException").or_else(-1) >= 0)
+        assert_true(err.find("internal.amazon.com").or_else(-1) < 0)
+        assert_true(err.find("no such group").or_else(-1) >= 0)
+        assert_true(err.find("/private/x").or_else(-1) < 0)
     assert_true(raised)
 
 
@@ -308,8 +308,8 @@ def test_get_log_events_error_never_echoes_the_body() raises:
                 "CloudWatchLogs.GetLogEvents failed: HTTP 502"
             )
         )
-        assert_true(err.find("/private/x") < 0)
-        assert_true(err.find("html") < 0)
+        assert_true(err.find("/private/x").or_else(-1) < 0)
+        assert_true(err.find("html").or_else(-1) < 0)
     assert_true(raised)
 
 
@@ -418,7 +418,7 @@ def test_get_log_events_with_goes_over_the_given_seams() raises:
     assert_equal(sent.header(String("X-Amz-Target")), "Logs_20140328.GetLogEvents")
     assert_equal(len(sent.headers), 3)
     var body = sent.body_text()
-    assert_true(body.find('"logStreamName":"web-1"') >= 0)
+    assert_true(body.find('"logStreamName":"web-1"').or_else(-1) >= 0)
 
 
 def test_send_with_reports_a_conditional_write() raises:

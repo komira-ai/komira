@@ -371,7 +371,7 @@ def test_a_base_list_the_store_cannot_serve_is_an_error() raises:
     )
     base.main_snapshot_id = Optional[Int64](12)
     var writer = _writer(store, False, _two_files())
-    assert_true(_write_error(writer, base).find(String("not_found")) >= 0)
+    assert_true(_write_error(writer, base).find(String("not_found")).or_else(-1) >= 0)
     assert_equal(_object_count(store), 0)
 
     var outside = TableMetadata()

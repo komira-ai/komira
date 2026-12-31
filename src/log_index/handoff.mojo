@@ -38,7 +38,7 @@
 # `drain_all` swaps in a fresh full-capacity queue allocated BEFORE the lock is
 # taken, so no allocation happens while the lock is held.
 #
-# Encapsulation: no UnsafePointer in any signature. NON-MOVABLE (it owns an
+# Encapsulation: no Pointer in any signature. NON-MOVABLE (it owns an
 # `Atomic`). Its methods take `mut self`; sharing one handoff between a producer
 # thread and a consumer thread is the owner's thread-launch design (see
 # flush_thread). Wrap it in an `OwnedPointer` to move it.

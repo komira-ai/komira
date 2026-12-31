@@ -1,5 +1,5 @@
 // A damaged platform package: libkomira's self-contained native directory
-// with one of the three Mojo runtime libraries, libMSupportGlobals.so, left
+// with one of the Mojo runtime libraries, libMSupportGlobals.so, left
 // out (//tools/build/package/libkomira:dist_without_msupport, picked file by
 // file from //src/so:libkomira[dist]). The loader fails to open libkomira, and
 // the package says so as a LibraryLoadError, no other class, whose message

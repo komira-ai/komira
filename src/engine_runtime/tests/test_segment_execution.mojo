@@ -16,7 +16,7 @@
 # origin dispatch), Repro 9 (@always_inline AOT).
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_true, assert_false
 
@@ -60,7 +60,7 @@ struct IncSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[CounterState]()
+        var sp = Pointer(to=state).unsafe_bitcast[CounterState]()
         _ = sp[].counter.fetch_add(Int64(1))
 
 

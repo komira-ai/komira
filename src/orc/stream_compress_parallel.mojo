@@ -18,11 +18,11 @@
 # partition, INDEX-ORDER output, first error wins.
 #
 # Encapsulation: the public entry takes/returns owned `List[List[UInt8]]` +
-# a typed-origin dispatcher Pointer. No `UnsafePointer` crosses the module
+# a typed-origin dispatcher Pointer. No `Pointer` crosses the module
 # boundary.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from containers.slab import Slab
 
@@ -92,10 +92,10 @@ struct _StreamCompressWork(ChunkWork):
         # SAFETY: the helper binds In=List[List[UInt8]], O=List[UInt8] at the
         # `parallel_fork_join[...]` call site; the bitcasts resolve to those
         # concrete types. Internal to this module; never exposed publicly.
-        var rp = UnsafePointer(to=input).bitcast[List[List[UInt8]]]()
+        var rp = Pointer(to=input).unsafe_bitcast[List[List[UInt8]]]()
         ref raw = rp[][chunk_id]
         var compressed = compress_stream(raw, self.codec)
-        var op = UnsafePointer(to=out_slot).bitcast[Optional[List[UInt8]]]()
+        var op = Pointer(to=out_slot).unsafe_bitcast[Optional[List[UInt8]]]()
         op[] = Optional[List[UInt8]](compressed^)
 
 

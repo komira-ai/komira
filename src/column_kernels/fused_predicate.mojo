@@ -48,7 +48,7 @@
 # Encapsulation: this module exports only safe types
 # (PrimitiveArray, BooleanArray, ConjunctDescI64, ConjunctDescF64). The
 # internal kernel is private and uses only PrimitiveArray.load[W] +
-# Bitmap byte writes. No UnsafePointer crosses the boundary.
+# Bitmap byte writes. No Pointer crosses the boundary.
 # =============================================================================
 
 from std.sys import simd_width_of, size_of
@@ -108,7 +108,7 @@ struct ConjunctDescI64(Copyable, Movable):
 # comptime-specialize over `op` because the op varies per conjunct in the
 # fused chain.
 #
-# SAFETY: `col.load[W]` returns a SIMD vector by value; no UnsafePointer
+# SAFETY: `col.load[W]` returns a SIMD vector by value; no Pointer
 # escapes. `len(col) >= elem_idx + 8` is the caller's responsibility (we
 # only call this for full bytes).
 # =============================================================================

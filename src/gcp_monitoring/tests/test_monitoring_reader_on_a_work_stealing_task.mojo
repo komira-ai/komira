@@ -183,7 +183,7 @@ def test_a_read_on_a_work_stealing_task_finishes_without_nested_runtime_error() 
         got.wire,
     )
     assert_true(
-        got.wire.lower().find("authorization: bearer test-token\r\n") >= 0, got.wire
+        got.wire.lower().find("authorization: bearer test-token\r\n").or_else(-1) >= 0, got.wire
     )
     assert_false(thread_drives_runtime())
     _ = rt^

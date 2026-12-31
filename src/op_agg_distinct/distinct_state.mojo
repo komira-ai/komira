@@ -10,7 +10,7 @@
 # its rows spill as THSPLC column chunks and are restored through the same
 # dedup.
 #
-# Pointer rules: no `UnsafePointer` in any signature, no wildcard origin;
+# Pointer rules: no `Pointer` in any signature, no wildcard origin;
 # storage is `List` of POD.
 # =============================================================================
 
@@ -112,7 +112,7 @@ from op_agg_distinct.distinct_key_column import (
 #
 # # Encapsulation invariants (the pointer rules)
 #   - Storage = `List[UInt64]` POD (directory + cached_hash). by construction (mirror of `_DenseAggDirectory`'s POD storage).
-#   - NO `UnsafePointer` in any method signature; no wildcard origins.
+#   - NO `Pointer` in any method signature; no wildcard origins.
 #   - `Movable`-able + `Copyable` (all-POD `List[UInt64]` fields auto-synth).
 #   - No partial-move via take_pointee — whole-struct moves / by-value access.
 # =============================================================================

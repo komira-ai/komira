@@ -29,7 +29,7 @@
 # builtin_agg_fns_minmax.mojo / builtin_agg_fns_count.mojo /
 # builtin_agg_fns_avg.mojo for the typed scalar path.
 #
-# Mojo discipline: no UnsafePointer in signatures, no wildcard origins,
+# Mojo discipline: no Pointer in signatures, no wildcard origins,
 # file < 1000 LOC.
 # =============================================================================
 
