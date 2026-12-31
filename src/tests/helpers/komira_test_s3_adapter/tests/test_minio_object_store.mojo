@@ -185,7 +185,7 @@ def _mk_denied() raises -> ScriptedConnector:
 
 
 def _bound(mk: def () raises thin -> ScriptedConnector) raises -> Scripted:
-    var s = Scripted(mk)
+    var s = Scripted(mk, _mock_reactor)
     s.bind(_target())
     return s^
 
