@@ -87,6 +87,7 @@ from std.builtin.swap import swap
 from libc.owned_fd import OwnedFd
 
 from async_rt.reactor.socket_io import set_nosigpipe
+from async_rt.reactor.socket_setup import set_nonblocking
 from async_rt.runtime.tcp_stream import TcpListener
 from async_rt.work_stealing.shared_reactor import (
     IO_ERROR,
@@ -302,9 +303,13 @@ struct HttpTask[D: TaskDispatcher](StealableTask):
         """A task that serves the connected socket `fd`, which it owns and
         registers with `reactor`, answering with `dispatcher`, under the
         parser limits (`max_body_bytes` among them), `enable_expect_continue` and
-        `limits.max_requests` (0: no limit) of `config`. Raises with
+        `limits.max_requests` (0: no limit) of `config`. `fd` is made
+        non-blocking: on macOS a send to a blocking socket waits for room
+        even with MSG_DONTWAIT, and would hold the worker. Raises when
+        `fd` cannot be made non-blocking, and with
         `RegistrationLimitError`'s message when the reactor's table is
-        full; `fd` is closed then."""
+        full; `fd` is closed in both cases."""
+        set_nonblocking(fd.raw())
         _ = set_nosigpipe(fd.raw())
         var reg = reactor.register(fd.raw())
         var task = Self(

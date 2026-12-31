@@ -36,7 +36,7 @@
 # a gate holds only that actor's call; `clone()` of a wrapper shares its
 # gates.
 #
-# Encapsulation: ZERO UnsafePointer in any signature; the gates are behind one
+# Encapsulation: ZERO Pointer in any signature; the gates are behind one
 # `ArcPointer`, the sanctioned shared-ownership pointer.
 # =============================================================================
 
