@@ -12,7 +12,7 @@ What it builds: each package's `:lib` for `--target-platforms komira//tools/buil
 (release-macos.yml's job `release-macos`), so a library's welded tests run inside its build, on the macOS
 workers of the farm, and each declared native's archive for the same platform (the `natives` of
 //release:mopm_artifacts, the archive the package's tests linked). The output is one directory,
-`osx-arm64/<namespace>/<name>.mojoc` and `osx-arm64/<namespace>/<name>.native/lib<id>.a`, the layout
+`osx-arm64/<namespace>/<name>.mojoc` and `osx-arm64/<namespace>/<name>.native/lib<id>.a` (`lib<id>.dylib` for a shared native), the layout
 `mopm stage --artifacts` reads for that platform (mopm_artifacts.bzl's `mojoc_path` and `native_path`), and
 its tree as `MopmTreeInfo`: //release:mopm_release_artifacts (mopm_artifacts.bzl) configures it for
 darwin-arm64 and merges it with the linux-64 tree into the directory release.yml's `mopm-stage` stages and
