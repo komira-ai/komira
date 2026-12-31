@@ -104,6 +104,15 @@ static void plan_run_cases(void) {
     komira_handle run = p_komira_run_new();
     CHECK(run != NULL);
     if (run == NULL) return;
+    /* A NULL run for komira_run_cancel, and a NULL run or slot for
+       komira_run_progress, are -2 and nothing is written. */
+    CHECK(p_komira_run_cancel(NULL) == KOMIRA_ERR_NULL_ARG);
+    done = 7;
+    total = 7;
+    CHECK(p_komira_run_progress(NULL, &done, &total) == KOMIRA_ERR_NULL_ARG);
+    CHECK(p_komira_run_progress(run, NULL, &total) == KOMIRA_ERR_NULL_ARG);
+    CHECK(p_komira_run_progress(run, &done, NULL) == KOMIRA_ERR_NULL_ARG);
+    CHECK(done == 7 && total == 7);
     memset(&out, 0xAB, sizeof out);
     memcpy(&before, &out, sizeof out);
     CHECK(p_komira_plan_stream_run(NULL, plan.p, plan.n, run, &out) == KOMIRA_ERR_NULL_CTX);

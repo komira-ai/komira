@@ -92,9 +92,7 @@ Fixed before this design, and not reopened here:
   table gives the code. Misuse of the addon
   throws an error with a `code` and no `status`: `KOMIRA_ARG`, `KOMIRA_NOT_LOADED`,
   `KOMIRA_SESSION_FREED`, `KOMIRA_LOAD_FAILED`, `KOMIRA_ABI_MISMATCH`, `KOMIRA_MISSING_SYMBOL`,
-  `KOMIRA_LOADED`, and from `newSession` `KOMIRA_ABI_TOO_OLD` and `KOMIRA_CTX_REFUSED`, and from a
-  call that needs a newer minor than the library's (`planStream`, `planStreamRun`,
-  `parquetSource`, `sealCredential`, `bindSource`) `KOMIRA_ABI_TOO_OLD`.
+  `KOMIRA_LOADED`, and from `newSession` `KOMIRA_CTX_REFUSED`.
 - **Draining.** `planStream` runs `komira_plan_stream` on the session thread into a zeroed
   stream and drains it there (step 1 of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript)). Its Promise resolves with the drained result
@@ -267,7 +265,7 @@ The package exports these names and nothing else. The test `exports_test` holds 
 
 | name | what it is |
 |---|---|
-| `new Session(options?)` | one engine context (`komira_ctx_new`). The options are `{ threads?: number, memoryLimit?: number }`, passed to `komira_ctx_new_with_options` (ABI 1.4), which takes them as arguments; with neither, the session is `komira_ctx_new`'s. A later option, `caFile?: string`, adds trusted roots for `https://` reads, as Python's `ca_file=` ([credentials_and_writes.md](credentials_and_writes.md) decision 9). `memoryLimit` is in bytes, and an omitted option takes the engine's default. Options are arguments, never environment variables (rule S2) |
+| `new Session(options?)` | one engine context (`komira_ctx_new`). The options are `{ threads?: number, memoryLimit?: number }`, passed to `komira_ctx_new_with_options` (in ABI 2.0), which takes them as arguments; with neither, the session is `komira_ctx_new`'s. A later option, `caFile?: string`, adds trusted roots for `https://` reads, as Python's `ca_file=` ([credentials_and_writes.md](credentials_and_writes.md) decision 9). `memoryLimit` is in bytes, and an omitted option takes the engine's default. Options are arguments, never environment variables (rule S2) |
 | `files(location, options?): FileSource` | Parquet files at a local path or glob, or at an `s3://`, `gs://` or `az://` location, as Python's `komira.files`. The options are `{ credential?, endpoint?, region?, urlStyle? }`; `credential` defaults to `AMBIENT`. A local path resolves against the working directory when `files` is called. A credential of another store, or a credential or setting on a local path, is a `RangeError` |
 | `AwsKeys`, `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`, `AMBIENT`, `ANONYMOUS` | the credentials, as Python's: `new AwsKeys(name, { keyId, secret, sessionToken? })` and so on, the options in camelCase, and the two built-in values. The type they share is `Credential`. A credential's fields are held off the object, so it has no own property; `String` and `util.inspect` show each secret as `<set>`, and `JSON.stringify` gives `{}` |
 | `session.close()`, `session.closed`, `session[Symbol.dispose]()`, `session[Symbol.asyncDispose]()` | closing is idempotent, and `using` / `await using` close the session |
