@@ -7,12 +7,12 @@ plans and nothing else: it holds no SQL front end, and a frontend hands it a
 serialized `WirePlanEnvelope`. This package holds
 the surface's skeleton (the status codes, the version, the context handle and
 the last-error call), the session options (the engine's worker count and
-memory budget, as arguments of `komira_ctx_new_with_options`) and the source and render calls: the schema and scan bindings of Parquet, CSV, JSON (JSON Lines or an array of records), Arrow IPC and ORC files, the
-source of the Parquet files a glob or a directory names, and a plan
-rendered as text; the credential calls, which define a credential on the
-session by name and hold its values in the session's secret store; and
+memory budget, as arguments of `komira_ctx_new_with_options`) and the source and render calls: the schema and scan bindings of Parquet, CSV, JSON (JSON Lines or an array of records), Arrow IPC and ORC files;
+the scan source of the Parquet files a glob or a directory names; the
+text rendering of a plan; the credential calls, which define a credential on the
+session by name and hold its values in the session's secret store;
 `komira_plan_stream`, which runs a serialized logical plan on the session and
-hands its answer over as an Arrow C stream, and `komira_plan_stream_run`, which
+hands its answer over as an Arrow C stream; `komira_plan_stream_run`, which
 runs it under a run handle, a cancel token and a progress counter that another
 thread cancels and reads while the plan runs; and
 `komira_bind_source`, which binds a name to the protobuf bytes of a
@@ -977,7 +977,7 @@ the Mojo runtime libraries are the vendor's own.
 
 | file | role | size (bytes) | SONAME | RUNPATH | RPATH | highest GLIBC | highest GLIBCXX | highest CXXABI |
 |---|---|---|---|---|---|---|---|---|
-| `libkomira.so` | target | 31977808 | `libkomira.so` | `$ORIGIN/lib:$ORIGIN` | none | `GLIBC_2.34` | none | none |
+| `libkomira.so` | target | 34654688 | `libkomira.so` | `$ORIGIN/lib:$ORIGIN` | none | `GLIBC_2.34` | none | none |
 | `libAsyncRTRuntimeGlobals.so` | runtime | 685176 | `libAsyncRTRuntimeGlobals.so` | none | `$ORIGIN:$ORIGIN/../lib:$ORIGIN/../_solib_k8/_USupport:$ORIGIN/libAsyncRTRuntimeGlobals.so.runfiles/_main/_solib_k8/_USupport` | `GLIBC_2.35` | `GLIBCXX_3.4.29` | `CXXABI_1.3.9` |
 | `libKGENCompilerRTShared.so` | runtime | 1267976 | `libKGENCompilerRTShared.so` | none | `$ORIGIN:$ORIGIN/../lib:$ORIGIN/../_solib_k8/_USupport:$ORIGIN/libKGENCompilerRTShared.so.runfiles/_main/_solib_k8/_USupport:$ORIGIN/../_solib_k8/_UAsyncRT:$ORIGIN/libKGENCompilerRTShared.so.runfiles/_main/_solib_k8/_UAsyncRT` | `GLIBC_2.34` | `GLIBCXX_3.4.30` | `CXXABI_1.3.11` |
 | `libMSupportGlobals.so` | runtime | 49296 | `libMSupportGlobals.so` | none | `$ORIGIN:$ORIGIN/../lib` | `GLIBC_2.34` | `GLIBCXX_3.4.14` | `CXXABI_1.3.11` |
@@ -1042,8 +1042,8 @@ only in the `libkomira.so` row; the runtime rows are the same files:
 
 | variant | size of `libkomira.so` (bytes) | RUNPATH | highest GLIBC |
 |---|---|---|---|
-| `x86-64-v2` (the floor) | 32077328 | `$ORIGIN/lib:$ORIGIN` | `GLIBC_2.34` |
-| `x86-64-v3` | 31967568 | `$ORIGIN/lib:$ORIGIN:$ORIGIN/../../lib` | `GLIBC_2.34` |
+| `x86-64-v2` (the floor) | 34723232 | `$ORIGIN/lib:$ORIGIN` | `GLIBC_2.34` |
+| `x86-64-v3` | 34654688 | `$ORIGIN/lib:$ORIGIN:$ORIGIN/../../lib` | `GLIBC_2.34` |
 
 x86-64-v3 is built with the toolchain and CPU of `:libkomira` (the row's `target_cpu`);
 the extra `$ORIGIN/../../lib` finds the one `lib/` of the variants directory from
@@ -1202,6 +1202,6 @@ watched through a run handle with `komira_plan_stream_run`) and writes it to a f
 write target; an envelope with UDFs runs when the session holds a UDF runtime
 (`komira_udf_runtime_set`), for the scalar and `map_batches_column` UDFs in a
 projection, and is refused by name when it holds none; no session
-options beyond the worker count and the memory budget (no spill directory); the one language binding is the Node addon ([`node/`](https://github.com/komira-ai/komira/blob/main/node/README.md)).
+options beyond the worker count and the memory budget (no spill directory); the language bindings are the Node addon ([`node/`](https://github.com/komira-ai/komira/blob/main/node/README.md)) and the Python SDK (`python/komira`, which loads the library through `python/komira/_native.py`).
 The abort-prone paths the library does not refuse yet are described in
 [docs/design/libkomira_run_abi.md](https://github.com/komira-ai/komira/blob/main/docs/design/libkomira_run_abi.md).

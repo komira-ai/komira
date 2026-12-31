@@ -58,7 +58,7 @@ def arrow_result(var outcome: SqlOutcome) raises -> ArrowResult:
     if outcome.refusal:
         ref refusal = outcome.refusal.value()
         raise Error(
-            "run_sql refused at step "
+            "run_plan refused at step "
             + refusal.step
             + ": "
             + refusal.reason

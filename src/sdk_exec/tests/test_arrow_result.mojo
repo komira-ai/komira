@@ -228,7 +228,7 @@ def test_a_refusal_raises_with_its_step() raises:
         msg = String()
     except e:
         msg = String(e)
-    assert_true(msg.startswith("run_sql refused at step bind: "), msg)
+    assert_true(msg.startswith("run_plan refused at step bind: "), msg)
 
 
 def test_an_outcome_with_no_batch_is_refused() raises:

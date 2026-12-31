@@ -39,9 +39,7 @@
 // -6 sets the last error QUERY_CANCELLED_TEXT. On success it answers a stream
 // of the schema `n: int64` and no batch; fake_streams counts the streams made
 // and released. It journals as `plan_run`. komira_plan_stream runs the same
-// command as the plain commands above (journaled as `plan`), except that
-// `interrupted:<cmd>` first raises SIGINT in the calling thread, as a Ctrl-C
-// during the call does, and then runs <cmd>.
+// command as the plain commands above (journaled as `plan`).
 //
 // A call that enters while another call is inside the same context is
 // journaled as `overlap` and counted (fake_overlaps), and so is a call on a
@@ -494,13 +492,7 @@ EXPORT int32_t komira_plan_stream(void *ctx, const uint8_t *plan, uint64_t len, 
   if (plan == NULL || out == NULL) return -2;
   char cmd[256];
   plan_command(plan, len, cmd, sizeof cmd);
-  static const char interrupted[] = "interrupted:";
-  const char *rest = cmd;
-  if (strncmp(cmd, interrupted, sizeof interrupted - 1) == 0) {
-    raise(SIGINT);
-    rest = cmd + sizeof interrupted - 1;
-  }
-  int32_t rc = run(ctx, "plan", rest);
+  int32_t rc = run(ctx, "plan", cmd);
   if (rc == 0) fill_stream(out);
   return rc;
 }

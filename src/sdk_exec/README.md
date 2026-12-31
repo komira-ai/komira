@@ -538,7 +538,7 @@ try:
     _ = arrow_result(SqlOutcome(String("bind"), String("no column nope")))
 except e:
     refusal = String(e)
-assert_equal(refusal, "run_sql refused at step bind: no column nope")
+assert_equal(refusal, "run_plan refused at step bind: no column nope")
 ```
 
 ## Tests
@@ -585,19 +585,18 @@ The tests of this package:
 | `test_arrow_result` | `arrow_result`, `SqlOutcome` | none fits | 9 / 10 | stays: `arrow_result` is internal, called on hand-built batches with masks and offsets |
 | `test_copy_partitioned_write` | `write_partitioned_result`, `check_partitioned_target`, `partition_value_segment`, `partition_file_name` | none fits | 7 / 37 | stays: internal functions on hand-built batches |
 | `test_copy_text_encoding` | the encoders and writers of `engine_write` and `engine_write_text` | none fits | 14 / 64 | stays: internal functions on hand-built batches |
+| `test_engine_database` | `engine_database_reactor` | none fits | 2 / 2 | stays: internal function, run on a worker thread of a `PerCoreAsyncRuntime` |
 | `test_plan_cache_full_sink_hash` | `compose_full_cache_key` | none fits | 5 / 5 | stays: internal function |
 | `test_plan_validation_gate_direct` | `plan_validation_outcome`, `validate_plan_at_entry` | none fits | 7 / 27 | stays: internal functions on hand-built plans |
 | `test_plan_validation_routes_ledger` | `plan_validation_routes`, `ledger_self_check`, `scan_binding_gate_wiring` | none fits | 18 / 34 | stays: internal ledger |
 | `test_resolved_cache_lru_eviction_stress` | `PlanCompileCache` | none fits | 2 / 8 | stays: internal cache |
 | `test_resolved_cache_pin_count` | `PlanCompileCache` | none fits | 3 / 10 | stays: internal cache |
-| `test_run_control` | `run_plan_with`, `RunControl` | `komira_plan_stream_run`, `komira_run_*` | 8 / 33 | moves in part (its queries have no FROM and need one). Stay: `test_a_fresh_control_is_not_cancelled_and_counts_nothing`, `test_a_cancel_is_one_way_and_shared`, `test_a_cancel_through_a_share_reaches_the_original` (`RunControl` itself), their plans bound against an empty catalog and run with `run_plan_with`; the bind refusal under a control and `test_run_sql_with_is_cancelled_the_same_way` are in `src/sql_shell/sql_run/tests/test_sql_run_control.mojo` |
-| `test_run_plan` | `run_plan`, `run_plan_write`, `optimize_for_run`, `lower_for_context` | none fits | 9 / 49 | stays: this file holds what the moved files left (see below), each plan bound against a catalog of the file's own; the cases of komira_sql_conformance's `codec_refused.tsv`, whose plans libkomira cannot decode, and the tests beside `run_sql` moved to `src/sql_shell/sql_run/tests/test_sql_run_beside_run_plan.mojo` |
+| `test_run_control` | `run_plan_with`, `RunControl` | `komira_plan_stream_run`, `komira_run_*` | 6 / 28 | stays: its plans are bound from SQL text with `plan_from_sql`, which the linked tests do not do. Three of its tests (`test_a_fresh_control_is_not_cancelled_and_counts_nothing`, `test_a_cancel_is_one_way_and_shared`, `test_a_cancel_through_a_share_reaches_the_original`) test `RunControl` itself; the bind refusal under a control and `run_sql_with` under a control are in `src/sql_shell/sql_run/tests/test_sql_run_control.mojo` |
+| `test_run_plan` | `run_plan`, `run_plan_write`, `optimize_for_run`, `lower_for_context` | none fits | 9 / 49 | stays: this file holds what the moved files left, each plan bound against a catalog of the file's own: the lowered-plan checks, the plans `plan_wire` refuses (a scan of memory, a NULL literal in arithmetic), the TIME column and the full disk; the tests beside `run_sql` are in `src/sql_shell/sql_run/tests/test_sql_run_beside_run_plan.mojo`, and the cases of `codec_refused.tsv` are in `src/sql_shell/tests/test_run_sql_codec_refused.mojo` |
 | `test_run_plan_context` | `run_plan`, `EngineOptions`, the footer cache, `phase_timers` | `komira_plan_stream` | 10 / 60 | moves in part. Move: `test_a_tiny_memory_budget_is_refused_at_execute`, `test_contexts_can_be_created_and_dropped_repeatedly`, `test_the_same_budget_without_a_spill_directory_is_refused_at_execute`. The rest stay: timers, footer cache counts, `EngineOptions` checks, spill directory |
 | `test_run_plan_into_sink` | `run_plan_into_sink`, a `Sink` of its own | none fits | 8 / 17 | stays: internal function; the ABI takes no sink |
 | `test_run_plan_remote` | `run_plan_with`, the S3, GCS and Azure openers | none fits | 9 / 19 | stays: fake object stores |
 | `test_run_plan_scan_kind` | `EngineContext.register_scan_kind` | none fits | 4 / 22 | stays: scan-kind registration |
-| `test_run_sql_codec_refused` | `run_sql`, `register_parquet`, `run_lowered_plan` | none fits | 14 / 45 | stays: the cases left by `make_date`, `no_from`, `set_ops` and `subquery`, whose plans `plan_wire` refuses (a scan of memory, a NULL literal in arithmetic, a plan nested too deep), and the cases with no FROM, which `plan_wire` now carries (`sql_shell`'s `test_shell` runs FROM-less SELECTs through libkomira) |
-| `test_run_sql_copy_failures` | `run_sql`, `register_parquet` | none fits | 4 / 30 | stays: the cases left by `copy_parquet` and `copy_text`, a TIME column only in memory and a full disk (`komira_fs_test_inject_write_failure`) |
 | `test_secret_capability_reveal` | `SecretCapability.open_connection_for` | none fits | 6 / 19 | stays: internal function, with a consumer and a store of its own |
 
 The plan tests that run through libkomira now, in

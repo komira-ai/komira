@@ -13,8 +13,9 @@
 # refusals, as is a tiny memory budget; an INT64 sum out of range is answered
 # exactly; the context runs on after a refusal; options are validated;
 # contexts are created and dropped repeatedly, the segment pool whole after
-# each run. A file replaced between queries is read again by
-# test_run_sql_engine_internals.
+# each run. A file replaced between statements is read again by
+# test_a_file_replaced_between_statements_is_read_as_it_is_then in
+# src/sql_shell/sql_run/tests/test_sql_run.mojo.
 #
 # The query is the text of bench_corpus (`tpch/q6`), unedited. The table
 # is a lineitem-shaped Parquet file written here (DECIMAL(15,2) money and

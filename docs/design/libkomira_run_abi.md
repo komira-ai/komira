@@ -235,9 +235,11 @@ bytes `komira_plan_render` renders, and the format the SDKs' plan builders write
   are not a plan this build runs), `bind` (a write's destination) or the step
   of `run_plan` that refused (`optimize`, `lower` or `execute`).
 - **No SQL front end.** The door never makes SQL text and never calls the
-  tokenizer, parser or binder. `EngineContext.statements_parsed` counts the
-  statements `run_sql` parses on a context, and the door's tests hold it at 0
-  on the context that ran the plan.
+  tokenizer, parser or binder. `libkomira`'s closure holds no
+  `//src/sql`, which `//tools/build/selftest/graph:libkomira_no_sql` checks, so
+  the door has no parser to call. (`SqlEngine.statements_parsed` in
+  `src/sql_shell/sql_run/sql_run.mojo` counts the statements `sql_run` parses;
+  the engine context carries no such counter.)
 - **Tables.** A scan leaf carries its own binding (path, schema and fingerprint,
   from `komira_parquet_schema` or the binding calls), so a plan needs no
   registered table.
@@ -480,8 +482,27 @@ readers of the run path found that ends the process without one, and what
 happens to it. Read from the code, by grep of the closure and by following the
 call paths from the exports; nothing here was measured unless it says so.
 
-**Refused, with a C driver case** (`src/so/tests/c/abort_driver.c`, target
-`//src/so:abort_check`):
+**Refused, each row held by a welded test of its own package.** The C driver
+case that held these rows in 1.x (`abort_driver.c`, target `abort_check`) is gone
+with the SQL calls. No export of ABI 2.0 reaches the SQL parser (`libkomira`'s
+closure holds no `//src/sql`, checked by
+`//tools/build/selftest/graph:libkomira_no_sql`), so the nesting row is held where
+the parser lives, and the string rows where the kernels live:
+
+- **Statement nesting:** `src/sql/tests/test_sql_parser_nesting.mojo` (in
+  `test_srcs` of `src/sql/BUCK`). `test_the_limit_is_one_hundred` holds
+  `MAX_SQL_NESTING` at 100; the `*_nest_to_the_maximum` tests hold that exactly
+  100 levels of each construct parse; `test_a_statement_nested_a_thousand_deep_is_refused`
+  holds that deeper statements are refused with the nesting message.
+- **`lpad` / `rpad` / `repeat`:** `src/batch_eval/tests/test_string_fn_n_kernels.mojo`
+  (in `test_srcs` of `src/batch_eval/BUCK`):
+  `test_lpad_refuses_an_int64_max_count_by_name`,
+  `test_rpad_refuses_an_int64_max_count_by_name`,
+  `test_repeat_refuses_a_count_over_the_row_ceiling_by_name` and
+  `test_pad_ceiling_counts_exact_bytes_and_accepts_the_boundary`.
+
+The table below keeps the 1.x measurements; its `parse:` message is the
+parser's, which only the SQL shell reaches now:
 
 | input | where it ended the process | now |
 |---|---|---|
@@ -489,7 +510,7 @@ call paths from the exports; nothing here was measured unless it says so.
 | `lpad` / `rpad` with a count such as 2^63 - 1 | `_pad_bytes` (`batch_eval/string_bytes.mojo`) appended the pad with no ceiling | refused over the 64 MiB per-row ceiling `repeat` already had (`STRING_FN_N_REPEAT_MAX_BYTES`) |
 | `repeat` with a count such as 2^31 - 1 | not an abort: refused before the change too; kept as a case | the same refusal |
 
-**Refused, without a C driver case:** libz missing on the host.
+**Refused, without a driver case:** libz missing on the host.
 `zlib/zlib_ffi.mojo` opens it in a `_Global` initializer, which cannot raise,
 at the first gzip page or file, at a Parquet
 page CRC (libz's `crc32`), or at a `COPY ... TO` with that compression. The
