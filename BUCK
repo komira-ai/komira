@@ -81,7 +81,8 @@ coverage_ci_cases(
 # from action.yml's own scripts with the busybox sh in a HOME of each case's
 # own; its wait for the farm, run on a clock of each case's own
 # (probe_test.zig); and every workflow step that uses the action, which must pass `tls`
-# from the FARM_TLS variable. A build action, so a failing case fails
+# from the FARM_TLS variable, and with the macOS worker set the macOS loopback set
+# (darwin_loopback_test.zig). A build action, so a failing case fails
 # `./buck2 build //...`.
 WORKFLOWS = glob([".github/workflows/*.yml"])
 
@@ -94,9 +95,10 @@ zig_test(
     name = "farm_connect_cases",
     exec_compatible_with = LINUX_X86_64,
     src = ".github/actions/farm-connect/action_test.zig",
-    # The cases of the step that waits for the farm and of the run token, imported by
-    # action_test.zig.
+    # The cases of the macOS loopback set of the workflows, of the step that waits for the farm
+    # and of the run token, imported by action_test.zig.
     imports = [
+        ".github/actions/farm-connect/darwin_loopback_test.zig",
         ".github/actions/farm-connect/probe_test.zig",
         ".github/actions/farm-connect/run_token_test.zig",
     ],
