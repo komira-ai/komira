@@ -11,7 +11,8 @@
 # the loader itself: `dlopen(soname, RTLD_NOW | RTLD_NOLOAD)` returns a
 # handle only for a library the process already holds. The C library, which
 # every process holds, is the probe's positive case. zlib (gzip), bzip2 and
-# liblzma (xz) are linked as well, so they open no shared library either.
+# liblzma (xz) are linked as well; zlib's test_static_zlib and the static
+# program //tools/build/examples/static:codecs hold that they open none.
 #
 # What it catches: a codec that opens libzstd or liblz4 at run time again (on
 # a host without them, the first zstd or lz4 Parquet page ends the process),
