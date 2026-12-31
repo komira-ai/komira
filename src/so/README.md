@@ -1170,8 +1170,9 @@ Reading it:
   2.34, so `manylinux_2_34` is honest for the files the package
   carries. No `GLIBCXX_` or `CXXABI_` version is needed by them. The Python wheel also
   carries the Mojo runtime libraries (through `[dist]`); `libAsyncRTRuntimeGlobals.so`
-  needs `GLIBC_2.35`, one above that floor, and `libKGENCompilerRTShared.so` needs
-  `GLIBCXX_3.4.30` and `CXXABI_1.3.11`, so the wheel is tagged `manylinux_2_35` and a host
+  needs `GLIBC_2.35`, one above that floor, `libKGENCompilerRTShared.so` and
+  `libLLVMSupport.so` need `GLIBCXX_3.4.30`, and `libLLVMSupport.so` needs
+  `CXXABI_1.3.13`, so the wheel is tagged `manylinux_2_35` and a host
   needs at least glibc 2.35 (see `docs/design/mojo_runtime_pypi_vs_conda.md`).
 - **Mojo runtime.** libkomira is `DT_NEEDED` on `libKGENCompilerRTShared.so` only; that
   library in turn needs `libMSupportGlobals.so` and `libAsyncRTRuntimeGlobals.so`, the

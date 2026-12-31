@@ -18,13 +18,13 @@
 # What the Mojo runtime libraries need, per platform, above what komira's own
 # files need (the platform row's `os_floor` is the floor of what the
 # repository links): libAsyncRTRuntimeGlobals.so needs GLIBC_2.35,
-# libKGENCompilerRTShared.so GLIBCXX_3.4.30 and CXXABI_1.3.11 (src/so/README.md,
-# the table of libkomira_elf_report), within what manylinux_2_35 lets a wheel
-# need from the host. A platform that joins names its own row here; the
+# libKGENCompilerRTShared.so and libLLVMSupport.so GLIBCXX_3.4.30, and
+# libLLVMSupport.so CXXABI_1.3.13 (src/so/README.md), within what
+# manylinux_2_35 lets a wheel need from the host. A platform that joins names its own row here; the
 # package rules refuse a package whose files need more.
 DIST_NATIVE_NEEDS = {
     "linux-x86_64": {
-        "max_cxxabi": "1.3.11",
+        "max_cxxabi": "1.3.13",
         "max_glibcxx": "3.4.30",
         "os_floor": "glibc-2.35",
     },
