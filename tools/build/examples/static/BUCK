@@ -7,8 +7,9 @@
 # static runtime (third_party/mojo_compiler_rt/README.md); together they import
 # every entry point it defines (third_party/mojo_compiler_rt:entries_golden).
 # `cadd` and `snappy` hold a C and a C++ library, which a static program's
-# closure builds for musl (tools/build/mojo/static.bzl); `zlib` holds a Mojo
-# package whose C library (libz) is linked, not opened at run time.
+# closure builds for musl (tools/build/mojo/static.bzl); `zlib` and `codecs`
+# hold Mojo packages whose C libraries (libz, and every codec's) are linked,
+# not opened at run time.
 load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
 load("@komira//tools/build/mojo:run_check.bzl", "run_check_wired")
@@ -49,6 +50,19 @@ mojo_binary(
     srcs = ["cadd_user.mojo"],
     deps = ["//tools/build/examples/cshim:cadd"],
     expected_stdout = "2 + 3 = 5\n",
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
+# Every codec of a Mojo package (//src/compression): zstd, the LZ4 frame, gzip,
+# snappy, bzip2 and xz, each a round trip. Their C and C++ libraries are
+# linked in, built for musl, and the closure declares no library opened at run
+# time; snappy is C++, so the link takes zig's libc++ for musl.
+mojo_binary(
+    name = "codecs",
+    srcs = ["codecs.mojo"],
+    deps = ["//src/compression:compression"],
+    expected_stdout = "zstd: ok\nlz4 frame: ok\ngzip: ok\nsnappy: ok\nbzip2: ok\nxz: ok\n",
     static = True,
     visibility = ["PUBLIC"],
 )
@@ -143,6 +157,7 @@ run_check_wired(
         ":alloc",
         ":argv",
         ":cadd",
+        ":codecs",
         ":globals",
         ":hello",
         ":maps",
