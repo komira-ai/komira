@@ -26,6 +26,9 @@ objectstore store, built on the generated `aws_s3` client.
   caller's `HttpClientConfig` and paying for retries from the store's own
   `AwsRetryQuota`; a directory bucket's requests are signed with its S3
   Express session.
+- `store_types.mojo`: the values the store's verbs answer with
+  (`S3UploadedPart`, `S3ListPage`, `S3RangeRead`, `S3RangePlan`,
+  `S3SuffixRead`) and `S3_MAX_PART_NUMBER`.
 - `s3express.mojo`: S3 Express One Zone sessions: `S3ExpressSessions`, the
   per-bucket cache every copy of the handle shares (one renewal in flight
   per bucket, renewed `S3EXPRESS_RENEW_BEFORE_SECONDS` before expiry),
@@ -100,11 +103,11 @@ from .ranges import (
     s3_parse_content_range,
     s3_suffix_range_header,
 )
-from .store import (
+from .store import S3Store
+from .store_types import (
     S3ListPage,
     S3RangePlan,
     S3RangeRead,
-    S3Store,
     S3SuffixRead,
     S3UploadedPart,
     S3_MAX_PART_NUMBER,

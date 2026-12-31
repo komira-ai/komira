@@ -139,7 +139,8 @@ from .errors import s3_malformed, s3_send_error, s3_store_error, s3_transport_er
 from .ranges import s3_offset_range_header, s3_parse_content_range, s3_suffix_range_header
 from .request_headers import s3_request_headers
 from .s3_metadata import s3_content_type_field, s3_metadata_field
-from .store import S3Store, S3_MAX_PART_NUMBER
+from .store import S3Store
+from .store_types import S3_MAX_PART_NUMBER
 from .trust import _S3Dial
 
 

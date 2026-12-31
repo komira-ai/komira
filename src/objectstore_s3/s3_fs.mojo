@@ -126,7 +126,8 @@ from .errors import store_error_kind_from_message
 from .inflight import inflight_workers, run_bounded_inflight
 from .s3_fs_jobs import S3PartJobs, S3SpanJobs
 from .s3express import S3ExpressSessions
-from .store import S3RangeRead, S3Store, S3UploadedPart
+from .store import S3Store
+from .store_types import S3RangeRead, S3UploadedPart
 
 
 struct S3WriteFile(Movable, Deinitable):

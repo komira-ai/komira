@@ -19,7 +19,8 @@ from http_core.transport.io_stream import Connector
 from objectstore.coalesce import CoalescePlan
 
 from .inflight import InflightJobs
-from .store import S3Store, S3UploadedPart
+from .store import S3Store
+from .store_types import S3UploadedPart
 
 
 struct S3SpanJobs[

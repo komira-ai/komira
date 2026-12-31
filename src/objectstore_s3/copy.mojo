@@ -51,7 +51,8 @@ from http_core.transport.io_stream import Connector
 from objectstore.types import ObjectMeta, StoreError
 
 from .errors import s3_malformed
-from .store import S3Store, S3UploadedPart, S3_MAX_PART_NUMBER, _failed
+from .store import S3Store
+from .store_types import S3UploadedPart, S3_MAX_PART_NUMBER, _failed
 
 
 def _copy_object[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable](

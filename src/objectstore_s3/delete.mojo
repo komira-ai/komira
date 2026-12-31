@@ -41,7 +41,8 @@ from http_core.transport.io_stream import Connector
 from objectstore.types import StoreError
 
 from .errors import s3_malformed
-from .store import S3Store, _failed
+from .store import S3Store
+from .store_types import _failed
 
 
 comptime S3_DELETE_OBJECTS_MAX_KEYS = 1000
