@@ -45,10 +45,12 @@ Byte inputs are `Span[UInt8, _]`; fixed-size outputs are `Array[UInt8, N]`.
   `csr_parse` (which checks the request's self-signature) and `csr_build`
   (deterministic: the RFC 6979 nonce), and `certificate_sign` /
   `certificate_self_sign` over a `CertificateTemplate` (serial, validity,
-  one commonName, URI and DNS subjectAltNames, basicConstraints, keyUsage,
-  extKeyUsage). A refusal's message starts with its kind: `NotDer`,
-  `NotP256`, `BadSignature`, `KeyMismatch` or `BadField`, and
-  `LibraryFailure` when aws-lc fails in a step no input makes fail.
+  one commonName, URI, DNS and IP-address subjectAltNames,
+  basicConstraints, keyUsage, extKeyUsage). `match_hostname` tells whether a
+  certificate names the host or IP address a client dialled (RFC 6125). A
+  refusal's message starts with its kind: `NotDer`, `NotP256`,
+  `BadSignature`, `KeyMismatch` or `BadField`, and `LibraryFailure` when
+  aws-lc fails in a step no input makes fail.
 
 It is not a TLS stack (the record layer and handshake are in
 `http_core`). Base64 and base32 are in `encoding`.
@@ -369,6 +371,66 @@ def main() raises:
     assert_equal(
         refused,
         "KeyMismatch: certificate_sign: the issuer key is not the key of the issuer certificate",
+    )
+```
+
+A server that clients dial by address: `ip_addresses` holds each address in
+network byte order, 4 bytes for IPv4 and 16 for IPv6, written after the URI
+and DNS names. `match_hostname` takes the address as the client dialled it,
+and an address of any other length is refused before anything is signed:
+
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
+from crypto.cert import (
+    CertificateTemplate,
+    KeyUsage,
+    P256PrivateKey,
+    certificate_self_sign,
+    certificate_sign,
+    match_hostname,
+    x509_parse_certificate,
+    x509_subject_alt_names,
+)
+
+
+def main() raises:
+    var ca_key = P256PrivateKey.generate()
+    var ca = CertificateTemplate(1, 1796083200, 2427235200, "Example CA")
+    ca.is_ca = True
+    ca.key_usage = KeyUsage(False, True, True)  # keyCertSign, cRLSign
+    var ca_cert = certificate_self_sign(ca, ca_key)
+
+    var server = CertificateTemplate(2, 1796083200, 1796688000, "coordinator")
+    server.dns_names.append("coordinator.example")
+    var v4: List[UInt8] = [192, 0, 2, 7]  # 192.0.2.7
+    server.ip_addresses.append(v4^)
+    var v6: List[UInt8] = [0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7]
+    server.ip_addresses.append(v6^)  # 2001:db8::7
+    server.key_usage = KeyUsage(True, False, False)  # digitalSignature
+    server.server_auth = True
+    var spki = P256PrivateKey.generate().public_key_der()
+    var cert = x509_parse_certificate(
+        Span(certificate_sign(server, Span(spki), ca_key, Span(ca_cert)))
+    )
+
+    var names = x509_subject_alt_names(cert).value().copy()
+    assert_equal(names.dns_names[0], "coordinator.example")
+    assert_equal(len(names.ip_addresses), 2)
+    assert_equal(len(names.ip_addresses[1]), 16)
+    assert_true(match_hostname(cert, "192.0.2.7"))
+    assert_true(match_hostname(cert, "2001:db8::7"))
+    assert_false(match_hostname(cert, "192.0.2.8"))
+
+    var five: List[UInt8] = [192, 0, 2, 7, 0]
+    server.ip_addresses.append(five^)
+    var refused = String()
+    try:
+        _ = certificate_sign(server, Span(spki), ca_key, Span(ca_cert))
+    except e:
+        refused = String(e)
+    assert_equal(
+        refused,
+        "BadField: certificate_sign: an IP address is 5 bytes, not 4 (IPv4) or 16 (IPv6)",
     )
 ```
 

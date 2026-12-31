@@ -29,6 +29,8 @@
 # any other body byte: the body of a refusal can echo what was sent.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from json import JsonValue, parse_json_bytes
 
 from ._text import _form_encode
@@ -187,14 +189,18 @@ def parse_token_info(res: TokenHttpResponse) raises -> TokenInfo:
 
 
 def fetch_token_info[
-    X: GcpHttpTransport
+    X: GcpHttpTransport, //, RT: Runtime
 ](
     mut transport: X,
     token: String,
+    mut reactor: Reactor[RT.Sink],
     scheme: String = String("https"),
     host: String = String(TOKEN_INFO_HOST),
     port: Int = 443,
 ) raises -> TokenInfo:
     """Ask the token-information endpoint who `token` is, over `transport`
+    on `reactor`, the reactor of the caller's runtime `RT`
     (`token_info_request`, then `parse_token_info`)."""
-    return parse_token_info(transport.send(token_info_request(token, scheme, host, port)))
+    return parse_token_info(
+        transport.send[RT](token_info_request(token, scheme, host, port), reactor)
+    )

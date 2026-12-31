@@ -37,6 +37,10 @@ from gcp_core import (
     MapFiles,
     StaticTokenSource,
 )
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.client import HttpClient
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
@@ -51,6 +55,7 @@ from gcp_wif import (
 
 
 comptime TIMEOUT_US: Int = 5_000_000
+comptime _RT = BlockingRuntime[NoopSink]
 comptime NOW_S: Int = 1_790_856_000  # 2026-10-01T12:00:00Z
 comptime NOW_MS: Int = 9_000
 comptime SA = "signer@demo-project.example.test"
@@ -150,7 +155,9 @@ struct EmptyTokenSource(GcpTokenSource, Movable, Deinitable):
     def __init__(out self):
         self.calls = 0
 
-    def access_token(mut self) raises -> String:
+    def access_token[
+        R: Runtime
+    ](mut self, mut reactor: Reactor[R.Sink]) raises -> String:
         self.calls += 1
         return String("")
 
@@ -247,18 +254,19 @@ def test_an_unreadable_source_file_never_dials_sts() raises:
     """The control first: the file present is the subject token STS gets,
     and the federated token is returned. With no file at that path, the
     fetch raises before STS sees a byte."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var sts_ok_cap = _capture()
     var ok = _ea_fetcher(
         False, _with_token_file(), sts_ok_cap, List[UInt8](), _capture()
     )
-    assert_equal(ok.fetch(Int64(NOW_MS)).token, FEDERATED)
+    assert_equal(ok.fetch[_RT](Int64(NOW_MS), rt.reactor()).token, FEDERATED)
     assert_equal(_form_value(_body_of(_text(sts_ok_cap)), String("subject_token")), OIDC)
 
     var sts_cap = _capture()
     var f = _ea_fetcher(False, MapFiles(), sts_cap, List[UInt8](), _capture())
     var msg = String("NOT REFUSED")
     try:
-        _ = f.fetch(Int64(NOW_MS))
+        _ = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     except e:
         msg = String(e)
     # The whole message: the path the file names is not repeated.
@@ -267,6 +275,7 @@ def test_an_unreadable_source_file_never_dials_sts() raises:
 
 
 def _impersonation_failure(status_line: String, body: String) raises -> String:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var sts_cap = _capture()
     var iam_cap = _capture()
     var f = _ea_fetcher(
@@ -274,7 +283,7 @@ def _impersonation_failure(status_line: String, body: String) raises -> String:
     )
     var msg = String("NOT REFUSED")
     try:
-        _ = f.fetch(Int64(NOW_MS))
+        _ = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     except e:
         msg = String(e)
     # Both legs were dialed: the federated token went to IAM Credentials.
@@ -337,11 +346,12 @@ def test_a_refused_impersonation_names_the_status_not_the_token() raises:
 def _impersonation_answer(status_line: String, body: String) raises -> String:
     """`TOKEN <token> EXPIRES <ms>` for an accepted impersonation answer, the
     error text for a refused one."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var f = _ea_fetcher(
         True, _with_token_file(), _capture(), _http(status_line, body), _capture()
     )
     try:
-        var t = f.fetch(Int64(NOW_MS))
+        var t = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
         return String("TOKEN ") + t.token + " EXPIRES " + String(t.expires_at_ms)
     except e:
         return String(e)
@@ -385,11 +395,12 @@ def test_a_trailing_newline_in_the_token_file_is_sent() raises:
     """A token file written by `echo` ends in a newline. The reference
     strips nothing, so the newline is part of the subject token on the STS
     form (`%0A`), not dropped."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var files = MapFiles()
     files.put(String(TOKEN_FILE), String(OIDC) + "\n")
     var sts_cap = _capture()
     var f = _ea_fetcher(False, files^, sts_cap, List[UInt8](), _capture())
-    assert_equal(f.fetch(Int64(NOW_MS)).token, FEDERATED)
+    assert_equal(f.fetch[_RT](Int64(NOW_MS), rt.reactor()).token, FEDERATED)
     assert_equal(
         _form_value(_body_of(_text(sts_cap)), String("subject_token")),
         String(OIDC) + "%0A",
@@ -401,6 +412,7 @@ def _url_source_fetch(status_line: String) raises -> String:
     `status_line` with the OIDC token as its body: `SUBJECT <subject_token
     on the STS form>` when the fetch succeeds, the error text when it does
     not (then STS must not have been dialed)."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var text = (
         String('{"type":"external_account","audience":"') + AUDIENCE
         + '","subject_token_type":"' + JWT_SUBJECT_TOKEN_TYPE
@@ -424,7 +436,7 @@ def _url_source_fetch(status_line: String) raises -> String:
         FixedWallClock(Int64(NOW_S)),
     )
     try:
-        assert_equal(f.fetch(Int64(NOW_MS)).token, FEDERATED)
+        assert_equal(f.fetch[_RT](Int64(NOW_MS), rt.reactor()).token, FEDERATED)
     except e:
         assert_equal(len(sts_cap[]), 0)
         return String(e)
@@ -448,6 +460,7 @@ def test_the_source_urls_2xx_range_ends_at_299() raises:
 def _sts_refusal(status_line: String, body: String) raises -> String:
     """What a fetch raises when STS answers `status_line` with `body` (the
     file names no impersonation, so IAM Credentials is never dialed)."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var f = EaFetcher(
         parse_external_account(_ea_text(False)),
         _tls_client(List[UInt8](), _capture()),
@@ -457,7 +470,7 @@ def _sts_refusal(status_line: String, body: String) raises -> String:
         FixedWallClock(Int64(NOW_S)),
     )
     try:
-        _ = f.fetch(Int64(NOW_MS))
+        _ = f.fetch[_RT](Int64(NOW_MS), rt.reactor())
     except e:
         return String(e)
     return String("NOT REFUSED")
@@ -523,17 +536,18 @@ def test_the_aws_fetchers_audience_and_scope() raises:
     """`audience()` is the audience given. Without `set_scope` the form's
     scope is the default (cloud-platform); after it, the scope set,
     form-encoded, and the default is gone."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var default_cap = _capture()
     var d = _aws_fetcher(_tls_client(_sts_ok(), default_cap))
     assert_equal(d.audience(), AUDIENCE)
-    assert_equal(d.fetch(Int64(NOW_MS)).token, FEDERATED)
+    assert_equal(d.fetch[_RT](Int64(NOW_MS), rt.reactor()).token, FEDERATED)
     var default_scope = _form_value(_body_of(_text(default_cap)), String("scope"))
     assert_true(default_scope.endswith("%2Fauth%2Fcloud-platform"), default_scope)
 
     var cap = _capture()
     var f = _aws_fetcher(_tls_client(_sts_ok(), cap))
     f.set_scope(String(SCOPE))
-    assert_equal(f.fetch(Int64(NOW_MS)).token, FEDERATED)
+    assert_equal(f.fetch[_RT](Int64(NOW_MS), rt.reactor()).token, FEDERATED)
     var body = _body_of(_text(cap))
     assert_equal(_form_value(body, String("scope")), SCOPE_FORM)
     assert_false("cloud-platform" in body, body)

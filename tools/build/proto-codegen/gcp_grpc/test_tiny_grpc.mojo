@@ -36,6 +36,7 @@ from async_rt.cancellation.token import CancellationToken
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.runtime import PerCoreAsyncRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.client import HttpClient
 from http_client.url import Url
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
@@ -97,7 +98,7 @@ struct CountingTokenSource(GcpTokenSource, Movable, Deinitable):
         self._fetches = 0
         self._empty = empty
 
-    def access_token(mut self) raises -> String:
+    def access_token[R: Runtime](mut self, mut reactor: Reactor[R.Sink]) raises -> String:
         self._fetches += 1
         if self._empty:
             return String()

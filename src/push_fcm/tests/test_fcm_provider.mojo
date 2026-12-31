@@ -35,6 +35,7 @@ from std.testing import assert_equal, assert_false, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import GcpTokenSource
 from gcp_fcm import FcmClient, FcmWake, fcm_message_json
 from http_client import HttpClient
@@ -72,7 +73,7 @@ struct _Source(GcpTokenSource, Movable, Deinitable):
         self.fail = fail.copy()
         self.asks = asks.copy()
 
-    def access_token(mut self) raises -> String:
+    def access_token[R: Runtime](mut self, mut reactor: Reactor[R.Sink]) raises -> String:
         self.asks[] += 1
         if self.fail.byte_length() > 0:
             raise Error(self.fail)

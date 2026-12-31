@@ -362,15 +362,17 @@ def _gcs_reactor[RT: Runtime]() raises -> Reactor[RT.Sink]:
 
 def _make_gcs_backend[RT: Runtime]() raises -> EntrypointGcsBackend[RT]:
     """A backend over public-CA TLS whose token comes from Application
-    Default Credentials, searched now, on the caller's runtime `RT`."""
+    Default Credentials, searched now, on the reactor the backend then
+    drives (of the caller's runtime `RT`)."""
     var scopes = List[String]()
     scopes.append(String(GCS_READ_WRITE_SCOPE))
     var http = HttpClientConfig.defaults()
-    var tokens = application_default_token_source[
-        KernelTcpConnector, TlsConnector[KernelTcpConnector]
-    ](http, _mk_plain, _mk_token_tls, AdcOptions(scopes^))
+    var reactor = _gcs_reactor[RT]()
+    var tokens = application_default_token_source[RT](
+        http, _mk_plain, _mk_token_tls, AdcOptions(scopes^), reactor
+    )
     return EntrypointGcsBackend[RT](
-        build_gcs_tls_connector(), tokens^, SystemClock(), _gcs_reactor[RT](), http
+        build_gcs_tls_connector(), tokens^, SystemClock(), reactor^, http
     )
 
 

@@ -42,6 +42,10 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from gcp_core import (
     FixedWallClock,
     GcpHttpTransport,
@@ -326,7 +330,9 @@ struct _Metadata(GcpHttpTransport, Movable, Deinitable):
     def __init__(out self, targets: ArcPointer[List[String]]):
         self.targets = targets
 
-    def send(mut self, req: TokenHttpRequest) raises -> TokenHttpResponse:
+    def send[RT: Runtime](
+        mut self, req: TokenHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> TokenHttpResponse:
         self.targets[].append(req.target.copy())
         var body = List[UInt8]()
         body.extend(
@@ -340,7 +346,9 @@ def test_adc_scope_on_the_wire() raises:
     var env = MapEnv()
     env.set(String("GCE_METADATA_HOST"), String("127.0.0.1:8080"))
     var files = MapFiles()
-    var src = application_default_token_source_with(
+    comptime _RT = BlockingRuntime[NoopSink]
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    var src = application_default_token_source_with[_RT](
         env,
         files,
         _Metadata(targets),
@@ -349,8 +357,9 @@ def test_adc_scope_on_the_wire() raises:
         FixedWallClock(1_790_000_000),
         ManualClock(0),
         fcm_adc_options(),
+        rt.reactor(),
     )
-    assert_equal(src.access_token(), "ya29.FCM")
+    assert_equal(src.access_token[_RT](rt.reactor()), "ya29.FCM")
     assert_equal(len(targets[]), 1, "one token request")
     assert_equal(
         targets[][0],

@@ -29,7 +29,7 @@ pub struct RestServiceEmit {
 pub const GCP_CORE: &str = "gcp_core";
 
 /// The token-source trait of [`GCP_CORE`]. Its contract:
-/// `trait GcpTokenSource(Movable): def access_token(mut self) raises -> String`,
+/// `trait GcpTokenSource(Movable): def access_token[RT: Runtime](mut self, mut reactor: Reactor[RT.Sink]) raises -> String`,
 /// the bare token (no `Bearer ` prefix). Acquiring, caching and refreshing the
 /// token (metadata server, service-account JWT, workload-identity exchange) is
 /// the core's; the generated client only asks for one per request.
@@ -866,7 +866,7 @@ fn emit_rest_method(
     w.line("var headers = HeaderMap()");
     w.line("self._rest_apply_default_headers(headers)");
     w.line(
-        "headers.append(String(\"Authorization\"), String(\"Bearer \") + self._token_source.access_token())",
+        "headers.append(String(\"Authorization\"), String(\"Bearer \") + self._token_source.access_token[RT](reactor))",
     );
     if has_body {
         w.line(
@@ -2024,7 +2024,7 @@ mod tests {
         // source is asked, before the URL is built.
         let body = &e.source[e.source.find("def m[RT: Runtime]").unwrap()..];
         let guard = body.find("self._rest_require_host(String(\"m\"))").unwrap();
-        assert!(guard < body.find("access_token()").unwrap());
+        assert!(guard < body.find("access_token[RT](reactor)").unwrap());
         assert!(guard < body.find("var url").unwrap());
         assert!(guard < body.find("send_buffered").unwrap());
     }
@@ -2722,7 +2722,7 @@ mod tests {
     fn token_comes_from_the_source_and_errors_never_echo_the_body() {
         let e = one_method(vec![], "post", "/v2/entries:list", "*").unwrap();
         assert!(!e.source.contains("token: String"));
-        assert!(e.source.contains("self._token_source.access_token()"));
+        assert!(e.source.contains("self._token_source.access_token[RT](reactor)"));
         assert!(e.source.contains("if status_int < 200 or status_int >= 300:"));
         assert!(e.source.contains(
             "raise gcp_status_error(String(\"POST\"), String(\"M\"), status_int, resp_bytes)"
@@ -3398,7 +3398,7 @@ mod tests {
             .unwrap_or_else(|| panic!("no path fill:\n{s}"));
         assert!(guard < fill, "the check comes before the path is built");
         // The token source is asked only after the check.
-        assert!(guard < s.find("self._token_source.access_token()").unwrap());
+        assert!(guard < s.find("self._token_source.access_token[RT](reactor)").unwrap());
         assert!(s.contains("body_text = encode_json(req.job.value())"), "{s}");
     }
 
