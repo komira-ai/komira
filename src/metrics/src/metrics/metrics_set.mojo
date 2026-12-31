@@ -800,7 +800,7 @@ def new_owned_metrics_set() raises -> OwnedPointer[MetricsSet]:
     `MetricsSet` is non-Movable (its inner Slab[NamedCounter] /
     NamedTime / NamedGauge hold Atomic[Int64] fields, which propagate
     the move restriction up the type tree). The standard
-    `OwnedPointer[T](value=t^)` shape requires `T: Movable`, so this
+    `OwnedPointer[T](t^)` shape requires `T: Movable`, so this
     factory uses the `unsafe_from_raw_pointer=` constructor instead.
 
     Callers (every MorselOperatorImpl conformer that emits metrics) use

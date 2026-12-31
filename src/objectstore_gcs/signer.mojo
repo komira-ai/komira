@@ -104,7 +104,7 @@ struct SystemSigningClock(GcsSigningClock, ImplicitlyCopyable):
 def _check_bucket(bucket: String) raises:
     if len(bucket.as_bytes()) == 0:
         raise Error("gcs v4 signer: refusing an empty bucket name")
-    if bucket.find("/") >= 0:
+    if bucket.find("/").or_else(-1) >= 0:
         raise Error(
             "gcs v4 signer: refusing the bucket name '"
             + bucket

@@ -380,7 +380,7 @@ struct Worker[S: WakerSink & Movable & Deinitable](
         # — pre-allocate the ready-cache table.
         # (The only completion table.)
         self._ready_cache = OwnedPointer[Slab[OpHandle]](
-            value=Slab[OpHandle](capacity=READY_CACHE_INITIAL_CAPACITY),
+            Slab[OpHandle](capacity=READY_CACHE_INITIAL_CAPACITY),
         )
         # wake elision sleeping arc init (0=awake).
         # _SleepingFlag's __init__ allocates the inner Atomic on heap;
@@ -444,7 +444,7 @@ struct Worker[S: WakerSink & Movable & Deinitable](
         # — pre-allocate the ready-cache table.
         # (The only completion table.)
         self._ready_cache = OwnedPointer[Slab[OpHandle]](
-            value=Slab[OpHandle](capacity=READY_CACHE_INITIAL_CAPACITY),
+            Slab[OpHandle](capacity=READY_CACHE_INITIAL_CAPACITY),
         )
         # wake elision sleeping arc init (0=awake).
         self._sleeping_arc = ArcPointer[_SleepingFlag](_SleepingFlag())

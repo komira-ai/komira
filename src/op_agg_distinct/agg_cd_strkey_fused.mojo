@@ -685,7 +685,7 @@ def _fused_run[
     var shards = Slab[_FusedShard](p_shards)
     for _ in range(p_shards):
         shards.append(_FusedShard(num_aggs, rows_hint))
-    var state = _FusedState[OffsetType, bo, origin_of(hashes)](
+    var state = _FusedState[OffsetType, bo, type_of(Span(hashes)).origin](
         shards^,
         val_ptrs^,
         data_ptr,
@@ -698,11 +698,11 @@ def _fused_run[
 
     # ---- pass 1: shard = dictionary + distinct pairs, in parallel ----
     var back1 = dispatcher.run_with_state[
-        _FusedState[OffsetType, bo, origin_of(hashes)],
-        _FusedTask[OffsetType, bo, origin_of(hashes)],
+        _FusedState[OffsetType, bo, type_of(Span(hashes)).origin],
+        _FusedTask[OffsetType, bo, type_of(Span(hashes)).origin],
     ](
         state,
-        _FusedTask[OffsetType, bo, origin_of(hashes)](_FUSED_MODE_SHARD),
+        _FusedTask[OffsetType, bo, type_of(Span(hashes)).origin](_FUSED_MODE_SHARD),
         p_shards,
         CancellationToken.never(),
         site_id=SITE_CD_STRENC,
@@ -748,11 +748,11 @@ def _fused_run[
 
     # ---- pass 2: order-preserving merge, counts carried ----
     var back2 = dispatcher.run_with_state[
-        _FusedState[OffsetType, bo, origin_of(hashes)],
-        _FusedTask[OffsetType, bo, origin_of(hashes)],
+        _FusedState[OffsetType, bo, type_of(Span(hashes)).origin],
+        _FusedTask[OffsetType, bo, type_of(Span(hashes)).origin],
     ](
         state,
-        _FusedTask[OffsetType, bo, origin_of(hashes)](_FUSED_MODE_MERGE),
+        _FusedTask[OffsetType, bo, type_of(Span(hashes)).origin](_FUSED_MODE_MERGE),
         n_tasks,
         CancellationToken.never(),
         site_id=SITE_CD_STRENC,

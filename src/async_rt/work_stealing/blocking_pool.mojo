@@ -172,8 +172,9 @@ def _new_i32() -> OwnedPointer[AtomicI32]:
     var raw = unsafe_alloc[AtomicI32](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI32 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
-    # which frees it.
-    raw[] = AtomicI32(Int32(0))
+    # which frees it. The cell is zeroed through its Int32 storage, as
+    # AtomicI32 is not movable.
+    raw.unsafe_bitcast[Scalar[DType.int32]]().unsafe_write(Scalar[DType.int32](0))
     return OwnedPointer[AtomicI32](unsafe_from_raw_pointer=raw)
 
 
@@ -181,8 +182,9 @@ def _new_i64() -> OwnedPointer[AtomicI64]:
     var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI64 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
-    # which frees it.
-    raw[] = AtomicI64(Int64(0))
+    # which frees it. The cell is zeroed through its Int64 storage, as
+    # AtomicI64 is not movable.
+    raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
 

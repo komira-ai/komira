@@ -332,18 +332,18 @@ def test_heartbeat_rejections() raises:
 
     var r1 = _send(d, reactor, _hb_req(String(_NIL), Optional[String]()))
     assert_equal(r1.status, Int32(400), "no node_id is 400")
-    assert_true(_text(r1.body).find("node_id required") >= 0, "node reason")
+    assert_true(_text(r1.body).find("node_id required").or_else(-1) >= 0, "node reason")
 
     var r2 = _send(
         d, reactor, _hb_req(String("job-17"), Optional[String](String("1")))
     )
     assert_equal(r2.status, Int32(400), "node_id + job_id is 400")
-    assert_true(_text(r2.body).find("cross-leg") >= 0, "cross-leg reason")
+    assert_true(_text(r2.body).find("cross-leg").or_else(-1) >= 0, "cross-leg reason")
 
     var r3 = _send(d, reactor, _hb_req(String("job-17"), Optional[String]()))
     assert_equal(r3.status, Int32(400), "both faults: 400")
     assert_true(
-        _text(r3.body).find("node_id required") >= 0,
+        _text(r3.body).find("node_id required").or_else(-1) >= 0,
         "the node_id check runs before the job_id check",
     )
     assert_equal(

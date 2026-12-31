@@ -432,8 +432,8 @@ def _is_precondition_msg(msg: String) -> Bool:
     """Classify a precondition / 412 CAS-conflict store error (the stale-etag
     retry in `_advance_log_start_cas`)."""
     return (
-        msg.find("precondition") >= 0
-        or msg.find("Precondition") >= 0
-        or msg.find("412") >= 0
-        or msg.find("PreconditionFailed") >= 0
+        msg.find("precondition").or_else(-1) >= 0
+        or msg.find("Precondition").or_else(-1) >= 0
+        or msg.find("412").or_else(-1) >= 0
+        or msg.find("PreconditionFailed").or_else(-1) >= 0
     )

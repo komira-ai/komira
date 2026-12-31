@@ -108,7 +108,7 @@ def _err(code: Int, status: String, message: String) -> ExchangeAnswer:
 def _split_name(name: String) raises -> Tuple[String, String]:
     """(collection path, document id) of a document resource name."""
     var marker = String("/documents/")
-    var at = name.find(marker)
+    var at = name.find(marker).or_else(-1)
     if at < 0:
         raise Error("MockFirestore: not a document name: " + name)
     var rel = String(unsafe_from_utf8=name.as_bytes()[at + marker.byte_length() :])

@@ -141,7 +141,7 @@ def test_not_a_docstring() raises:
     assert_equal(len(docs["scip-mojo . . . d/g()."]), 0)
     for e in docs.items():
         for k in range(len(e.value)):
-            assert_true(e.value[k].find("module") < 0, e.key + " holds the module docstring")
+            assert_true(e.value[k].find("module").or_else(-1) < 0, e.key + " holds the module docstring")
 
 
 def test_doc_as_data_text() raises:

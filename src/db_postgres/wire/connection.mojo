@@ -344,8 +344,8 @@ struct PgConnection(Movable, Deinitable):
         """Read what follows AuthenticationOk up to ReadyForQuery: ParameterStatus
         and NoticeResponse are skipped, BackendKeyData is kept as the
         session's cancel key (`cancel_key`)."""
-        var guard = 0
-        while guard < 4096:
+        var `guard` = 0
+        while `guard` < 4096:
             var msg = self._read_one_message[RT](reactor)
             if msg.msg_type == MSG_READY:
                 return
@@ -358,7 +358,7 @@ struct PgConnection(Movable, Deinitable):
                 self._cancel = PgCancelKey(
                     read_i32_be(Span[UInt8](msg.body), 0), secret^
                 )
-            guard += 1
+            `guard` += 1
         raise Error("PgConnection: did not reach ReadyForQuery")
 
     def open_session[
@@ -861,8 +861,8 @@ struct PgConnection(Movable, Deinitable):
         `_recv_some_into_rbuf` could park. Holding a Span borrow of self._rbuf
         across the self-mutation OR across the recv park is an aliasing hazard;
         scoping the borrow tightly removes the overlap."""
-        var guard = 0
-        while guard < 1_000_000:
+        var `guard` = 0
+        while `guard` < 1_000_000:
             var consumed = first_message_byte_len(
                 Span[UInt8](self._rbuf)[self._rpos : len(self._rbuf)]
             )
@@ -887,7 +887,7 @@ struct PgConnection(Movable, Deinitable):
                     "PgConnection: connection closed by peer (EOF) while "
                     "awaiting a message"
                 )
-            guard += 1
+            `guard` += 1
         raise Error("PgConnection: read loop spun without progress")
 
     def _read_until_type[
@@ -897,30 +897,30 @@ struct PgConnection(Movable, Deinitable):
     ) raises -> BackendMessage:
         """Read messages until one of type `want` arrives. Intervening
         ErrorResponse is raised; ParameterStatus / Notice are skipped."""
-        var guard = 0
-        while guard < 4096:
+        var `guard` = 0
+        while `guard` < 4096:
             var msg = self._read_one_message[RT](reactor)
             if msg.msg_type == want:
                 return msg^
             if msg.msg_type == MSG_ERROR:
                 var ef = parse_error_fields(msg)
                 raise Error(_pg_error_from_fields(ef))
-            guard += 1
+            `guard` += 1
         raise Error("PgConnection: did not see expected message type")
 
     def _drain_to_ready[
         RT: Runtime,
     ](mut self, mut reactor: Reactor[RT.Sink]) raises:
         """Read until a ReadyForQuery ('Z') message, discarding the rest."""
-        var guard = 0
-        while guard < 4096:
+        var `guard` = 0
+        while `guard` < 4096:
             var msg = self._read_one_message[RT](reactor)
             if msg.msg_type == MSG_READY:
                 return
             if msg.msg_type == MSG_ERROR:
                 var ef = parse_error_fields(msg)
                 raise Error(_pg_error_from_fields(ef))
-            guard += 1
+            `guard` += 1
         raise Error("PgConnection: did not reach ReadyForQuery")
 
     def _close_on_malformed(mut self, var e: Error) -> Error:

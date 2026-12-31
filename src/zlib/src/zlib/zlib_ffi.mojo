@@ -77,7 +77,7 @@
 #     `# SAFETY:` comment.
 # =============================================================================
 
-from std.ffi import OwnedDLHandle, _Global
+from std.ffi import OwnedDLHandle, _Global, default_rtld
 from std.memory import unsafe_memset
 from std.memory.alloc import unsafe_alloc
 from std.os import abort
@@ -92,6 +92,18 @@ from std.sys.info import CompilationTarget
 comptime LIBZ_SONAME: StaticString = (
     "libz.dylib" if CompilationTarget.is_macos() else "libz.so.1"
 )
+
+# How libz is opened: <dlfcn.h>'s RTLD_DEEPBIND (8 in glibc) on Linux, so the
+# calls libz makes to its own exported functions (`deflateInit_` calls
+# `deflateInit2_`, `deflateReset` calls `deflateResetKeep`) bind to libz, not
+# to another copy of zlib already in the process. Mojo 1.3's runtime loads the
+# compiler's libLLVMSupport.so, which exports a zlib of its own whose stream
+# state is laid out differently: bound through it, libz's own `deflateBound`
+# and `deflateEnd` refuse the stream `deflateInit_` made, and `inflate` writes
+# past the state it allocated. macOS needs no flag: a dylib's calls to its own
+# functions bind to itself (two-level namespace).
+comptime _RTLD_DEEPBIND = 0 if CompilationTarget.is_macos() else 8
+comptime _LIBZ_RTLD = default_rtld | _RTLD_DEEPBIND
 
 # -----------------------------------------------------------------------------
 # libz constants (zlib.h)
@@ -146,7 +158,7 @@ def _init_zlib_ffi_handle() -> OwnedDLHandle:
     error), so we `abort`: an unloadable libz cannot serve any later call.
     """
     try:
-        return OwnedDLHandle(LIBZ_SONAME)  # cov: unreachable libz is a declared native dependency every test loads; a host without it cannot run them
+        return OwnedDLHandle(LIBZ_SONAME, _LIBZ_RTLD)  # cov: unreachable libz is a declared native dependency every test loads; a host without it cannot run them
     except e:
         abort("libz dlopen failed (zlib FFI handle init)")  # cov: unreachable libz is a declared native dependency every test loads; a host without it cannot run them
 
@@ -578,7 +590,7 @@ def _zlib_skip_stream_ffi[
         )
 
     var rc: Int32
-    var guard = 0
+    var `guard` = 0
     while True:
         # Re-point the output at the scratch head each round: we are throwing
         # the bytes away, so the same 64 KiB serves the whole stream.
@@ -608,8 +620,8 @@ def _zlib_skip_stream_ffi[
                 "libz inflate: truncated deflate stream in skip (input_len="
                 + String(src_size) + ")"
             )
-        guard += 1
-        if guard > _SKIP_MAX_ROUNDS:  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
+        `guard` += 1
+        if `guard` > _SKIP_MAX_ROUNDS:  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
             _ = handle_ptr[].call["inflateEnd", Int32](strm)  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
             strm.unsafe_free()  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
             scratch.unsafe_free()  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test

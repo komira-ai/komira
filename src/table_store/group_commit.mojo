@@ -293,13 +293,13 @@ struct TableStoreHeadReader[Store: ConditionalWriteStore & AsyncCasStore](
         # A torn-create (an in-flight competitor chunk under the O_EXCL window)
         # is RETRYABLE; a precondition is a CONFLICT; everything else is FATAL.
         if (
-            msg.find("torn") >= 0
-            or msg.find("truncated") >= 0
-            or msg.find("retryable") >= 0
-            or msg.find("RETRYABLE") >= 0
+            msg.find("torn").or_else(-1) >= 0
+            or msg.find("truncated").or_else(-1) >= 0
+            or msg.find("retryable").or_else(-1) >= 0
+            or msg.find("RETRYABLE").or_else(-1) >= 0
         ):
             return READ_ERR_TORN
-        if msg.find("status=412") >= 0 or msg.find("precondition") >= 0:
+        if msg.find("status=412").or_else(-1) >= 0 or msg.find("precondition").or_else(-1) >= 0:
             return READ_ERR_CONFLICT
         return READ_ERR_FATAL
 

@@ -47,7 +47,7 @@ def _write(path: String, num_rows: Int, data_bytes: Int) raises:
     out.append(0x31)
     var fh = open(path, "w")
     fh.write_bytes(Span(out))
-    fh.close()
+    fh^.close()
 
 
 def test_miss_then_hits() raises:

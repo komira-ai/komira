@@ -148,8 +148,9 @@ struct SessionCache(Movable, Deinitable):
         DEFAULT_MAX_SESSION_CACHE_ENTRIES (1024).
 
     Concurrency: single-thread-access (per-pthread). Mirrors PerCorePool's
-    architecture exactly — no atomics, no locks. Multi-thread sharing
-    is the SharedPool concern.
+    architecture exactly — no atomics, no locks. Nothing shares it
+    between threads: `SharedPool` (shared_pool.mojo) shares connections
+    only.
 
     Lookup hits return a COPY of the blob bytes (the cache retains the
     original). This is intentional: the caller passes the copy to

@@ -219,7 +219,7 @@ struct PartitionedFlatHashAggregator(Movable):
     @always_inline
     def partition(
         ref self, p: Int
-    ) -> ref [self._partitions._bytes] FlatHashAggregator:
+    ) -> ref [type_of(Span(self._partitions._bytes)).origin] FlatHashAggregator:
         """Sub-HT `p` (mutable when `self` is borrowed mutably). Used by
         the commit and combine paths to reach one sub-table."""
         return self._partitions[p]

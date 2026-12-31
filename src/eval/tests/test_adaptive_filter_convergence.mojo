@@ -157,7 +157,7 @@ def test_single_thread_baseline_improves() raises:
     initial_perm_list.append(UInt32(2))
     initial_perm_list.append(UInt32(3))
     var initial_ns = _simulated_ns(
-        Span[UInt32, origin_of(initial_perm_list)](
+        Span(
             unsafe_ptr=initial_perm_list.unsafe_ptr(),
             length=len(initial_perm_list),
         ),
@@ -176,7 +176,7 @@ def test_single_thread_baseline_improves() raises:
     opt_perm_list.append(OPTIMAL_PERM_2)
     opt_perm_list.append(OPTIMAL_PERM_3)
     var optimal_ns = _simulated_ns(
-        Span[UInt32, origin_of(opt_perm_list)](
+        Span(
             unsafe_ptr=opt_perm_list.unsafe_ptr(),
             length=len(opt_perm_list),
         ),

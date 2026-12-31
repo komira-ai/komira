@@ -223,8 +223,8 @@ struct PgReadFrame(Movable, Deinitable):
         terminal — the op needs more bytes and re-parks."""
         if self._state != PG_OP_PENDING:
             return True
-        var guard = 0
-        while guard < 1_000_000:
+        var `guard` = 0
+        while `guard` < 1_000_000:
             var maybe = self._try_next_message()
             if not maybe:
                 return False  # no more complete messages buffered
@@ -254,7 +254,7 @@ struct PgReadFrame(Movable, Deinitable):
                 return True
             else:
                 pass  # NoticeResponse / ParameterStatus — ignore mid-result
-            guard += 1
+            `guard` += 1
         return False
 
     def _fold_row_message(mut self, m: BackendMessage) raises:
@@ -431,8 +431,8 @@ struct PgQueryOp(Movable, Deinitable):
         # Drain any messages already fully buffered from a prior recv cycle.
         if self._frame.drain_complete():
             return
-        var guard = 0
-        while guard < 1_000_000:
+        var `guard` = 0
+        while `guard` < 1_000_000:
             var status = self._pump_recv[RT](reactor)
             if status == PG_RECV_PENDING:
                 return  # would-block; stay PENDING; the frame re-parks on _op_id
@@ -445,7 +445,7 @@ struct PgQueryOp(Movable, Deinitable):
             # else loop (s2n may have more decrypted records pending).
             if self._frame.drain_complete():
                 return
-            guard += 1
+            `guard` += 1
 
     def _pump_recv[
         RT: Runtime,

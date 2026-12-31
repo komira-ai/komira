@@ -834,10 +834,10 @@ def test_B1_read_repair_branch_reached_and_bounded() raises:
         # could not recover offline -> the 404 propagates a SINGLE time (the
         # `allow_repair=False` guard prevents an infinite re-repair loop).
         if (
-            String(e).find("not_found") >= 0
-            or String(e).find("404") >= 0
-            or String(e).find("NotFound") >= 0
-            or String(e).find("NoSuchKey") >= 0
+            String(e).find("not_found").or_else(-1) >= 0
+            or String(e).find("404").or_else(-1) >= 0
+            or String(e).find("NotFound").or_else(-1) >= 0
+            or String(e).find("NoSuchKey").or_else(-1) >= 0
         ):
             raised = True
         else:
@@ -968,10 +968,10 @@ def test_B3_unrepairable_404_raises_no_infinite_loop() raises:
         _ = b^
     except e:
         if (
-            String(e).find("not_found") >= 0
-            or String(e).find("404") >= 0
-            or String(e).find("NotFound") >= 0
-            or String(e).find("NoSuchKey") >= 0
+            String(e).find("not_found").or_else(-1) >= 0
+            or String(e).find("404").or_else(-1) >= 0
+            or String(e).find("NotFound").or_else(-1) >= 0
+            or String(e).find("NoSuchKey").or_else(-1) >= 0
         ):
             raised = True
         else:

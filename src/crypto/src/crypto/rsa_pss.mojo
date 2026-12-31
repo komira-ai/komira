@@ -275,7 +275,7 @@ def rsa_pss_verify[N_LIMBS: Int, H: Hash](
     var digest = Array[UInt8, H.OUTPUT_SIZE](fill=UInt8(0))
     var hasher = H()
     hasher.update(message)
-    hasher.finalize_into(Span[UInt8, origin_of(digest)](digest))
+    hasher.finalize_into(Span(digest))
 
     # md_kind dispatch.
     var md_kind = _md_kind_for_hash[H]()
@@ -291,9 +291,9 @@ def rsa_pss_verify[N_LIMBS: Int, H: Hash](
         for i in range(32):
             _write_limb_be(n_be, (32 - 1 - i) * 8, pubkey.n_limbs[i])
         return rsa_pss_verify_ffi(
-            Span[UInt8, origin_of(n_be)](n_be),
+            Span(n_be),
             pubkey.e,
-            Span[UInt8, origin_of(digest)](digest),
+            Span(digest),
             md_kind,
             Int32(s_len),
             signature,
@@ -303,9 +303,9 @@ def rsa_pss_verify[N_LIMBS: Int, H: Hash](
         for i in range(48):
             _write_limb_be(n_be, (48 - 1 - i) * 8, pubkey.n_limbs[i])
         return rsa_pss_verify_ffi(
-            Span[UInt8, origin_of(n_be)](n_be),
+            Span(n_be),
             pubkey.e,
-            Span[UInt8, origin_of(digest)](digest),
+            Span(digest),
             md_kind,
             Int32(s_len),
             signature,
@@ -315,9 +315,9 @@ def rsa_pss_verify[N_LIMBS: Int, H: Hash](
         for i in range(64):
             _write_limb_be(n_be, (64 - 1 - i) * 8, pubkey.n_limbs[i])
         return rsa_pss_verify_ffi(
-            Span[UInt8, origin_of(n_be)](n_be),
+            Span(n_be),
             pubkey.e,
-            Span[UInt8, origin_of(digest)](digest),
+            Span(digest),
             md_kind,
             Int32(s_len),
             signature,

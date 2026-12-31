@@ -12,10 +12,10 @@ from std.testing import assert_equal, assert_true
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -36,14 +36,14 @@ def _raw_pointer_count(hay: String) -> Int:
     var names: List[String] = ["Pointer", "UnsafePointer"]
     var n = 0
     for k in range(len(names)):
-        var at = hay.find(names[k])
+        var at = hay.find(names[k]).or_else(-1)
         while at >= 0:
             var end = at + names[k].byte_length()
             var starts = at == 0 or not _is_name_byte(Int(bytes[at - 1]))
             var ends = end == len(bytes) or not _is_name_byte(Int(bytes[end]))
             if starts and ends:
                 n += 1
-            at = hay.find(names[k], end)
+            at = hay.find(names[k], end).or_else(-1)
     return n
 
 

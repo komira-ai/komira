@@ -95,9 +95,9 @@ def test_no_storage_credential_refuses_the_start_after_the_credential_is_taken()
     except e:
         r = String(e)
     assert_true(
-        r.find(String("GOOGLE_APPLICATION_CREDENTIALS names the file")) >= 0, r
+        r.find(String("GOOGLE_APPLICATION_CREDENTIALS names the file")).or_else(-1) >= 0, r
     )
-    assert_false(r.find(String("tok-start")) >= 0, "never quotes the token")
+    assert_false(r.find(String("tok-start")).or_else(-1) >= 0, "never quotes the token")
     assert_false(exists(marker), "the job never ran")
     var env = ProcessEnv()
     assert_false(
@@ -149,7 +149,7 @@ def test_with_a_storage_credential_the_start_reaches_the_run() raises:
         )
     _ = setenv(String("GOOGLE_APPLICATION_CREDENTIALS"), adc, True)
     var r = _run_refusal(String("user-cred"), job, token)
-    assert_true(r.find(String("spawn failed for job user-cred")) >= 0, r)
+    assert_true(r.find(String("spawn failed for job user-cred")).or_else(-1) >= 0, r)
 
     # The metadata server: no credentials file, no gcloud directory, and
     # GCE_METADATA_HOST at a closed loopback port (never dialled here).
@@ -157,7 +157,7 @@ def test_with_a_storage_credential_the_start_reaches_the_run() raises:
     _ = setenv(String("CLOUDSDK_CONFIG"), _tmp(String("no-gcloud-config")), True)
     _ = setenv(String("GCE_METADATA_HOST"), String("127.0.0.1:1"), True)
     r = _run_refusal(String("metadata-cred"), job, token)
-    assert_true(r.find(String("spawn failed for job metadata-cred")) >= 0, r)
+    assert_true(r.find(String("spawn failed for job metadata-cred")).or_else(-1) >= 0, r)
     print("  test_with_a_storage_credential_the_start_reaches_the_run: PASS")
 
 
@@ -167,7 +167,7 @@ def test_an_empty_job_binary_is_refused() raises:
         _ = resolve_job_binary(String(""), String("/bin:/usr/bin"))
     except e:
         r = String(e)
-    assert_true(r.find(String("--job-binary is empty")) >= 0, r)
+    assert_true(r.find(String("--job-binary is empty")).or_else(-1) >= 0, r)
     print("  test_an_empty_job_binary_is_refused: PASS")
 
 
@@ -196,11 +196,11 @@ def _refusal(var args: List[String]) -> String:
 def test_a_positive_integer_flag_has_one_to_eighteen_digits() raises:
     var empty = _refusal(_with(String("--max-runtime-secs=")))
     assert_true(
-        empty.find(String("--max-runtime-secs is not a positive integer")) >= 0, empty
+        empty.find(String("--max-runtime-secs is not a positive integer")).or_else(-1) >= 0, empty
     )
     var nineteen = _refusal(_with(String("--max-runtime-secs=1000000000000000000")))
     assert_true(
-        nineteen.find(String("--max-runtime-secs is not a positive integer")) >= 0,
+        nineteen.find(String("--max-runtime-secs is not a positive integer")).or_else(-1) >= 0,
         nineteen,
     )
     var c = JobSupervisorConfig.from_args(
@@ -212,13 +212,13 @@ def test_a_positive_integer_flag_has_one_to_eighteen_digits() raises:
 
 def test_an_empty_binary_key_and_an_upper_case_digest_are_refused() raises:
     var key = _refusal(_with(String("--binary-key=")))
-    assert_true(key.find(String("--binary-key is empty")) >= 0, key)
+    assert_true(key.find(String("--binary-key is empty")).or_else(-1) >= 0, key)
     var hex63 = String("")
     for _ in range(63):
         hex63 += "0"
     var upper = _refusal(_with(String("--binary-sha256=A") + hex63))
     assert_true(
-        upper.find(String("--binary-sha256 is not 64 lowercase hex characters")) >= 0,
+        upper.find(String("--binary-sha256 is not 64 lowercase hex characters")).or_else(-1) >= 0,
         upper,
     )
     # CONTROL: the same digest in lower case parses.
@@ -240,7 +240,7 @@ def test_the_fetch_refusals_and_a_key_with_no_digest() raises:
         _ = download_binary[InMemoryConditionalStore](cfg, InMemoryConditionalStore())
     except e:
         r = String(e)
-    assert_true(r.find(String("no --binary-key to download")) >= 0, r)
+    assert_true(r.find(String("no --binary-key to download")).or_else(-1) >= 0, r)
 
     assert_false(
         expected_sha_from_key(String("bin/latest/job")).__bool__(),
@@ -258,7 +258,7 @@ def test_the_fetch_refusals_and_a_key_with_no_digest() raises:
         _chmod(String("/nonexistent.invalid/job"), Int32(0o755))
     except e:
         r = String(e)
-    assert_true(r.find(String("chmod(/nonexistent.invalid/job) failed")) >= 0, r)
+    assert_true(r.find(String("chmod(/nonexistent.invalid/job) failed")).or_else(-1) >= 0, r)
     print("  test_the_fetch_refusals_and_a_key_with_no_digest: PASS")
 
 

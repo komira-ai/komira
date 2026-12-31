@@ -130,7 +130,7 @@ def _assert_only(dir: String, want: List[String]) raises:
 def _read(path: String) raises -> List[UInt8]:
     var fh = open(path, "r")
     var bytes = fh.read_bytes()
-    fh.close()
+    fh^.close()
     return bytes^
 
 
@@ -195,7 +195,7 @@ def _put(path: String, batch: RecordBatch, rows_per_group: Int) raises:
     var bytes = write_record_batch_to_parquet_bytes(batch, max_rows_per_rg=rows_per_group)
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 
@@ -310,7 +310,7 @@ def _text_context() raises -> SqlEngine:
     var bytes = write_record_batch_to_parquet_bytes(_text_table())
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     register_parquet(ctx, "t", path)
     return ctx^
 

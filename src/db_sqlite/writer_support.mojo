@@ -7,6 +7,7 @@
 # table_writer.mojo.
 # =============================================================================
 
+from std.memory import Pointer
 
 from db_sqlite.ffi import (
     SqliteHandle,
@@ -224,7 +225,7 @@ def _check_location(path: String, table: String) raises:
             + ": a path that starts with 'file:' is a SQLite URI, which komira"
             + " does not write"
         )
-    if path.find("://") >= 0:
+    if path.find("://").or_else(-1) >= 0:
         raise Error(
             String("STORAGE_URL_REFUSED: ")
             + where

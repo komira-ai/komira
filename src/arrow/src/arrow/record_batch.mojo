@@ -750,7 +750,7 @@ struct RecordBatch(Movable):
         return self^
 
     @always_inline
-    def column_at(self, index: Int) -> ref [self._columns._bytes] Column[HeapRegion]:
+    def column_at(self, index: Int) -> ref [type_of(Span(self._columns._bytes)).origin] Column[HeapRegion]:
         """Return a safe reference to the Column[HeapRegion] at `index`.
 
         The reference's lifetime is tied to this RecordBatch's column storage.

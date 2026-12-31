@@ -2,32 +2,32 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.173", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.3.0"
+CLOSURE_SHA256 = "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6"
 MANIFEST_SHA256 = {
-    "mopm-toolchain.toml": "904973564ad1504a3a6192710a1aaf9eb8081b28bf96c1be93048e059e4d9e97",
-    "mopm.lock": "ed0c1b0b3572d1403e257ac008e80cc3cc8cc9dfb3ce20600dc720d2bc943ede",
-    "mopm.toml": "ab6282fc6026150dce0c53009eb0cd25d7e2d59b8192a99fc4c225ce464a5046",
+    "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
+    "mopm.lock": "d4a3589fbf49d8f3708a7895a1111f71f5fe90f944409f1bddbfb08edd4bbb54",
+    "mopm.toml": "ddf06ef9a7cb4710c9367d0a8f40df00d5810b54b2ab8c48f16104ebbbf319cf",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
   "package": "komira-ai/kafka_server@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "linux-64",
     "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
+    "closure_sha256": "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
     "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
+      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_8.conda", "sha256": "95d27d2942f5fc6e381bfd5e3113476aa67e92a79f74c482685fb423cc114618", "size": 1059928},
+      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_8.conda", "sha256": "c5b1574a8f1a09ef5bd949726861969e096cd6196e28bb423776156c4dc2a399", "size": 6616511},
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda", "sha256": "447ca10a96813d70f8ae7e8cb6e5d0b43b426081456d1cd1b15eea78388448b4", "size": 55336156}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -35,7 +35,7 @@ GRAPH_JSON = r'''{
       "root": "src/kafka_server/src/kafka_server",
       "srcs": [
         {"path": "src/kafka_server/src/kafka_server/__init__.mojo", "sha256": "adb6e077153296fec9bb5360633bfc416bea93aac1f09c4e88bdb1ca1c88a7c5"},
-        {"path": "src/kafka_server/src/kafka_server/produce_error.mojo", "sha256": "bb424b0f179fcd8abbaf4b4f31824366b39551c9cbfc6b5262c8352329925c1e"},
+        {"path": "src/kafka_server/src/kafka_server/produce_error.mojo", "sha256": "e960c5121c24b9ec7964545fa8ff0df38f7ecedb518dc03ea284a858982dc283"},
         {"path": "src/kafka_server/src/kafka_server/wire/__init__.mojo", "sha256": "dc109aefd0990a0b1b8ccac7f5cb993fa195e13f05da1a01975bb6c11dfec986"},
         {"path": "src/kafka_server/src/kafka_server/wire/consumer_group.mojo", "sha256": "b01b42d75b98654b5be424aed856f314acfdb62e6989778a8fcdc0be0adfbeee"},
         {"path": "src/kafka_server/src/kafka_server/wire/crc32c.mojo", "sha256": "ecf30a826200229a676ab90604aa99f304185cddc0cd818cb85aa3c65958abd8"},
@@ -51,10 +51,10 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["kafka_server.mojoc"],
-      "key": "08e70c3a99f08bc19a3a671f552107a7965b27334c1d8cdead1158793687ac72"
+      "key": "8b81e4d651ad89778e0796690631e635f26ff1776e0b5eeb7fc458a3e40a4ec4"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_crc32c_portable.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_crc32c_portable.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -62,14 +62,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_crc32c_portable.mojo", "sha256": "bb658155f2f1a763dadbe0c58d2d864f749228ba398d2df9df67bc7c534fbfc8"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_crc32c_portable.pass"],
-      "key": "62774d313b0d0d78f9beb1288b0021c76cdfe35993bbe72db2b967f6c5d8f791"
+      "key": "ec1f4799127a1599900ee3998d131a7040259dacafa63c8814e8427f99cfdb14"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -77,14 +77,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo", "sha256": "c028ed7369f986288d2ddc3ea2e59244eb6cc7821c2c220e591b84c6feed112d"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_consumer_protocol.pass"],
-      "key": "641a93179e3cd083f99cbae988113a80a408bbd50ada3e1f679f2c252925d34b"
+      "key": "a42fdbd54faa715fb2584f3688aa8596383d7fecd74ea98523d101d708ff7adc"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_create_topics.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_create_topics.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -92,14 +92,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_create_topics.mojo", "sha256": "0490a8969a5fa480e75d3ba6fb86bb75e9bd8155c8f2eff81c6e6cefa54ae22c"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_create_topics.pass"],
-      "key": "f5c4a358937a2ae29fa4f3e606557b3efde07a8723b83bb726910e87cd71e495"
+      "key": "836e6065f066a38fc27187b52b5d56b4e1d8a6f23f04bf29556d10a5d7d57c26"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_data_path.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_data_path.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -107,14 +107,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_data_path.mojo", "sha256": "fb580f32687e7984668cbd769a0a2d5012c60b7c09c183e9e20c6c93b9b1ec71"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_data_path.pass"],
-      "key": "4b785990023303b1cb66d8800e2b4af670cabe6ec5a5f3c940c653b6dfd12534"
+      "key": "b88ef29565ad268cb5bce64b1e01476a3234a3f2faf866f1021302f6068e0973"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_group_apis.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_group_apis.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -122,14 +122,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_group_apis.mojo", "sha256": "afa0b6540914474b4eb8884a71b6a5f8a6856f953931f8e727bc922cc61a6414"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_group_apis.pass"],
-      "key": "c251a1373b998fa35529730b85342fffad8dc56abb569164c18631f35871e5b7"
+      "key": "f4446e7aeda7ef24093d16d5217f40c06ce016b20404213b2b95a341944ee0c5"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -137,14 +137,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo", "sha256": "42456b2dbb43f33f7b1aad5d7ede88440720b43db89cf4f1f95e68ff7b7919e6"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_init_producer_id.pass"],
-      "key": "38905d63ec8f177cf348ff11b226a11ca34f4091702c024d708a6fc34efecb9d"
+      "key": "6787aaeb661451ec7aba866c1ed3ea065f1bfaf3b7eb269b3d2723c52527409d"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_metadata.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_metadata.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -152,14 +152,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_metadata.mojo", "sha256": "6764b3a77f005984cbeb37ffea3989f93d824b76d88b2de9fbacbe7969388d7b"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_metadata.pass"],
-      "key": "38491df92d528b70dd1b9417f493a7fd810c701456ad044fe25f56ec76bd6e97"
+      "key": "7b243e14ba6084312ec61558d688599c043ec0e73e663c89693b558e3fe7a272"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_offset_apis.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_offset_apis.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -167,14 +167,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_offset_apis.mojo", "sha256": "81b099b12fcca89ed741845ba748c0e1cb40b797d9463ac3b9bbfb55ce728555"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_offset_apis.pass"],
-      "key": "42d6c3b0eb45c1ec792e4f521a4fa36c38c5cc5e35f196be10b3039e2f8df149"
+      "key": "e708236e72090cabfb16f311ef98165ba749456fe690f74a0b6be1756097e9b7"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_transaction.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_transaction.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -182,14 +182,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_transaction.mojo", "sha256": "032a8d0a5046126bba066a24eace215b1976b1a2ae1444a82cb0e9c8cc4428f0"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_transaction.pass"],
-      "key": "6468d89ca6a7232f4078eb6892783cbf80fcf7c764047a6bba3bcc06de462852"
+      "key": "4e1b260264c06643b8ae193f1346880147cde464dba86f20bfa1d60ed87b4f0a"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_edges.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_record_batch_edges.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -197,14 +197,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_record_batch_edges.mojo", "sha256": "f083e9c279321dbe2fb170910f4861d0074fa7dcdcccd5c85eeefff8f2385b2f"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_edges.pass"],
-      "key": "8a1679b470fd52609a5a7f7ef136eddb7e91a4a630afd4fed757f41167f3a5f1"
+      "key": "3cf81604df220f940bc099b5a42909701c1fd44bfee486b366688023ad222022"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_hostile.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_record_batch_hostile.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -212,14 +212,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_record_batch_hostile.mojo", "sha256": "e87e4c1c3066d616c8c26586f792600449a329be908947b565f67a24be8fce3e"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_hostile.pass"],
-      "key": "159a54ca72a93b2cd7f420caad3a8e9fc9f6a9c9dacacc9897ab278fe270bcd8"
+      "key": "43d17b5ae81566b3f75195f34f65c4bc887c3802b113abb7953a9d8a676f8a75"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_v2.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_record_batch_v2.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -227,14 +227,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_record_batch_v2.mojo", "sha256": "5e925013b836eec6e5039028a8e845de96d6fdf3312fe824321c9ab443f226c7"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_v2.pass"],
-      "key": "321788e77601aaaa5b9cc188a44fdd97400fa3ab4b219d2f750bc8f50fbcc512"
+      "key": "e6f2fb609151c4d7c41113f5396dae7d6c9ff5f9a99185df0612643d790978fd"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_codec.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_wire_codec.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -242,14 +242,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_wire_codec.mojo", "sha256": "7c10bc9aa5b7e8e4c7438f8f552bcb9a548ba0383e3146de6516098e507bc062"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_codec.pass"],
-      "key": "22d9271f1aad005871705b2f4336fd59b3ede92fbda5f1cf908812e096d120b5"
+      "key": "0e02580e8dce15e172d99989555a90f1cafc465bdc06dc0564da855afb79e067"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -257,14 +257,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo", "sha256": "22de9fb5cdccb2d4647ad2f119641f53ed3898a280a0c7ca1a1585815d4c83e0"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_primitive_edges.pass"],
-      "key": "2579d23115041d0261d59e039429b96592396e41579e1ae49551b6cfc5a5274f"
+      "key": "a46bce8cde4474e0b3ce9525e0dc2742e6870fb222c20235a90aa23618c0e993"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_produce_error_for.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_produce_error_for.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -272,11 +272,11 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_produce_error_for.mojo", "sha256": "d17bf11d62906b646977e556149611352f76ab5e9e54d34a954ee8ef02a8e6ba"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_produce_error_for.pass"],
-      "key": "cd8ed0775959812508c723a85d287c5bdaeaecd965999ada7ab536b80b6d5009"
+      "key": "82e732dd561dd00486e8ddf51cbfcd694522b10341d5ab5ab5a4aaa58e18b497"
     }
   ]
 }
@@ -285,22 +285,22 @@ GRAPH = json.decode(GRAPH_JSON)
 GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/kafka_server@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "linux-aarch64",
     "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
+    "closure_sha256": "6096bee35a69ca7546a281c0a5be8e367b38754b17fbb57c8a5c7a87f7614e3d",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
     "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
+      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_8.conda", "sha256": "23180b598e71bbd7d6ed41e39255bc22678ad049e456853004339a88ff761dad", "size": 630402},
+      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_8.conda", "sha256": "3ab1c1b2a6ad2f78de01ac978846fc61afb2c3c945dd7030b8a3d60d4f7213d1", "size": 6245126},
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.3.0-release.conda", "sha256": "367565fb1ced310ab0c42cc6fb3a681eb5e7eb9304054229222bb643c67c2f74", "size": 54073926}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -308,7 +308,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/kafka_server/src/kafka_server",
       "srcs": [
         {"path": "src/kafka_server/src/kafka_server/__init__.mojo", "sha256": "adb6e077153296fec9bb5360633bfc416bea93aac1f09c4e88bdb1ca1c88a7c5"},
-        {"path": "src/kafka_server/src/kafka_server/produce_error.mojo", "sha256": "bb424b0f179fcd8abbaf4b4f31824366b39551c9cbfc6b5262c8352329925c1e"},
+        {"path": "src/kafka_server/src/kafka_server/produce_error.mojo", "sha256": "e960c5121c24b9ec7964545fa8ff0df38f7ecedb518dc03ea284a858982dc283"},
         {"path": "src/kafka_server/src/kafka_server/wire/__init__.mojo", "sha256": "dc109aefd0990a0b1b8ccac7f5cb993fa195e13f05da1a01975bb6c11dfec986"},
         {"path": "src/kafka_server/src/kafka_server/wire/consumer_group.mojo", "sha256": "b01b42d75b98654b5be424aed856f314acfdb62e6989778a8fcdc0be0adfbeee"},
         {"path": "src/kafka_server/src/kafka_server/wire/crc32c.mojo", "sha256": "ecf30a826200229a676ab90604aa99f304185cddc0cd818cb85aa3c65958abd8"},
@@ -324,10 +324,10 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["kafka_server.mojoc"],
-      "key": "8bf99c6fbadfa67ea6ef567b989d7416a0800f28c4c3bc197d4c53d7e5d28a61"
+      "key": "256a7c706e96f5202f7d4e7ff1a685f6e4ca5ce1fbe0d3270f09746efca59a0c"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_crc32c_portable.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_crc32c_portable.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -335,14 +335,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_crc32c_portable.mojo", "sha256": "bb658155f2f1a763dadbe0c58d2d864f749228ba398d2df9df67bc7c534fbfc8"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_crc32c_portable.pass"],
-      "key": "1cbde3d1c4c5c258c61acf80f770517217848993968e53525a5e0cbdaef2c5d5"
+      "key": "aca014cb935587982c09f59e1c3baa276df150985149730b3f610f11a0e59b9e"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -350,14 +350,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo", "sha256": "c028ed7369f986288d2ddc3ea2e59244eb6cc7821c2c220e591b84c6feed112d"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_consumer_protocol.pass"],
-      "key": "88e8783d5b1eb8c3f592346d3ee322285e25b3ffeb8dea03955191d2d398a92c"
+      "key": "e4761d06dc9b1497f1789694cc471160487ccab861e1a9f57b2098d06f53f951"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_create_topics.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_create_topics.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -365,14 +365,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_create_topics.mojo", "sha256": "0490a8969a5fa480e75d3ba6fb86bb75e9bd8155c8f2eff81c6e6cefa54ae22c"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_create_topics.pass"],
-      "key": "ff136f6fe31b3bc0d09570868438a09c279a77e2ba17ff9739ba10f39270d8e6"
+      "key": "f0fe40a645ca29eec4e126a5c37eb9e19bdf21d280c3d3f8f71928acd11f6ed6"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_data_path.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_data_path.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -380,14 +380,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_data_path.mojo", "sha256": "fb580f32687e7984668cbd769a0a2d5012c60b7c09c183e9e20c6c93b9b1ec71"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_data_path.pass"],
-      "key": "9cbdeb40972cdffba8648eb562dab4c7d8c6fc2accc0a00ed813f00981968407"
+      "key": "54e14010e5373d61cc592881230d9c4ca061476167fa7220f807e9e2f353fcf3"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_group_apis.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_group_apis.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -395,14 +395,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_group_apis.mojo", "sha256": "afa0b6540914474b4eb8884a71b6a5f8a6856f953931f8e727bc922cc61a6414"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_group_apis.pass"],
-      "key": "7dcd0b11186c030b16130eafdfb046f36c0b2a36eda95a963b963453e793c66c"
+      "key": "ad674e5e74ade3b867d1f249de14e62e67cdeb6b06dd815550118d5698ded6b3"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -410,14 +410,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo", "sha256": "42456b2dbb43f33f7b1aad5d7ede88440720b43db89cf4f1f95e68ff7b7919e6"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_init_producer_id.pass"],
-      "key": "2b356b8b0a2920087528163df8941cf6b23602987ff2bd93d8be8fa23efd85d5"
+      "key": "473de20da95522c76e5b04788a9ca625f701c11427fe937fb817e865f42fc5fc"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_metadata.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_metadata.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -425,14 +425,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_metadata.mojo", "sha256": "6764b3a77f005984cbeb37ffea3989f93d824b76d88b2de9fbacbe7969388d7b"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_metadata.pass"],
-      "key": "e459e2ca760119dd0c53b31d4cd68d5b0f16055a4fa837253c9b16d3642368a9"
+      "key": "5045c5c1fb332936748b63f4c00dd19e6a42912318da77f0449b03629740783a"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_offset_apis.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_offset_apis.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -440,14 +440,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_offset_apis.mojo", "sha256": "81b099b12fcca89ed741845ba748c0e1cb40b797d9463ac3b9bbfb55ce728555"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_offset_apis.pass"],
-      "key": "79456bbacd49681228b193ab2ad119db08469ba1bd521a3e296625c77f2de1df"
+      "key": "7ab2362672234e0baf4cefa01645219c68815542736b9a43454161fcda2092c9"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_transaction.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_transaction.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -455,14 +455,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_transaction.mojo", "sha256": "032a8d0a5046126bba066a24eace215b1976b1a2ae1444a82cb0e9c8cc4428f0"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_transaction.pass"],
-      "key": "3120dfad2b27d85c920dc2863cfe3e7a58a6a9e47a3603e131379a4e1dfa5896"
+      "key": "c323e041a330a83d2d7db793a548a1dad4c7d8a6fde8b3161ba456d4a451a084"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_edges.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_record_batch_edges.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -470,14 +470,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_record_batch_edges.mojo", "sha256": "f083e9c279321dbe2fb170910f4861d0074fa7dcdcccd5c85eeefff8f2385b2f"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_edges.pass"],
-      "key": "24258c4f2b47b56c030dafbe7207587abd004e385a177025f537aca3e8f77563"
+      "key": "58d2427d6c6d657de2f0c27de7fcfe54be88027e8cd91df9ebe1a04301f28b88"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_hostile.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_record_batch_hostile.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -485,14 +485,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_record_batch_hostile.mojo", "sha256": "e87e4c1c3066d616c8c26586f792600449a329be908947b565f67a24be8fce3e"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_hostile.pass"],
-      "key": "dd76433b4ff5a231f1da9277fec068c98b33c023d64994cce949b68359b2170c"
+      "key": "22765ce2297e8079b6157e53bd34d07327291ef5c765b932afb55dab6a3c2d70"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_v2.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_record_batch_v2.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -500,14 +500,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_record_batch_v2.mojo", "sha256": "5e925013b836eec6e5039028a8e845de96d6fdf3312fe824321c9ab443f226c7"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_v2.pass"],
-      "key": "bfa1c3965fda902ff022a13245182a1b5d7460de479d971f3c97acddd86a53bd"
+      "key": "da52513326a2eb158110a7939e1ae59c4dd06af8020c8444429c514e222b444d"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_codec.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_wire_codec.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -515,14 +515,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_wire_codec.mojo", "sha256": "7c10bc9aa5b7e8e4c7438f8f552bcb9a548ba0383e3146de6516098e507bc062"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_codec.pass"],
-      "key": "46095e3d113173f4dbd9c0f3611f70c171055a20a0412361941f8fc0070e546c"
+      "key": "c74eeb588b0ba3079ac52629e7cec75346dbe6ba22cf98657ec571a31835da60"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -530,14 +530,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo", "sha256": "22de9fb5cdccb2d4647ad2f119641f53ed3898a280a0c7ca1a1585815d4c83e0"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_primitive_edges.pass"],
-      "key": "7cc9c799e23ab7993d6162ff0b0ea3d2d6e9a71490640e5282e69fa46b4bfa0a"
+      "key": "5b1ac6677709ac2e738764e8cdd84ee2e05df7aba20225bc5824947fb0617d26"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_produce_error_for.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_produce_error_for.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -545,11 +545,11 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_produce_error_for.mojo", "sha256": "d17bf11d62906b646977e556149611352f76ab5e9e54d34a954ee8ef02a8e6ba"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_produce_error_for.pass"],
-      "key": "04f8fb2ba0a846b8258663a69d0bcfafb746924d622349224fd7bf052b387427"
+      "key": "58244330a3ec534e898000fba9ed7837a6c995cf9086dfdf6817ebbf27b1392f"
     }
   ]
 }
@@ -557,20 +557,20 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
 GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/kafka_server@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.3.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.3.0",
     "subdir": "osx-arm64",
     "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
+    "closure_sha256": "36e16866869e999b1c77f46a96f8fba4173d415f224a7e68abc61b920c5e654b",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
     "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
+      {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.3.0-release.conda", "sha256": "f9f65ca386c73f58d5fad58abb33f08ba2cbcff5d4d8b7360589f28be7c33307", "size": 59349113}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -578,7 +578,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/kafka_server/src/kafka_server",
       "srcs": [
         {"path": "src/kafka_server/src/kafka_server/__init__.mojo", "sha256": "adb6e077153296fec9bb5360633bfc416bea93aac1f09c4e88bdb1ca1c88a7c5"},
-        {"path": "src/kafka_server/src/kafka_server/produce_error.mojo", "sha256": "bb424b0f179fcd8abbaf4b4f31824366b39551c9cbfc6b5262c8352329925c1e"},
+        {"path": "src/kafka_server/src/kafka_server/produce_error.mojo", "sha256": "e960c5121c24b9ec7964545fa8ff0df38f7ecedb518dc03ea284a858982dc283"},
         {"path": "src/kafka_server/src/kafka_server/wire/__init__.mojo", "sha256": "dc109aefd0990a0b1b8ccac7f5cb993fa195e13f05da1a01975bb6c11dfec986"},
         {"path": "src/kafka_server/src/kafka_server/wire/consumer_group.mojo", "sha256": "b01b42d75b98654b5be424aed856f314acfdb62e6989778a8fcdc0be0adfbeee"},
         {"path": "src/kafka_server/src/kafka_server/wire/crc32c.mojo", "sha256": "ecf30a826200229a676ab90604aa99f304185cddc0cd818cb85aa3c65958abd8"},
@@ -594,10 +594,10 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["kafka_server.mojoc"],
-      "key": "64171848686925ae5b5e226277a74fc6c49f03cad344a3977a2b16f094d4b639"
+      "key": "def9e6851e9a0801a433e77854efa8c97baaba138b0683cf2a5a81f2d6a315c5"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_crc32c_portable.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_crc32c_portable.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -605,14 +605,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_crc32c_portable.mojo", "sha256": "bb658155f2f1a763dadbe0c58d2d864f749228ba398d2df9df67bc7c534fbfc8"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_crc32c_portable.pass"],
-      "key": "c140d5d2f68a01da9c8ef7718f3a4f0187bcfd3cb73e09010feebe37d89ecd0d"
+      "key": "b8202b46ce1b7f0e9cb271c28e96e664eee239546b5298c11131aaffa89ed532"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -620,14 +620,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo", "sha256": "c028ed7369f986288d2ddc3ea2e59244eb6cc7821c2c220e591b84c6feed112d"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_consumer_protocol.pass"],
-      "key": "7eb00fc09e138ec4fe2d18a5a1268ba18d7f835d06c933907304bff1bcc0902e"
+      "key": "e157f9ece6e4bcf09cb1727b46903ebe375958d0032258b74dd98687153e3287"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_create_topics.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_create_topics.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -635,14 +635,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_create_topics.mojo", "sha256": "0490a8969a5fa480e75d3ba6fb86bb75e9bd8155c8f2eff81c6e6cefa54ae22c"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_create_topics.pass"],
-      "key": "d1f0684bb23c64c1ed1b57c8a7eee23dd531d97fd7c97fe8b8c246fd20edaebc"
+      "key": "972a82a8378ddcbb0ad22bcef3ea932df4cc3dadbd7bf91c1f85222d917a7783"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_data_path.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_data_path.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -650,14 +650,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_data_path.mojo", "sha256": "fb580f32687e7984668cbd769a0a2d5012c60b7c09c183e9e20c6c93b9b1ec71"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_data_path.pass"],
-      "key": "30cdb922eb49c482229dac416a9faa03611f8444a6263e31e6937cee3e73e401"
+      "key": "0de4fc813742f2e868468834cb0367ba97098a53af42bf6f9ba6f2556a3187af"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_group_apis.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_group_apis.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -665,14 +665,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_group_apis.mojo", "sha256": "afa0b6540914474b4eb8884a71b6a5f8a6856f953931f8e727bc922cc61a6414"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_group_apis.pass"],
-      "key": "a5aa4b65bb91d7c13f78a5329d63e3f45c22c20a3951d7cadf5eae95bf91b323"
+      "key": "f0957641e1fc06e227f5c461c56c690ce257fa62e64fa0c7487d90cc5789877e"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -680,14 +680,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo", "sha256": "42456b2dbb43f33f7b1aad5d7ede88440720b43db89cf4f1f95e68ff7b7919e6"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_init_producer_id.pass"],
-      "key": "b3e6b9bacfb94ed55c97336526d618789165e2b603ed8222d917c2e70721f4a4"
+      "key": "cd6d4e7224f2fbc212dcb5d9b6dcd9a58f456d67e10f67504e56fd5adc6c9bb7"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_metadata.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_metadata.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -695,14 +695,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_metadata.mojo", "sha256": "6764b3a77f005984cbeb37ffea3989f93d824b76d88b2de9fbacbe7969388d7b"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_metadata.pass"],
-      "key": "e9de0827148a41488368a72698734c73d84c3b9a54321159e4fc4e4f58598699"
+      "key": "65d9ed0177f478324959ed8ed79c83e3fcd132fbd1baa846dc9581718c79d59d"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_offset_apis.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_offset_apis.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -710,14 +710,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_offset_apis.mojo", "sha256": "81b099b12fcca89ed741845ba748c0e1cb40b797d9463ac3b9bbfb55ce728555"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_offset_apis.pass"],
-      "key": "03937d3574c983a02ae31041f564f2333f0762a5a728d8d6b9f2b6e93cecc650"
+      "key": "59fa2bb8b7509efd3832734d21dacebfcfd851d21a29bf65d0b0a52095f3dd98"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_transaction.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_golden_transaction.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -725,14 +725,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_golden_transaction.mojo", "sha256": "032a8d0a5046126bba066a24eace215b1976b1a2ae1444a82cb0e9c8cc4428f0"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_transaction.pass"],
-      "key": "43c46d2d4b3480119e36be3834a5f4ae9cf1493f5c2183d03e8ab7fc90818e7b"
+      "key": "068f5d2bd2e440faa01494baab51f551d517dbeeeb698ef5ea4f8e1c800eb225"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_edges.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_record_batch_edges.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -740,14 +740,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_record_batch_edges.mojo", "sha256": "f083e9c279321dbe2fb170910f4861d0074fa7dcdcccd5c85eeefff8f2385b2f"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_edges.pass"],
-      "key": "e294f432ed8fbc12bae051f0f692527708becf4c2988a8095cd78eabd51146e7"
+      "key": "ae11b77d441c07af1fb715525295b95163295242977a174f96c20f310ce5f3b8"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_hostile.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_record_batch_hostile.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -755,14 +755,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_record_batch_hostile.mojo", "sha256": "e87e4c1c3066d616c8c26586f792600449a329be908947b565f67a24be8fce3e"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_hostile.pass"],
-      "key": "3697e6e1f3faf799e7e3812e0a54cf2cdacafc64d7a253cfc54cdf1b46cce26c"
+      "key": "cfb123ce59c1572554a4a9da7019e55c97fcbfbbc578785603c4aa138dc965f0"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_v2.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_record_batch_v2.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -770,14 +770,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_record_batch_v2.mojo", "sha256": "5e925013b836eec6e5039028a8e845de96d6fdf3312fe824321c9ab443f226c7"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_v2.pass"],
-      "key": "38243b22a8ab153e3725504047a530a8f9076228915b42d667530bf83b110f17"
+      "key": "a525a416eb7946d4b0b0ee7a8626233af24b6163a0af768c016571b80f1d4093"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_codec.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_wire_codec.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -785,14 +785,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_wire_codec.mojo", "sha256": "7c10bc9aa5b7e8e4c7438f8f552bcb9a548ba0383e3146de6516098e507bc062"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_codec.pass"],
-      "key": "1a4dd39a300fb181c5efbdc3103dee19a435ed4fb6e6b7790999056351526d74"
+      "key": "2a6419eaa7bec61cee551f98296c33c93ea8eb7f119af86c554311939dc2d278"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -800,14 +800,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo", "sha256": "22de9fb5cdccb2d4647ad2f119641f53ed3898a280a0c7ca1a1585815d4c83e0"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_primitive_edges.pass"],
-      "key": "9ce015dfb878358776af98d9184039d3a170791e015e9556026cc2b420904c72"
+      "key": "10670cfcbf799c572ca2cf21159d5ea996cafe9e53b131e2d1436c4bb9faa643"
     },
     {
-      "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_produce_error_for.mojo",
+      "id": "komira-ai/kafka_server@0.1.0#mojo1.3.0/test:src/kafka_server/tests/test_produce_error_for.mojo",
       "package": "komira-ai/kafka_server",
       "import": "kafka_server",
       "version": "0.1.0",
@@ -815,11 +815,11 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/kafka_server/tests/test_produce_error_for.mojo", "sha256": "d17bf11d62906b646977e556149611352f76ab5e9e54d34a954ee8ef02a8e6ba"}
       ],
-      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/kafka_server@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_produce_error_for.pass"],
-      "key": "b21d0b22c0816d78bf28dab495dbfa6797929383ff922c67707452ddfa8c470c"
+      "key": "5f5d6cc8805e8bc6593f27f8f51dee4d1c4de390c72daa294aa4af0de72f267a"
     }
   ]
 }

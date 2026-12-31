@@ -135,7 +135,7 @@ struct _ChunkFaultStore(ConditionalWriteStore, ObjectStore, Movable, Deinitable)
         self, path: Path, bytes: List[UInt8], precond: WritePrecondition
     ) raises -> ObjectMeta:
         var raw = path.raw()
-        if raw.find("/manifest/") >= 0 and raw.endswith(".chunk"):
+        if raw.find("/manifest/").or_else(-1) >= 0 and raw.endswith(".chunk"):
             var armed = self._armed()
             if armed:
                 raise Error(armed.value())

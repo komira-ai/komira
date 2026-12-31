@@ -102,7 +102,7 @@ struct LogManager:
         # Move onto the heap, then unsafe_leak() to LEAK: the engine keeps its
         # stable heap address forever (never freed) — the immortal target the
         # `_resolve` accessor's SAFETY rests on.
-        var op = OwnedPointer[SharedEngine](value=engine^)
+        var op = OwnedPointer[SharedEngine](engine^)
         var raw = op^.unsafe_take_allocation().unsafe_leak()
         _holder_set(Int(raw))
 

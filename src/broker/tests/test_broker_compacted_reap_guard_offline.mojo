@@ -97,7 +97,7 @@ def test_refuse_reap_sole_copy_of_servable_range() raises:
     except err:
         raised = True
         assert_true(
-            String(err).find("REFUSING to reap") >= 0,
+            String(err).find("REFUSING to reap").or_else(-1) >= 0,
             "raise names the refusal",
         )
     assert_true(raised, "assert form RAISES on the sole-copy reap attempt")

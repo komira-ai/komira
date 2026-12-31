@@ -307,7 +307,7 @@ struct AesGcmCtx[KEY_SIZE: Int](Movable, Deinitable):
         # without it, the compiler rejects in==out as aliased writable
         # arguments).
         var buf_ptr = _span_ptr_mut(plaintext_then_tag)
-        var nonce_span = Span[UInt8, origin_of(nonce)](nonce)
+        var nonce_span = Span(nonce)
         var nonce_ptr = _span_ptr_mut(nonce_span)
 
         # AAD pointer: when ad_len=0 AWS-LC reads zero bytes, so the
@@ -395,7 +395,7 @@ struct AesGcmCtx[KEY_SIZE: Int](Movable, Deinitable):
 
         var out_len = UInt(0)
         var buf_ptr = _span_ptr_mut(ciphertext_then_tag)
-        var nonce_span = Span[UInt8, origin_of(nonce)](nonce)
+        var nonce_span = Span(nonce)
         var nonce_ptr = _span_ptr_mut(nonce_span)
 
         # See seal_in_place: ad_len=0 lets AWS-LC skip the AAD read; pass

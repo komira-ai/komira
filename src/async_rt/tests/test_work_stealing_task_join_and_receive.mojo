@@ -93,16 +93,18 @@ def _new_word() -> OwnedPointer[AtomicI32]:
     var raw = unsafe_alloc[AtomicI32](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI32 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
-    # which frees it.
-    raw[] = AtomicI32(Int32(0))
+    # which frees it. The cell is zeroed through its integer storage, as
+    # the atomic is not movable.
+    raw.unsafe_bitcast[Scalar[DType.int32]]().unsafe_write(Scalar[DType.int32](0))
     return OwnedPointer[AtomicI32](unsafe_from_raw_pointer=raw)
 
 
 def _new_value() -> OwnedPointer[AtomicI64]:
     var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: as `_new_word`: a fresh allocation of one AtomicI64 that this
-    # function alone holds, handed to the OwnedPointer.
-    raw[] = AtomicI64(Int64(0))
+    # function alone holds, handed to the OwnedPointer, zeroed through its
+    # Int64 storage.
+    raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
 
@@ -666,17 +668,18 @@ def test_send_to_a_dropped_receiver_does_not_reach_a_reused_entry() raises:
     var old = task_channel[Int](reactor, UInt(2))
     var old_tx = old.take_sender()
     _ = old.take_receiver()
-    var twice = String()
+    var sender_twice = String()
     try:
         _ = old.take_sender()
     except e:
-        twice = String(e)
-    assert_equal(twice, String("TaskChannel: sender already taken"))
+        sender_twice = String(e)
+    assert_equal(sender_twice, String("TaskChannel: sender already taken"))
+    var receiver_twice = String()
     try:
         _ = old.take_receiver()
     except e:
-        twice = String(e)
-    assert_equal(twice, String("TaskChannel: receiver already taken"))
+        receiver_twice = String(e)
+    assert_equal(receiver_twice, String("TaskChannel: receiver already taken"))
     var refused = String()
     try:
         _ = task_channel[Int](reactor, UInt(3))

@@ -325,7 +325,7 @@ struct PlanCompileCache(Movable, Deinitable):
             var idx = self._resolved_keys[key]
             self._resolved_clock += UInt64(1)
             # Mutate last_access through the Slab ref-borrow. Slab's
-            # `__getitem__` returns `ref [self._bytes] ResolvedCacheEntry`
+            # `__getitem__` returns `ref [type_of(Span(self._bytes)).origin] ResolvedCacheEntry`
             # which is mutable when `self` is `mut` — direct field
             # assignment is the canonical idiom.
             self._resolved_slab[idx].last_access = self._resolved_clock

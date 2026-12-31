@@ -273,7 +273,7 @@ struct AdaptiveFilter(Movable, Deinitable):
 
     def get_permutation(
         self,
-    ) -> Span[UInt32, origin_of(self.permutation)]:
+    ) -> Span[UInt32, type_of(Span(self.permutation)).origin]:
         """Read-only view of the current permutation.
 
         Returns:
@@ -282,7 +282,7 @@ struct AdaptiveFilter(Movable, Deinitable):
             uses this to determine the actual predicate-evaluation order
             for the next batch.
         """
-        return Span[UInt32, origin_of(self.permutation)](
+        return Span[UInt32, type_of(Span(self.permutation)).origin](
             unsafe_ptr=self.permutation.unsafe_ptr(),
             length=len(self.permutation),
         )

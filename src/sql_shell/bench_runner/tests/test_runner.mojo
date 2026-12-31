@@ -290,7 +290,7 @@ struct FakeDuckDb(DuckDbTransport):
 
     def run_statement(mut self):
         for i in range(len(self.rules)):
-            if self.statement.find(self.rules[i].needle) >= 0:
+            if self.statement.find(self.rules[i].needle).or_else(-1) >= 0:
                 if self.statement.startswith(String("DESCRIBE ")):
                     if self.mode == "json" and self.rules[i].json.byte_length() > 0:
                         self.emit(self.rules[i].describe() + String("\n"), 0)
@@ -317,7 +317,7 @@ struct FakeDuckDb(DuckDbTransport):
         self.sent[].append(text)
         var rest = text
         while rest.byte_length() > 0:
-            var nl = rest.find(String("\n"))
+            var nl = rest.find(String("\n")).or_else(-1)
             var line = rest
             if nl >= 0:
                 line = String(rest[byte=0:nl])
@@ -602,7 +602,7 @@ def _count(text: String, needle: String) -> Int:
     var n = 0
     var at = 0
     while True:
-        var f = text.find(needle, at)
+        var f = text.find(needle, at).or_else(-1)
         if f < 0:
             return n
         n += 1
@@ -657,14 +657,14 @@ def test_a_matching_answer_is_timed_and_recorded() raises:
         String("prepare 8 4 16384|run rows|run count|run count|run count|run count|run count|run count|"),
     )
     var sent = rig.sent_text()
-    assert_true(sent.find(String("SET threads=4")) >= 0)
-    assert_true(sent.find(String("SET memory_limit='16KiB'")) >= 0)
+    assert_true(sent.find(String("SET threads=4")).or_else(-1) >= 0)
+    assert_true(sent.find(String("SET memory_limit='16KiB'")).or_else(-1) >= 0)
     assert_equal(out.fairness.threads_readback, String("4"))
     # one fetch for the answer, six timed runs
     assert_equal(_runs(sent, String("SELECT revenue_q6")), 7)
     assert_equal(_count(sent, String("CREATE OR REPLACE VIEW")), 8)
-    assert_true(sent.find(String("\"lineitem\" AS SELECT * FROM read_parquet('/cache/tpch/sf1/lineitem.parquet')")) >= 0)
-    assert_true(format_run(out).find(String("PASS 0/1")) >= 0)
+    assert_true(sent.find(String("\"lineitem\" AS SELECT * FROM read_parquet('/cache/tpch/sf1/lineitem.parquet')")).or_else(-1) >= 0)
+    assert_true(format_run(out).find(String("PASS 0/1")).or_else(-1) >= 0)
     assert_equal(run_status(out), 0)
     var header = format_run(out)
     assert_equal(_count(header, String("derived from TPC-H; not comparable to published TPC-H results")), 1)
@@ -769,9 +769,9 @@ def test_every_run_is_recorded_rep_zero_of_every_sweep_included() raises:
     assert_equal(back.cells[0].duckdb.value().first_ms().value(), 40.0)
     # the console states both, and what steady state means
     var report = format_run(out)
-    assert_true(report.find(String("steady-state geomean")) >= 0)
-    assert_true(report.find(String("first-run geomean 1.25x")) >= 0)
-    assert_true(report.find(String(STEADY_STATE_DEFINITION)) >= 0)
+    assert_true(report.find(String("steady-state geomean")).or_else(-1) >= 0)
+    assert_true(report.find(String("first-run geomean 1.25x")).or_else(-1) >= 0)
+    assert_true(report.find(String(STEADY_STATE_DEFINITION)).or_else(-1) >= 0)
 
 
 def test_steady_state_is_the_median_of_every_rep_of_each_sweep() raises:
@@ -980,7 +980,7 @@ def test_runs_without_counters_say_not_measured() raises:
     assert_equal(len(d.minor_faults), 0)
     assert_equal(len(d.major_faults), 0)
     var text = write_result_json(out.warm)
-    assert_true(text.find(String('"minor_faults":null,"major_faults":null')) >= 0)
+    assert_true(text.find(String('"minor_faults":null,"major_faults":null')).or_else(-1) >= 0)
     var back = parse_result_json(text)
     assert_equal(len(back.cells[0].komira.value().minor_faults), 0)
 
@@ -1034,13 +1034,13 @@ def test_a_mismatching_answer_is_recorded_wrong_and_never_timed() raises:
     assert_false(Bool(c.ratio))
     assert_equal(c.verdict, String("NO_RATIO"))
     assert_false(out.outcomes[0].timed)
-    assert_true(out.outcomes[0].note.find(String("column 0")) >= 0)
+    assert_true(out.outcomes[0].note.find(String("column 0")).or_else(-1) >= 0)
     # the arm ran once (the check) and DuckDB ran the query once (its answer)
     assert_equal(rig.log_text(), String("prepare 8 4 16384|run rows|"))
     assert_equal(_runs(rig.sent_text(), String("SELECT revenue_q6")), 1)
     var report = format_run(out)
     assert_equal(run_status(out), 1)
-    assert_true(report.find(String("== failed ==\ntpch/q6  EXEC_FAIL")) >= 0)
+    assert_true(report.find(String("== failed ==\ntpch/q6  EXEC_FAIL")).or_else(-1) >= 0)
 
 
 def test_rows_in_the_wrong_order_are_recorded_wrong_and_never_timed() raises:
@@ -1093,11 +1093,11 @@ def test_a_refusal_is_listed_by_name_and_nothing_is_timed() raises:
     var report = format_run(out)
     assert_equal(run_status(out), 1)
     assert_true(
-        report.find(String("== unserved (refused by the komira arm) ==\ntpch/q6  UNSUPPORTED:no_engine_arm\ntpch/q1  UNSUPPORTED:no_engine_arm\n"))
+        report.find(String("== unserved (refused by the komira arm) ==\ntpch/q6  UNSUPPORTED:no_engine_arm\ntpch/q1  UNSUPPORTED:no_engine_arm\n")).or_else(-1)
         >= 0
     )
-    assert_true(report.find(String("== failed ==\nnone\n")) >= 0)
-    assert_true(report.find(String("== cold ==\nnot requested\n")) >= 0)
+    assert_true(report.find(String("== failed ==\nnone\n")).or_else(-1) >= 0)
+    assert_true(report.find(String("== cold ==\nnot requested\n")).or_else(-1) >= 0)
     assert_equal(_runs(rig.sent_text(), String("SELECT revenue_q6")), 1)
     assert_equal(_runs(rig.sent_text(), String("SELECT revenue_q1")), 1)
     assert_equal(arm.asked, 2)
@@ -1128,7 +1128,7 @@ def test_a_failure_of_the_arm_is_recorded_as_its_stage() raises:
     assert_equal(out.outcomes[0].note, String("no column nope"))
     assert_equal(out.outcomes[1].note, String("out of memory"))
     assert_false(String("out of memory") in write_result_json(out.warm))
-    assert_true(format_run(out).find(String("tpch/q6  BIND_FAIL  UNVERIFIED:komira did not run  no column nope")) >= 0)
+    assert_true(format_run(out).find(String("tpch/q6  BIND_FAIL  UNVERIFIED:komira did not run  no column nope")).or_else(-1) >= 0)
 
 
 def test_cold_and_warm_runs_are_separate_results() raises:
@@ -1171,8 +1171,8 @@ def test_cold_and_warm_runs_are_separate_results() raises:
         want += String("drop 8|close|prepare 8 4 16384|run count|drop 8|")
     assert_equal(rig.log_text(), want)
     var report = format_run(out)
-    assert_true(report.find(String("== warm ==")) >= 0)
-    assert_true(report.find(String("== cold ==\n")) >= 0)
+    assert_true(report.find(String("== warm ==")).or_else(-1) >= 0)
+    assert_true(report.find(String("== cold ==\n")).or_else(-1) >= 0)
     assert_equal(_count(report, String("== cold ==")), 1)
     assert_equal(_count(report, String("== warm ==")), 1)
 
@@ -1254,7 +1254,7 @@ def test_the_tolerance_is_printed_and_written() raises:
     var text = comparison_text()
     assert_true(text.startswith(String("float_rel_tol ") + String(REL_TOL) + String("\nfloat_abs_floor ") + String(ABS_FLOOR) + String("\n")))
     assert_true(
-        format_run(out).find(String("float tolerance: relative ") + String(REL_TOL) + String(", absolute floor ") + String(ABS_FLOOR) + String(";")) >= 0
+        format_run(out).find(String("float tolerance: relative ") + String(REL_TOL) + String(", absolute floor ") + String(ABS_FLOOR) + String(";")).or_else(-1) >= 0
     )
     assert_equal(REL_TOL, 1e-9)
     assert_equal(ABS_FLOOR, 1e-6)
@@ -1281,9 +1281,9 @@ def test_cold_is_not_measured_when_the_cache_cannot_be_dropped() raises:
         assert_false(Bool(out.cold))
         assert_equal(out.warm.cells[0].verdict, String("FAIL"))
         assert_true(out.cold_note.byte_length() > 0)
-        assert_true(format_run(out).find(String("== cold ==\nnot measured: ")) >= 0)
+        assert_true(format_run(out).find(String("== cold ==\nnot measured: ")).or_else(-1) >= 0)
         if variant == 1:
-            assert_true(out.cold_note.find(String("not permitted")) >= 0)
+            assert_true(out.cold_note.find(String("not permitted")).or_else(-1) >= 0)
 
 
 def test_the_result_round_trips_and_the_files_are_written() raises:
@@ -1418,9 +1418,9 @@ def test_a_different_declared_type_is_a_wrong_answer_by_name() raises:
     assert_false(Bool(out.warm.cells[0].komira))
     assert_false(out.outcomes[0].timed)
     ref note = out.outcomes[0].note
-    assert_true(note.find(String("declared type")) >= 0, note)
-    assert_true(note.find(String("INTEGER")) >= 0, note)
-    assert_true(note.find(String("BIGINT")) >= 0, note)
+    assert_true(note.find(String("declared type")).or_else(-1) >= 0, note)
+    assert_true(note.find(String("INTEGER")).or_else(-1) >= 0, note)
+    assert_true(note.find(String("BIGINT")).or_else(-1) >= 0, note)
     # the same value with the same declared type is timed
     assert_equal(out.warm.cells[1].value.text(), String("IDENTICAL"))
     assert_true(out.outcomes[1].timed)
@@ -1476,14 +1476,14 @@ def test_hugeint_against_decimal_38_0_is_a_departure_that_is_timed_and_never_a_p
     assert_equal(out.warm.cells[1].value.text(), String("UNVERIFIED:answer differs from duckdb"))
     assert_false(out.outcomes[1].timed)
     assert_equal(out.warm.cells[2].value.text(), String("UNVERIFIED:answer differs from duckdb"))
-    assert_true(out.outcomes[2].note.find(String("HUGEINT")) >= 0, out.outcomes[2].note)
-    assert_true(out.outcomes[2].note.find(String("BIGINT")) >= 0, out.outcomes[2].note)
+    assert_true(out.outcomes[2].note.find(String("HUGEINT")).or_else(-1) >= 0, out.outcomes[2].note)
+    assert_true(out.outcomes[2].note.find(String("BIGINT")).or_else(-1) >= 0, out.outcomes[2].note)
     var text = format_run(out)
-    assert_true(text.find(String("PASS 0/3")) >= 0, text)
-    assert_true(text.find(String("DEPARTURE 1/3")) >= 0, text)
-    assert_true(text.find(String("DEPARTURE(") + String(_REASON) + String(")")) >= 0, text)
+    assert_true(text.find(String("PASS 0/3")).or_else(-1) >= 0, text)
+    assert_true(text.find(String("DEPARTURE 1/3")).or_else(-1) >= 0, text)
+    assert_true(text.find(String("DEPARTURE(") + String(_REASON) + String(")")).or_else(-1) >= 0, text)
     assert_equal(run_status(out), 1)
-    assert_true(comparison_text().find(String("allowed departure ") + String(_REASON) + String("\n")) >= 0)
+    assert_true(comparison_text().find(String("allowed departure ") + String(_REASON) + String("\n")).or_else(-1) >= 0)
     var only = List[ReportCell]()
     only.append(out.warm.cells[0].copy())
     var alone = out.warm.copy()

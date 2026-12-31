@@ -623,23 +623,23 @@ def test_shard_id_minting_collision_free() raises:
     # The shard_id folds getpid (the current process id appears as a segment).
     var pid_str = String(Int64(external_call["getpid", Int32]()))
     assert_true(
-        a1.find(pid_str) >= 0, "shard_id folds getpid"
+        a1.find(pid_str).or_else(-1) >= 0, "shard_id folds getpid"
     )
 
     # worker_idx < 0 omits the -w<idx> segment.
     var no_worker = mint_shard_id(String("nodeA"), -1, Int64(42))
     assert_true(
-        no_worker.find("-w") < 0,
+        no_worker.find("-w").or_else(-1) < 0,
         "worker_idx < 0 omits the -w segment",
     )
     var with_worker = mint_shard_id(String("nodeA"), 2, Int64(42))
     assert_true(
-        with_worker.find("-w2") >= 0,
+        with_worker.find("-w2").or_else(-1) >= 0,
         "worker_idx >= 0 includes the -w<idx> segment",
     )
 
     # The shard_id is one path segment (no '/').
-    assert_true(a1.find("/") < 0, "shard_id contains no '/' (one path segment)")
+    assert_true(a1.find("/").or_else(-1) < 0, "shard_id contains no '/' (one path segment)")
 
     # The auto-minted boot nonce is non-negative + (almost surely) non-zero.
     var nonce = broker_boot_nonce()

@@ -87,10 +87,10 @@ struct StoredAssignment(Movable, Copyable, Deinitable):
     # BORROWS `self.body` (origin-tied via `origin_of`); it must not outlive this
     # StoredAssignment — the compiler enforces that via the origin.
     # -------------------------------------------------------------------------
-    def view(ref self) raises -> AssignmentView[origin_of(self.body)]:
+    def view(ref self) raises -> AssignmentView[type_of(Span(self.body)).origin]:
         """A zero-copy `AssignmentView` over the stored binary body (the hot read
         path). Validates the header; raises on a malformed body. No allocation."""
-        return AssignmentView[origin_of(self.body)](Span[UInt8](self.body))
+        return AssignmentView[type_of(Span(self.body)).origin](Span[UInt8](self.body))
 
 
 # =============================================================================
@@ -178,7 +178,7 @@ struct ClusterAssignmentStore[
             )
         except e:
             var msg = String(e)
-            if msg.find("not_found") >= 0 or msg.find("404") >= 0:
+            if msg.find("not_found").or_else(-1) >= 0 or msg.find("404").or_else(-1) >= 0:
                 return Optional[StoredAssignment](None)
             raise Error(msg)
 
@@ -215,8 +215,8 @@ struct ClusterAssignmentStore[
         retry) from a real I/O error (propagate). Cloned from
         group_coordinator._is_precondition_failure."""
         return (
-            msg.find("status=412") >= 0
-            or msg.find("precondition") >= 0
-            or msg.find("If-Match") >= 0
-            or msg.find("If-None-Match") >= 0
+            msg.find("status=412").or_else(-1) >= 0
+            or msg.find("precondition").or_else(-1) >= 0
+            or msg.find("If-Match").or_else(-1) >= 0
+            or msg.find("If-None-Match").or_else(-1) >= 0
         )

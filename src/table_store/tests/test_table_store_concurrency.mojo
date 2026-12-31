@@ -698,7 +698,7 @@ def test_torn_head_pointer_does_not_kill_begin() raises:
     except e:
         stuck_raised = True
         assert_true(
-            String(e).find(String("truncated")) >= 0,
+            String(e).find(String("truncated")).or_else(-1) >= 0,
             "torn-head: the un-settled pointer surfaces its REAL error"
             " unchanged, got: " + String(e),
         )
@@ -728,7 +728,7 @@ def test_torn_head_pointer_does_not_kill_begin() raises:
     except e:
         hard_raised = True
         assert_true(
-            String(e).find(String("NON-transient")) >= 0,
+            String(e).find(String("NON-transient")).or_else(-1) >= 0,
             "torn-head: a non-transient error is re-raised UNCHANGED, got: "
             + String(e),
         )

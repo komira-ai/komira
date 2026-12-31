@@ -293,14 +293,14 @@ struct SlabHashAggSinkStructCorr[
                     part_eids[k] = entry_ids[r]
                     part_x[k] = x_arr_f64.get_typed[Float64](r)
                     part_y[k] = y_arr_f64.get_typed[Float64](r)
-                var part_eids_span = Span[Int32, origin_of(part_eids)](
+                var part_eids_span = Span(
                     unsafe_ptr=part_eids.unsafe_ptr(), length=n_p,
                 )
-                var part_x_bytes = Span[UInt8, origin_of(part_x)](
+                var part_x_bytes = Span(
                     unsafe_ptr=part_x.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )
-                var part_y_bytes = Span[UInt8, origin_of(part_y)](
+                var part_y_bytes = Span(
                     unsafe_ptr=part_y.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )
@@ -332,14 +332,14 @@ struct SlabHashAggSinkStructCorr[
                     part_eids[k] = entry_ids[r]
                     part_x[k] = Float64(x_arr_i64.get_typed[Int64](r))
                     part_y[k] = Float64(y_arr_i64.get_typed[Int64](r))
-                var part_eids_span = Span[Int32, origin_of(part_eids)](
+                var part_eids_span = Span(
                     unsafe_ptr=part_eids.unsafe_ptr(), length=n_p,
                 )
-                var part_x_bytes = Span[UInt8, origin_of(part_x)](
+                var part_x_bytes = Span(
                     unsafe_ptr=part_x.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )
-                var part_y_bytes = Span[UInt8, origin_of(part_y)](
+                var part_y_bytes = Span(
                     unsafe_ptr=part_y.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )

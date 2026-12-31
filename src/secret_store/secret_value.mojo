@@ -167,7 +167,7 @@ struct SecretValue(Movable, Deinitable, Writable):
         shape; it is not provided, because the lifetime of a `SecretValue`
         borrowed across a closure is not settled. `revealed_bytes()` is the
         sole reader."""
-        return Span[UInt8, origin_of(self._buf)](self._buf)[: self._len]
+        return Span(self._buf)[: self._len]
 
     # -------------------------------------------------------------------------
     # Redacted Display — the secret NEVER appears.

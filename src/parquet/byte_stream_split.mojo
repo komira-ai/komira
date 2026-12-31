@@ -542,7 +542,7 @@ def decode_byte_stream_split_float64(
 #
 # ALIGNMENT: the kernel's SIMD stores are 16 bytes wide and a destination
 # offset need not be 16-aligned. That is safe because the kernel is unaligned
-# on both sides: its source loads are `(data + k * n + i).load[width=16](0)`
+# on both sides: its source loads are `(data + k * n + i).unsafe_load[width=16](0)`
 # at arbitrary byte offsets for arbitrary `n`, and Mojo's `Pointer`
 # load/store default to element alignment (1 for `UInt8`) on CPU targets.
 

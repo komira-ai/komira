@@ -153,7 +153,7 @@ struct ErasedBox(Movable):
         return self._type_tag
 
     @always_inline
-    def unsafe_as[T: AnyType](ref self) -> ref [origin_of(self._home)] T:
+    def unsafe_as[T: AnyType](ref self) -> ref [origin_of(self._home[])] T:
         """Borrow the boxed value as `T`.
 
         ⚠ THE BYTES CARRY NO TYPE. This cannot verify `T`; the caller must have

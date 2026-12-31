@@ -713,11 +713,11 @@ struct StoreError(Movable, Copyable, Deinitable):
         FIRST `StoreError[...]` token, or 0 when the text holds no such
         token or names no kind. Only the first token counts, because the
         message after it may quote a key that itself holds one."""
-        var at = message.find("StoreError[")
+        var at = message.find("StoreError[").or_else(-1)
         if at < 0:
             return UInt8(0)
         var start = at + String("StoreError[").byte_length()
-        var end = message.find("]", start)
+        var end = message.find("]", start).or_else(-1)
         if end < 0:
             return UInt8(0)
         var name = String(message[byte=start:end])

@@ -142,7 +142,7 @@ def _rejected(detail: String) -> Bool:
     """True iff the drain ended in a decoder-level rejection. Deliberately
     broad: WHICH error kind is a design choice, THAT it is rejected is the
     conformance bar."""
-    return detail.find(String("MALFORMED_CHUNKED")) >= 0
+    return detail.find(String("MALFORMED_CHUNKED")).or_else(-1) >= 0
 
 
 # =============================================================================
@@ -489,7 +489,7 @@ def test_the_configured_chunked_body_ceiling_is_the_one_enforced() raises:
         _make_bytes(String("a00000\r\n")), List[UInt8](), 0,
         SIXTY_FOUR_MIB, out_a,
     )
-    assert_true(d_a.find(String("EOF_MID_RESPONSE")) >= 0)
+    assert_true(d_a.find(String("EOF_MID_RESPONSE")).or_else(-1) >= 0)
 
     # ARM B — one byte more, still 54 MiB under the CONFIGURED ceiling.
     var out_b = List[UInt8]()
@@ -497,7 +497,7 @@ def test_the_configured_chunked_body_ceiling_is_the_one_enforced() raises:
         _make_bytes(String("a00001\r\n")), List[UInt8](), 0,
         SIXTY_FOUR_MIB, out_b,
     )
-    assert_true(d_b.find(String("EOF_MID_RESPONSE")) >= 0)
+    assert_true(d_b.find(String("EOF_MID_RESPONSE")).or_else(-1) >= 0)
 
     # ARM C — a ceiling BELOW the hardcoded default is not enforced at all.
     var wire_c = List[UInt8]()
@@ -511,7 +511,7 @@ def test_the_configured_chunked_body_ceiling_is_the_one_enforced() raises:
         wire_c^, List[UInt8](), 0, 4 * 1024 * 1024, out_c,
     )
     assert_equal(out_c.__len__(), 0)
-    assert_true(d_c.find(String("EOF_MID_RESPONSE")) < 0)
+    assert_true(d_c.find(String("EOF_MID_RESPONSE")).or_else(-1) < 0)
 
 
 def main() raises:

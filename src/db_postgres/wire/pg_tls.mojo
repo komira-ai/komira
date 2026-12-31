@@ -230,8 +230,8 @@ struct PgReactorStream(Movable, Deinitable):
         is still the caller's live buffer, unchanged."""
         var off = 0
         var n = len(data)
-        var guard = 0
-        while off < n and guard < 1_000_000:
+        var `guard` = 0
+        while off < n and `guard` < 1_000_000:
             var res = self._send_some(data[off:n])
             var outcome = res[0]
             var sent = res[1]
@@ -244,7 +244,7 @@ struct PgReactorStream(Movable, Deinitable):
                 if sent > 0:
                     off += sent
                 self._park[RT](reactor, outcome)
-            guard += 1
+            `guard` += 1
         if off < n:
             raise Error("pg_tls.send_all: could not flush all bytes")
 
@@ -276,8 +276,8 @@ struct PgReactorStream(Movable, Deinitable):
         the produced plaintext is already copied into `into`) before we park. So
         `_rbuf` being live across the yield is benign: nothing reads or writes it
         during the park, and the next `try_recv_some` re-borrows it fresh."""
-        var guard = 0
-        while guard < 1_000_000:
+        var `guard` = 0
+        while `guard` < 1_000_000:
             var res = self.try_recv_some[RT](reactor, into, max_bytes)
             var status = res[0]
             var got = res[1]
@@ -288,7 +288,7 @@ struct PgReactorStream(Movable, Deinitable):
             # PG_RECV_PENDING: s2n returned BLOCKED. Park on the fd for the
             # awaited direction, then re-attempt.
             self._park[RT](reactor, res[2])
-            guard += 1
+            `guard` += 1
         raise Error("pg_tls.recv_some: spun without progress")
 
     def try_recv_some[
@@ -607,13 +607,13 @@ def _write_all[
     `data` is a borrowed Span the caller keeps alive across the call."""
     var off = 0
     var n = len(data)
-    var guard = 0
-    while off < n and guard < 1_000_000:
+    var `guard` = 0
+    while off < n and `guard` < 1_000_000:
         var wrote = stream.write[RT.Sink](reactor, data[off:n])
         if wrote <= Int64(0):
             raise Error("pg_tls: cleartext write returned <= 0")
         off += Int(wrote)
-        guard += 1
+        `guard` += 1
     if off < n:
         raise Error("pg_tls: could not flush SSLRequest preamble")
 

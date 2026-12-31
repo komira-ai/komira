@@ -108,9 +108,9 @@ def _log_record() raises -> LogEventRecord:
 def _assert_is_a_span_line(line: String) raises:
     """The retained line is the OTLP span JSON `ingest_close` renders, not some
     other string that happened to land in the buffer."""
-    assert_true(line.find("\"name\":\"" + String(_SPAN) + "\"") >= 0, line)
-    assert_true(line.find("\"span_id\"") >= 0, line)
-    assert_true(line.find("\"end_ns\"") >= 0, line)
+    assert_true(line.find("\"name\":\"" + String(_SPAN) + "\"").or_else(-1) >= 0, line)
+    assert_true(line.find("\"span_id\"").or_else(-1) >= 0, line)
+    assert_true(line.find("\"end_ns\"").or_else(-1) >= 0, line)
 
 
 # -----------------------------------------------------------------------------
@@ -208,10 +208,10 @@ def test_fixed_drains_still_return_their_log_records() raises -> None:
     var lines = eng.drain_worker_to_lines(0, 64)
     assert_equal(len(lines), 1, "the LOG record still renders")
     assert_true(
-        lines[0].find("<unknown site") < 0,
+        lines[0].find("<unknown site").or_else(-1) < 0,
         "and renders as a real line, not a site miss",
     )
-    assert_true(lines[0].find("span_id") < 0, "with no span JSON in it")
+    assert_true(lines[0].find("span_id").or_else(-1) < 0, "with no span JSON in it")
 
     _emit_one_span(eng)
     assert_true(eng.ring(0).try_push(_log_record()), "log record pushed")

@@ -108,7 +108,7 @@ struct Table(Movable):
 
     var _schema: Schema
     # ⭐ `Slab`, NOT `List`, AND THE REASON IS ORIGIN SPELLABILITY -- NOT perf.
-    # `Slab.__getitem__` returns `ref [self._bytes] T`, so composed through
+    # `Slab.__getitem__` returns `ref [type_of(Span(self._bytes)).origin] T`, so composed through
     # this field a per-element accessor's origin is `origin_of(self._chunks
     # ._bytes)` -- A REAL FIELD PATH, which is a thing you can type. `List`
     # yields `origin_of(self._chunks["element"])`, a synthetic origin with NO
@@ -428,11 +428,11 @@ struct Table(Movable):
         """
         return self._chunks
 
-    def chunk(self, i: Int) raises -> ref [self._chunks._bytes] RecordBatch:
+    def chunk(self, i: Int) raises -> ref [type_of(Span(self._chunks._bytes)).origin] RecordBatch:
         """ONE segment, by index, borrowed -- no copy and no container.
 
         ⭐ THE ORIGIN IS `self._chunks._bytes`, WHICH IS THE WHOLE REASON THIS
-        METHOD CAN EXIST. `Slab.__getitem__` returns `ref [self._bytes] T`;
+        METHOD CAN EXIST. `Slab.__getitem__` returns `ref [type_of(Span(self._bytes)).origin] T`;
         composed through this field that is `origin_of(self._chunks._bytes)`,
         a path expression that can be both DERIVED by the compiler from the
         return value and TYPED by a human in the signature. Over a `List`
@@ -464,7 +464,7 @@ struct Table(Movable):
         site, and a `raises` function CAN return a `ref`: the identical return
         type exists on `InMemoryRegistry.lookup`
         (`scan_source/compiler_registry.mojo`),
-        `raises -> ref [self._batches._bytes] RecordBatch` over a
+        `raises -> ref [type_of(Span(self._batches._bytes)).origin] RecordBatch` over a
         `Slab[RecordBatch]` field. What a caller can do with the returned
         borrow is a field read (`num_rows()`) or a `column_as_*`, which
         reconstructs an array by buffer memcpy; two compares and a

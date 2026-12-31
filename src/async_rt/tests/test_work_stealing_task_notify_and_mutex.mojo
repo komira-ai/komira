@@ -78,8 +78,9 @@ def _new_value() -> OwnedPointer[AtomicI64]:
     var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI64 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
-    # which frees it.
-    raw[] = AtomicI64(Int64(0))
+    # which frees it. The cell is zeroed through its integer storage, as
+    # the atomic is not movable.
+    raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
 
@@ -209,13 +210,13 @@ struct _Task(StealableTask):
                 return TaskStep[Int].parked()
             if got.kind() == WAIT_YIELD:
                 return TaskStep[Int].yielded()
-            var guard = got.take_value()
-            guard.set_data(guard.data() + 1)
+            var `guard` = got.take_value()
+            `guard`.set_data(`guard`.data() + 1)
             if self.kind == _LOCKER:
                 var place = _next_place(self.board)
-                _ = guard^
+                _ = `guard`^
                 return TaskStep[Int].done(place)
-            _ = guard^
+            _ = `guard`^
             self.lock = Optional[TaskLock[Int]]()
             self.added += 1
         return TaskStep[Int].done(self.added)
@@ -545,9 +546,9 @@ def test_dropped_lock_wait_passes_a_handed_lock_on() raises:
     var io = StepIo()
     var got = w2.poll(io)
     assert_equal(got.kind(), WAIT_DONE)
-    var guard = got.take_value()
-    guard.set_data(5)
-    _ = guard^
+    var `guard` = got.take_value()
+    `guard`.set_data(5)
+    _ = `guard`^
     _ = w2^
     assert_equal(reactor._registrations(), 0)
     var w3 = mutex.lock()
@@ -708,9 +709,9 @@ def test_cancelled_task_parked_on_a_notify_or_a_lock_frees_its_entry() raises:
     assert_equal(rt.metrics().registrations, 0)
     var got = free.poll(io)
     assert_equal(got.kind(), WAIT_DONE)
-    var guard = got.take_value()
-    assert_equal(guard.data(), 0)
-    _ = guard^
+    var `guard` = got.take_value()
+    assert_equal(`guard`.data(), 0)
+    _ = `guard`^
     _ = free^
     notify.notify_one()
     var permit = notify.notified()

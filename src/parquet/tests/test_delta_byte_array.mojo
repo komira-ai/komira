@@ -219,7 +219,7 @@ def _encode_delta_byte_array(strings: List[String]) raises -> List[UInt8]:
             # Build suffix string from raw bytes.
             var suffix_buf = unsafe_alloc[UInt8](cur.byte_length() - plen + 1)
             unsafe_memcpy(dest=suffix_buf, src=cur_ptr + plen, count=cur.byte_length() - plen)
-            (suffix_buf + cur.byte_length() - plen).unsafe_write(UInt8(0))
+            (suffix_buf + (cur.byte_length() - plen)).unsafe_write(UInt8(0))
             var suffix = String(unsafe_from_utf8_ptr=suffix_buf)
             suffix_buf.unsafe_free()
             suffixes.append(suffix^)

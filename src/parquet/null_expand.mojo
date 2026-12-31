@@ -98,7 +98,7 @@ def _copy_def_bits_to_validity[
     var trailing = total & 7
     if trailing > 0:
         var mask = UInt8((1 << trailing) - 1)
-        var last = dest + num_bytes - 1
+        var last = dest + (num_bytes - 1)
         last[] = last[] & mask
 
 

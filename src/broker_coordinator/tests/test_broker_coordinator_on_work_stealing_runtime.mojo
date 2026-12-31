@@ -208,7 +208,7 @@ def _serve_request[
     _ = external_call["close", Int32](c)
     if not reply.startswith("HTTP/1.1 200"):
         raise Error(String("test: expected a 200 reply, got: ") + reply)
-    if reply.lower().find(String("content-type: ") + content_type) < 0:
+    if reply.lower().find(String("content-type: ") + content_type).or_else(-1) < 0:
         raise Error(
             String("test: expected content-type ")
             + content_type

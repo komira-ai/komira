@@ -100,10 +100,10 @@ from row_format.row_block import (
 @always_inline
 def _append_bytes(mut buf: List[UInt8], s: String):
     """Append all bytes of `s` to `buf`. No copy of `s` itself; bytes
-    are read in-place via `s[byte=i]` (typed-byte projection)."""
+    are read in place from `s.as_bytes()`."""
     var n = s.byte_length()
     for i in range(n):
-        buf.append(UInt8(ord(s[byte=i])))
+        buf.append(s.as_bytes()[i])
 
 
 @always_inline
@@ -421,8 +421,8 @@ def _write_escaped_byte(mut buf: List[UInt8], b: UInt8):
         var lo = b & UInt8(0xF)
         var hs = _nibble_hex_lower(hi)
         var ls = _nibble_hex_lower(lo)
-        buf.append(UInt8(ord(hs[byte=0])))
-        buf.append(UInt8(ord(ls[byte=0])))
+        buf.append(hs.as_bytes()[0])
+        buf.append(ls.as_bytes()[0])
 
 
 @always_inline

@@ -98,9 +98,9 @@ def test_a_helper_that_fails_is_refused_with_its_stderr() raises:
             return
         got = String(e.refusal) + " " + String(e.errno) + ": " + e.message
     assert_true(got.startswith("HELPER 0: ls for " + mp + " failed (exit status "), got)
-    assert_true(got.find("(exit status 0)") < 0, got)
+    assert_true(got.find("(exit status 0)").or_else(-1) < 0, got)
     # What it wrote on stderr, after the status, trimmed: it names itself.
-    var stderr = String(got[byte = got.find("): ") + 3 :])
+    var stderr = String(got[byte = got.find("): ").or_else(-1) + 3 :])
     assert_true(stderr.startswith("ls"), got)
     assert_equal(stderr, String(stderr.strip()))
 

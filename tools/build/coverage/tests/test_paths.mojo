@@ -139,7 +139,7 @@ def test_no_buck_anywhere_is_an_error() raises:
         _ = package_of(String("src/a/x.mojo"), repo_files_of(l))
     except e:
         raised = True
-        assert_true(String(e).find("no BUCK file") >= 0)
+        assert_true(String(e).find("no BUCK file").or_else(-1) >= 0)
     assert_true(raised)
 
 

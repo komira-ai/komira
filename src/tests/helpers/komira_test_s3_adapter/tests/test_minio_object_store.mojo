@@ -333,7 +333,7 @@ def _rec_delete() raises -> RecordingConnector:
 
 
 def _request_line(wire: String) -> String:
-    var end = wire.find("\r\n")
+    var end = wire.find("\r\n").or_else(-1)
     if end < 0:
         return wire
     return String(wire[byte=0:end])
@@ -354,8 +354,8 @@ def _check_signed(wire: String, what: String) raises:
         String("\r\nx-amz-date: "),
     ]
     for i in range(len(wants)):
-        assert_true(w.find(wants[i]) >= 0, what + ": " + wants[i] + " is not in " + wire)
-    assert_true(w.find("otherkey") < 0, what + ": signed with the [other] key: " + wire)
+        assert_true(w.find(wants[i]).or_else(-1) >= 0, what + ": " + wants[i] + " is not in " + wire)
+    assert_true(w.find("otherkey").or_else(-1) < 0, what + ": signed with the [other] key: " + wire)
 
 
 # =============================================================================
@@ -387,7 +387,7 @@ def test_credential_is_the_default_profile() raises:
     try:
         _ = read_credential_file(bad)
     except e:
-        raised = String(e).find("no default profile") >= 0 and String(e).find(bad) < 0
+        raised = String(e).find("no default profile").or_else(-1) >= 0 and String(e).find(bad).or_else(-1) < 0
     assert_true(raised, "a file without a default profile must be refused, saying so")
     var half = _tmp(String("adapter-credentials-nosecret"))
     _write(half, String("[default]\naws_access_key_id = K\n"))
@@ -396,8 +396,8 @@ def test_credential_is_the_default_profile() raises:
         _ = read_credential_file(half)
     except e:
         raised = (
-            String(e).find("default profile has no key pair") >= 0
-            and String(e).find(half) < 0
+            String(e).find("default profile has no key pair").or_else(-1) >= 0
+            and String(e).find(half).or_else(-1) < 0
         )
     assert_true(raised, "a default profile without a secret must be refused")
     var missing = _tmp(String("adapter-credentials-missing"))
@@ -405,7 +405,7 @@ def test_credential_is_the_default_profile() raises:
     try:
         _ = read_credential_file(missing)
     except e:
-        raised = String(e).find("cannot read") >= 0 and String(e).find(missing) < 0
+        raised = String(e).find("cannot read").or_else(-1) >= 0 and String(e).find(missing).or_else(-1) < 0
     assert_true(raised, "a missing file must be refused without its path")
     print("  test_credential_is_the_default_profile: PASS")
 
@@ -443,7 +443,7 @@ def test_create_bucket_answers() raises:
     try:
         cc.create_bucket_if_absent()
     except e:
-        raised = String(e).find("status 409") >= 0 and String(e).find(_BUCKET) < 0
+        raised = String(e).find("status 409").or_else(-1) >= 0 and String(e).find(_BUCKET).or_else(-1) < 0
     assert_true(raised, "BucketAlreadyExists must raise")
     var cd = Scripted(_mk_denied)
     cd.bind(_target())
@@ -451,7 +451,7 @@ def test_create_bucket_answers() raises:
     try:
         cd.create_bucket_if_absent()
     except e:
-        raised = String(e).find("status 403") >= 0 and String(e).find(_BUCKET) < 0
+        raised = String(e).find("status 403").or_else(-1) >= 0 and String(e).find(_BUCKET).or_else(-1) < 0
     assert_true(raised, "a 403 CreateBucket must raise")
 
     # A transport failure names the operation and not the bucket.
@@ -462,8 +462,8 @@ def test_create_bucket_answers() raises:
         ce.create_bucket_if_absent()
     except e:
         msg = String(e)
-    assert_true(msg.find("CreateBucket: ") >= 0, "a failed dial must name CreateBucket: " + msg)
-    assert_true(msg.find(_BUCKET) < 0, "the bucket leaked: " + msg)
+    assert_true(msg.find("CreateBucket: ").or_else(-1) >= 0, "a failed dial must name CreateBucket: " + msg)
+    assert_true(msg.find(_BUCKET).or_else(-1) < 0, "the bucket leaked: " + msg)
     print("  test_create_bucket_answers: PASS")
 
 
@@ -476,13 +476,13 @@ def test_binding_is_required_and_once() raises:
     try:
         _ = s.get(String("k"))
     except e:
-        raised = String(e).find("not bound") >= 0
+        raised = String(e).find("not bound").or_else(-1) >= 0
     assert_true(raised, "an unbound get must raise")
     raised = False
     try:
         s.create_bucket_if_absent()
     except e:
-        raised = String(e).find("not bound") >= 0
+        raised = String(e).find("not bound").or_else(-1) >= 0
     assert_true(raised, "an unbound create must raise")
 
     # CONTROL: bound once works; a second bind raises.
@@ -492,7 +492,7 @@ def test_binding_is_required_and_once() raises:
     try:
         s.bind(_target())
     except e:
-        raised = String(e).find("bind called twice") >= 0
+        raised = String(e).find("bind called twice").or_else(-1) >= 0
     assert_true(raised, "a second bind must raise")
     print("  test_binding_is_required_and_once: PASS")
 
@@ -531,9 +531,9 @@ def test_the_verbs() raises:
         putter.put(String("run/a"), Span(body))
     except e:
         msg = String(e)
-    assert_true(msg.find("PutObject") >= 0, "a 403 PutObject must raise: " + msg)
-    assert_true(msg.find(_BUCKET) < 0, "the bucket leaked: " + msg)
-    assert_true(msg.find(_ENDPOINT) < 0, "the endpoint leaked: " + msg)
+    assert_true(msg.find("PutObject").or_else(-1) >= 0, "a 403 PutObject must raise: " + msg)
+    assert_true(msg.find(_BUCKET).or_else(-1) < 0, "the bucket leaked: " + msg)
+    assert_true(msg.find(_ENDPOINT).or_else(-1) < 0, "the endpoint leaked: " + msg)
 
     var bad_list = _bound(_mk_denied)
     var none = List[String]()
@@ -542,8 +542,8 @@ def test_the_verbs() raises:
         bad_list.list_keys(String("run/"), none)
     except e:
         msg = String(e)
-    assert_true(msg.find("ListObjectsV2") >= 0, "a 403 list must raise: " + msg)
-    assert_true(msg.find(_BUCKET) < 0, "the bucket leaked: " + msg)
+    assert_true(msg.find("ListObjectsV2").or_else(-1) >= 0, "a 403 list must raise: " + msg)
+    assert_true(msg.find(_BUCKET).or_else(-1) < 0, "the bucket leaked: " + msg)
     print("  test_the_verbs: PASS")
 
 
@@ -585,8 +585,8 @@ def test_the_wire() raises:
     assert_equal(len(keys), 0)
     var line = _request_line(_read_log(String("list")))
     assert_true(line.startswith(String("GET /") + _BUCKET + "?"), "not a path-style list: " + line)
-    assert_true(line.find("list-type=2") >= 0, "not ListObjectsV2: " + line)
-    assert_true(line.lower().find("prefix=run%2f") >= 0, "the prefix is lost: " + line)
+    assert_true(line.find("list-type=2").or_else(-1) >= 0, "not ListObjectsV2: " + line)
+    assert_true(line.lower().find("prefix=run%2f").or_else(-1) >= 0, "the prefix is lost: " + line)
     _check_signed(_read_log(String("list")), String("ListObjectsV2"))
 
     _ = _fresh_log(String("delete"))

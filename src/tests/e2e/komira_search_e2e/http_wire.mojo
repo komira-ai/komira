@@ -216,7 +216,7 @@ def _lower(s: String) -> String:
 
 
 def _content_length(head: String) raises -> Int:
-    var at = head.find(String("\ncontent-length:"))
+    var at = head.find(String("\ncontent-length:")).or_else(-1)
     if at < 0:
         raise Error("http_wire: reply has no Content-Length: " + head)
     var b = head.as_bytes()

@@ -99,7 +99,7 @@ def main() raises:
 
     var wire = String(unsafe_from_utf8=Span(sent[]))
     assert_equal(
-        String(wire[byte=0 : wire.find("\r\n")]),
+        String(wire[byte=0 : wire.find("\r\n").or_else(-1)]),
         String(
             "GET /v3/projects/demo-project/timeSeries"
             + "?filter=metric.type%20%3D%20%22run.googleapis.com%2Frequest_count%22"

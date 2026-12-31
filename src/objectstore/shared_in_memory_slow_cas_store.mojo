@@ -313,7 +313,7 @@ struct SharedInMemorySlowCasStore(
             )
         except e:
             var msg = String(e)
-            if msg.find("not_found") >= 0 or msg.find("404") >= 0:
+            if msg.find("not_found").or_else(-1) >= 0 or msg.find("404").or_else(-1) >= 0:
                 self._op.read_result = Optional[CasReadResult](
                     CasReadResult(
                         absent=True, body=List[UInt8](), etag=String("")

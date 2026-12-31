@@ -203,7 +203,7 @@ struct DeclaredIndexSet(Copyable, Movable, Deinitable):
             var ok = True
             for i in range(1, len(parts)):
                 var tok = String(parts[i])
-                var cut = tok.rfind(String(":"))
+                var cut = tok.rfind(String(":")).or_else(-1)
                 if cut < 0:
                     ok = False
                     break
@@ -240,7 +240,7 @@ struct DeclaredIndexSet(Copyable, Movable, Deinitable):
             var fields = List[DeclaredIndexField]()
             for i in range(1, len(parts)):
                 var tok = String(parts[i])
-                var cut = tok.rfind(String(":"))
+                var cut = tok.rfind(String(":")).or_else(-1)
                 if cut < 0:
                     raise Error(
                         String(

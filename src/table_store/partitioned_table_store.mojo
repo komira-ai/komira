@@ -131,7 +131,7 @@ def is_cross_shard_unsupported(msg: String) -> Bool:
     """True iff `msg` is the v1 cross-shard-DML rejection. A caller that
     genuinely needs cross-shard atomicity must wait for a cross-shard 2PC; v1
     keeps single-shard DML as the whole write guarantee and rejects a spanning DML LOUDLY rather than corrupting."""
-    return msg.find(CROSS_SHARD_UNSUPPORTED_TOKEN) >= 0
+    return msg.find(CROSS_SHARD_UNSUPPORTED_TOKEN).or_else(-1) >= 0
 
 
 # =============================================================================

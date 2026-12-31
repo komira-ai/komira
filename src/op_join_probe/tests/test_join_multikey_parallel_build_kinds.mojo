@@ -560,7 +560,7 @@ def test_a_cancelled_token_raises_and_leaves_a_usable_pool() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("ancel") >= 0,
+            String(e).find("ancel").or_else(-1) >= 0,
             "the error does not name the cancellation: " + String(e),
         )
     assert_true(raised, "a cancelled build returned a table")

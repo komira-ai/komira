@@ -142,7 +142,7 @@ struct _Lexer:
                 self.i = j
                 return False
             if b[j] == UInt8(ord("#")) or b[j] == UInt8(ord("\n")):
-                var end = text.find("\n", j)
+                var end = text.find("\n", j).or_else(-1)
                 if end < 0:
                     self.i = n
                     return False
@@ -197,7 +197,7 @@ struct _Lexer:
                 var e = b[i + 1]
                 var escapes = String(_ESC_FROM)
                 var decoded = String(_ESC_TO)
-                var k = escapes.find(chr(Int(e)))
+                var k = escapes.find(chr(Int(e))).or_else(-1)
                 if k >= 0:
                     value += String(decoded[byte=k : k + 1])
                 elif e == UInt8(ord("\n")) or (e == UInt8(ord("\r")) and i + 2 < n and b[i + 2] == UInt8(ord("\n"))):
@@ -262,10 +262,10 @@ struct _Lexer:
             var op = String(text[byte = self.i : end])
             var hit: Bool
             if width == 1:
-                hit = String(_OPS1).find(op) >= 0
+                hit = String(_OPS1).find(op).or_else(-1) >= 0
             else:
                 var ops = String(_OPS3) if width == 3 else String(_OPS2)
-                hit = ops.find(" " + op + " ") >= 0
+                hit = ops.find(" " + op + " ").or_else(-1) >= 0
             if hit:
                 self.emit(TOK_OP, op, self.i)
                 self.i = end
@@ -294,7 +294,7 @@ struct _Lexer:
             if _is_blank(c):
                 self.i += 1
             elif c == UInt8(ord("#")):
-                var end = text.find("\n", self.i)
+                var end = text.find("\n", self.i).or_else(-1)
                 self.i = end if end >= 0 else n
             elif c == UInt8(ord("\n")):
                 if self.depth == 0:

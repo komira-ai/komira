@@ -245,7 +245,7 @@ def _bn_new_from_u64(v: UInt64) -> _FfiHandle:
     be[5] = UInt8((v >> UInt64(16)) & UInt64(0xFF))
     be[6] = UInt8((v >> UInt64(8)) & UInt64(0xFF))
     be[7] = UInt8(v & UInt64(0xFF))
-    return _bn_bin2bn_from_span(Span[UInt8, origin_of(be)](be))
+    return _bn_bin2bn_from_span(Span(be))
 
 
 @always_inline

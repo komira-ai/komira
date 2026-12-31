@@ -120,14 +120,14 @@ struct FlatHashPartitionFlush(Movable):
         unsafe_memcpy(dest=dest, src=src, count=self.entry_stride)
         self.num_groups += 1
 
-    def row(ref self, i: Int) -> Span[UInt8, origin_of(self.row_data)]:
+    def row(ref self, i: Int) -> Span[UInt8, type_of(Span(self.row_data)).origin]:
         """The bytes of stored row `i` (`entry_stride` of them), for
         `FlatHashAggregator.merge_flushed_row`."""
         debug_assert(
             i >= 0 and i < self.num_groups,
             "FlatHashPartitionFlush.row: index out of range",
         )
-        return Span[UInt8, origin_of(self.row_data)](
+        return Span[UInt8, type_of(Span(self.row_data)).origin](
             unsafe_ptr=self.row_data.unsafe_ptr() + i * self.entry_stride,
             length=self.entry_stride,
         )

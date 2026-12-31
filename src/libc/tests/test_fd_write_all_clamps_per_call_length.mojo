@@ -334,7 +334,7 @@ def test_non_positive_clamp_is_refused_not_looped_forever() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("max_call_bytes") >= 0,
+            String(e).find("max_call_bytes").or_else(-1) >= 0,
             "the refusal must name the argument: " + String(e),
         )
     assert_true(raised, "a zero clamp must raise")

@@ -128,10 +128,10 @@ def _check_nt_copy(n: Int, dst_off: Int, src_off: Int) raises -> None:
     var oracle = _arena(arena, GUARD)
 
     fast_copy_bytes[nt_ok=True](
-        Span[UInt8, origin_of(mine)](
+        Span(
             unsafe_ptr=mine.unsafe_ptr() + dst_off, length=n
         ),
-        Span[UInt8, origin_of(src)](
+        Span(
             unsafe_ptr=src.unsafe_ptr() + src_off, length=n
         ),
     )
@@ -197,14 +197,14 @@ def test_fast_move_empty_and_one() raises -> None:
     # Runtime lengths, for the same folding reason as X3.
     var lens: List[Int] = [0, 1]
     fast_move_bytes(
-        Span[UInt8, origin_of(dst)](unsafe_ptr=dst.unsafe_ptr(), length=lens[0]),
-        Span[UInt8, origin_of(src)](unsafe_ptr=src.unsafe_ptr(), length=lens[0]),
+        Span(unsafe_ptr=dst.unsafe_ptr(), length=lens[0]),
+        Span(unsafe_ptr=src.unsafe_ptr(), length=lens[0]),
     )
     assert_equal(dst[0], GUARD, "empty move wrote byte 0")
     assert_equal(dst[1], GUARD, "empty move wrote byte 1")
     fast_move_bytes(
-        Span[UInt8, origin_of(dst)](unsafe_ptr=dst.unsafe_ptr(), length=lens[1]),
-        Span[UInt8, origin_of(src)](unsafe_ptr=src.unsafe_ptr(), length=lens[1]),
+        Span(unsafe_ptr=dst.unsafe_ptr(), length=lens[1]),
+        Span(unsafe_ptr=src.unsafe_ptr(), length=lens[1]),
     )
     assert_equal(dst[0], UInt8(0x42), "one-byte move did not move")
     assert_equal(dst[1], GUARD, "one-byte move wrote past its end")

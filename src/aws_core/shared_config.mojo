@@ -199,7 +199,7 @@ def parse_profile_file(
         if c0 == UInt8(0x23) or c0 == UInt8(0x3B):
             continue
         if c0 == UInt8(0x5B):  # '['
-            var close = line.find("]")
+            var close = line.find("]").or_else(-1)
             if close < 0:
                 raise Error("malformed section header (no ']') at " + where)
             var rest = trim(sub(line, close + 1, line.byte_length()))
@@ -226,7 +226,7 @@ def parse_profile_file(
             if current >= 0:
                 out.profiles[current].append_continuation(last_key, line)
             continue
-        var eq = line.find("=")
+        var eq = line.find("=").or_else(-1)
         if eq < 0:
             raise Error("expected 'key = value' at " + where)
         var key = trim(sub(line, 0, eq))

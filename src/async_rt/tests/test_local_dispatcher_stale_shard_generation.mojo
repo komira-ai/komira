@@ -141,8 +141,8 @@ struct _LedgerState(KeepAlive, Movable, Deinitable):
         self._entered = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=e,
         )
-        self._recv = OwnedPointer[MpscReceiver[ErasedHandle]](value=recv^)
-        self._send = OwnedPointer[MpscSender[ErasedHandle]](value=send^)
+        self._recv = OwnedPointer[MpscReceiver[ErasedHandle]](recv^)
+        self._send = OwnedPointer[MpscSender[ErasedHandle]](send^)
 
     def entered(self) -> Int64:
         return self._entered[].load()

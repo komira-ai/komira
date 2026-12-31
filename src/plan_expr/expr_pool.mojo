@@ -84,7 +84,7 @@ struct ExprPool(Movable, Sized):
         self._exprs.append(expr^)
         return ExprId(UInt32(idx))
 
-    def resolve(self, id: ExprId) -> ref [self._exprs._bytes] Expr:
+    def resolve(self, id: ExprId) -> ref [type_of(Span(self._exprs._bytes)).origin] Expr:
         """Return a reference to the expression for `id`.
 
         The reference's lifetime is tied to the pool. Callers must not

@@ -251,7 +251,7 @@ struct MorselPool[
         )
 
         return MorselPool[Self.T](
-            _queue=OwnedPointer[_VyukovMpmcQueue[Self.T]](value=queue^),
+            _queue=OwnedPointer[_VyukovMpmcQueue[Self.T]](queue^),
             _closed=closed_op^,
             _claimed_count=claimed_op^,
             _capacity=UInt64(initial),

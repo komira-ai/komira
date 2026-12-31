@@ -533,7 +533,7 @@ def _check_driver(two_keys: Bool) raises:
     for r in range(n):
         var gk = keys[r].copy()
         if two_keys:
-            gk = String(ints[r]) + String("|") + gk
+            gk = String(ints[r]) + String("|") + gk.copy()
         if gk in sets:
             sets[gk].add(vals[r])
         else:
@@ -566,7 +566,7 @@ def _check_driver(two_keys: Bool) raises:
         var gk = sa.get(i)
         if two_keys:
             var pa = got.column_at(0).as_primitive[DType.int64]()
-            gk = String(pa.get(i)) + String("|") + gk
+            gk = String(pa.get(i)) + String("|") + gk.copy()
         assert_true(gk in sets, "row " + String(i) + ": unknown group " + gk)
         assert_false(gk in seen, "row " + String(i) + ": group emitted twice")
         seen.add(gk)

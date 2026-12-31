@@ -306,13 +306,13 @@ def _commit_corr_chunk(
             storage.init_state_with_struct[0, CorrelationAggregator](handle)
         eids[i] = handle._entry_idx
 
-    var eids_span = Span[Int32, origin_of(eids)](
+    var eids_span = Span(
         unsafe_ptr=eids.unsafe_ptr(), length=n
     )
-    var x_bytes_span = Span[UInt8, origin_of(xs)](
+    var x_bytes_span = Span(
         unsafe_ptr=xs.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
-    var y_bytes_span = Span[UInt8, origin_of(ys)](
+    var y_bytes_span = Span(
         unsafe_ptr=ys.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
 
@@ -402,7 +402,7 @@ def test_T7_end_to_end_through_slab_storage() raises:
 
     var out_list = List[Float64](capacity=n_groups)
     out_list.resize(unsafe_uninit_length=n_groups)
-    var out_span = Span[UInt8, origin_of(out_list)](
+    var out_span = Span(
         unsafe_ptr=out_list.unsafe_ptr().unsafe_bitcast[UInt8](),
         length=n_groups * 8,
     )
@@ -412,7 +412,7 @@ def test_T7_end_to_end_through_slab_storage() raises:
 
     var keys_list = List[Int64](capacity=n_groups)
     keys_list.resize(unsafe_uninit_length=n_groups)
-    var keys_span = Span[UInt8, origin_of(keys_list)](
+    var keys_span = Span(
         unsafe_ptr=keys_list.unsafe_ptr().unsafe_bitcast[UInt8](),
         length=n_groups * 8,
     )

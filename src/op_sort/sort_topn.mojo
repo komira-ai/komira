@@ -100,7 +100,7 @@ def _topn_indices[dt: DType](
         var key_i = (key_ptr + Int(idx_i))[]
         var j = i
         while j > 0:
-            var idx_j = (result_ptr + j - 1)[]
+            var idx_j = (result_ptr + (j - 1))[]
             if not _before(key_i, (key_ptr + Int(idx_j))[], descending):
                 break
             (result_ptr + j)[] = idx_j

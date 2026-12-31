@@ -263,13 +263,13 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
     # =========================================================================
     # Element access -- universal (any T: Deinitable)
     # -------------------------------------------------------------------------
-    # __getitem__ returns `ref [self._bytes] T` (the compiler
+    # __getitem__ returns a ref into `self._bytes`, at the origin of its elements (the compiler
     # tracks liveness transitively through `self`, so callers see a
     # functionally-equivalent borrow).
     # =========================================================================
 
     @always_inline
-    def __getitem__(ref self, idx: Int) -> ref [self._bytes] Self.T:
+    def __getitem__(ref self, idx: Int) -> ref [type_of(Span(self._bytes)).origin] Self.T:
         """Return a reference to slot `idx`.
 
         PANICS if idx >= _len_t or idx < 0. Returns a tight-origin ref
@@ -289,7 +289,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         return (t_ptr + idx)[]
 
     @always_inline
-    def get(ref self, idx: Int) -> ref [self._bytes] Self.T:
+    def get(ref self, idx: Int) -> ref [type_of(Span(self._bytes)).origin] Self.T:
         """Return a reference to slot `idx`. Identical semantics to
         `__getitem__`.
         """

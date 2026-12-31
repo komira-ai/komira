@@ -153,14 +153,14 @@ def is_unique_violation(msg: String) -> Bool:
     unique_violation. Unlike `is_occ_conflict` / `is_commit_retryable`, a 23505
     is NEVER retried — observing the competing value is the terminal condition
     that structurally prevents a perpetual 40001 loop."""
-    return msg.find(UNIQUE_VIOLATION_TOKEN) >= 0
+    return msg.find(UNIQUE_VIOLATION_TOKEN).or_else(-1) >= 0
 
 
 @always_inline
 def is_occ_conflict(msg: String) -> Bool:
     """True iff `msg` is the first-committer-wins OCC abort (SQLSTATE 40001).
     The discriminable signal the SQL face maps to serialization_failure."""
-    return msg.find(OCC_CONFLICT_TOKEN) >= 0
+    return msg.find(OCC_CONFLICT_TOKEN).or_else(-1) >= 0
 
 
 @always_inline
@@ -170,8 +170,8 @@ def is_commit_retryable(msg: String) -> Bool:
     own retry-budget-exhausted error). The caller re-drives the txn; NOT a
     correctness failure (the create-CAS slot is still the sole arbiter)."""
     return (
-        msg.find(COMMIT_RETRYABLE_TOKEN) >= 0
-        or (msg.find("(retryable)") >= 0 and msg.find("exhausted") >= 0)
+        msg.find(COMMIT_RETRYABLE_TOKEN).or_else(-1) >= 0
+        or (msg.find("(retryable)").or_else(-1) >= 0 and msg.find("exhausted").or_else(-1) >= 0)
     )
 
 
@@ -185,11 +185,11 @@ def _is_transient_chunk_read(msg: String) -> Bool:
     land — sub-ms window), NOT corruption: the create-CAS slot is the sole
     arbiter and a torn body is never a committed conflict."""
     return (
-        msg.find("truncated") >= 0
-        or msg.find("not_found") >= 0
-        or msg.find("404") >= 0
-        or msg.find("chunk body length") >= 0
-        or msg.find("bad commit-chunk magic") >= 0
+        msg.find("truncated").or_else(-1) >= 0
+        or msg.find("not_found").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
+        or msg.find("chunk body length").or_else(-1) >= 0
+        or msg.find("bad commit-chunk magic").or_else(-1) >= 0
     )
 
 
@@ -221,9 +221,9 @@ def _is_lost_slot_412(msg: String) -> Bool:
     classify_append_error`) does the same create-CAS and calls this function,
     so both paths agree on what a lost slot is."""
     return (
-        msg.find("status=412") >= 0
-        or msg.find("precondition") >= 0
-        or msg.find("If-None-Match") >= 0
+        msg.find("status=412").or_else(-1) >= 0
+        or msg.find("precondition").or_else(-1) >= 0
+        or msg.find("If-None-Match").or_else(-1) >= 0
     )
 
 

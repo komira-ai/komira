@@ -36,7 +36,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import ArcPointer
+from std.memory import ArcPointer, Pointer
 from std.sys.info import CompilationTarget
 
 from clock import MonotonicClock
@@ -113,7 +113,7 @@ def _ffi_null() -> _FfiHandle:
     """A NULL opaque handle (the standard library has no null pointer
     constructor).
 
-    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
     # bare pointer; `None` is the all-zero NULL bit pattern.
     """
     var none: Optional[_FfiHandle] = None
@@ -135,11 +135,11 @@ def _name_this_thread(name: String):
     comptime if CompilationTarget.is_macos():
         # macOS names only the calling thread.
         _ = external_call["pthread_setname_np", Int32](
-            c_name.as_c_string_slice().ptr()
+            c_name.as_c_string_span().ptr()
         )
     else:
         _ = external_call["pthread_setname_np", Int32](
-            _thread_self(), c_name.as_c_string_slice().ptr()
+            _thread_self(), c_name.as_c_string_span().ptr()
         )
 
 

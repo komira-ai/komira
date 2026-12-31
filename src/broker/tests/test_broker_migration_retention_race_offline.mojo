@@ -401,7 +401,7 @@ def test_retire_head_read_errors() raises:
         _ = mig._retire_migrated_legacy(legacy, Int64(40), _MIGRATE_AT)
     except e:
         raised = True
-        assert_true(String(e).find("503") >= 0, String(e))
+        assert_true(String(e).find("503").or_else(-1) >= 0, String(e))
     assert_true(raised, "migration: a transport error is raised")
     store.arm(String(_LIST_FAIL), lk, UInt8(1))
     assert_equal(
@@ -422,7 +422,7 @@ def test_retire_head_read_errors() raises:
         _ = fold._retire_folded_source(String("w01"), Int64(30), _MIGRATE_AT)
     except e:
         raised2 = True
-        assert_true(String(e).find("503") >= 0, String(e))
+        assert_true(String(e).find("503").or_else(-1) >= 0, String(e))
     assert_true(raised2, "fold: a transport error is raised")
     store.arm(String(_LIST_FAIL), sk, UInt8(1))
     assert_equal(

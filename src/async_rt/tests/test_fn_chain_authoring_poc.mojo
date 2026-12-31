@@ -686,10 +686,10 @@ def test_fn_chain_through_erased_frame() raises:
     # direct test (stage0 start+park, stage0 poll, stage0->stage1 advance+park,
     # stage1 poll, stage1 ready+render).
     var done = False
-    var guard = 0
+    var `guard` = 0
     var final_status = 0
     var final_body = String("")
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = frames[0].step(reactor)
         if sr.is_parked():
             frames[0].set_parked_op_id(sr.op_id())
@@ -700,7 +700,7 @@ def test_fn_chain_through_erased_frame() raises:
             done = True
         elif sr.is_error():
             raise Error(String("unexpected ERR: ") + sr.err_text())
-        guard += 1
+        `guard` += 1
 
     assert_true(done, "the erased chain finished")
     assert_equal(final_status, 200)

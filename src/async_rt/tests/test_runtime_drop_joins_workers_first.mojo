@@ -34,7 +34,7 @@
 #     to join) releases them all.
 # =============================================================================
 
-from std.memory import OwnedPointer
+from std.memory import OwnedPointer, Pointer
 from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_false, assert_true
 
@@ -97,9 +97,10 @@ struct _CounterState(KeepAlive, Movable, Deinitable):
 
     def __init__(out self):
         # SAFETY: a fresh one-element allocation; the OwnedPointer below takes
-        # it over at once and is its only owner, which frees it once.
+        # it over at once and is its only owner, which frees it once. The cell
+        # is zeroed through its Int64 storage, as AtomicI64 is not movable.
         var raw = unsafe_alloc[AtomicI64](1)
-        raw[] = AtomicI64(Int64(0))
+        raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
         self.counter = OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
     def load(self) -> Int64:

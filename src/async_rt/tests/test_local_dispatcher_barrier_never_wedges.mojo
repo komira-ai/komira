@@ -153,7 +153,7 @@ def test_invariant_a_refused_shard_never_wedges_the_barrier() raises:
                 # A dispatch that loses work MUST say so. Any other error here
                 # is a different defect and should not be swallowed.
                 assert_true(
-                    String(e).find("refused by the stale-generation guard")
+                    String(e).find("refused by the stale-generation guard").or_else(-1)
                     >= 0,
                     "run_with_state raised something other than the"
                     " stale-generation refusal: " + String(e),

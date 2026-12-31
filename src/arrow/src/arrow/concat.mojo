@@ -664,7 +664,7 @@ def _arrow_type_byte_width(at: ArrowType) raises -> Int:
 # The helpers take `ref [o] Slab[RecordBatch]` so the caller retains
 # ownership of the batch slab across all N column folds. Per-batch
 # columns are accessed via `batches[i].column_at(col_idx)` which yields
-# a typed `ref [batches._bytes] Column`.
+# a typed `ref [type_of(Span(batches._bytes)).origin] Column`.
 
 
 def _concat_columns_nway_fixed_width[

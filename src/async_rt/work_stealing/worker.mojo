@@ -70,6 +70,7 @@ from std.ffi import external_call
 from std.memory import (
     ArcPointer,
     OwnedPointer,
+    Pointer,
 )
 from std.memory.alloc import unsafe_alloc
 
@@ -546,7 +547,7 @@ comptime _WORKER_STACK_BYTES: Int = 8 * 1024 * 1024
 def _null_arg() -> _ThreadArg:
     """A NULL opaque argument.
 
-    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
     # bare pointer; `None` is the all-zero NULL bit pattern.
     """
     var none: Optional[_ThreadArg] = None

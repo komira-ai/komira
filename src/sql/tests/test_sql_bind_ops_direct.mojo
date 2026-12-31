@@ -128,7 +128,7 @@ def test_code_maps_and_their_refusals() raises:
     assert_equal(_map_unop(SXUN_IS_NOT_NULL), UN_IS_NOT_NULL)
     assert_equal(_map_unop(SXUN_NEGATE), UN_NEGATE)
     assert_equal(_map_unop(SXUN_ABS), UN_ABS)
-    assert_true(_unop_msg(UInt8(200)).find("unknown unary operator code 200") >= 0)
+    assert_true(_unop_msg(UInt8(200)).find("unknown unary operator code 200").or_else(-1) >= 0)
 
     assert_equal(_map_binop(SXOP_EQ), BIN_EQ)
     assert_equal(_map_binop(SXOP_NE), BIN_NE)
@@ -142,12 +142,12 @@ def test_code_maps_and_their_refusals() raises:
     assert_equal(_map_binop(SXOP_SUB), BIN_SUB)
     assert_equal(_map_binop(SXOP_MUL), BIN_MUL)
     assert_equal(_map_binop(SXOP_MOD), BIN_MOD)
-    assert_true(_binop_msg(SXOP_DIV).find("must be bound by `_bind_sql_division`") >= 0)
-    assert_true(_binop_msg(SXOP_IDIV).find("must be bound by `_bind_sql_division`") >= 0)
-    assert_true(_binop_msg(SXOP_POW).find("must be bound by `_bind_sql_operator`") >= 0)
-    assert_true(_binop_msg(SXOP_CONCAT).find("must be bound by `_bind_sql_operator`") >= 0)
-    assert_true(_binop_msg(SXOP_STARTS_WITH).find("must be bound by `_bind_sql_operator`") >= 0)
-    assert_true(_binop_msg(UInt8(250)).find("unsupported binary operator") >= 0)
+    assert_true(_binop_msg(SXOP_DIV).find("must be bound by `_bind_sql_division`").or_else(-1) >= 0)
+    assert_true(_binop_msg(SXOP_IDIV).find("must be bound by `_bind_sql_division`").or_else(-1) >= 0)
+    assert_true(_binop_msg(SXOP_POW).find("must be bound by `_bind_sql_operator`").or_else(-1) >= 0)
+    assert_true(_binop_msg(SXOP_CONCAT).find("must be bound by `_bind_sql_operator`").or_else(-1) >= 0)
+    assert_true(_binop_msg(SXOP_STARTS_WITH).find("must be bound by `_bind_sql_operator`").or_else(-1) >= 0)
+    assert_true(_binop_msg(UInt8(250)).find("unsupported binary operator").or_else(-1) >= 0)
 
     assert_equal(_map_aggfunc(SXAGG_SUM), AGG_SUM)
     assert_equal(_map_aggfunc(SXAGG_COUNT), AGG_COUNT)
@@ -158,7 +158,7 @@ def test_code_maps_and_their_refusals() raises:
     try:
         _ = _map_aggfunc(UInt8(99))
     except e:
-        raised = String(e).find("unsupported aggregate function") >= 0
+        raised = String(e).find("unsupported aggregate function").or_else(-1) >= 0
     assert_true(raised)
 
 
@@ -197,7 +197,7 @@ def test_operator_router() raises:
         _ = _bind_sql_operator(SXOP_STARTS_WITH, Expr.col_ref("s"), Expr.col_ref("s"), sch)
     except e:
         col_pattern = String(e)
-    assert_true(col_pattern.find("right operand must be a string literal") >= 0)
+    assert_true(col_pattern.find("right operand must be a string literal").or_else(-1) >= 0)
     var cat = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("s"), Expr.col_ref("s"), sch)
     assert_equal(cat.tag, EXPR_WHEN)
     assert_equal(cat.when_num_cases(), 1)
@@ -225,13 +225,13 @@ def test_operator_router() raises:
         _ = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("i"), Expr.col_ref("s"), sch)
     except e:
         int_operand = String(e)
-    assert_true(int_operand.find("the `||` operator over a non-STRING operand") >= 0)
+    assert_true(int_operand.find("the `||` operator over a non-STRING operand").or_else(-1) >= 0)
     var float_right = String("")
     try:
         _ = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("s"), Expr.col_ref("f"), sch)
     except e:
         float_right = String(e)
-    assert_true(float_right.find("the `||` operator over a non-STRING operand") >= 0)
+    assert_true(float_right.find("the `||` operator over a non-STRING operand").or_else(-1) >= 0)
     # An operand whose type this schema cannot see is not refused.
     var unseen = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("outer_s"), Expr.col_ref("s"), sch)
     assert_equal(unseen.tag, EXPR_WHEN)
@@ -293,8 +293,8 @@ def test_big_integer_literals() raises:
         _ = _bind_big_int_uint64(past._binary.value().right[])
     except e:
         refused = String(e)
-    assert_true(refused.find("18446744073709551616 is past BIGINT") >= 0)
-    assert_true(_big_int_literal_refusal(past._binary.value().right[]).find("<= 18446744073709551615") >= 0)
+    assert_true(refused.find("18446744073709551616 is past BIGINT").or_else(-1) >= 0)
+    assert_true(_big_int_literal_refusal(past._binary.value().right[]).find("<= 18446744073709551615").or_else(-1) >= 0)
 
 
 def test_cast_target_widths() raises:

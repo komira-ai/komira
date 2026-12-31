@@ -386,7 +386,7 @@ struct LocalSpawner[
         (consumed); the caller produces a per-producer clone via
         `WorkerWakeHandle.copy()`.
         """
-        var owned = OwnedPointer[MpscSender[ErasedHandle]](value=sender^)
+        var owned = OwnedPointer[MpscSender[ErasedHandle]](sender^)
         self._worker_senders.append(owned^)
         self._worker_wake_handles.append(wake_handle^)
 

@@ -407,10 +407,10 @@ def _sharded_is_not_found(msg: String) -> Bool:
     """Self-contained not-found classifier (the neutral kernel must not reach UP
     for one). Tolerates an empty / absent enum prefix surfaced as not-found."""
     return (
-        msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("404") >= 0
-        or msg.find("NoSuchKey") >= 0
+        msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
     )
 
 

@@ -96,7 +96,7 @@ struct FakeDuckDb(DuckDbTransport):
 
     def run_statement(mut self):
         for i in range(len(self.rules)):
-            if self.statement.find(self.rules[i].needle) >= 0:
+            if self.statement.find(self.rules[i].needle).or_else(-1) >= 0:
                 if self.statement.startswith(String("DESCRIBE ")):
                     if self.mode == "json":
                         self.chunks.append(self.rules[i].types + String("\n"))
@@ -110,7 +110,7 @@ struct FakeDuckDb(DuckDbTransport):
         self.sent[].append(text)
         var rest = text
         while rest.byte_length() > 0:
-            var nl = rest.find(String("\n"))
+            var nl = rest.find(String("\n")).or_else(-1)
             var line = rest
             if nl >= 0:
                 line = String(rest[byte=0:nl])
@@ -274,8 +274,8 @@ def test_the_views_are_the_tables_the_queries_name() raises:
     var all = String("")
     for i in range(len(sent[])):
         all += sent[][i]
-    assert_true(all.find(String('CREATE OR REPLACE VIEW "lineitem" AS SELECT * FROM read_parquet(\'/d/lineitem.parquet\')')) >= 0)
-    assert_true(all.find(String('CREATE OR REPLACE VIEW "we""ird" AS SELECT * FROM read_parquet(\'/d/it\'\'s.parquet\')')) >= 0)
+    assert_true(all.find(String('CREATE OR REPLACE VIEW "lineitem" AS SELECT * FROM read_parquet(\'/d/lineitem.parquet\')')).or_else(-1) >= 0)
+    assert_true(all.find(String('CREATE OR REPLACE VIEW "we""ird" AS SELECT * FROM read_parquet(\'/d/it\'\'s.parquet\')')).or_else(-1) >= 0)
     with assert_raises(contains="one path per table name"):
         register_tables(s, names, _l(["/d/a"]))
     var rules = List[Rule]()
@@ -342,7 +342,7 @@ def _stage(dir: String, skip: String = String("")) raises:
     var m = tpch_manifest(1)
     makedirs(dir + "/tpch/sf1", exist_ok=True)
     for i in range(len(m.files)):
-        if m.files[i].path.find(skip) >= 0 and skip.byte_length() > 0:
+        if m.files[i].path.find(skip).or_else(-1) >= 0 and skip.byte_length() > 0:
             continue
         Path(dir + "/" + m.files[i].path).write_text(String("rows of ") + m.files[i].path)
 
@@ -360,21 +360,21 @@ def test_the_run_writes_the_answers_and_the_lock_and_names_one_in_the_other() ra
     var lock = read_lock_file(out, String("tpch"), String("sf1"))
     assert_equal(len(lock.entries), 8)
     var text = Path(out + "/" + String(ANSWERS_FILE)).read_text()
-    assert_true(text.find(String("# data lock fingerprint ") + lock.fingerprint() + String("\n")) >= 0)
-    assert_true(text.find(String("# duckdb v1.5.6\n")) >= 0)
+    assert_true(text.find(String("# data lock fingerprint ") + lock.fingerprint() + String("\n")).or_else(-1) >= 0)
+    assert_true(text.find(String("# duckdb v1.5.6\n")).or_else(-1) >= 0)
     assert_equal(len(parse_references(text).answers), 22)
-    assert_true(line.find(lock.fingerprint()) >= 0)
+    assert_true(line.find(lock.fingerprint()).or_else(-1) >= 0)
     for i in range(len(corpus.queries)):
         var file = out + "/" + String(QUERIES_DIR) + "/" + corpus.queries[i].id + ".sql"
         assert_equal(Path(file).read_text(), corpus.queries[i].text)
     var all = String("")
     for i in range(len(sent[])):
         all += sent[][i]
-    assert_true(all.find(String("SET threads=1\n")) >= 0)
-    assert_true(all.find(String("SET memory_limit='4194304KiB'")) >= 0)
+    assert_true(all.find(String("SET threads=1\n")).or_else(-1) >= 0)
+    assert_true(all.find(String("SET memory_limit='4194304KiB'")).or_else(-1) >= 0)
     var m = tpch_manifest(1)
     for i in range(len(m.files)):
-        assert_true(all.find(String("read_parquet('") + cache + String("/") + m.files[i].path + String("')")) >= 0)
+        assert_true(all.find(String("read_parquet('") + cache + String("/") + m.files[i].path + String("')")).or_else(-1) >= 0)
 
 
 def test_unusable_data_stops_before_duckdb_is_asked_anything() raises:

@@ -834,7 +834,7 @@ def _assign_dict_ids_parallel[
     enc_buf.resize(unsafe_uninit_length=num_rows)
 
     var state = _PhaseBState[
-        OffsetType, data_origin, offs_origin, origin_of(hashes)
+        OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin
     ](
         p_shards,
         data_ptr,
@@ -847,11 +847,11 @@ def _assign_dict_ids_parallel[
 
     # ---- step 1: build each shard's local dictionary, in parallel ----
     var shard_task = _PhaseBTask[
-        OffsetType, data_origin, offs_origin, origin_of(hashes)
+        OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin
     ](_PHASEB_MODE_SHARD)
     var back1 = dispatcher.run_with_state[
-        _PhaseBState[OffsetType, data_origin, offs_origin, origin_of(hashes)],
-        _PhaseBTask[OffsetType, data_origin, offs_origin, origin_of(hashes)],
+        _PhaseBState[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
+        _PhaseBTask[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
     ](
         state,
         shard_task^,
@@ -891,11 +891,11 @@ def _assign_dict_ids_parallel[
 
     # ---- step 3 (L2): merge on `n_tasks` tasks, numbering preserved ----
     var merge_task = _PhaseBTask[
-        OffsetType, data_origin, offs_origin, origin_of(hashes)
+        OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin
     ](_PHASEB_MODE_MERGE)
     var back2 = dispatcher.run_with_state[
-        _PhaseBState[OffsetType, data_origin, offs_origin, origin_of(hashes)],
-        _PhaseBTask[OffsetType, data_origin, offs_origin, origin_of(hashes)],
+        _PhaseBState[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
+        _PhaseBTask[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
     ](
         state,
         merge_task^,
@@ -919,11 +919,11 @@ def _assign_dict_ids_parallel[
     state.row_starts[] = row_starts^
 
     var remap_task = _PhaseBTask[
-        OffsetType, data_origin, offs_origin, origin_of(hashes)
+        OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin
     ](_PHASEB_MODE_REMAP)
     var back3 = dispatcher.run_with_state[
-        _PhaseBState[OffsetType, data_origin, offs_origin, origin_of(hashes)],
-        _PhaseBTask[OffsetType, data_origin, offs_origin, origin_of(hashes)],
+        _PhaseBState[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
+        _PhaseBTask[OffsetType, data_origin, offs_origin, type_of(Span(hashes)).origin],
     ](
         state,
         remap_task^,

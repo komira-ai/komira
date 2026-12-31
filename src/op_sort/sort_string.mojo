@@ -231,7 +231,7 @@ def _insertion_sort_string[
         var key_idx = (idx_ptr + i)[]
         var j = i
         while j > lo:
-            var prev_idx = (idx_ptr + j - 1)[]
+            var prev_idx = (idx_ptr + (j - 1))[]
             # For stability: only move on STRICT inequality. Equal keys
             # preserve original (idx_ptr) order.
             var should_move: Bool
@@ -419,7 +419,7 @@ def _insertion_sort_string_validity[
         var key_idx = (idx_ptr + i)[]
         var j = i
         while j > lo:
-            var prev_idx = (idx_ptr + j - 1)[]
+            var prev_idx = (idx_ptr + (j - 1))[]
             # Move only if strict order: key_idx < prev_idx.
             var should_move = _string_compare_null_aware(
                 offsets_ptr, data_ptr, col_offset, bm,

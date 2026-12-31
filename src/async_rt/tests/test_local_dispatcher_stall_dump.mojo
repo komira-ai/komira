@@ -148,7 +148,7 @@ def _read_dump(fd: Int32, n_pseudo: Int, mut buf: List[UInt8]):
         var n = try_recv(fd, Span(chunk))
         for i in range(Int(n)):
             buf.append(chunk[i])
-        if String(unsafe_from_utf8=Span(buf)).find(last) >= 0:
+        if String(unsafe_from_utf8=Span(buf)).find(last).or_else(-1) >= 0:
             return
 
 
@@ -281,7 +281,7 @@ def _dispatch(
 
 
 def _expect_line(dump: String, line: String) raises:
-    assert_true(dump.find(line) >= 0, "missing dump line: " + line)
+    assert_true(dump.find(line).or_else(-1) >= 0, "missing dump line: " + line)
 
 
 def _stall_scenario(n_pseudo: Int, bands: Int) raises:

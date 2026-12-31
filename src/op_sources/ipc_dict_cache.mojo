@@ -270,7 +270,7 @@ struct IpcDictCache(Movable, Deinitable):
         Returns a freshly-allocated Column owning its own buffers; the
         cache retains its own copy.  Returning by value (rather than a
         ref) avoids the Mojo ref-origin narrowing issue with
-        Slab-indexed field access (`ref [self._entries._bytes] Column`
+        Slab-indexed field access (`ref [type_of(Span(self._entries._bytes)).origin] Column`
         does NOT widen the `.col` field access; the compiler reports
         `incompatible origin` mismatch).  The by-value shape also fits
         the canonical caller shape (the RecordBatch decode path

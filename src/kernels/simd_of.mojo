@@ -26,7 +26,7 @@
 #   - `Self.T` / `Self.W` REQUIRED for struct-parameter refs inside alias
 #     and method bodies. Bare `T` / `W` fails "unqualified access to
 #     struct parameter" at parse time.
-#   - `(blob.unsafe_ptr() + sub_off).unsafe_bitcast[T]().load[width=W]()` is the
+#   - `(blob.unsafe_ptr() + sub_off).unsafe_bitcast[T]().unsafe_load[width=W]()` is the
 #     canonical typed-vector-load shape (NOT `.offset(N)`).
 #   - `Origin[mut=False]` / `Origin[mut=True]` canonical (NOT
 #     `ImmutableOrigin` / `MutableOrigin`).
@@ -113,7 +113,7 @@ struct SimdOf[T: AnyType & Copyable & Movable, W: Int](Copyable, Movable):
     # SAFETY: SimdOf uses `Array[UInt8, _total_simd_bytes[Self.T,
     # Self.W]()]` blob storage with comptime-derived per-field offsets.
     # `Pointer` is used ONLY inside this struct's typed accessors
-    # for `(blob.unsafe_ptr() + sub_off).unsafe_bitcast[T]().load[width=W]()`
+    # for `(blob.unsafe_ptr() + sub_off).unsafe_bitcast[T]().unsafe_load[width=W]()`
     # — it does NOT escape the module boundary. The public API returns
     # typed `SIMD[T, W]` values only. The blob is POD (no heap-owning
     # sub-element); slab-safe by construction (no Movable struct field

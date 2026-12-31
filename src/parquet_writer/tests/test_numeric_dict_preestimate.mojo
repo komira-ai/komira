@@ -432,13 +432,14 @@ def _nullable_i64_mod_array(
     var arr = PrimitiveArray[DType.int64].allocate_nullable(n)
     var ptr = arr._typed_ptr_mut()
     var k = 0
-    # ⚠ `ref bm` + an explicit `null_count` assignment, NOT `_set_null` per
-    # row. `_set_null` re-derefs the `Optional[Bitmap]` twice and re-reads
-    # the bit it is about to clear, and at 93% null that is ~910,000 of them
-    # — measured 115s of a 167s suite, i.e. the fixture cost more than every
-    # assertion in the file put together. The explicit assignment is the
-    # idiom `PrimitiveArray._set_null`'s own docstring calls authoritative.
-    ref bm = arr.validity.value()
+    # ⚠ The bitmap taken out + an explicit `null_count` assignment, NOT
+    # `_set_null` per row. `_set_null` re-derefs the `Optional[Bitmap]` twice
+    # and re-reads the bit it is about to clear, and at 93% null that is
+    # ~910,000 of them — measured 115s of a 167s suite, i.e. the fixture cost
+    # more than every assertion in the file put together. The explicit
+    # assignment is the idiom `PrimitiveArray._set_null`'s own docstring calls
+    # authoritative.
+    var bm = arr.validity.take()
     for i in range(n):
         if _mix(i ^ 0xABCDEF) % UInt64(keep_den) == UInt64(0):
             (ptr + i)[] = Scalar[DType.int64](
@@ -448,6 +449,7 @@ def _nullable_i64_mod_array(
             k += 1
         else:
             bm.clear(i)
+    arr.validity = bm^
     arr.null_count = n - k
     return arr^
 
@@ -599,13 +601,14 @@ def test_nullable_all_distinct_column_is_still_refused_for_free() raises:
     var arr = PrimitiveArray[DType.float64].allocate_nullable(n)
     var ptr = arr._typed_ptr_mut()
     var k = 0
-    ref bm = arr.validity.value()
+    var bm = arr.validity.take()
     for i in range(n):
         if _mix(i ^ 0xABCDEF) % UInt64(2) == UInt64(0):
             (ptr + i)[] = Scalar[DType.float64](Float64(k) * 0.25)
             k += 1
         else:
             bm.clear(i)
+    arr.validity = bm^
     arr.null_count = n - k
 
     var result = encode_numeric_dict_column[DType.float64](arr)

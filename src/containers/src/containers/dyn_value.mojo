@@ -158,7 +158,7 @@ struct DynValue[MAX_SIZE: Int](Movable):
         comptime assert align_of[T]() <= align_of[Self](), (
             "DynValue: align_of(T) exceeds the DynValue's alignment"
         )
-        comptime assert T.__move_ctor_is_trivial, (
+        comptime assert T.__unsafe_is_trivially_movable, (
             "DynValue: T's move constructor is not trivial; the DynValue"
             " moves its bytes without running it"
         )

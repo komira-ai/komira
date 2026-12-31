@@ -583,20 +583,20 @@ def advance_log_start_monotone[
 @always_inline
 def _is_precondition(msg: String) -> Bool:
     return (
-        msg.find("precondition") >= 0
-        or msg.find("Precondition") >= 0
-        or msg.find("status=412") >= 0
-        or msg.find("PreconditionFailed") >= 0
+        msg.find("precondition").or_else(-1) >= 0
+        or msg.find("Precondition").or_else(-1) >= 0
+        or msg.find("status=412").or_else(-1) >= 0
+        or msg.find("PreconditionFailed").or_else(-1) >= 0
     )
 
 
 @always_inline
 def _is_not_found(msg: String) -> Bool:
     return (
-        msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("404") >= 0
-        or msg.find("NoSuchKey") >= 0
+        msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
     )
 
 

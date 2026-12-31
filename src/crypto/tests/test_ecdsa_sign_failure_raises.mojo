@@ -62,7 +62,7 @@ def test_p256_sign_raises_on_out_of_range_privkey() raises:
     var sig_was_all_zero = False
     try:
         var sig = ecdsa_p256_sign_deterministic(
-            Span[UInt8, origin_of(priv)](priv), msg
+            Span(priv), msg
         )
         # We got here => no raise. Record whether the returned signature is
         # the all-zero buffer the defect produces, so the failure message
@@ -98,7 +98,7 @@ def test_p384_sign_raises_on_out_of_range_privkey() raises:
     var sig_was_all_zero = False
     try:
         var sig = ecdsa_p384_sign_deterministic(
-            Span[UInt8, origin_of(priv)](priv), msg
+            Span(priv), msg
         )
         var nonzero = False
         for i in range(96):

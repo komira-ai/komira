@@ -127,7 +127,7 @@ def _host_of(authority: String) -> String:
         if bs[i] == UInt8(ord("@")):
             start = i + 1
     var host = _slice(authority, start, len(bs))
-    var colon = host.find(":")
+    var colon = host.find(":").or_else(-1)
     if colon >= 0:
         host = _slice(host, 0, colon)
     return _ascii_lower(host)
@@ -141,7 +141,7 @@ def _is_azure_blob_host(host: String) -> Bool:
     var n = host.byte_length() - _AZURE_BLOB_SUFFIX.byte_length()
     if n <= 0:
         return False
-    return host.find(".") == n
+    return host.find(".").or_else(-1) == n
 
 
 def source_scheme_for_url(url: String) raises -> UInt8:
@@ -152,7 +152,7 @@ def source_scheme_for_url(url: String) raises -> UInt8:
     "://" that is not scheme-shaped makes `url` a bare path."""
     if url.byte_length() == 0:
         raise Error("source_url: an empty URL names no source")
-    var sep = url.find("://")
+    var sep = url.find("://").or_else(-1)
     if sep < 0:
         return FS_SCHEME_FILE
     if sep == 0:

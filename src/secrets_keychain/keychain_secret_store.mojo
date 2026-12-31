@@ -162,7 +162,7 @@ struct KeychainSecretStore[B: KeychainBackend](
 
         # --- 5. FOUND -> mint the zeroizing SecretValue, wipe the transient. ---
         var value = SecretValue(
-            Span[UInt8, origin_of(lookup.bytes)](lookup.bytes)
+            Span(lookup.bytes)
         )
         _wipe_lookup(lookup)
         return value^

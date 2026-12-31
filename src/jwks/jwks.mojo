@@ -76,7 +76,7 @@ def kid_for_pubkey(pubkey: Span[UInt8, _]) -> String:
         The base64url-nopad of the SHA-256 of the pubkey (the stable `kid`).
     """
     var digest = sha256(pubkey)
-    return base64_url_encode_nopad(Span[UInt8, origin_of(digest)](digest))
+    return base64_url_encode_nopad(Span(digest))
 
 
 # =============================================================================
@@ -120,7 +120,7 @@ def render_jwks_json(
         # The key is 32 bytes by type, so only the kid check can fail here.
         jwks.append(
             Jwk.ed25519(
-                Span[UInt8, origin_of(pubkey)](pubkey),
+                Span(pubkey),
                 kid=Optional[String](kid.copy()),
                 alg=Optional[String](String("EdDSA")),
                 key_use=Optional[String](String("sig")),

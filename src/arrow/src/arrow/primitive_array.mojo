@@ -528,7 +528,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
     #
     # Why both `load_simd` (byte offset) and `load` (element index) exist:
     # `load[width]` (above) is the offset-aware element-indexed SIMD helper. `load_simd[T, width]` here takes a byte offset
-    # and is the drop-in for `_unsafe_data_ptr().unsafe_bitcast[T]().load[width]
+    # and is the drop-in for `_unsafe_data_ptr().unsafe_bitcast[T]().unsafe_load[width]
     # (byte_off / sizeof(T))`. New callers should prefer `load[width]`.
 
     @always_inline

@@ -110,7 +110,7 @@ struct AesGcm128(Aead, Movable, Deinitable):
         `EVP_AEAD_CTX_new` only returns NULL under OOM; AesGcmCtx
         debug_asserts on NULL (process-level invariant).
         """
-        var key_span = Span[UInt8, origin_of(key)](key)
+        var key_span = Span(key)
         self._ctx = AesGcmCtx[16](key_span)
 
     @always_inline
@@ -184,7 +184,7 @@ struct AesGcm256(Aead, Movable, Deinitable):
         method via `AesGcmCtx[32]`. Non-raising to match the `Aead`
         trait signature.
         """
-        var key_span = Span[UInt8, origin_of(key)](key)
+        var key_span = Span(key)
         self._ctx = AesGcmCtx[32](key_span)
 
     @always_inline

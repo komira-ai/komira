@@ -107,14 +107,14 @@ struct _FullPipe(Deinitable):
         # SAFETY: read-only view of a local String, consumed synchronously by
         # write(2) and never retained. Confined to this fixture.
         var base = chunk.unsafe_ptr()
-        var guard = 0
-        while guard < 4096:
+        var `guard` = 0
+        while `guard` < 4096:
             var n = external_call["komira_write_bytes", Int](
                 self.w, base, UInt64(1024)
             )
             if n < 1024:
                 break
-            guard += 1
+            `guard` += 1
         _ = base
         _ = chunk
 

@@ -140,4 +140,4 @@ struct StaticSecretStore(SecretStore, Movable):
                 String("SecretStore: no secret for secret_ref ") + secret_ref
             )
         ref bytes = self._p[].scripted[secret_ref]
-        return SecretValue(Span[UInt8, origin_of(bytes)](bytes))
+        return SecretValue(Span(bytes))

@@ -59,10 +59,10 @@ def _worker_entry(
     var i = 0
     while i < n_cycles:
         try:
-            var guard = mutex_ptr[].lock()
-            var cur = guard.data()
-            guard.set_data(cur + 1)
-            _ = guard^
+            var `guard` = mutex_ptr[].lock()
+            var cur = `guard`.data()
+            `guard`.set_data(cur + 1)
+            _ = `guard`^
         except:
             return _null_ptr[NoneType, MutUntrackedOrigin]()
         i = i + 1

@@ -342,14 +342,14 @@ def test_09_a_foreign_key_cannot_be_turned_into_a_sidecar_key() raises:
     )
     var derived = telemetry_text_sidecar_key(tricky)
     assert_true(
-        derived.find(String("x/data/20261001/text/")) == 0,
+        derived.find(String("x/data/20261001/text/")).or_else(-1) == 0,
         "9: the DATASET segment 'data' must survive and only the"
         " SECOND-TO-LAST segment may be rewritten. A first-occurrence"
         " derivation emits 'x/text/20261001/data/...' — the wrong segment"
         " rewritten, in both directions. Got: " + derived,
     )
     assert_false(
-        derived.find(String("x/text/")) == 0,
+        derived.find(String("x/text/")).or_else(-1) == 0,
         "9: ...and specifically NOT the dataset segment",
     )
 

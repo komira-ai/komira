@@ -68,7 +68,7 @@ from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32, AtomicI64, AtomicU8
 from std.sys import num_physical_cores, size_of
 from std.ffi import external_call
-from std.io import FileDescriptor
+from std.sys import stderr
 from std.time import perf_counter_ns
 
 from async_rt.cancellation.token import CancellationToken
@@ -140,7 +140,7 @@ from async_api.parallel_dispatch import ParallelDispatch
 # `print(file=...)` needs no FFI declaration of its own.
 # -----------------------------------------------------------------------------
 
-comptime _STDERR: FileDescriptor = FileDescriptor(2)
+comptime _STDERR = stderr
 
 
 # =============================================================================
@@ -1289,7 +1289,7 @@ struct LocalDispatcher[
         clone semantics to make the refcount-bump visible at the
         boundary.
         """
-        var owned = OwnedPointer[MpscSender[ErasedHandle]](value=sender^)
+        var owned = OwnedPointer[MpscSender[ErasedHandle]](sender^)
         self._worker_senders.append(owned^)
         self._worker_wake_handles.append(wake_handle^)
 
@@ -1327,7 +1327,7 @@ struct LocalDispatcher[
         Same handle API, unmodified; no change to spin limits, park timeouts, or
         the eventfd protocol.
         """
-        var owned = OwnedPointer[MpscSender[ErasedHandle]](value=sender^)
+        var owned = OwnedPointer[MpscSender[ErasedHandle]](sender^)
         self._io_senders.append(owned^)
         self._io_wake_handles.append(wake_handle^)
 

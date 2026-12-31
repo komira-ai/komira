@@ -645,7 +645,7 @@ struct DeltaDecoder(Movable):
         var simd_end = (n // WN) * WN
         var i = 0
         while i < simd_end:
-            var v64 = (tmp.unsafe_ptr() + i).load[width=WN]()
+            var v64 = (tmp.unsafe_ptr() + i).unsafe_load[width=WN]()
             (out + i).unsafe_store[width=WN](v64.cast[DType.int32]())
             i += WN
         while i < n:

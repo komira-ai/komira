@@ -218,7 +218,7 @@ struct _Client(Movable):
         for _ in range(200):
             self.step()
             self.drain()
-            if _text(self.got).find(needle) >= 0:
+            if _text(self.got).find(needle).or_else(-1) >= 0:
                 return
         raise Error("no '" + needle + "' in: " + _text(self.got))
 
@@ -336,12 +336,12 @@ def test_long_body_stops_at_its_content_length() raises:
     for _ in range(200):
         c.step()
         c.drain()
-        if c.probe.calls > 0 and _text(c.got).find(" sum=") >= 0:
+        if c.probe.calls > 0 and _text(c.got).find(" sum=").or_else(-1) >= 0:
             break
     var t = _text(c.got)
     assert_true(c.probe.calls >= 1, "the POST was not dispatched: " + t)
     assert_true(
-        t.find("len=20000 sum=" + String(_sum(body))) >= 0,
+        t.find("len=20000 sum=" + String(_sum(body))).or_else(-1) >= 0,
         "the body reader over-read: " + t,
     )
 
@@ -388,7 +388,7 @@ def _hex(n: Int) -> String:
     var out = String()
     var v = n
     while True:
-        out = digits[byte = (v & 15) : (v & 15) + 1] + out
+        out = digits[byte = (v & 15) : (v & 15) + 1] + out.copy()
         v >>= 4
         if v == 0:
             return out^

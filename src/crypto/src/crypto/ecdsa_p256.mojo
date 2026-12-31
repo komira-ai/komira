@@ -185,13 +185,13 @@ def _rfc6979_generate_k_bytes(
     for i in range(32):
         msg_d[33 + i] = priv_be[i]
         msg_d[65 + i] = h1_octets[i]
-    var k_hmac = Hmac[Sha256](Span[UInt8, origin_of(k)](k))
-    k_hmac.update(Span[UInt8, origin_of(msg_d)](msg_d))
+    var k_hmac = Hmac[Sha256](Span(k))
+    k_hmac.update(Span(msg_d))
     k_hmac.finalize_into(k)
 
     # Step (e): V = HMAC_K(V)
-    var v_hmac = Hmac[Sha256](Span[UInt8, origin_of(k)](k))
-    v_hmac.update(Span[UInt8, origin_of(v)](v))
+    var v_hmac = Hmac[Sha256](Span(k))
+    v_hmac.update(Span(v))
     v_hmac.finalize_into(v)
 
     # Step (f): K = HMAC_K(V || 0x01 || priv || h1_octets)
@@ -202,21 +202,21 @@ def _rfc6979_generate_k_bytes(
     for i in range(32):
         msg_f[33 + i] = priv_be[i]
         msg_f[65 + i] = h1_octets[i]
-    var k_hmac2 = Hmac[Sha256](Span[UInt8, origin_of(k)](k))
-    k_hmac2.update(Span[UInt8, origin_of(msg_f)](msg_f))
+    var k_hmac2 = Hmac[Sha256](Span(k))
+    k_hmac2.update(Span(msg_f))
     k_hmac2.finalize_into(k)
 
     # Step (g): V = HMAC_K(V)
-    var v_hmac2 = Hmac[Sha256](Span[UInt8, origin_of(k)](k))
-    v_hmac2.update(Span[UInt8, origin_of(v)](v))
+    var v_hmac2 = Hmac[Sha256](Span(k))
+    v_hmac2.update(Span(v))
     v_hmac2.finalize_into(v)
 
     # Step (h): loop until candidate k is in [1, n-1].
     # For P-256, qlen=hlen=256 bits → exactly one HMAC output suffices.
     while True:  # cov: unreachable the loop's back edge, taken only after the retry below
         # T = HMAC_K(V); since qlen == hlen, one HMAC produces 32 bytes.
-        var t_hmac = Hmac[Sha256](Span[UInt8, origin_of(k)](k))
-        t_hmac.update(Span[UInt8, origin_of(v)](v))
+        var t_hmac = Hmac[Sha256](Span(k))
+        t_hmac.update(Span(v))
         t_hmac.finalize_into(v)
         # candidate = bits2int(V) (32 BE bytes)
         if _is_in_range_1_to_n_minus_1(v):
@@ -226,11 +226,11 @@ def _rfc6979_generate_k_bytes(
         for i in range(32):  # cov: unreachable see the line above
             msg_retry[i] = v[i]  # cov: unreachable see the line above
         msg_retry[32] = UInt8(0x00)  # cov: unreachable see the line above
-        var k_hmac_r = Hmac[Sha256](Span[UInt8, origin_of(k)](k))  # cov: unreachable see the line above
-        k_hmac_r.update(Span[UInt8, origin_of(msg_retry)](msg_retry))  # cov: unreachable see the line above
+        var k_hmac_r = Hmac[Sha256](Span(k))  # cov: unreachable see the line above
+        k_hmac_r.update(Span(msg_retry))  # cov: unreachable see the line above
         k_hmac_r.finalize_into(k)  # cov: unreachable see the line above
-        var v_hmac_r = Hmac[Sha256](Span[UInt8, origin_of(k)](k))  # cov: unreachable see the line above
-        v_hmac_r.update(Span[UInt8, origin_of(v)](v))  # cov: unreachable see the line above
+        var v_hmac_r = Hmac[Sha256](Span(k))  # cov: unreachable see the line above
+        v_hmac_r.update(Span(v))  # cov: unreachable see the line above
         v_hmac_r.finalize_into(v)  # cov: unreachable see the line above
 
 
@@ -261,7 +261,7 @@ def ecdsa_p256_sign_deterministic(
 
     # 2. Generate deterministic k (32 BE bytes).
     var k = _rfc6979_generate_k_bytes(
-        privkey, Span[UInt8, origin_of(h)](h),
+        privkey, Span(h),
     )
 
     # 3. Sign via AWS-LC with the explicit k. AWS-LC reduces priv mod n
@@ -270,8 +270,8 @@ def ecdsa_p256_sign_deterministic(
     var s = Array[UInt8, 32](fill=UInt8(0))
     p256_sign_with_nonce(
         privkey,
-        Span[UInt8, origin_of(h)](h),
-        Span[UInt8, origin_of(k)](k),
+        Span(h),
+        Span(k),
         r, s,
     )
 
@@ -306,7 +306,7 @@ def ecdsa_p256_sign_random(
     var s = Array[UInt8, 32](fill=UInt8(0))
     p256_sign_with_nonce(
         privkey,
-        Span[UInt8, origin_of(h)](h),
+        Span(h),
         k_bytes,
         r, s,
     )
@@ -344,7 +344,7 @@ def ecdsa_p256_verify(
 
     return p256_verify(
         pubkey,
-        Span[UInt8, origin_of(h)](h),
+        Span(h),
         signature,
     )
 

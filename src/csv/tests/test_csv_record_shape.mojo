@@ -92,7 +92,7 @@ def _refusal[
 
 def _assert_has(msg: String, part: String) raises:
     assert_true(
-        msg.find(part) >= 0,
+        msg.find(part).or_else(-1) >= 0,
         "refusal must contain `" + part + "`; got: " + msg,
     )
 

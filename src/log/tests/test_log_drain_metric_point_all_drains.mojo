@@ -346,7 +346,7 @@ def test_the_log_half_of_every_drain_is_unchanged() raises -> None:
     var lines = eng.drain_worker_to_lines(0, 64)
     assert_equal(len(lines), 1, "the LOG record still renders")
     assert_true(
-        lines[0].find("<unknown site") < 0,
+        lines[0].find("<unknown site").or_else(-1) < 0,
         "and renders as a real line, not a site miss",
     )
 

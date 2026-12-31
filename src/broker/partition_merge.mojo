@@ -309,8 +309,8 @@ def _is_merge_noop_error(msg: String) -> Bool:
     merge errors the idempotent proposal swallows as a no-op. The "fixed-mode"
     + "CAS lost N times" errors do NOT match (they are surfaced)."""
     return (
-        msg.find("not a LIVE partition") >= 0
-        or msg.find("not ADJACENT") >= 0
-        or msg.find("already retired") >= 0
-        or msg.find("not contiguous") >= 0
+        msg.find("not a LIVE partition").or_else(-1) >= 0
+        or msg.find("not ADJACENT").or_else(-1) >= 0
+        or msg.find("already retired").or_else(-1) >= 0
+        or msg.find("not contiguous").or_else(-1) >= 0
     )

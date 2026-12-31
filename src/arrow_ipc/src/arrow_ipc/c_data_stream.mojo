@@ -439,7 +439,10 @@ def _copy_string_to_c_int8(s: String) -> Pointer[Int8, MutUntrackedOrigin]:
     var n = s.byte_length()
     var buf = unsafe_alloc[Int8](n + 1).unsafe_origin_cast[MutUntrackedOrigin]()
     var s_ref = s
-    var src = s_ref.as_c_string_span().ptr()
+    # SAFETY: the String's bytes, read as C chars: c_char is one byte like
+    # Int8, and Mojo 1.3 spells it with a target-chosen dtype the copy below
+    # does not take as Int8. `s_ref` keeps the bytes alive across the copy.
+    var src = s_ref.as_c_string_span().ptr().unsafe_bitcast[Int8]()
     if n > 0:
         unsafe_memcpy(dest=buf, src=src, count=n)
     (buf + n).unsafe_write(Int8(0))
