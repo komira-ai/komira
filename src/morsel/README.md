@@ -31,8 +31,8 @@ schedule work or run a query itself.
 
 Split a 10-row batch into morsels of at most 4 rows:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -40,63 +40,67 @@ from arrow.record_batch import RecordBatch
 from arrow.schema import Field, SchemaBuilder
 from morsel.morsel import split_record_batch
 
-var values = List[Scalar[DType.int64]]()
-for i in range(10):
-    values.append(Scalar[DType.int64](i * 10))
-var sb = SchemaBuilder()
-sb.add_field(Field("x", ArrowType.INT64, False))
-var batch = RecordBatch.from_typed_columns_1(
-    sb.build(), Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(values^))
-)
 
-var morsels = split_record_batch(batch^, 4)
-assert_equal(len(morsels), 3)
-assert_equal(morsels.num_rows_at(0), 4)
-assert_equal(morsels.num_rows_at(1), 4)
-assert_equal(morsels.num_rows_at(2), 2)
-assert_equal(morsels.total_rows(), 10)
-assert_equal(morsels[2].num_columns(), 1)
+def main() raises:
+    var values = List[Scalar[DType.int64]]()
+    for i in range(10):
+        values.append(Scalar[DType.int64](i * 10))
+    var sb = SchemaBuilder()
+    sb.add_field(Field("x", ArrowType.INT64, False))
+    var batch = RecordBatch.from_typed_columns_1(
+        sb.build(), Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(values^))
+    )
+
+    var morsels = split_record_batch(batch^, 4)
+    assert_equal(len(morsels), 3)
+    assert_equal(morsels.num_rows_at(0), 4)
+    assert_equal(morsels.num_rows_at(1), 4)
+    assert_equal(morsels.num_rows_at(2), 2)
+    assert_equal(morsels.total_rows(), 10)
+    assert_equal(morsels[2].num_columns(), 1)
 ```
 
 Masks a hash join's probe side computes from its build side's keys, and the
 top-N cut-off:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.primitive_array import PrimitiveArray
 from dynamic_filter.in_list_filter import InListFilter
 from dynamic_filter.range_filter import RangeFilter
 from morsel.bloom_mask import in_list_mask_int64, range_mask_int64
 from morsel.topn_boundary import TopNBoundary
 
-var probe = List[Scalar[DType.int64]]()
-for v in [5, 20, 35, 50, 65]:
-    probe.append(Scalar[DType.int64](v))
-var keys = PrimitiveArray[DType.int64].from_list(probe^)
 
-# The build side's keys all lie in [10, 50].
-var in_range = range_mask_int64(keys, RangeFilter.new_int64(10, 50))
-assert_equal(in_range.true_count(), 3)
-assert_true(not in_range.get(0))
-assert_true(in_range.get(3))  # 50: the bounds are inclusive
+def main() raises:
+    var probe = List[Scalar[DType.int64]]()
+    for v in [5, 20, 35, 50, 65]:
+        probe.append(Scalar[DType.int64](v))
+    var keys = PrimitiveArray[DType.int64].from_list(probe^)
 
-# The build side had exactly the keys {20, 65}.
-var build_keys: List[Int64] = [20, 65]
-var listed = InListFilter.try_from_int64(build_keys)
-var in_list = in_list_mask_int64(keys, listed.take())
-assert_equal(in_list.true_count(), 2)
-assert_true(in_list.get(1))
-assert_true(in_list.get(4))
+    # The build side's keys all lie in [10, 50].
+    var in_range = range_mask_int64(keys, RangeFilter.new_int64(10, 50))
+    assert_equal(in_range.true_count(), 3)
+    assert_true(not in_range.get(0))
+    assert_true(in_range.get(3))  # 50: the bounds are inclusive
 
-# ORDER BY key ASC LIMIT n: once a worker holds n rows with keys <= 40, a row
-# group whose keys are all above 40 cannot reach the result.
-var boundary = TopNBoundary.new(descending=False)
-assert_true(not boundary.prunes_range(100, 200))  # nothing published yet
-var shared = boundary.clone()
-shared.publish(40)
-assert_equal(boundary.load(), 40)  # every clone sees it
-assert_true(boundary.prunes_range(41, 90))
-assert_true(not boundary.prunes_range(40, 90))  # a key equal to the cut-off survives
-shared.publish(70)  # looser: ignored
-assert_equal(boundary.load(), 40)
+    # The build side had exactly the keys {20, 65}.
+    var build_keys: List[Int64] = [20, 65]
+    var listed = InListFilter.try_from_int64(build_keys)
+    var in_list = in_list_mask_int64(keys, listed.take())
+    assert_equal(in_list.true_count(), 2)
+    assert_true(in_list.get(1))
+    assert_true(in_list.get(4))
+
+    # ORDER BY key ASC LIMIT n: once a worker holds n rows with keys <= 40, a row
+    # group whose keys are all above 40 cannot reach the result.
+    var boundary = TopNBoundary.new(descending=False)
+    assert_true(not boundary.prunes_range(100, 200))  # nothing published yet
+    var shared = boundary.clone()
+    shared.publish(40)
+    assert_equal(boundary.load(), 40)  # every clone sees it
+    assert_true(boundary.prunes_range(41, 90))
+    assert_true(not boundary.prunes_range(40, 90))  # a key equal to the cut-off survives
+    shared.publish(70)  # looser: ignored
+    assert_equal(boundary.load(), 40)
 ```
