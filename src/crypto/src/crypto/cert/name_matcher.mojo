@@ -20,8 +20,15 @@
 #      - `[2] IMPLICIT IA5String dNSName` — hostname-compare with
 #        wildcard rules per §6.4.3.
 #      - `[7] IMPLICIT OCTET STRING iPAddress` — IP-literal compare
-#        (4-byte IPv4 or 16-byte IPv6) per RFC 5280 §4.2.1.6.
-#   3. If no SAN extension at all, fall back to subject CN (2.5.4.3).
+#        (4-byte IPv4 or 16-byte IPv6) per RFC 5280 §4.2.1.6. The hostname
+#        is an IP literal when it is a dotted quad, or an IPv6 address in
+#        a text form of RFC 4291 §2.2 (hex groups, at most one `::`, the
+#        last 32 bits optionally a dotted quad), with no brackets and no
+#        zone. An IP literal is compared with these entries only, never
+#        with a dNSName or the CN (RFC 6125 §6.2.1); a host name is never
+#        compared with them.
+#   3. If no SAN extension at all, fall back to subject CN (2.5.4.3) for a
+#      host name.
 #      Modern best-practice has deprecated CN-as-hostname, but RFC 6125
 #      §6.4.4 still allows it. There is no stricter mode that refuses the
 #      CN fallback.
@@ -267,6 +274,110 @@ def _parse_ipv4_literal(s: String) raises -> List[UInt8]:
     return out^
 
 
+def _hex_digit(b: UInt8) -> Int:
+    """The value of the hex digit `b` (either case), or -1 when `b` is not
+    one."""
+    if b >= UInt8(0x30) and b <= UInt8(0x39):  # '0'-'9'
+        return Int(b - UInt8(0x30))
+    var lower = _ascii_lower_byte(b)
+    if lower >= UInt8(0x61) and lower <= UInt8(0x66):  # 'a'-'f'
+        return Int(lower - UInt8(0x61)) + 10
+    return -1
+
+
+def _dotted_tail(bs: Span[UInt8, _], start: Int) -> List[UInt8]:
+    """The 4 bytes of the dotted quad `bs[start:]`, or an empty list when it
+    is not one."""
+    var text = String()
+    for i in range(start, len(bs)):
+        text += chr(Int(bs[i]))
+    try:
+        return _parse_ipv4_literal(text)
+    except:
+        return List[UInt8]()
+
+
+def _parse_ipv6_literal(s: String) -> List[UInt8]:
+    """Parse an IPv6 literal (RFC 4291 §2.2) into 16 bytes in network
+    order. Returns an empty List when `s` is not one: hex groups of 1 to 4
+    digits separated by `:`, eight of them, or fewer with one `::` standing
+    for at least one zero group; the last two groups may be written as a
+    dotted quad. Brackets and a zone (`%eth0`) are not part of the form."""
+    var bs = s.as_bytes()
+    var n = len(bs)
+    var empty = List[UInt8]()
+    var groups = List[Int]()
+    var gap_at = -1  # the number of groups before `::`, when there is one
+    var i = 0
+    if n > 0 and bs[0] == UInt8(0x3A):  # ':'
+        if n < 2 or bs[1] != UInt8(0x3A):
+            return empty^  # one leading ':'
+        gap_at = 0
+        i = 2
+    while i < n:
+        var start = i
+        var value = 0
+        while i < n and i - start < 5 and _hex_digit(bs[i]) >= 0:
+            value = value * 16 + _hex_digit(bs[i])
+            i += 1
+        if i < n and bs[i] == UInt8(0x2E):  # '.': a dotted quad to the end
+            var quad = _dotted_tail(bs, start)
+            if len(quad) != 4:
+                return empty^
+            groups.append(Int(quad[0]) * 256 + Int(quad[1]))
+            groups.append(Int(quad[2]) * 256 + Int(quad[3]))
+            break
+        var digits = i - start
+        if digits == 0 or digits > 4:
+            return empty^
+        groups.append(value)
+        if i == n:
+            break
+        if bs[i] != UInt8(0x3A):
+            return empty^  # not a hex digit, ':' or '.'
+        i += 1
+        if i == n:
+            return empty^  # one trailing ':'
+        if bs[i] == UInt8(0x3A):
+            if gap_at >= 0:
+                return empty^  # a second '::'
+            gap_at = len(groups)
+            i += 1
+    if gap_at < 0 and len(groups) != 8:
+        return empty^
+    if gap_at >= 0 and len(groups) > 7:
+        return empty^
+    var out = List[UInt8]()
+    for g in range(len(groups)):
+        if g == gap_at:
+            for _ in range(2 * (8 - len(groups))):
+                out.append(UInt8(0))
+        out.append(UInt8(groups[g] // 256))
+        out.append(UInt8(groups[g] % 256))
+    if gap_at == len(groups):
+        for _ in range(2 * (8 - len(groups))):
+            out.append(UInt8(0))
+    return out^
+
+
+def _has_address(entries: List[List[UInt8]], address: List[UInt8]) -> Bool:
+    """Whether `address` is one of `entries`, byte for byte (an entry of
+    another length is another family). `_parse_san` keeps only entries of 4
+    or 16 bytes, so an empty `address` (text that is no IP literal) matches
+    none."""
+    for i in range(len(entries)):
+        if len(entries[i]) != len(address):
+            continue
+        var matches_all = True
+        for k in range(len(address)):
+            if entries[i][k] != address[k]:
+                matches_all = False
+                break
+        if matches_all:
+            return True
+    return False
+
+
 # -----------------------------------------------------------------------------
 # SAN extension parser
 # -----------------------------------------------------------------------------
@@ -346,9 +457,15 @@ def match_hostname(cert: X509Certificate, hostname: String) raises -> Bool:
     """Check whether `cert` is valid for `hostname` per RFC 6125 §6.
 
     Algorithm:
-      1. Find subjectAltName extension. If present, try DNS-name entries
-         (wildcard rules per RFC 6125 §6.4.3) then IP-address entries.
-      2. If no SAN at all, fall back to subject CN (RFC 6125 §6.4.4 —
+      1. When `hostname` is an IP literal (a dotted quad, or an IPv6
+         address in a text form of RFC 4291 §2.2), it is compared with the
+         subjectAltName's iPAddress entries only (RFC 6125 §6.2.1): never
+         with a dNSName or the subject CN, whatever they spell. Other text
+         with a ':' is no host name and matches nothing.
+      2. Otherwise find the subjectAltName extension. If present, try its
+         DNS-name entries (wildcard rules per RFC 6125 §6.4.3); an
+         iPAddress entry never matches a host name.
+      3. If no SAN at all, fall back to subject CN (RFC 6125 §6.4.4 —
          legacy compat).
 
     An empty hostname names nothing and matches no certificate (False).
@@ -357,28 +474,29 @@ def match_hostname(cert: X509Certificate, hostname: String) raises -> Bool:
     """
     if len(hostname.as_bytes()) == 0:
         return False
+    # A ':' is in an IPv6 literal and in no DNS name or dotted quad, so such
+    # a hostname is never read as IPv4 ("2001:..." is no octet).
+    var is_address = hostname.find(":") >= 0
+    var address: List[UInt8]
+    if is_address:
+        address = _parse_ipv6_literal(hostname)
+    else:
+        address = _dotted_tail(hostname.as_bytes(), 0)
+        is_address = len(address) == 4
     var san_idx = x509_find_extension(cert, _oid_subject_alt_name())
+    if is_address:
+        if san_idx < 0:
+            return False
+        var entries = _parse_san(Span(cert.extensions[san_idx].value))
+        return _has_address(entries.ip_addresses, address)
     if san_idx >= 0:
         # NOTE: Extension is Copyable + Movable but NOT ImplicitlyCopyable
         # (a POD with heap fields). Index directly into
         # cert.extensions[san_idx].value to avoid the implicit-copy reject.
         var entries = _parse_san(Span(cert.extensions[san_idx].value))
-        # Try DNS-name matches first.
         for i in range(len(entries.dns_names)):
             if _match_dns_pattern(entries.dns_names[i], hostname):
                 return True
-        # If hostname parses as an IP literal, compare with iPAddress entries.
-        var ipv4 = _parse_ipv4_literal(hostname)
-        if len(ipv4) == 4:
-            for i in range(len(entries.ip_addresses)):
-                if len(entries.ip_addresses[i]) == 4:
-                    var matches_all = True
-                    for k in range(4):
-                        if entries.ip_addresses[i][k] != ipv4[k]:
-                            matches_all = False
-                            break
-                    if matches_all:
-                        return True
         # No SAN match — per RFC 6125 §6.4.4, when SAN is present we do
         # NOT fall back to CN. Return False.
         return False
