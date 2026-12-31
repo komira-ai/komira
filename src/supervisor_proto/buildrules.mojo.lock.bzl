@@ -5,14 +5,14 @@ MOPM = {"version": "0.0.173", "origin": "builtin", "workspace_root": True}
 MOJO = "1.3.0"
 CLOSURE_SHA256 = "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6"
 MANIFEST_SHA256 = {
-    "../broker_proto/mopm.toml": "28976a3802bd84f99b221e7b569e5eaedee2cc21778f80c9bde0ff7bc0fe9620",
+    "../broker_proto/mopm.toml": "6d9e94fa42f5a816293c443fef58f10eef1b0275df8bb8263b506d581f03ad61",
     "../encoding/mopm.toml": "b49409cabdf1a429e06440137ac703ee84d9bf5e3a613faf1f2fc6a78b932478",
     "../json/mopm.toml": "9ab99334e5eddfc68e4e96ff855ad4d6ad7986294b4cbb1e0a2cb70c61476626",
     "../proto_codec/mopm.toml": "b23f5c81b6ac96e9ec9bd1169964c5dbf4315c22a358b2b6e5e0e6139fe1a5aa",
     "../protobuf/mopm.toml": "c559a670e9d669231750af7a5ef62d6ae5ab7817fc99cfffbf04310bbb5c8474",
     "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
     "mopm.lock": "8fa6d04d0cb656610354b1ad971cfad2492ef8b0f4bfced7fb4c5b90c5222f2c",
-    "mopm.toml": "c919b08fd68265beb45222d0456a511717f52fbc28bf4bd4d377df6fe29c9563",
+    "mopm.toml": "417a73ecf817c1d716b0b080be5f6b87a7fd7d0bfdd71551ff808f5557dc5bcc",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 8,
@@ -37,7 +37,7 @@ GRAPH_JSON = r'''{
       "import": "broker_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/broker_proto/generated/broker_proto",
       "deps": [],
       "natives": []
@@ -48,14 +48,14 @@ GRAPH_JSON = r'''{
       "import": "supervisor_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/supervisor_proto/generated/supervisor_proto",
       "srcs": [
         {"path": "src/supervisor_proto/komira/supervisor/v1/supervisor.proto", "sha256": "836981cef7eec2f83a7af13d1a5058310f87a30a85f229562b843038e021f6c8"}
       ],
       "deps": [],
       "natives": [],
-      "key": "a029e91e8b82c60e5c6d44e9275d0df30d19f6497f54194b13b83dc79dedcaac"
+      "key": "22b484fdf4bb50a04b78ec6a4e9aacdc8647d33b6f42768b5638c49b4a124742"
     },
     {
       "id": "komira-ai/broker_proto@0.1.0#mojo1.3.0/lib",
@@ -172,7 +172,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "import": "broker_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/broker_proto/generated/broker_proto",
       "deps": [],
       "natives": []
@@ -183,14 +183,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "import": "supervisor_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/supervisor_proto/generated/supervisor_proto",
       "srcs": [
         {"path": "src/supervisor_proto/komira/supervisor/v1/supervisor.proto", "sha256": "836981cef7eec2f83a7af13d1a5058310f87a30a85f229562b843038e021f6c8"}
       ],
       "deps": [],
       "natives": [],
-      "key": "a029e91e8b82c60e5c6d44e9275d0df30d19f6497f54194b13b83dc79dedcaac"
+      "key": "22b484fdf4bb50a04b78ec6a4e9aacdc8647d33b6f42768b5638c49b4a124742"
     },
     {
       "id": "komira-ai/broker_proto@0.1.0#mojo1.3.0/lib",
@@ -304,7 +304,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "import": "broker_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/broker_proto/generated/broker_proto",
       "deps": [],
       "natives": []
@@ -315,14 +315,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "import": "supervisor_proto",
       "version": "0.1.0",
       "kind": "generate",
-      "generator": "protoc-gen-mojo 1",
+      "generator": "protoc-gen-mojo 2",
       "out": "src/supervisor_proto/generated/supervisor_proto",
       "srcs": [
         {"path": "src/supervisor_proto/komira/supervisor/v1/supervisor.proto", "sha256": "836981cef7eec2f83a7af13d1a5058310f87a30a85f229562b843038e021f6c8"}
       ],
       "deps": [],
       "natives": [],
-      "key": "a029e91e8b82c60e5c6d44e9275d0df30d19f6497f54194b13b83dc79dedcaac"
+      "key": "22b484fdf4bb50a04b78ec6a4e9aacdc8647d33b6f42768b5638c49b4a124742"
     },
     {
       "id": "komira-ai/broker_proto@0.1.0#mojo1.3.0/lib",

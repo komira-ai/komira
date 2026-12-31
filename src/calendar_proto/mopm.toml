@@ -18,6 +18,6 @@ tests = ["tests"]
 # The library is protoc-gen-mojo's output for the `.proto` files, written by the build
 # (`:komira_calendar_proto_generated_gen`) and never committed: `out` is the whole library directory.
 [generated.calendar_proto]
-generator = "protoc-gen-mojo 1"
+generator = "protoc-gen-mojo 2"
 inputs = ["komira/calendar/v1/calendar.proto"]
 out = "generated/calendar_proto"

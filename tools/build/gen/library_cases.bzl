@@ -1,11 +1,13 @@
 """The cases of `library_form` (defs.bzl): a generated library has one form, built from its generator's output in the build. gen/BUCK runs them when the package loads.
 
-`library_form(target, has_files, built)` is what `generated_state` asks when a generating macro loads:
+`library_form(target, has_files, built)` is what `generated_target` asks when a generating macro loads:
 the refusal of the library `target`, whose directory `generated/<name>/` holds a file when `has_files`,
 or None. A committed directory is refused in every cell: the cell `komira`, the cell `tests`, and a
-repository that uses komira as a cell.
+repository that uses komira as a cell. The cases also hold BUILT (built.bzl) sorted, with no line
+twice, and every library it lists accepted.
 """
 
+load(":built.bzl", "BUILT", "built_outputs")
 load(":defs.bzl", "library_form")
 
 _BUILT = ["komira//src/built:built"]
@@ -35,3 +37,17 @@ def library_cases():
         got = library_form(target, has_files, built = _BUILT)
         if got != want:
             fail("library_form, case '{}': got {}, want {}".format(name, repr(got), repr(want)))
+
+    # Each library of BUILT is accepted, and a committed directory of it is refused.
+    for l in BUILT:
+        if library_form(l, False) != None:
+            fail("library_form: {} has a line in BUILT (tools/build/gen/built.bzl) and is refused: {}".format(l, library_form(l, False)))
+        if library_form(l, True) != _COMMITTED:
+            fail("library_form: a committed generated directory of {} must be refused".format(l))
+
+    if BUILT != sorted({l: None for l in BUILT}.keys()):
+        fail("BUILT (tools/build/gen/built.bzl) is not sorted, or lists a library twice")
+    got = built_outputs(["komira//src/a:a", "komira//src/b/c:d"])
+    want = {"src/a/generated/a": "komira//src/a:a_gen", "src/b/c/generated/d": "komira//src/b/c:d_gen"}
+    if got != want:
+        fail("built_outputs: got {}, want {}".format(got, want))

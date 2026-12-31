@@ -55,35 +55,31 @@ list: `//:pointer_lint_generated` and `//:runtime_choice_lint_generated` lint th
 output of each, and `//release:unpublished_cases` counts each as a
 library.
 
-## Libraries that still commit
+## Nothing generated is committed
 
-None does. A library that [`transition.bzl`](transition.bzl) lists would be
-built from the directory `generated/<name>/` of its package. The list is empty:
-every fixture of the generators and of the `tests` cell is built from its
-generator, and `:no_committed_generated` refuses a directory of a library the
-list would name. Never add a line; one of a library of `src/` is also refused
-when this package loads. `:transition_lint` holds the list sorted and free of
-duplicates, and `:transition` is the list as a file.
+A generated library has one form: it is built from its generator's output in
+the build. Every generating macro asks `library_form` in
+[`defs.bzl`](defs.bzl) when its package loads, and refuses a library whose
+directory `generated/<name>/` of its package holds a file, in every cell (the
+cell `komira`, the cell `tests`, and a repository that uses komira as a cell),
+saying that generated code is produced by the build and is not committed. A
+library of `src/` with no line in `built.bzl` is refused too.
+[`library_cases.bzl`](library_cases.bzl) holds those answers, and `built.bzl`
+sorted, when this package loads.
 
 A library of a package with a `mopm.toml` is built from the generator like any
 other, and [`built.bzl`](built.bzl) lists it: the `*_proto` packages and the
 test fixtures of `proto_codec` and `wkt`.
 
-`library_form` in [`defs.bzl`](defs.bzl) is the rule, and
-[`form_cases.bzl`](form_cases.bzl) its cases, run when this package loads. It
-holds for the cell `komira`, where a committed directory of a library that
-built.bzl lists is refused at load. In every other cell, the fixtures of `tests` and a
-repository that uses komira as a cell, the directory decides: a library that has
-one is built from it, and one that has none from the generator.
-
 `:no_committed_generated` ([`no_committed_generated_test.zig`](no_committed_generated_test.zig))
 reads every path of the cell `komira` and of the cell `tests` (their root
 `doc_tree`s, through [`generated_paths.bzl`](generated_paths.bzl)) and fails,
 naming each file, when a committed file is under a directory named `generated`:
-a library built from its generator, a library `transition.bzl` lists, a fixture
-of the `tests` cell, the `[generated.<id>]` `out` of a mopm package, or a package
-with no generated library at all. The one exception is a directory of
-`FORM_FIXTURES` in `transition.bzl`, a fixture that tests the committed form itself.
+a library built from its generator, a fixture of the `tests` cell, the
+`[generated.<id>]` `out` of a mopm package, or a package with no generated
+library at all. There is no exception. `:generated_paths[read]` says how many
+paths each cell's tree holds, and the test fails when either cell was not read,
+so a read of no paths is not a pass.
 
 [`mopm_generated.bzl`](mopm_generated.bzl) runs when this package loads too. It
 refuses a mopm package whose library sits in a directory named `generated`
@@ -93,100 +89,24 @@ root and lists no committed source of that library.
 A `mojo_proto_library` built from the generator does not take `test_srcs`
 together with `bundle_proto_deps` or `bundle_only`, and refuses the call.
 
-For a library that commits its sources the rule declares three targets:
+A `mojo_proto_library` with `dir_is_import_name = True` names the directory that
+must hold no file `generated/<import name>/` instead of `generated/<name>/`:
+that directory is the `[targets] lib` of a mopm package, the `out` of its
+`[generated.<id>]`, and mopm requires a library directory to be named like the
+module Mojo imports. The generator's output is `gen/<import name>/` either way,
+and the targets keep their names (`src/plan_proto`: `komira_plan_proto_generated`).
 
-| target | what it is |
-|---|---|
-| `<name>_gen` | the generator's output for the current inputs. Nothing is compiled from it. |
-| `<name>_fresh` | regenerates, compares with `generated/<name>/`, file by file and byte by byte, and fails with the command that regenerates. |
-| `<name>` | a `mojo_library` over `generated/<name>/`. `<name>_fresh` is its first gate: a hidden input of the compile, so no `.mojoc` exists and no test of the library is built while the committed files are not what the generator writes now. |
+A test of a generated library that reads the generated files (an environment
+scan) takes `:<name>_gen` as its data.
 
-A `mojo_proto_library` with `dir_is_import_name = True` names its committed
-directory `generated/<import name>/` instead of `generated/<name>/`: that
-directory is the `[targets] lib` of a mopm package, and mopm requires a library
-directory to be named like the module Mojo imports. For a library that built.bzl
-lists it is the directory that must not be committed (its `[generated.<id>]`
-`out`); the generator's output is `gen/<import name>/` either way. The targets
-keep their names (`src/plan_proto`: `komira_plan_proto_generated`), and regen
-reads the directory of a committing library from `<name>_fresh`.
+## Layout and limits
 
-`<name>_fresh` is the only reader of `<name>_gen`. A test of the library that reads
-the generated files (an environment scan) reads the committed ones; a test of a
-library built from the generator takes `:<name>_gen` as its data.
-
-### When `<name>_fresh` goes red
-
-The check fails for each of these, and its message says which:
-
-- a committed file was edited by hand (`differs`: the first line that differs,
-  both sides);
-- a file the generator writes is not committed (`missing`);
-- a committed file is no longer generated (`stale`);
-- a model, a `.proto`, an attribute of the rule, the generator or a hand-written
-  source it copies changed, and the commit was not regenerated (`differs`,
-  `missing` or `stale`, depending on what moved).
-
-The message ends with the command:
-
-```text
-./buck2 run komira//tools/build/gen:regen -- <library target>
-```
-
-### Regenerating
-
-```sh
-./buck2 run komira//tools/build/gen:regen -- <library target>...    # libraries
-./buck2 run komira//tools/build/gen:regen -- komira//src/x:          # every generated library of a package
-./buck2 run komira//tools/build/gen:regen -- all                     # every one of the cell `komira` that commits its sources
-```
-
-`regen` asks buck2 for the `<name>_fresh` targets, builds their `<name>_gen`
-targets in one build (on the farm, as the checkout is configured), and makes each
-committed directory equal to the output: a file that differs is written, a file
-the generator no longer writes is removed, an equal file is not touched. The
-files are written sorted, with mode 0644 and no timestamp of its own, so a
-second run changes nothing. Commit the directory with the change that needed it.
-A generator change lands with the regeneration of every library it touches, in
-one commit.
-
-The header of every generated file says the same (`header.rs`, and the
-`__init__.mojo` text of `aws_act.zig` and `proto_gen.zig`);
-`:command_agreement` holds the four spellings equal.
-
-The header of an uncommitted output carries the same command, since one text
-serves both; `regen` answers for such a library that there is nothing to
-regenerate.
-
-### Links
-
-`regen` and `<name>_fresh` never follow a symbolic link in the committed
-directory. `regen` refuses, naming the path and changing nothing, when the
-directory (or `generated/`, or any directory above it in the package) is a link,
-or holds one at any depth; it never writes or deletes through one. `_fresh`
-fails on a link in the committed directory, even one to a file with the right
-bytes, so a link cannot be committed green.
-
-`regen` checks every library of a run (the links, and that each `committed_dir`
-is a path inside its package: relative, no `.`, `..` or empty segment; the rule
-is also checked at analysis, in `gen_fresh`) before it writes any, so a refusal
-leaves the whole run unchanged.
-
-Hard links are out of scope: `regen` writes a file in place, so a committed
-file that is a hard link to a file elsewhere changes both. Git does not store
-hard links, so a checkout has none unless something made them.
-
-### Layout and limits
-
-- A subdirectory is carried and compared like any file, and `committed_data`
-  keeps a file's path inside the committed directory (`_parts/x.mojo` stays
-  `gen/_parts/x.mojo`).
 - A mojo_aws_client's `hand_srcs` are copied into the generated directory by the
-  generator, as before, and so are committed there; `regen` keeps the copy equal
-  to the hand-written source, and `_fresh` fails when the source is edited and
-  the directory is not regenerated.
+  generator, so a change to one regenerates the output.
 - The first line of every generated file carries `@generated` (see
   [`header.rs`](../proto-codegen/src/header.rs)); a tool that must tell a
-  generated file from a written one matches it there.
+  generated file from a written one matches it there. The last line of the
+  header says not to edit the file and what generated it.
 - The `generated` rows of a package's `coverage_census.tsv` (the files its
   coverage gate sets aside) are not compared with the gate by
   `komira//:coverage_census`: the check validates their form (sorted, `.mojo`
