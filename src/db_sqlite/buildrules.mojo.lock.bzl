@@ -33,7 +33,7 @@ MANIFEST_SHA256 = {
     "../uuid/mopm.toml": "7ed7e8550c4f17eeae8789fa67313a0eaa750a6c342138ee2a352c6266630d1b",
     "../zlib/mopm.toml": "6a2a4d4ca529acbbdd6e47cbd6582e38d4eb9ea2e0c43dba73238362bf48d55a",
     "mopm-toolchain.toml": "904973564ad1504a3a6192710a1aaf9eb8081b28bf96c1be93048e059e4d9e97",
-    "mopm.lock": "dcb304d123b786fbdafc800d299c90743ac87d36c5e219ec7d2979275f72a105",
+    "mopm.lock": "800dcdd742dcf7779c8a4b833b805e9a94e9e2d12fa5e6fe14468c05ab0a8e8a",
     "mopm.toml": "9793d85caceb7d7f3696e14daad8dce32629aa2334823c58fa930d1776a243df",
 }
 GRAPH_JSON = r'''{
@@ -52,6 +52,11 @@ GRAPH_JSON = r'''{
       {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
     ]
   },
+  "system_libs": [
+    {"name": "bzip2", "version": "1.0.8", "build": "hda65f42_10", "url": "https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda", "sha256": "1a0d382c515ebf55f8ee1f38c8b81bc95af5c2acc42ad53b66bc5df932032f96", "size": 257808},
+    {"name": "liblzma", "version": "5.8.3", "build": "hb03c661_1", "url": "https://conda.anaconda.org/conda-forge/linux-64/liblzma-5.8.3-hb03c661_1.conda", "sha256": "9787df8c22a59c9a70d3e5a10db9ad663485e75e9ccc3f09bd092cb7b95e0dab", "size": 112995},
+    {"name": "libzlib", "version": "1.3.2", "build": "h25fd6f3_3", "url": "https://conda.anaconda.org/conda-forge/linux-64/libzlib-1.3.2-h25fd6f3_3.conda", "sha256": "eb8a0db0aa570124f7d2a93d7c7f596e3390df5e047818d873baad32985fc736", "size": 63713}
+  ],
   "units": [
     {
       "id": "komira-ai/arrow@0.1.0#mojo1.1.0/lib",
@@ -288,6 +293,7 @@ GRAPH_JSON = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_boolean.pass"]
     },
@@ -314,6 +320,7 @@ GRAPH_JSON = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_open.pass"]
     },
@@ -340,6 +347,7 @@ GRAPH_JSON = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_partition.pass"]
     },
@@ -366,6 +374,7 @@ GRAPH_JSON = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_projection_args.pass"]
     },
@@ -392,6 +401,7 @@ GRAPH_JSON = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_snapshot.pass"]
     },
@@ -418,6 +428,7 @@ GRAPH_JSON = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_types.pass"]
     },
@@ -444,6 +455,7 @@ GRAPH_JSON = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_where.pass"]
     },
@@ -470,6 +482,7 @@ GRAPH_JSON = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_writer_failures.pass"]
     },
@@ -496,6 +509,7 @@ GRAPH_JSON = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_writer_modes.pass"]
     },
@@ -522,6 +536,7 @@ GRAPH_JSON = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_writer_types.pass"]
     },
@@ -880,6 +895,11 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
     ]
   },
+  "system_libs": [
+    {"name": "bzip2", "version": "1.0.8", "build": "h4777abc_10", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/bzip2-1.0.8-h4777abc_10.conda", "sha256": "24eacc8a20fd7c4616566178562bef7f9344eb4a8700cfc3180fa75a6ff9d39f", "size": 194694},
+    {"name": "liblzma", "version": "5.8.3", "build": "he30d5cf_1", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/liblzma-5.8.3-he30d5cf_1.conda", "sha256": "f760669fd1cea27f689f411c0d5488e26ce50e382c9b63e4ad348f959850124a", "size": 125578},
+    {"name": "libzlib", "version": "1.3.2", "build": "hdc9db2a_3", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libzlib-1.3.2-hdc9db2a_3.conda", "sha256": "76efa6cc9d7e6f5ee3bbca0939f64054af2bdfb3c3632531f8e633cf6c2ea41e", "size": 70108}
+  ],
   "units": [
     {
       "id": "komira-ai/arrow@0.1.0#mojo1.1.0/lib",
@@ -1116,6 +1136,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_boolean.pass"]
     },
@@ -1142,6 +1163,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_open.pass"]
     },
@@ -1168,6 +1190,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_partition.pass"]
     },
@@ -1194,6 +1217,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_projection_args.pass"]
     },
@@ -1220,6 +1244,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_snapshot.pass"]
     },
@@ -1246,6 +1271,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_types.pass"]
     },
@@ -1272,6 +1298,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_where.pass"]
     },
@@ -1298,6 +1325,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_writer_failures.pass"]
     },
@@ -1324,6 +1352,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_writer_modes.pass"]
     },
@@ -1350,6 +1379,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_writer_types.pass"]
     },
@@ -1705,6 +1735,11 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
     ]
   },
+  "system_libs": [
+    {"name": "bzip2", "version": "1.0.8", "build": "h4e30115_10", "url": "https://conda.anaconda.org/conda-forge/osx-arm64/bzip2-1.0.8-h4e30115_10.conda", "sha256": "8ec22f0ba25cbfc2e64d70cf29459eccd7ffdf6436f6a6ff15bbfef799f7d4f6", "size": 124965},
+    {"name": "liblzma", "version": "5.8.3", "build": "h8088a28_1", "url": "https://conda.anaconda.org/conda-forge/osx-arm64/liblzma-5.8.3-h8088a28_1.conda", "sha256": "23d0630046a3e8b164d8f80f2b74ed2605af2e7050ab9913018056402fae4311", "size": 91720},
+    {"name": "libzlib", "version": "1.3.2", "build": "h8088a28_3", "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libzlib-1.3.2-h8088a28_3.conda", "sha256": "a18fa5d5bac452401459f966cf0d872224e8080c4ff93c77e168d43ab42ef9d7", "size": 47822}
+  ],
   "units": [
     {
       "id": "komira-ai/arrow@0.1.0#mojo1.1.0/lib",
@@ -1941,6 +1976,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_boolean.pass"]
     },
@@ -1967,6 +2003,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_open.pass"]
     },
@@ -1993,6 +2030,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_partition.pass"]
     },
@@ -2019,6 +2057,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_projection_args.pass"]
     },
@@ -2045,6 +2084,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_snapshot.pass"]
     },
@@ -2071,6 +2111,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_types.pass"]
     },
@@ -2097,6 +2138,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_where.pass"]
     },
@@ -2123,6 +2165,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_writer_failures.pass"]
     },
@@ -2149,6 +2192,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_writer_modes.pass"]
     },
@@ -2175,6 +2219,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
+      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_writer_types.pass"]
     },
