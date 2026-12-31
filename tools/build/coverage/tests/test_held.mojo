@@ -80,7 +80,7 @@ def _refused(text: String, package: String, want: String) raises:
         _ = parse_hold(text, String("m"), package, dirs)
     except e:
         raised = True
-        assert_true(String(e).find(want) >= 0, String(e))
+        assert_true(String(e).find(want).or_else(-1) >= 0, String(e))
     assert_true(raised, text)
 
 
@@ -118,7 +118,7 @@ def test_marker_grammar() raises:
         add_hold(two, String("src/a"), String("branch\n"), String("other"), none)
     except e2:
         raised = True
-        assert_true(String(e2).find("other: a second coverage_held for src/a") >= 0, String(e2))
+        assert_true(String(e2).find("other: a second coverage_held for src/a").or_else(-1) >= 0, String(e2))
     assert_true(raised)
 
 
@@ -212,7 +212,7 @@ def test_held_not_measured_fails_unless_nothing_to_cover() raises:
     var held = _held(String("src/alpha"), String("line\n"))
     var r = analyze(beta, List[Input](), _repo(), held, _sources(), _census())
     assert_equal(r.packages[0].package, "src/alpha")
-    assert_true(_kinds(r.findings).find("Regression:line") >= 0, _kinds(r.findings))
+    assert_true(_kinds(r.findings).find("Regression:line").or_else(-1) >= 0, _kinds(r.findings))
     assert_equal(r.conclusion, "failure")
     # In a report a held package with no line at all is not exempt: the
     # report has no library whose every source it counts.
@@ -241,7 +241,7 @@ def test_held_not_measured_fails_unless_nothing_to_cover() raises:
         _ = analyze(beta, List[Input](), _repo(), _held(String("src/none"), String("line\n")), _sources(), _census())
     except e:
         raised = True
-        assert_true(String(e).find("coverage_held of src/none: the directory has no BUCK file") >= 0, String(e))
+        assert_true(String(e).find("coverage_held of src/none: the directory has no BUCK file").or_else(-1) >= 0, String(e))
     assert_true(raised)
 
 
@@ -278,7 +278,7 @@ def _held_column(text: String) raises -> String:
     var a = analyze(_report(4, 4, 2, 2), List[Input](), _repo(), _held(String("src/alpha"), text), _sources(), _census())
     var s = render_summary(a, List[String](), DiffCoverage(), False, String(""))
     var row = String("| `src/alpha` | ")
-    var at = s.find(row)
+    var at = s.find(row).or_else(-1)
     assert_true(at >= 0, s)
     var rest = String(s[byte=at:])
     var line = String(rest.split("\n")[0])

@@ -65,7 +65,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature — the surface is POD (Ints + an enum
+#   * ZERO Pointer in any signature — the surface is POD (Ints + an enum
 #     UInt8 + small value structs). No pointers anywhere.
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 #   * Every type here is a stack POD value, never a byte-slab element.

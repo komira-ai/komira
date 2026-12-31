@@ -5,7 +5,8 @@
 # early, none handed to two workers), and the pool must hold the published
 # count. Asserts counts only; no wait is timed or capped.
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.record_batch import RecordBatch
@@ -34,16 +35,16 @@ struct _Shared(KeepAlive, Movable, Deinitable):
 
     def __init__(out self):
         self.pool = ParkedMorselShare(True)
-        var raw = alloc[AtomicI64](_CLAIMS * _PER_CLAIM)
+        var raw = unsafe_alloc[AtomicI64](_CLAIMS * _PER_CLAIM)
         for i in range(_CLAIMS * _PER_CLAIM):
             (raw + i)[] = AtomicI64(Int64(0))
         self.taken = OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
     def count(self, id: Int) -> Int:
-        return Int((UnsafePointer(to=self.taken[]) + id)[].load())
+        return Int((Pointer(to=self.taken[]) + id)[].load())
 
     def note(mut self, id: Int):
-        var slot = UnsafePointer(to=self.taken[]) + id
+        var slot = Pointer(to=self.taken[]) + id
         _ = slot[].fetch_add(Int64(1))
 
 
@@ -55,8 +56,8 @@ struct _ClaimBody(MorselBody, Deinitable):
         State: KeepAlive,
         MorselT: Copyable & ImplicitlyCopyable & Movable & Deinitable,
     ](mut self, mut state: State, wid: Int, var morsel: MorselT) raises:
-        var sp = UnsafePointer(to=state).bitcast[_Shared]()
-        var claim = UnsafePointer(to=morsel).bitcast[Int]()[]
+        var sp = Pointer(to=state).unsafe_bitcast[_Shared]()
+        var claim = Pointer(to=morsel).unsafe_bitcast[Int]()[]
         _ = morsel^
         var parked = Slab[Morsel]()
         for k in range(_PER_CLAIM):

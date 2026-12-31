@@ -18,7 +18,7 @@
 #     plaintext-substitute primitives the parser/writer code consumes.
 #
 # Encapsulation discipline:
-#   - ZERO new UnsafePointer in public sigs (this module). The single
+#   - ZERO new Pointer in public sigs (this module). The single
 #     storage field is `TlsConnection`, which is itself an
 #     OwnedPointer-of-handle Movable struct — destroy-recreate safe.
 #   - All public methods accept/return Mojo-typed values: `Span[UInt8, _]`,

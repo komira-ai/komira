@@ -59,7 +59,7 @@ def _answer(name: String) raises -> List[List[String]]:
 def _pad(n: Int, width: Int) -> String:
     var s = String(n)
     while s.byte_length() < width:
-        s = "0" + s
+        s = "0" + s.copy()
     return s^
 
 

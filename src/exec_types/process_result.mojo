@@ -57,7 +57,7 @@
 #       break
 #
 # Encapsulation invariants:
-#   - ZERO UnsafePointer in trait surface or public API.
+#   - ZERO Pointer in trait surface or public API.
 #   - ZERO wildcard origins (struct holds Optional[RecordBatch] — no origin
 #     parameter).
 #   - ZERO unsafe_from_address.

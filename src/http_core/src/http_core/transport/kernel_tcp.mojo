@@ -18,7 +18,7 @@
 #   * `IoStream` / `Connector` traits at `./io_stream.mojo`.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address=Int(...)`.
 #   * ZERO new `ArcPointer`.

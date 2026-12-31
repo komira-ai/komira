@@ -64,7 +64,7 @@ def _check_written(what: StaticString, written: Int, cap: Int) raises -> Int:
 @always_inline
 def _src_ptr(
     s: Span[UInt8, _], ref scratch: Array[UInt8, 1]
-) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+) -> Pointer[UInt8, MutUntrackedOrigin]:
     """The address libzstd reads `s` from: the Span's own, or `scratch` when
     `s` is empty (an empty Span may carry a null pointer)."""
     # SAFETY: used only for the synchronous call it is built for; the Span's
@@ -88,7 +88,7 @@ def _dst_ptr[
     dori: MutOrigin
 ](
     s: Span[UInt8, dori], ref scratch: Array[UInt8, 1]
-) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+) -> Pointer[UInt8, MutUntrackedOrigin]:
     """The address libzstd writes `s` at: the Span's own, or `scratch` when
     `s` is empty (libzstd is then told it has 0 bytes, so it writes none)."""
     # SAFETY: as `_src_ptr`; libzstd writes at most the capacity passed

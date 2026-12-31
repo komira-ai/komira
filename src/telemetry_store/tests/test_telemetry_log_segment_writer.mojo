@@ -252,7 +252,7 @@ def test_01_marquee_the_base_artifact_is_time_sorted_parquet() raises:
 
     # --- the key carries the partition, COMPUTED from the data ---------------
     assert_true(
-        e.object_key.find(String("telemetry/logs/20261001/data/")) == 0,
+        e.object_key.find(String("telemetry/logs/20261001/data/")).or_else(-1) == 0,
         "1: the object key must carry the UTC day of its rows. The day prefix"
         " is the index: a reader COMPUTES it from [t0,t1] and never lists."
         " Got: " + e.object_key,
@@ -327,11 +327,11 @@ def test_02_a_flush_across_midnight_becomes_two_partitioned_objects() raises:
         " entry prunes NOTHING and must be fetched by every query",
     )
     assert_true(
-        entries[0].object_key.find(String("telemetry/logs/20261001/data/")) == 0,
+        entries[0].object_key.find(String("telemetry/logs/20261001/data/")).or_else(-1) == 0,
         "2: first object in the 08-26 partition. Got: " + entries[0].object_key,
     )
     assert_true(
-        entries[1].object_key.find(String("telemetry/logs/20261002/data/")) == 0,
+        entries[1].object_key.find(String("telemetry/logs/20261002/data/")).or_else(-1) == 0,
         "2: second object in the 08-27 partition. Got: " + entries[1].object_key,
     )
     assert_equal(entries[0].row_count, Int64(2), "2: two rows before midnight")
@@ -461,14 +461,14 @@ def test_04_the_text_index_is_a_sidecar_beside_the_base() raises:
     var hit = r.segments_overlapping(_DAY_T0, _DAY_T0 + Int64(10))
     assert_equal(len(hit), 1, "4: the range selects the segment")
     assert_true(
-        hit[0].object_key.find(String(".parquet")) > 0,
+        hit[0].object_key.find(String(".parquet")).or_else(-1) > 0,
         "4: a TIME-RANGE READ RESOLVES TO THE .parquet BASE, never to the"
         " .textidx. That is the whole inversion: the text index stays PRODUCED"
         " but stops being the artifact a time query must open. Got: "
         + hit[0].object_key,
     )
     assert_false(
-        hit[0].object_key.find(String(".textidx")) > 0,
+        hit[0].object_key.find(String(".textidx")).or_else(-1) > 0,
         "4: ...and specifically not the text-index sidecar",
     )
     _ = r^
@@ -676,12 +676,12 @@ struct OrderProbeStore(
     def _note(self, path: Path) raises:
         var raw = path.raw()
         # NEVER observe our own marker writes.
-        if raw.find(String("__probe__/")) == 0:
+        if raw.find(String("__probe__/")).or_else(-1) == 0:
             return
-        if raw.find(String(".parquet")) > 0:
+        if raw.find(String(".parquet")).or_else(-1) > 0:
             self._mark(_PROBE_DATA_SEEN)
             return
-        if raw.find(String("/manifest/")) > 0 and raw.find(String(".chunk")) > 0:
+        if raw.find(String("/manifest/")).or_else(-1) > 0 and raw.find(String(".chunk")).or_else(-1) > 0:
             # THE QUESTION, ASKED AT THE ONLY MOMENT IT IS ANSWERABLE.
             if self._exists(_PROBE_DATA_SEEN):
                 self._mark(_PROBE_OK)

@@ -30,7 +30,7 @@
 #      contention (the warm-head stale-low 412s -> re-LIST -> re-OCC -> re-commit
 #      at the true tail; never a wrong offset, never a livelock).
 #
-# Encapsulation / stale-reuse: ZERO UnsafePointer in any signature; ZERO wildcard
+# Encapsulation / stale-reuse: ZERO Pointer in any signature; ZERO wildcard
 # origins / unsafe_from_address / take_pointee. The counting store holds its
 # interior-mutable counters in a length-1 Slab[POD] (the in-tree conformer
 # pattern; reuse-safe (no heap fields): POD counters, no byte-slab element with a heap-owning inner
@@ -195,7 +195,7 @@ struct _CountingConditionalStore(
         return self._inner.get_range(path, start, length)
 
     def get(self, path: Path) raises -> List[UInt8]:
-        if path.raw().find("/manifest/") >= 0:
+        if path.raw().find("/manifest/").or_else(-1) >= 0:
             ref c = self._counts.get_mut_interior(0)
             c.chunk_get_calls += Int64(1)
         return self._inner.get(path)

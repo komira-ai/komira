@@ -1,5 +1,5 @@
-comptime CStr = UnsafePointer[UInt8, MutUntrackedOrigin]
-comptime ConstBytes = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime CStr = Pointer[UInt8, MutUntrackedOrigin]
+comptime ConstBytes = Pointer[UInt8, MutUntrackedOrigin]
 
 
 @export

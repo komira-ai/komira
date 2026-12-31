@@ -152,7 +152,7 @@ def _path(raw: String, prefix: String, origin: String, line_no: Int) raises -> S
 
 def _range(spec: String, origin: String, line_no: Int) raises -> List[Int]:
     """`a[,b]` as [a, b]; an omitted b is 1."""
-    var comma = spec.find(",")
+    var comma = spec.find(",").or_else(-1)
     var a: Int
     var b = 1
     if comma < 0:
@@ -204,7 +204,7 @@ def _header_paths(rest: String, origin: String, line_no: Int) raises -> List[Str
         a = substr(rest, 0, e)
         b = suffix(rest, e + 1)
     else:
-        var q = rest.find("\"")
+        var q = rest.find("\"").or_else(-1)
         if q >= 0:
             if q == 0 or byte_at(rest, q - 1) != 32:
                 _fail(origin, line_no, String("a malformed 'diff --git' line"))
@@ -318,11 +318,11 @@ def parse_diff(text: String, origin: String = "diff") raises -> Diff:
                 have_new = True
                 out.name(current.path)
         elif line.startswith("@@ "):
-            var close = line.find(" @@", 3)
+            var close = line.find(" @@", 3).or_else(-1)
             if close < 0:
                 _fail(origin, n, String("a malformed hunk header"))
             var spec = substr(line, 3, close)
-            var sp = spec.find(" ")
+            var sp = spec.find(" ").or_else(-1)
             if not spec.startswith("-") or sp < 0 or sp + 1 >= spec.byte_length() or byte_at(spec, sp + 1) != 43:
                 _fail(origin, n, String("a malformed hunk header"))
             var old_r = _range(substr(spec, 1, sp), origin, n)

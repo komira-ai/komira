@@ -16,7 +16,7 @@
 #     same one Connector/IoStream codes against here.)
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature on this file.
+#   * ZERO Pointer in any signature on this file.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address=Int(...)`.
 #   * `Pending` is the high-risk shape — a POD struct ≤ 16
@@ -205,7 +205,7 @@ struct StreamIo(Movable, Deinitable):
 # point 1: "Pending is a concrete Movable struct with a
 # CONCRETE origin. The handle is a slab-index / registration token — an
 # io_uring SQE identity, an epoll registration index — encoded as an
-# integer/index in a normal struct field. It is NEVER `UnsafePointer[_,
+# integer/index in a normal struct field. It is NEVER `Pointer[_,
 # MutAnyOrigin]`, NEVER `unsafe_from_address=Int`, NEVER a wildcard origin."
 #
 # point 3: "Pending is a transient return value, NEVER a
@@ -286,7 +286,7 @@ trait IoStream(Movable, Deinitable):
     body packages a token encoded for the runtime to recover).
 
     Authorship discipline:
-      * ZERO UnsafePointer in any method signature.
+      * ZERO Pointer in any method signature.
       * ZERO wildcard origins.
       * `dst: Span[UInt8, _]` — open origin propagates from the caller,
         which is what point 2 requires for completion-model
@@ -420,7 +420,7 @@ trait IoStream(Movable, Deinitable):
         the classic OpenSSL `SSL_pending` / s2n `s2n_peek` lost-wakeup
         guard.
 
-        POD return — a Bool. No UnsafePointer crosses; the only added cost
+        POD return — a Bool. No Pointer crosses; the only added cost
         on the Pending path is one `s2n_peek` FFI on the TLS conformer (a
         pure getter). The hot path (data already present → Ready) is
         untouched — drivers only call this on a read-Pending, before
@@ -522,7 +522,7 @@ trait IoStream(Movable, Deinitable):
         the default is a CLAIM, not an abstention: it says "my Pending already
         told you everything the wire did".
 
-        POD return — a typed Int. No UnsafePointer crosses; the TLS conformer's
+        POD return — a typed Int. No Pointer crosses; the TLS conformer's
         implementation is two pure s2n getters confined to `s2n_shim`. The cost
         is paid only on a driver's no-progress branch, never on the hot path.
 

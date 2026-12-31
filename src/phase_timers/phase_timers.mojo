@@ -50,7 +50,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global, external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.defines import get_defined_int
 from std.sys.info import CompilationTarget
 from std.time import perf_counter_ns
@@ -172,7 +173,7 @@ def phase_timers_on[_site: Int = 0]() -> Bool:
 
 def _init_slab() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: the whole slab, zeroed."""
-    var raw = alloc[AtomicI64](_TOTAL_WORDS)
+    var raw = unsafe_alloc[AtomicI64](_TOTAL_WORDS)
     for i in range(_TOTAL_WORDS):
         (raw + i).unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(
             Scalar[DType.int64](0)
@@ -223,7 +224,7 @@ def _find_lane(tid: Int) raises -> Int:
     # and a lane is stored to only after `lane < PT_LANES` is checked); the
     # pointer does not leave this function.
     var g = _SLAB.get_or_create_ptr()
-    var base = UnsafePointer(to=g[][])
+    var base = Pointer(to=g[][])
     var used = min(Int((base + _W_LANES_USED)[].load()), PT_LANES)
     for i in range(used):
         if Int((base + _TID_BASE + i)[].load()) == tid:
@@ -250,7 +251,7 @@ def _record_interval_as(tid: Int, phase: Int, ns: Int, stamp: Bool) raises:
     # call site, field < _FIELDS, so every word is inside the slab; the pointer
     # does not leave this function.
     var g = _SLAB.get_or_create_ptr()
-    var base = UnsafePointer(to=g[][])
+    var base = Pointer(to=g[][])
     var w = _lane_word(lane, phase, 0)
     if stamp:
         (base + w + FIELD_SUM)[].store(Int64(ns))
@@ -279,13 +280,13 @@ def _ru_sample(lane: Int) raises -> Bool:
         # words at `_scratch_word(lane)` are inside the slab and belong to the
         # calling thread's lane alone; the pointer does not leave this function.
         var g = _SLAB.get_or_create_ptr()
-        var base = UnsafePointer(to=g[][])
+        var base = Pointer(to=g[][])
         # FFI-BOUNDARY: libc getrusage; the buffer is `_RU_WORDS` words of the
         # slab (process-lifetime, owned by `_SLAB`, never freed here), written
         # by the kernel during the call and read by this thread after it.
         var rc = external_call["getrusage", Int32](
             Int32(_RUSAGE_THREAD),
-            (base + _scratch_word(lane)).bitcast[UInt8](),
+            (base + _scratch_word(lane)).unsafe_bitcast[UInt8](),
         )
         return rc == 0
     else:
@@ -297,7 +298,7 @@ def _set_armed(lane: Int, phase: Int, value: Int) raises:
     # callers pass a phase constant), so the word is inside the slab; the
     # pointer does not leave this function.
     var g = _SLAB.get_or_create_ptr()
-    var base = UnsafePointer(to=g[][])
+    var base = Pointer(to=g[][])
     (base + _lane_word(lane, phase, _RU_ARMED))[].store(Int64(value))
 
 
@@ -305,7 +306,7 @@ def _count_drop() raises:
     # SAFETY: one header word (_W_OVERFLOW) of the slab; the pointer does not
     # leave this function.
     var g = _SLAB.get_or_create_ptr()
-    _ = (UnsafePointer(to=g[][]) + _W_OVERFLOW)[].fetch_add(Int64(1))
+    _ = (Pointer(to=g[][]) + _W_OVERFLOW)[].fetch_add(Int64(1))
 
 
 def _ru_fold(phase: Int, begin: Bool) raises:
@@ -332,7 +333,7 @@ def _ru_fold(phase: Int, begin: Bool) raises:
     # w+_RU_START..+5 are inside the slab; only the owning thread writes them;
     # the pointer does not leave this function.
     var g = _SLAB.get_or_create_ptr()
-    var base = UnsafePointer(to=g[][])
+    var base = Pointer(to=g[][])
     var s = _scratch_word(lane)
     var vals = Array[Int, 6](fill=0)
     vals[0] = Int((base + s + 16)[].load())
@@ -457,7 +458,7 @@ def _mark_fork() raises:
     # SAFETY: `_SLAB` outlives the process's use; index _W_FORK is a header word
     # inside the slab; the pointer does not leave this function.
     var g = _SLAB.get_or_create_ptr()
-    var base = UnsafePointer(to=g[][])
+    var base = Pointer(to=g[][])
     (base + _W_FORK)[].store(fork)
 
 
@@ -474,7 +475,7 @@ def pt_mark_fork[_site: Int = 0]():
 def _wake() raises:
     # SAFETY: as `_mark_fork`: one header word (_W_FORK) read, pointer local.
     var g = _SLAB.get_or_create_ptr()
-    var fork = Int((UnsafePointer(to=g[][]) + _W_FORK)[].load())
+    var fork = Int((Pointer(to=g[][]) + _W_FORK)[].load())
     _record_interval(PH_WAKE, Int(perf_counter_ns()) - fork, False)
 
 
@@ -494,7 +495,7 @@ def _join_tails() raises:
     # _TOTAL_WORDS; the pointer does not leave this function.
     var now = Int(perf_counter_ns())
     var g = _SLAB.get_or_create_ptr()
-    var base = UnsafePointer(to=g[][])
+    var base = Pointer(to=g[][])
     var fork = Int((base + _W_FORK)[].load())
     var used = min(Int((base + _W_LANES_USED)[].load()), PT_LANES)
     var tails = List[Int]()
@@ -524,7 +525,7 @@ def _reset() raises:
     # words, all inside the slab; called with no query running, so no owner is
     # writing a lane; the pointer does not leave this function.
     var g = _SLAB.get_or_create_ptr()
-    var base = UnsafePointer(to=g[][])
+    var base = Pointer(to=g[][])
     var used = min(Int((base + _W_LANES_USED)[].load()), PT_LANES)
     for lane in range(used):
         for p in range(PH_COUNT):
@@ -550,7 +551,7 @@ def _forget_threads() raises:
     # min(used, PT_LANES), all inside the slab; called with no query running
     # and the earlier threads gone; the pointer does not leave this function.
     var g = _SLAB.get_or_create_ptr()
-    var base = UnsafePointer(to=g[][])
+    var base = Pointer(to=g[][])
     var used = min(Int((base + _W_LANES_USED)[].load()), PT_LANES)
     for lane in range(used):
         (base + _TID_BASE + lane)[].store(Int64(0))
@@ -607,7 +608,7 @@ def pt_lane_count() -> Int:
         # pointer does not leave this function.
         var g = _SLAB.get_or_create_ptr()
         return min(
-            Int((UnsafePointer(to=g[][]) + _W_LANES_USED)[].load()), PT_LANES
+            Int((Pointer(to=g[][]) + _W_LANES_USED)[].load()), PT_LANES
         )
     except:
         return 0
@@ -621,7 +622,7 @@ def pt_overflow_count() -> Int:
         # SAFETY: one header word (_W_OVERFLOW) of the slab is read; the
         # pointer does not leave this function.
         var g = _SLAB.get_or_create_ptr()
-        return Int((UnsafePointer(to=g[][]) + _W_OVERFLOW)[].load())
+        return Int((Pointer(to=g[][]) + _W_OVERFLOW)[].load())
     except:
         return 0
 
@@ -639,7 +640,7 @@ def pt_get(lane: Int, phase: Int, field: Int) -> Int:
         # this function. Not behind the flag: it creates the slab if absent.
         var g = _SLAB.get_or_create_ptr()
         return Int(
-            (UnsafePointer(to=g[][]) + _lane_word(lane, phase, field))[].load()
+            (Pointer(to=g[][]) + _lane_word(lane, phase, field))[].load()
         )
     except:
         return 0
@@ -655,7 +656,7 @@ def pt_lane_tid(lane: Int) -> Int:
         # so the word is inside the slab; the pointer does not leave this
         # function.
         var g = _SLAB.get_or_create_ptr()
-        return Int((UnsafePointer(to=g[][]) + _TID_BASE + lane)[].load())
+        return Int((Pointer(to=g[][]) + _TID_BASE + lane)[].load())
     except:
         return 0
 

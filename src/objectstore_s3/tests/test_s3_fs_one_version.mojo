@@ -139,7 +139,7 @@ def _serve(mut st: _State, written: List[UInt8]) raises -> List[UInt8]:
     var range_ = String("")
     for i in range(1, len(lines)):
         var line = String(lines[i])
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon < 0:
             continue
         var name = _sub(line, 0, colon).lower()
@@ -150,7 +150,7 @@ def _serve(mut st: _State, written: List[UInt8]) raises -> List[UInt8]:
             range_ = value
     if method != "GET":
         return _error(405, "Method Not Allowed", "MethodNotAllowed")
-    var q = target.find("?")
+    var q = target.find("?").or_else(-1)
     var name = _sub(target, 1, target.byte_length() if q < 0 else q)
     if not name.startswith("lake/~fake/"):
         st.if_matches += (if_match if if_match.byte_length() > 0 else String("-")) + "\n"
@@ -165,7 +165,7 @@ def _serve(mut st: _State, written: List[UInt8]) raises -> List[UInt8]:
     var answer: List[UInt8]
     if range_.byte_length() > 0:
         var spec = _sub(range_, 6, range_.byte_length())
-        var dash = spec.find("-")
+        var dash = spec.find("-").or_else(-1)
         var first: Int
         var last: Int
         if dash == 0:

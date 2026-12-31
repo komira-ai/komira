@@ -43,7 +43,7 @@ def _i64_col(var values: List[Int64]) -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     return Column.from_primitive[DType.int64](arr^)
 
 
@@ -52,7 +52,7 @@ def _i32_col(var values: List[Int32]) -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.int32].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     return Column.from_primitive[DType.int32](arr^)
 
 

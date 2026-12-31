@@ -46,16 +46,16 @@ from komira_udf_spike_abi._cabi import (
 from komira_udf_spike_abi.contract import ARROW_DEVICE_CPU, ERR_RAISED
 
 
-def arr(p: Void) -> UnsafePointer[CArrowArray, MutUntrackedOrigin]:
+def arr(p: Void) -> Pointer[CArrowArray, MutUntrackedOrigin]:
     # SAFETY: `p` is a live struct ArrowArray (a device array starts with one).
-    return p.bitcast[CArrowArray]()
+    return p.unsafe_bitcast[CArrowArray]()
 
 
 def word_at(p: Void, i: Int) -> Void:
     """The i-th pointer of the pointer array at `p`."""
     # SAFETY: `p` holds at least i + 1 pointers (an array's buffers or
     # children, read below their count).
-    return p.bitcast[Void]()[i]
+    return p.unsafe_bitcast[Void]()[i]
 
 
 def child(a: Void, i: Int) -> Void:
@@ -77,22 +77,22 @@ def is_valid(a: Void, r: Int) -> Bool:
         return True
     var at = Int(arr(a)[].offset) + r
     # SAFETY: the bitmap covers offset + length bits (the host validated it).
-    return (v.bitcast[UInt8]()[at >> 3] >> UInt8(at & 7)) & 1 == 1
+    return (v.unsafe_bitcast[UInt8]()[at >> 3] >> UInt8(at & 7)) & 1 == 1
 
 
 def i64_at(a: Void, r: Int) -> Int64:
     # SAFETY: an int64 array: buffer 1 holds offset + length values.
-    return word_at(arr(a)[].buffers, 1).bitcast[Int64]()[Int(arr(a)[].offset) + r]
+    return word_at(arr(a)[].buffers, 1).unsafe_bitcast[Int64]()[Int(arr(a)[].offset) + r]
 
 
 def f64_at(a: Void, r: Int) -> Float64:
     # SAFETY: a float64 array: buffer 1 holds offset + length values.
-    return word_at(arr(a)[].buffers, 1).bitcast[Float64]()[Int(arr(a)[].offset) + r]
+    return word_at(arr(a)[].buffers, 1).unsafe_bitcast[Float64]()[Int(arr(a)[].offset) + r]
 
 
 def i32_at(a: Void, r: Int) -> Int32:
     # SAFETY: an int32 array: buffer 1 holds offset + length values.
-    return word_at(arr(a)[].buffers, 1).bitcast[Int32]()[Int(arr(a)[].offset) + r]
+    return word_at(arr(a)[].buffers, 1).unsafe_bitcast[Int32]()[Int(arr(a)[].offset) + r]
 
 
 def release_array(a: Void):
@@ -105,8 +105,8 @@ def release_array(a: Void):
 def move_array(dst: Void, src: Void):
     """Move a device array: copy its 16 words to `dst`, NULL `src`'s release."""
     # SAFETY: both are 128-byte struct ArrowDeviceArray blocks.
-    var s = src.bitcast[Int64]()
-    var d = dst.bitcast[Int64]()
+    var s = src.unsafe_bitcast[Int64]()
+    var d = dst.unsafe_bitcast[Int64]()
     for w in range(16):
         d[w] = s[w]
     arr(src)[].release = null_void()
@@ -115,7 +115,7 @@ def move_array(dst: Void, src: Void):
 def set_cpu(d: Void):
     """Mark device array `d` as CPU memory (device -1, no sync event)."""
     # SAFETY: `d` is a struct ArrowDeviceArray.
-    var p = d.bitcast[CArrowDeviceArray]()
+    var p = d.unsafe_bitcast[CArrowDeviceArray]()
     p[].device_id = -1
     p[].device_type = ARROW_DEVICE_CPU
     p[].sync_event = null_void()
@@ -145,10 +145,10 @@ def make_col(a: Void, n: Int) -> Void:
     # pointers and the bitmap are written below, the values by the caller.
     # An allocation failure is not handled (spike code, as `zeroed`).
     var block = external_call["malloc", Void](16 + vb + 8 * n + 8)
-    var bufs = block.bitcast[Void]()
-    var validity = (block.bitcast[UInt8]() + 16).bitcast[NoneType]()
-    unsafe_memset(validity.bitcast[UInt8](), 0xFF, vb)
-    var data = (block.bitcast[Int64]() + (16 + vb + 7) // 8).bitcast[NoneType]()
+    var bufs = block.unsafe_bitcast[Void]()
+    var validity = (block.unsafe_bitcast[UInt8]() + 16).unsafe_bitcast[NoneType]()
+    unsafe_memset(validity.unsafe_bitcast[UInt8](), 0xFF, vb)
+    var data = (block.unsafe_bitcast[Int64]() + (16 + vb + 7) // 8).unsafe_bitcast[NoneType]()
     bufs[0] = validity
     bufs[1] = data
     var p = arr(a)
@@ -167,7 +167,7 @@ def make_col(a: Void, n: Int) -> Void:
 
 def set_null(a: Void, r: Int):
     """Clear row r's validity bit in a column of make_col."""
-    var v = word_at(arr(a)[].buffers, 0).bitcast[UInt8]()
+    var v = word_at(arr(a)[].buffers, 0).unsafe_bitcast[UInt8]()
     # SAFETY: r < length, inside make_col's bitmap.
     v[r >> 3] = v[r >> 3] & ~(UInt8(1) << UInt8(r & 7))
     arr(a)[].null_count += 1
@@ -187,7 +187,7 @@ def slice_col(a: Void, at: Int):
     for r in range(at + n):
         var pad = r < at
         # SAFETY: make_col's values block of at + n rows.
-        d.bitcast[Int64]()[r] = PAD_VALUE if pad else i64_at(a, r - at)
+        d.unsafe_bitcast[Int64]()[r] = PAD_VALUE if pad else i64_at(a, r - at)
         if pad or not is_valid(a, r - at):
             set_null(s, r)
     arr(s)[].null_count -= Int64(at)  # the pad rows are not the column's rows
@@ -197,7 +197,7 @@ def slice_col(a: Void, at: Int):
     # SAFETY: both are struct ArrowArray (80 bytes, 10 words); `a`'s is
     # released, `s`'s block moves to it, and the empty `s` is freed.
     for w in range(10):
-        a.bitcast[Int64]()[w] = s.bitcast[Int64]()[w]
+        a.unsafe_bitcast[Int64]()[w] = s.unsafe_bitcast[Int64]()[w]
     free_zeroed(s)
 
 
@@ -217,7 +217,7 @@ def make_struct(a: Void, n: Int, k: Int):
     var block = zeroed(8 + 8 * k + 8)
     # SAFETY: the block is the one-entry buffer list (NULL: no validity), k
     # child pointers after it, then 8 bytes for struct_validity.
-    var kids = (block.bitcast[Void]() + 1)
+    var kids = (block.unsafe_bitcast[Void]() + 1)
     for i in range(k):
         kids[i] = zeroed(size_of[CArrowArray]())
     var p = arr(a)
@@ -227,7 +227,7 @@ def make_struct(a: Void, n: Int, k: Int):
     p[].n_buffers = 1
     p[].n_children = Int64(k)
     p[].buffers = block
-    p[].children = kids.bitcast[NoneType]() if k > 0 else null_void()
+    p[].children = kids.unsafe_bitcast[NoneType]() if k > 0 else null_void()
     p[].dictionary = null_void()
     p[].release = release_word(_release_struct)
     p[].private_data = block
@@ -239,10 +239,10 @@ def struct_validity(a: Void) -> Void:
     var p = arr(a)
     # SAFETY: make_struct's block: 8 bytes of buffer list, n_children child
     # pointers, then the 8 bitmap bytes.
-    var v = (p[].private_data.bitcast[UInt8]() + 8 + 8 * Int(p[].n_children)).bitcast[NoneType]()
+    var v = (p[].private_data.unsafe_bitcast[UInt8]() + 8 + 8 * Int(p[].n_children)).unsafe_bitcast[NoneType]()
     for i in range(8):
-        v.bitcast[UInt8]()[i] = 0xFF
-    p[].buffers.bitcast[Void]()[0] = v
+        v.unsafe_bitcast[UInt8]()[i] = 0xFF
+    p[].buffers.unsafe_bitcast[Void]()[0] = v
     return v
 
 
@@ -253,19 +253,19 @@ def schema_format(s: Void) -> String:
     if is_null(s):
         return ""
     # SAFETY: `s` is a struct ArrowSchema the host lent for the call.
-    return read_cstr(s.bitcast[CArrowSchema]()[].format)
+    return read_cstr(s.unsafe_bitcast[CArrowSchema]()[].format)
 
 
 def schema_name(s: Void) -> String:
-    return read_cstr(s.bitcast[CArrowSchema]()[].name)
+    return read_cstr(s.unsafe_bitcast[CArrowSchema]()[].name)
 
 
 def schema_children(s: Void) -> Int:
-    return Int(s.bitcast[CArrowSchema]()[].n_children)
+    return Int(s.unsafe_bitcast[CArrowSchema]()[].n_children)
 
 
 def schema_child(s: Void, i: Int) -> Void:
-    return word_at(s.bitcast[CArrowSchema]()[].children, i)
+    return word_at(s.unsafe_bitcast[CArrowSchema]()[].children, i)
 
 
 # --- errors -----------------------------------------------------------------------------
@@ -276,12 +276,12 @@ def _cstr(s: String) -> Void:
     var p = zeroed(len(b) + 1)
     # SAFETY: len + 1 zeroed bytes; len written, the NUL stays.
     for i in range(len(b)):
-        p.bitcast[UInt8]()[i] = b[i]
+        p.unsafe_bitcast[UInt8]()[i] = b[i]
     return p
 
 
 def _free_error(e: Void) abi("C"):
-    var p = e.bitcast[CUdfError]()
+    var p = e.unsafe_bitcast[CUdfError]()
     if not is_null(p[].message):
         free_zeroed(p[].message)
     if not is_null(p[].user_trace):
@@ -296,15 +296,15 @@ def schema_flags(s: Void) -> Int64:
     if is_null(s):
         return -1
     # SAFETY: `s` is a struct ArrowSchema the host lent for the call.
-    return s.bitcast[CArrowSchema]()[].flags
+    return s.unsafe_bitcast[CArrowSchema]()[].flags
 
 
 def fail_keep_row(e: Void, code: Int32, msg: String) -> Int32:
     """fail, but `row` left as the host set it."""
-    if is_null(e) or e.bitcast[CUdfError]()[].struct_size < size_of[CUdfError]():
+    if is_null(e) or e.unsafe_bitcast[CUdfError]()[].struct_size < size_of[CUdfError]():
         return code
     # SAFETY: the host's komira_udf_error, of at least this library's size.
-    return fail(e, code, msg, Int(e.bitcast[CUdfError]()[].row))
+    return fail(e, code, msg, Int(e.unsafe_bitcast[CUdfError]()[].row))
 
 
 def fail(e: Void, code: Int32, msg: String, row: Int = -1) -> Int32:
@@ -312,7 +312,7 @@ def fail(e: Void, code: Int32, msg: String, row: Int = -1) -> Int32:
     return `code`. A raised error gets a trace naming this library."""
     if is_null(e):
         return code
-    var p = e.bitcast[CUdfError]()
+    var p = e.unsafe_bitcast[CUdfError]()
     if p[].struct_size < size_of[CUdfError]():
         return code
     p[].code = code

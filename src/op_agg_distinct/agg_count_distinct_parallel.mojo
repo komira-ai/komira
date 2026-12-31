@@ -36,7 +36,7 @@
 # =============================================================================
 
 from std.math import min
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from agg_api.agg_column_ptrs import (
     AGG_KIND_I32,
@@ -125,7 +125,7 @@ from op_agg_distinct.cd_parallel_state import (
 @always_inline
 def _data_ptr[
     T: DType, o: Origin
-](col: Column[HeapRegion]) -> UnsafePointer[Scalar[T], o]:
+](col: Column[HeapRegion]) -> Pointer[Scalar[T], o]:
     """`col`'s value buffer as a `Scalar[T]` pointer with the batch's concrete
     origin `o`.
 
@@ -136,7 +136,7 @@ def _data_ptr[
     # select the lane that is read.
     """
     return (
-        col._data.view_ro()._unsafe_ptr().bitcast[Scalar[T]]()
+        col._data.view_ro()._unsafe_ptr().unsafe_bitcast[Scalar[T]]()
         .unsafe_mut_cast[o.mut]().unsafe_origin_cast[o]()
     )
 
@@ -171,9 +171,9 @@ def _encode_string_key[
     read at the column's own offset. Returns True when the reverse spans index
     the column's value buffer, False when they index `rev_bytes`."""
     var data_view = col._data.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     var offs_view = col._offsets.value().view_ro()
-    var offs_ptr = offs_view._unsafe_ptr().bitcast[Scalar[OffsetType]]() + col._offset
+    var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[OffsetType]]() + col._offset
     if _should_use_parallel_strenc(num_rows, dispatcher.worker_count()):
         return _encode_string_key_parallel(
             dispatcher,
@@ -344,8 +344,8 @@ def _execute_count_distinct_agg_parallel(
         funcs.append(f)
         is_cd.append(f == AGG_COUNT_DISTINCT)
         all_cd = all_cd and f == AGG_COUNT_DISTINCT
-    var key_ptrs_i64 = List[UnsafePointer[Scalar[DType.int64], bo]]()
-    var key_ptrs_i32 = List[UnsafePointer[Scalar[DType.int32], bo]]()
+    var key_ptrs_i64 = List[Pointer[Scalar[DType.int64], bo]]()
+    var key_ptrs_i32 = List[Pointer[Scalar[DType.int32], bo]]()
     var key_is_i32 = List[Bool]()
     var key_offsets = List[Int]()
     for k in range(num_keys):

@@ -179,7 +179,7 @@ def _col(text: String, line: Int, word: String, nth: Int) raises -> Int:
     var seen = 0
     var from_ = 0
     while True:
-        var at = s.find(word, from_)
+        var at = s.find(word, from_).or_else(-1)
         if at < 0:
             raise Error("no " + word + " on line " + String(line))
         from_ = at + 1

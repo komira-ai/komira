@@ -24,7 +24,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer, unsafe_memcpy, unsafe_memset
+from std.memory import Pointer, unsafe_memcpy, unsafe_memset
 from std.sys import size_of
 from std.sys.info import CompilationTarget
 
@@ -43,11 +43,11 @@ from byte_buffer.hugepage_span import (
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
-    """A NULL typed pointer (the stdlib has no `UnsafePointer[T, o]()` null
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
+    """A NULL typed pointer (the stdlib has no `Pointer[T, o]()` null
     ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer (the non-null-pointer layout guarantee); `None` is
     # the all-zero (NULL) bit pattern. Used for the empty/zero-capacity
     # buffer sentinel (`_length == 0`), never dereferenced.
@@ -56,8 +56,8 @@ def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
     # pointer into the struct's own `_bytes`/region). Migrating it to a
     # concrete self-referential origin is a separate follow-on.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 # Compile-time alignment for OwnedAlignedBuffer's cached `_ptr`.
 # Matches the `ALIGN = 64` default of the other aligned buffers.
@@ -88,7 +88,7 @@ comptime _MADV_POPULATE_WRITE: Int32 = 23
 
 
 def _apply_memory_hint(
-    ptr: UnsafePointer[UInt8, MutUntrackedOrigin], size: Int, mode: Int
+    ptr: Pointer[UInt8, MutUntrackedOrigin], size: Int, mode: Int
 ) -> Int32:
     """Apply the LEVER-P `madvise(2)` advice selected by `mode` to the
     hugepage-aligned interior of `[ptr, ptr + size)`. Returns 0 on success or
@@ -188,7 +188,7 @@ struct OwnedAlignedBuffer(
     """
 
     var _bytes: List[UInt8]
-    var _ptr: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var _ptr: Pointer[UInt8, MutUntrackedOrigin]
     var _length: Int64
     var _capacity: Int
 
@@ -259,7 +259,7 @@ struct OwnedAlignedBuffer(
         # for the List's lifetime (we never grow it after this point).
         # The untracked origin is the PERF-CRITICAL cached pointer
         # carve-out.
-        var raw_base = bytes.unsafe_ptr().bitcast[UInt8]().unsafe_mut_cast[
+        var raw_base = bytes.unsafe_ptr().unsafe_bitcast[UInt8]().unsafe_mut_cast[
             True
         ]().unsafe_origin_cast[MutUntrackedOrigin]()
         var raw_addr = Int(raw_base)
@@ -491,24 +491,24 @@ struct OwnedAlignedBuffer(
         o: Origin[mut=_mut],
         //,
         T: DType,
-    ](ref [o] self) -> UnsafePointer[Scalar[T], o]:
+    ](ref [o] self) -> Pointer[Scalar[T], o]:
         """Read-only typed pointer with origin tied to `self`. Mirror of
         SAB.view_typed_ro / MmapAlignedBuffer.view_typed_ro.
         """
         var ptr = self._ptr.unsafe_mut_cast[_mut]().unsafe_origin_cast[
             o
         ]()
-        return ptr.bitcast[Scalar[T]]()
+        return ptr.unsafe_bitcast[Scalar[T]]()
 
     @always_inline
     def view_typed_mut[
         o: Origin[mut=True],
         //,
         T: DType,
-    ](ref [o] self) -> UnsafePointer[Scalar[T], o]:
+    ](ref [o] self) -> Pointer[Scalar[T], o]:
         """Mutable typed pointer with origin tied to `self`."""
         var ptr = self._ptr.unsafe_origin_cast[o]()
-        return ptr.bitcast[Scalar[T]]()
+        return ptr.unsafe_bitcast[Scalar[T]]()
 
     # ---- Typed element access (element-index addressed) ----
 
@@ -524,7 +524,7 @@ struct OwnedAlignedBuffer(
             index >= 0 and (index + 1) * sz <= Int(self._length),
             "OwnedAlignedBuffer.get_typed: element index out of range",
         )
-        return (self._ptr + index * sz).bitcast[T]()[]
+        return (self._ptr + index * sz).unsafe_bitcast[T]()[]
 
     @always_inline
     def set_typed[
@@ -538,7 +538,7 @@ struct OwnedAlignedBuffer(
             index >= 0 and (index + 1) * sz <= Int(self._length),
             "OwnedAlignedBuffer.set_typed: element index out of range",
         )
-        (self._ptr + index * sz).bitcast[T]()[] = val
+        (self._ptr + index * sz).unsafe_bitcast[T]()[] = val
 
     # ---- SIMD bulk access ----
 
@@ -555,8 +555,8 @@ struct OwnedAlignedBuffer(
         )
         return (
             (self._ptr + byte_offset)
-            .bitcast[Scalar[T]]()
-            .load[width=width, alignment=1]()
+            .unsafe_bitcast[Scalar[T]]()
+            .unsafe_load[width=width, alignment=1]()
         )
 
     @always_inline
@@ -570,7 +570,7 @@ struct OwnedAlignedBuffer(
             and byte_offset + lane_bytes <= Int(self._length),
             "OwnedAlignedBuffer.store_simd: byte_offset+lanes > _length",
         )
-        (self._ptr + byte_offset).bitcast[Scalar[T]]().store[alignment=1](
+        (self._ptr + byte_offset).unsafe_bitcast[Scalar[T]]().unsafe_store[alignment=1](
             val
         )
 
@@ -590,7 +590,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 2 <= Int(self._length),
             "OwnedAlignedBuffer.read_u16_le_at: offset+2 > _length",
         )
-        return (self._ptr + offset).bitcast[UInt16]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[UInt16]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_u32_le_at(self, offset: Int) -> UInt32:
@@ -598,7 +598,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 4 <= Int(self._length),
             "OwnedAlignedBuffer.read_u32_le_at: offset+4 > _length",
         )
-        return (self._ptr + offset).bitcast[UInt32]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[UInt32]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_u64_le_at(self, offset: Int) -> UInt64:
@@ -606,7 +606,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 8 <= Int(self._length),
             "OwnedAlignedBuffer.read_u64_le_at: offset+8 > _length",
         )
-        return (self._ptr + offset).bitcast[UInt64]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_i32_le_at(self, offset: Int) -> Int32:
@@ -614,7 +614,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 4 <= Int(self._length),
             "OwnedAlignedBuffer.read_i32_le_at: offset+4 > _length",
         )
-        return (self._ptr + offset).bitcast[Int32]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[Int32]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_i64_le_at(self, offset: Int) -> Int64:
@@ -622,7 +622,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 8 <= Int(self._length),
             "OwnedAlignedBuffer.read_i64_le_at: offset+8 > _length",
         )
-        return (self._ptr + offset).bitcast[Int64]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[Int64]().unsafe_load[alignment=1]()
 
     # ---- Byte-offset typed writes (LE) ----
 
@@ -640,7 +640,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 2 <= Int(self._length),
             "OwnedAlignedBuffer.write_u16_le_at: offset+2 > _length",
         )
-        (self._ptr + offset).bitcast[UInt16]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[UInt16]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_u32_le_at(mut self, offset: Int, val: UInt32):
@@ -648,7 +648,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 4 <= Int(self._length),
             "OwnedAlignedBuffer.write_u32_le_at: offset+4 > _length",
         )
-        (self._ptr + offset).bitcast[UInt32]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[UInt32]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_u64_le_at(mut self, offset: Int, val: UInt64):
@@ -656,7 +656,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 8 <= Int(self._length),
             "OwnedAlignedBuffer.write_u64_le_at: offset+8 > _length",
         )
-        (self._ptr + offset).bitcast[UInt64]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[UInt64]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_i32_le_at(mut self, offset: Int, val: Int32):
@@ -664,7 +664,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 4 <= Int(self._length),
             "OwnedAlignedBuffer.write_i32_le_at: offset+4 > _length",
         )
-        (self._ptr + offset).bitcast[Int32]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[Int32]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_i64_le_at(mut self, offset: Int, val: Int64):
@@ -672,7 +672,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 8 <= Int(self._length),
             "OwnedAlignedBuffer.write_i64_le_at: offset+8 > _length",
         )
-        (self._ptr + offset).bitcast[Int64]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[Int64]().unsafe_store[alignment=1](val)
 
     # ---- Bulk copy helpers ----
 
@@ -765,7 +765,7 @@ struct OwnedAlignedBuffer(
         if count > 0:
             unsafe_memcpy(
                 dest=self._ptr,
-                src=src.unsafe_ptr().bitcast[UInt8](),
+                src=src.unsafe_ptr().unsafe_bitcast[UInt8](),
                 count=bytes,
             )
 
@@ -838,7 +838,7 @@ struct OwnedAlignedBuffer(
         # data pointer is stable for the List's lifetime (we never
         # grow it after this point), so the cached pointer below is
         # valid as long as `self` is alive.
-        var raw_base = fresh.unsafe_ptr().bitcast[
+        var raw_base = fresh.unsafe_ptr().unsafe_bitcast[
             UInt8
         ]().unsafe_mut_cast[True]().unsafe_origin_cast[MutUntrackedOrigin]()
         var raw_addr = Int(raw_base)
@@ -858,7 +858,7 @@ struct OwnedAlignedBuffer(
 
         # ★★ THIS LINE IS LOAD-BEARING. IT IS NOT DEAD CODE. DO NOT DELETE IT.
         #
-        # `_ptr` is `UnsafePointer[UInt8, MutExternalOrigin]` — a WILDCARD
+        # `_ptr` is `Pointer[UInt8, MutExternalOrigin]` — a WILDCARD
         # origin — so the compiler CANNOT SEE that the `memcpy` above reads
         # THROUGH `self._bytes`. Nothing else in this function touches
         # `self._bytes` between entry and the move below, so the old List is
@@ -941,7 +941,7 @@ struct OwnedAlignedBuffer(
         return out^
 
     @always_inline
-    def _cached_ptr(self) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+    def _cached_ptr(self) -> Pointer[UInt8, MutUntrackedOrigin]:
         """File-private: read the cached aligned pointer. Used by
         `SharedAlignedBuffer.from_owned` to preserve the pre-computed
         alignment when promoting an OwnedAlignedBuffer into a Shared.

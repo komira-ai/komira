@@ -97,24 +97,24 @@ def test_t3_connect_json_bidi() raises:
     var qs = String("{\"q\":1}")
     var q1 = List[UInt8]()
     for i in range(qs.byte_length()):
-        q1.append(UInt8(ord(qs[byte=i])))
+        q1.append(qs.as_bytes()[i])
     connect_json_append_message(client_body, Span(q1))
     var qs2 = String("{\"q\":2}")
     var q2 = List[UInt8]()
     for i in range(qs2.byte_length()):
-        q2.append(UInt8(ord(qs2[byte=i])))
+        q2.append(qs2.as_bytes()[i])
     connect_json_append_message(client_body, Span(q2))
 
     var server_body = List[UInt8]()
     var as_s = String("{\"a\":1}")
     var a1 = List[UInt8]()
     for i in range(as_s.byte_length()):
-        a1.append(UInt8(ord(as_s[byte=i])))
+        a1.append(as_s.as_bytes()[i])
     connect_json_append_message(server_body, Span(a1))
     var as2 = String("{\"a\":2}")
     var a2 = List[UInt8]()
     for i in range(as2.byte_length()):
-        a2.append(UInt8(ord(as2[byte=i])))
+        a2.append(as2.as_bytes()[i])
     connect_json_append_message(server_body, Span(a2))
     var es = build_connect_end_stream_json(GRPC_STATUS_OK, String(""))
     connect_json_append_end_stream(server_body, Span(es))

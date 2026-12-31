@@ -220,7 +220,7 @@ def test_run_query_posts_the_structured_query() raises:
     )
     assert_true(wire.startswith(head), wire)
     assert_true(String("authorization: Bearer test-access-token\r\n") in wire)
-    var at = wire.find("\r\n\r\n")
+    var at = wire.find("\r\n\r\n").or_else(-1)
     var body = String(unsafe_from_utf8=wire.as_bytes()[at + 4 :])
     assert_true(
         body.startswith(

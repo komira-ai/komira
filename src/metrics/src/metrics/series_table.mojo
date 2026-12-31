@@ -122,7 +122,7 @@
 #                       without zeroing
 #
 # Encapsulation: `Array` of POD + a `Slab[SeriesTable]`. No
-# `UnsafePointer` in any signature, no wildcard origin, no heap-owning field on
+# `Pointer` in any signature, no wildcard origin, no heap-owning field on
 # `SeriesTable` itself (which is why `Slab.create_prefilled`'s zero-fill IS a
 # valid empty table).
 # =============================================================================

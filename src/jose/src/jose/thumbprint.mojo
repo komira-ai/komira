@@ -79,7 +79,7 @@ def ec_key_id(xy: Span[UInt8, _]) raises -> String:
             " (x || y)"
         )
     var digest = sha256(xy)
-    return base64_url_encode_nopad(Span[UInt8, origin_of(digest)](digest))
+    return base64_url_encode_nopad(Span(digest))
 
 
 def _member(name: String, value: String) -> String:
@@ -133,4 +133,4 @@ def jwk_thumbprint(key: Jwk) raises -> String:
     """The RFC 7638 SHA-256 thumbprint of `key`, base64url without padding.
     Raises as `thumbprint_input` does."""
     var digest = sha256(thumbprint_input(key).as_bytes())
-    return base64_url_encode_nopad(Span[UInt8, origin_of(digest)](digest))
+    return base64_url_encode_nopad(Span(digest))

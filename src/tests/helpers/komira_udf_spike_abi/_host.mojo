@@ -131,7 +131,7 @@ struct _Arena(Movable):
         """
         var b = s.as_bytes()
         var p = self.bytes(len(b) + 1)
-        var d = p.bitcast[UInt8]()
+        var d = p.unsafe_bitcast[UInt8]()
         for k in range(len(b)):
             d[k] = b[k]
         return p
@@ -145,9 +145,9 @@ struct _Arena(Movable):
 # --- host struct and callbacks --------------------------------------------------
 
 
-def _hd(p: Void) -> UnsafePointer[_HostData, MutUntrackedOrigin]:
+def _hd(p: Void) -> Pointer[_HostData, MutUntrackedOrigin]:
     # SAFETY: `p` is the _HostData block make_host allocated, alive with the arena.
-    return p.bitcast[_HostData]()
+    return p.unsafe_bitcast[_HostData]()
 
 
 def _host_mem_reserve(host_data: Void, bytes: Int64) abi("C") -> Int32:
@@ -155,13 +155,13 @@ def _host_mem_reserve(host_data: Void, bytes: Int64) abi("C") -> Int32:
     # on several threads at once reserves from all of them, so the count is
     # an atomic add (native/cancel_flag.c).
     # SAFETY: the field is a word of the _HostData block, alive with the arena.
-    external_call["komira_udf_spike_add", NoneType](UnsafePointer(to=_hd(host_data)[].reserved_bytes), bytes)
+    external_call["komira_udf_spike_add", NoneType](Pointer(to=_hd(host_data)[].reserved_bytes), bytes)
     return OK
 
 
 def _host_mem_release(host_data: Void, bytes: Int64) abi("C"):
     # SAFETY: as _host_mem_reserve.
-    external_call["komira_udf_spike_add", NoneType](UnsafePointer(to=_hd(host_data)[].reserved_bytes), -bytes)
+    external_call["komira_udf_spike_add", NoneType](Pointer(to=_hd(host_data)[].reserved_bytes), -bytes)
 
 
 def arm_cancel_on_clock(hd: Word, flag: Word):
@@ -259,7 +259,7 @@ def make_host(mut arena: _Arena, abi_major: UInt32, hd_w: Word) -> Word:
     # written in place.
     """
     var hd = hd_w.p
-    var h = arena.bytes(size_of[CUdfHost]()).bitcast[CUdfHost]()
+    var h = arena.bytes(size_of[CUdfHost]()).unsafe_bitcast[CUdfHost]()
     h[].struct_size = size_of[CUdfHost]()
     h[].abi_major = abi_major
     h[].abi_minor = ABI_MINOR
@@ -270,7 +270,7 @@ def make_host(mut arena: _Arena, abi_major: UInt32, hd_w: Word) -> Word:
     h[].log = _host_log
     # No runtime options: n_options is 0 and options stays the arena's NULL.
     h[].n_options = 0
-    return Word(h.bitcast[NoneType]())
+    return Word(h.unsafe_bitcast[NoneType]())
 
 
 def clock_of(hd: Word) -> Word:
@@ -280,7 +280,7 @@ def clock_of(hd: Word) -> Word:
 
 def host_data_of(host: Word) -> Word:
     # SAFETY: `host` is a block make_host filled.
-    return Word(host.p.bitcast[CUdfHost]()[].host_data)
+    return Word(host.p.unsafe_bitcast[CUdfHost]()[].host_data)
 
 
 @fieldwise_init
@@ -315,8 +315,8 @@ def counts(hd: Word) -> Counts:
 
 
 def _release_array(arr: Void) abi("C"):
-    var a = arr.bitcast[CArrowArray]()
-    var rec = a[].private_data.bitcast[_ArrRec]()
+    var a = arr.unsafe_bitcast[CArrowArray]()
+    var rec = a[].private_data.unsafe_bitcast[_ArrRec]()
     var d = _hd(rec[].hd)
     if rec[].releases != 0:
         d[].double_released += 1
@@ -326,27 +326,27 @@ def _release_array(arr: Void) abi("C"):
         d[].children_released += 1
     rec[].releases += 1
     for i in range(rec[].n_children):
-        var c = (rec[].children.bitcast[Void]() + i)[]
-        var cr = c.bitcast[CArrowArray]()[].release
+        var c = (rec[].children.unsafe_bitcast[Void]() + i)[]
+        var cr = c.unsafe_bitcast[CArrowArray]()[].release
         if not is_null(cr):
             as_release(cr)(c)
     a[].release = null_void()
 
 
 def _release_schema(s: Void) abi("C"):
-    var p = s.bitcast[CArrowSchema]()
+    var p = s.unsafe_bitcast[CArrowSchema]()
     _hd(p[].private_data)[].schemas_released += 1
     p[].release = null_void()
 
 
 def _new_rec(mut arena: _Arena, hd: Void, is_root: Bool, n_children: Int, children: Void) -> Void:
-    var rec = arena.bytes(size_of[_ArrRec]()).bitcast[_ArrRec]()
+    var rec = arena.bytes(size_of[_ArrRec]()).unsafe_bitcast[_ArrRec]()
     rec[].hd = hd
     rec[].is_root = 1 if is_root else 0
     rec[].releases = 0
     rec[].n_children = n_children
     rec[].children = children
-    return rec.bitcast[NoneType]()
+    return rec.unsafe_bitcast[NoneType]()
 
 
 def _fill_column(mut arena: _Arena, dst: Void, col: Column, hd: Void, is_root: Bool):
@@ -357,7 +357,7 @@ def _fill_column(mut arena: _Arena, dst: Void, col: Column, hd: Void, is_root: B
     var validity = null_void()
     if nulls > 0 or off > 0:
         validity = arena.bytes((off + n + 7) // 8)
-        var vb = validity.bitcast[UInt8]()
+        var vb = validity.unsafe_bitcast[UInt8]()
         for i in range(off + n):
             if i < off or col.valid[i - off]:
                 vb[i >> 3] = vb[i >> 3] | UInt8(1 << (i & 7))
@@ -365,19 +365,19 @@ def _fill_column(mut arena: _Arena, dst: Void, col: Column, hd: Void, is_root: B
     for i in range(off + n):
         var v = _PAD_VALUE if i < off else col.bits[i - off]
         if w == 4:
-            (data.bitcast[Int32]() + i)[] = Int32(v)
+            (data.unsafe_bitcast[Int32]() + i)[] = Int32(v)
         else:
-            (data.bitcast[Int64]() + i)[] = v
-    var bufs = arena.bytes(16).bitcast[Void]()
+            (data.unsafe_bitcast[Int64]() + i)[] = v
+    var bufs = arena.bytes(16).unsafe_bitcast[Void]()
     bufs[0] = validity
     bufs[1] = data
-    var a = dst.bitcast[CArrowArray]()
+    var a = dst.unsafe_bitcast[CArrowArray]()
     a[].length = Int64(n)
     a[].null_count = Int64(nulls)
     a[].offset = Int64(off)
     a[].n_buffers = 2
     a[].n_children = 0
-    a[].buffers = bufs.bitcast[NoneType]()
+    a[].buffers = bufs.unsafe_bitcast[NoneType]()
     a[].children = null_void()
     a[].dictionary = null_void()
     a[].release = release_word(_release_array)
@@ -392,29 +392,29 @@ def _fill_struct(mut arena: _Arena, dst: Void, batch: Batch, hd: Void):
     """A struct array of `batch.length` rows, no validity, offset 0, one child
     per column (design section 3.4 rule 5)."""
     var k = len(batch.columns)
-    var children = arena.bytes(8 * k if k > 0 else 8).bitcast[Void]()
+    var children = arena.bytes(8 * k if k > 0 else 8).unsafe_bitcast[Void]()
     for i in range(k):
         var c = arena.bytes(size_of[CArrowArray]())
         _fill_column(arena, c, batch.columns[i], hd, False)
         children[i] = c
-    var bufs = arena.bytes(8).bitcast[Void]()
+    var bufs = arena.bytes(8).unsafe_bitcast[Void]()
     bufs[0] = null_void()
-    var a = dst.bitcast[CArrowArray]()
+    var a = dst.unsafe_bitcast[CArrowArray]()
     a[].length = Int64(batch.length)
     a[].null_count = 0
     a[].offset = 0
     a[].n_buffers = 1
     a[].n_children = Int64(k)
-    a[].buffers = bufs.bitcast[NoneType]()
-    a[].children = children.bitcast[NoneType]()
+    a[].buffers = bufs.unsafe_bitcast[NoneType]()
+    a[].children = children.unsafe_bitcast[NoneType]()
     a[].dictionary = null_void()
     a[].release = release_word(_release_array)
-    a[].private_data = _new_rec(arena, hd, True, k, children.bitcast[NoneType]())
+    a[].private_data = _new_rec(arena, hd, True, k, children.unsafe_bitcast[NoneType]())
     _hd(hd)[].exported += 1
 
 
 def _set_cpu(dst: Void):
-    var d = dst.bitcast[CArrowDeviceArray]()
+    var d = dst.unsafe_bitcast[CArrowDeviceArray]()
     d[].device_id = -1
     d[].device_type = ARROW_DEVICE_CPU
     d[].sync_event = null_void()
@@ -454,7 +454,7 @@ def device_struct(
                 col.valid.append(batch.columns[c].valid[r])
             b.columns.append(col^)
         _fill_struct(arena, d, b, hd.p)
-        var a = d.bitcast[CArrowArray]()
+        var a = d.unsafe_bitcast[CArrowArray]()
         a[].offset = 1
         a[].length = Int64(batch.length)
     else:
@@ -482,24 +482,24 @@ def schema_of(mut arena: _Arena, fields: List[ColumnType], names: List[String], 
     if not as_struct:
         return Word(_schema_leaf(arena, fields[0], field_name(names, 0), hd.p))
     var k = len(fields)
-    var children = arena.bytes(8 * k if k > 0 else 8).bitcast[Void]()
+    var children = arena.bytes(8 * k if k > 0 else 8).unsafe_bitcast[Void]()
     for i in range(k):
         children[i] = _schema_leaf(arena, fields[i], field_name(names, i), hd.p)
-    var s = arena.bytes(size_of[CArrowSchema]()).bitcast[CArrowSchema]()
+    var s = arena.bytes(size_of[CArrowSchema]()).unsafe_bitcast[CArrowSchema]()
     s[].format = arena.cstr("+s")
     s[].name = arena.cstr("")
     s[].metadata = null_void()
     s[].flags = 0
     s[].n_children = Int64(k)
-    s[].children = children.bitcast[NoneType]()
+    s[].children = children.unsafe_bitcast[NoneType]()
     s[].dictionary = null_void()
     s[].release = release_word(_release_schema)
     s[].private_data = hd.p
-    return Word(s.bitcast[NoneType]())
+    return Word(s.unsafe_bitcast[NoneType]())
 
 
 def _schema_leaf(mut arena: _Arena, f: ColumnType, name: String, hd: Void) -> Void:
-    var s = arena.bytes(size_of[CArrowSchema]()).bitcast[CArrowSchema]()
+    var s = arena.bytes(size_of[CArrowSchema]()).unsafe_bitcast[CArrowSchema]()
     s[].format = arena.cstr(type_format(f.type_id))
     s[].name = arena.cstr(name)
     s[].metadata = null_void()
@@ -509,16 +509,16 @@ def _schema_leaf(mut arena: _Arena, f: ColumnType, name: String, hd: Void) -> Vo
     s[].dictionary = null_void()
     s[].release = release_word(_release_schema)
     s[].private_data = hd
-    return s.bitcast[NoneType]()
+    return s.unsafe_bitcast[NoneType]()
 
 
 # --- the frame input stream -----------------------------------------------------
 
 
-def _stream_rec(s: Void) -> UnsafePointer[_StreamRec, MutUntrackedOrigin]:
+def _stream_rec(s: Void) -> Pointer[_StreamRec, MutUntrackedOrigin]:
     # SAFETY: `s` is a stream device_stream filled; its private_data is the
     # arena's _StreamRec.
-    return s.bitcast[CArrowDeviceArrayStream]()[].private_data.bitcast[_StreamRec]()
+    return s.unsafe_bitcast[CArrowDeviceArrayStream]()[].private_data.unsafe_bitcast[_StreamRec]()
 
 
 def _stream_get_schema(s: Void, out_p: Void) abi("C") -> Int32:
@@ -529,17 +529,17 @@ def _stream_get_schema(s: Void, out_p: Void) abi("C") -> Int32:
 def _stream_get_next(s: Void, out_p: Void) abi("C") -> Int32:
     var r = _stream_rec(s)
     r[].pulls += 1
-    var d = out_p.bitcast[CArrowDeviceArray]()
+    var d = out_p.unsafe_bitcast[CArrowDeviceArray]()
     _set_cpu(out_p)
     if r[].next >= r[].n:
         d[].array.release = null_void()
         return 0
     # Move the prepared root into `out`: copy its ten words, NULL the source.
-    var src = r[].batches.bitcast[Int64]() + r[].next * 10
-    var dst = out_p.bitcast[Int64]()
+    var src = r[].batches.unsafe_bitcast[Int64]() + r[].next * 10
+    var dst = out_p.unsafe_bitcast[Int64]()
     for w in range(10):
         dst[w] = src[w]
-    src.bitcast[CArrowArray]()[].release = null_void()
+    src.unsafe_bitcast[CArrowArray]()[].release = null_void()
     r[].next += 1
     return 0
 
@@ -549,13 +549,13 @@ def _stream_last_error(s: Void) abi("C") -> Void:
 
 
 def _release_stream(s: Void) abi("C"):
-    var st = s.bitcast[CArrowDeviceArrayStream]()
+    var st = s.unsafe_bitcast[CArrowDeviceArrayStream]()
     var r = _stream_rec(s)
     _hd(r[].hd)[].streams_released += 1
     # Batches the runtime never pulled are still the host's: release them.
     while r[].next < r[].n:
-        var a = (r[].batches.bitcast[Int64]() + r[].next * 10).bitcast[NoneType]()
-        as_release(a.bitcast[CArrowArray]()[].release)(a)
+        var a = (r[].batches.unsafe_bitcast[Int64]() + r[].next * 10).unsafe_bitcast[NoneType]()
+        as_release(a.unsafe_bitcast[CArrowArray]()[].release)(a)
         r[].next += 1
     st[].release = null_void()
 
@@ -567,45 +567,45 @@ def device_stream(mut arena: _Arena, batches: List[Batch], hd_w: Word) -> Word:
     var n = len(batches)
     var roots = arena.bytes(size_of[CArrowArray]() * (n if n > 0 else 1))
     for i in range(n):
-        _fill_struct(arena, (roots.bitcast[Int64]() + i * 10).bitcast[NoneType](), batches[i], hd)
-    var rec = arena.bytes(size_of[_StreamRec]()).bitcast[_StreamRec]()
+        _fill_struct(arena, (roots.unsafe_bitcast[Int64]() + i * 10).unsafe_bitcast[NoneType](), batches[i], hd)
+    var rec = arena.bytes(size_of[_StreamRec]()).unsafe_bitcast[_StreamRec]()
     rec[].hd = hd
     rec[].n = n
     rec[].next = 0
     rec[].pulls = 0
     rec[].batches = roots
-    var s = arena.bytes(size_of[CArrowDeviceArrayStream]()).bitcast[CArrowDeviceArrayStream]()
+    var s = arena.bytes(size_of[CArrowDeviceArrayStream]()).unsafe_bitcast[CArrowDeviceArrayStream]()
     s[].device_type = ARROW_DEVICE_CPU
     s[].get_schema = get_schema_word(_stream_get_schema)
     s[].get_next = get_next_word(_stream_get_next)
     s[].get_last_error = last_error_word(_stream_last_error)
     s[].release = release_word(_release_stream)
-    s[].private_data = rec.bitcast[NoneType]()
+    s[].private_data = rec.unsafe_bitcast[NoneType]()
     _hd(hd)[].streams_exported += 1
-    return Word(s.bitcast[NoneType]())
+    return Word(s.unsafe_bitcast[NoneType]())
 
 
 def stream_record(s: Word) -> Word:
     """The record of stream `s`, read before the stream is moved away."""
-    return Word(s.p.bitcast[CArrowDeviceArrayStream]()[].private_data)
+    return Word(s.p.unsafe_bitcast[CArrowDeviceArrayStream]()[].private_data)
 
 
 def stream_moved(s: Word) -> Bool:
     """Whether the runtime moved stream `s` out (its release slot is NULL)."""
-    return is_null(s.p.bitcast[CArrowDeviceArrayStream]()[].release)
+    return is_null(s.p.unsafe_bitcast[CArrowDeviceArrayStream]()[].release)
 
 
 def release_stream(s: Word):
     """Release stream `s` through its own callback, if it is still set (a
     stream frame_open did not move is still the host's)."""
-    var st = s.p.bitcast[CArrowDeviceArrayStream]()
+    var st = s.p.unsafe_bitcast[CArrowDeviceArrayStream]()
     if not is_null(st[].release):
         as_release(st[].release)(s.p)
 
 
 def pulls_of(rec: Word) -> Int:
     """get_next calls so far on the stream of `rec` (from stream_record)."""
-    return rec.p.bitcast[_StreamRec]()[].pulls
+    return rec.p.unsafe_bitcast[_StreamRec]()[].pulls
 
 
 def move_array(src: Word, dst: Word):
@@ -614,17 +614,17 @@ def move_array(src: Word, dst: Word):
     get_next hands a batch out."""
     # SAFETY: both are ArrowDeviceArray blocks: `src` one of the host's,
     # `dst` the slot a get_next caller passed.
-    var s = src.p.bitcast[Int64]()
-    var d = dst.p.bitcast[Int64]()
+    var s = src.p.unsafe_bitcast[Int64]()
+    var d = dst.p.unsafe_bitcast[Int64]()
     for w in range(10):
         d[w] = s[w]
-    src.p.bitcast[CArrowArray]()[].release = null_void()
+    src.p.unsafe_bitcast[CArrowArray]()[].release = null_void()
 
 
 def array_released(d: Word) -> Bool:
     """Whether the array of host device struct `d` has been moved out or
     released (its release slot is NULL)."""
-    return is_null(d.p.bitcast[CArrowDeviceArray]()[].array.release)
+    return is_null(d.p.unsafe_bitcast[CArrowDeviceArray]()[].array.release)
 
 
 # --- import ---------------------------------------------------------------------
@@ -640,7 +640,7 @@ def _fault(what: String) -> Error:
 
 
 def check_device(d: Void) raises:
-    var p = d.bitcast[CArrowDeviceArray]()
+    var p = d.unsafe_bitcast[CArrowDeviceArray]()
     if p[].device_type != ARROW_DEVICE_CPU or p[].device_id != -1 or not is_null(p[].sync_event):
         raise _fault(
             "device " + String(p[].device_type) + "/" + String(p[].device_id) + " is not the CPU"
@@ -648,7 +648,7 @@ def check_device(d: Void) raises:
 
 
 def _import_leaf(arr: Void, want: ColumnType, what: String) raises -> Column:
-    var a = arr.bitcast[CArrowArray]()
+    var a = arr.unsafe_bitcast[CArrowArray]()
     if is_null(a[].release):
         raise _fault(what + " is released")
     if a[].n_buffers != 2 or a[].n_children != 0 or not is_null(a[].dictionary):
@@ -663,7 +663,7 @@ def _import_leaf(arr: Void, want: ColumnType, what: String) raises -> Column:
         raise _fault(what + ": length " + String(n) + ", offset " + String(off) + ", null_count " + String(nc))
     if is_null(a[].buffers):
         raise _fault(what + ": buffers is NULL")
-    var bufs = a[].buffers.bitcast[Void]()
+    var bufs = a[].buffers.unsafe_bitcast[Void]()
     var validity = bufs[0]
     var data = bufs[1]
     if n > 0 and is_null(data):
@@ -672,12 +672,12 @@ def _import_leaf(arr: Void, want: ColumnType, what: String) raises -> Column:
     var w = type_width(want.type_id)
     for i in range(n):
         var at = off + i
-        if not is_null(validity) and (validity.bitcast[UInt8]()[at >> 3] >> UInt8(at & 7)) & 1 == 0:
+        if not is_null(validity) and (validity.unsafe_bitcast[UInt8]()[at >> 3] >> UInt8(at & 7)) & 1 == 0:
             col.append_null()
         elif w == 4:
-            col.append_int(Int64((data.bitcast[Int32]() + at)[]))
+            col.append_int(Int64((data.unsafe_bitcast[Int32]() + at)[]))
         else:
-            col.bits.append((data.bitcast[Int64]() + at)[])
+            col.bits.append((data.unsafe_bitcast[Int64]() + at)[])
             col.valid.append(True)
     # Also refuses a null_count above the length, and one above 0 with no
     # validity buffer: the bitmap counts at most `n` nulls, and none without one.
@@ -700,7 +700,7 @@ def import_struct(d: Word, want: List[ColumnType]) raises -> Batch:
     offset + i, each child longer by at least that much); a table has no null
     rows."""
     check_device(d.p)
-    var a = d.p.bitcast[CArrowArray]()
+    var a = d.p.unsafe_bitcast[CArrowArray]()
     if a[].n_buffers != 1 or Int(a[].n_children) != len(want):
         raise _fault(
             "struct layout: n_buffers " + String(a[].n_buffers) + ", n_children "
@@ -718,12 +718,12 @@ def import_struct(d: Word, want: List[ColumnType]) raises -> Batch:
         raise _fault("struct: null_count " + String(a[].null_count))
     if is_null(a[].buffers):
         raise _fault("struct: buffers is NULL")
-    var validity = a[].buffers.bitcast[Void]()[0]
+    var validity = a[].buffers.unsafe_bitcast[Void]()[0]
     var nulls = 0
     if not is_null(validity):
         for i in range(n):
             var at = off + i
-            if (validity.bitcast[UInt8]()[at >> 3] >> UInt8(at & 7)) & 1 == 0:
+            if (validity.unsafe_bitcast[UInt8]()[at >> 3] >> UInt8(at & 7)) & 1 == 0:
                 nulls += 1
     if a[].null_count >= 0 and Int(a[].null_count) != nulls:
         raise _fault("struct: null_count " + String(a[].null_count) + ", validity says " + String(nulls))
@@ -731,7 +731,7 @@ def import_struct(d: Word, want: List[ColumnType]) raises -> Batch:
         raise _fault("struct result has " + String(nulls) + " null rows")
     var out = Batch(n)
     for i in range(len(want)):
-        var c = (a[].children.bitcast[Void]() + i)[]
+        var c = (a[].children.unsafe_bitcast[Void]() + i)[]
         if is_null(c):
             raise _fault("struct child " + String(i) + " is NULL")
         var col = _import_leaf(c, want[i], "child " + String(i))
@@ -751,7 +751,7 @@ def import_struct(d: Word, want: List[ColumnType]) raises -> Batch:
 def release_out(d: Word) -> Bool:
     """Release the runtime array in `d` once through its own callback. False
     when the callback left its slot set (a broken release)."""
-    var a = d.p.bitcast[CArrowArray]()
+    var a = d.p.unsafe_bitcast[CArrowArray]()
     if is_null(a[].release):
         return True
     as_release(a[].release)(d.p)
@@ -772,7 +772,7 @@ struct ErrorText(Copyable, Movable):
 
 def new_error(mut arena: _Arena) -> Word:
     """A komira_udf_error for one call: code OK, row and group -1."""
-    var e = arena.bytes(size_of[CUdfError]()).bitcast[CUdfError]()
+    var e = arena.bytes(size_of[CUdfError]()).unsafe_bitcast[CUdfError]()
     e[].struct_size = size_of[CUdfError]()
     e[].code = OK
     e[].message = null_void()
@@ -781,12 +781,12 @@ def new_error(mut arena: _Arena) -> Word:
     e[].group = -1
     e[].release = null_void()
     e[].private_data = null_void()
-    return Word(e.bitcast[NoneType]())
+    return Word(e.unsafe_bitcast[NoneType]())
 
 
 def take_error(e: Word) -> ErrorText:
     """Copy the error's fields and strings, then call its release once."""
-    var p = e.p.bitcast[CUdfError]()
+    var p = e.p.unsafe_bitcast[CUdfError]()
     var out = ErrorText(p[].code, read_cstr(p[].message), read_cstr(p[].user_trace), p[].row, p[].group)
     if not is_null(p[].release):
         as_release(p[].release)(e.p)

@@ -103,6 +103,6 @@ try:
 except e:
     refused = String(e)
 assert_true(refused.startswith("EnvSecretStore: secret env name"), refused)
-assert_equal(refused.find(pasted), -1)
+assert_equal(refused.find(pasted).or_else(-1), -1)
 assert_equal(probe.lookup_count(), 2)  # no lookup for a refused handle
 ```

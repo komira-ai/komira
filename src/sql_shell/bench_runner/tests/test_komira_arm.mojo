@@ -197,7 +197,7 @@ struct FakeDuckDb(DuckDbTransport):
 
     def run_statement(mut self):
         for i in range(len(self.rules)):
-            if self.statement.find(self.rules[i].needle) >= 0:
+            if self.statement.find(self.rules[i].needle).or_else(-1) >= 0:
                 if self.statement.startswith(String("DESCRIBE ")):
                     # DuckDB's answer to DESCRIBE <query>: the rule's `types`
                     if self.mode == "json" and self.rules[i].types.byte_length() > 0:
@@ -212,7 +212,7 @@ struct FakeDuckDb(DuckDbTransport):
         self.sent[].append(text)
         var rest = text
         while rest.byte_length() > 0:
-            var nl = rest.find(String("\n"))
+            var nl = rest.find(String("\n")).or_else(-1)
             var line = rest
             if nl >= 0:
                 line = String(rest[byte=0:nl])
@@ -294,7 +294,7 @@ def _count(text: String, needle: String) -> Int:
     var n = 0
     var at = 0
     while True:
-        var f = text.find(needle, at)
+        var f = text.find(needle, at).or_else(-1)
         if f < 0:
             return n
         n += 1
@@ -316,7 +316,7 @@ def _write_fixture(ref t: LineitemTable) raises -> String:
     var bytes = write_record_batch_to_parquet_bytes(lineitem_batch(t, 0, t.rows()), max_rows_per_rg=100)
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -343,7 +343,7 @@ def _fixed(v: Int, scale: Int) -> String:
         unit *= 10
     var frac = String(v % unit)
     while frac.byte_length() < scale:
-        frac = "0" + frac
+        frac = "0" + frac.copy()
     return String(v // unit) + "." + frac
 
 
@@ -520,7 +520,7 @@ def test_a_refused_query_is_listed_as_unserved_and_not_timed() raises:
     assert_true(
         report.find(
             String("== unserved (refused by the komira arm) ==\ntpch/j  UNSUPPORTED:lower.LOWERING_JOIN_UNSERVED\n")
-        )
+        ).or_else(-1)
         >= 0
     )
     var join_text = String("select count(*) as n from lineitem a left join lineitem b on a.l_orderkey = b.l_orderkey and a.l_quantity < b.l_quantity")
@@ -863,7 +863,7 @@ def test_refusals_are_recorded_by_what_they_mean() raises:
     var bytes = write_record_batch_to_parquet_bytes(builder.build(sb.build()), max_rows_per_rg=100)
     var fh = open(big_path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     var tables = _tables()
     tables.append(TableBinding(String("big"), big_path, -1))
     var arm = KomiraArm()
@@ -997,9 +997,9 @@ def test_the_declared_types_of_the_real_engine_are_checked_against_duckdbs() rai
     assert_equal(out.warm.cells[0].value.text(), String("UNVERIFIED:answer differs from duckdb"))
     assert_false(out.outcomes[0].timed)
     ref note = out.outcomes[0].note
-    assert_true(note.find(String("declared type")) >= 0, note)
-    assert_true(note.find(String("INTEGER")) >= 0, note)
-    assert_true(note.find(String("BIGINT")) >= 0, note)
+    assert_true(note.find(String("declared type")).or_else(-1) >= 0, note)
+    assert_true(note.find(String("INTEGER")).or_else(-1) >= 0, note)
+    assert_true(note.find(String("BIGINT")).or_else(-1) >= 0, note)
     assert_equal(out.warm.cells[1].value.text(), String("IDENTICAL"))
     assert_true(out.outcomes[1].timed)
 

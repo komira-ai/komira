@@ -37,9 +37,9 @@ def _err_list(dir: String) -> String:
 
 def _assert_real_error(msg: String, errno_name: String, path: String) raises:
     assert_true(msg.byte_length() > 0, "expected a raised error")
-    assert_true(msg.find(errno_name) >= 0, "errno not named: " + msg)
-    assert_true(msg.find(path) >= 0, "path not named: " + msg)
-    assert_false(msg.find("not_found") >= 0, "reads as not-found: " + msg)
+    assert_true(msg.find(errno_name).or_else(-1) >= 0, "errno not named: " + msg)
+    assert_true(msg.find(path).or_else(-1) >= 0, "path not named: " + msg)
+    assert_false(msg.find("not_found").or_else(-1) >= 0, "reads as not-found: " + msg)
 
 
 def main() raises:

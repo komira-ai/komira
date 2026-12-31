@@ -113,11 +113,11 @@ def test_the_empty_metadata_is_the_shape_the_writer_declares_canonical() raises:
         Int64(1788220800000),
     )
     assert_true(
-        meta.find(String('"current-snapshot-id":-1')) >= 0,
+        meta.find(String('"current-snapshot-id":-1')).or_else(-1) >= 0,
         "the empty table's pointer must be the Iceberg -1 spelling",
     )
     assert_true(
-        meta.find(String('"snapshots":[]')) >= 0,
+        meta.find(String('"snapshots":[]')).or_else(-1) >= 0,
         "the empty table carries an EMPTY snapshots array",
     )
 
@@ -152,7 +152,7 @@ def test_a_dangling_current_snapshot_id_still_raises() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find(String("current snapshot object not found")) >= 0,
+            String(e).find(String("current snapshot object not found")).or_else(-1) >= 0,
             String(e),
         )
     assert_true(

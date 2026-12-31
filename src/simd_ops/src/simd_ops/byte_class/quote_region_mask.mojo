@@ -74,7 +74,7 @@ def _arm_pmull_p64_low(a: UInt64, b: UInt64) -> UInt64:
     (polynomial-64) lanes.  A CRC-32 fold uses the same intrinsic.
 
     NEON return is `<16 x i8>` (128 bits); we bitcast to SIMD[uint64, 2]
-    via an UnsafePointer detour (no native SIMD bitcast across DTypes
+    via a Pointer detour (no native SIMD bitcast across DTypes
     here).
     """
     var result_v16 = llvm_intrinsic[
@@ -83,8 +83,8 @@ def _arm_pmull_p64_low(a: UInt64, b: UInt64) -> UInt64:
     ](a, b)
     # Bitcast SIMD[uint8, 16] → SIMD[uint64, 2] via stack-local detour.
     var as_u64 = SIMD[DType.uint64, 2](0, 0)
-    var dst_ptr = UnsafePointer(to=as_u64).bitcast[UInt8]()
-    var src_ptr = UnsafePointer(to=result_v16).bitcast[UInt8]()
+    var dst_ptr = Pointer(to=as_u64).unsafe_bitcast[UInt8]()
+    var src_ptr = Pointer(to=result_v16).unsafe_bitcast[UInt8]()
     # Per-byte copy — 16 bytes total.  The Mojo backend inlines this
     # to a single 128-bit load/store pair on aarch64.
     comptime for k in range(16):

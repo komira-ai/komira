@@ -17,7 +17,7 @@
 # A refusal names the member and never repeats a body byte: the body of a
 # token endpoint's answer holds the credential.
 #
-# No UnsafePointer in any signature, no wildcard origin.
+# No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
 from json import JsonValue, parse_json_bytes

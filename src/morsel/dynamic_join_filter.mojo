@@ -20,7 +20,7 @@
 # these follow when columnar dispatch needs them.
 #
 # Per the repository pointer rules:
-#   - No UnsafePointer in public API.
+#   - No Pointer in public API.
 #   - DynamicJoinFilter is Movable only (BloomFilter inside is non-copyable
 #     because its data buffer is heap-allocated and cannot be cheaply
 #     duplicated). Cross-segment sharing wraps in `ArcPointer[

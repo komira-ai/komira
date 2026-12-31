@@ -39,7 +39,7 @@
 # the keys ride on `PART_KEYS` / `ORDER_KEYS` (NOT on `parallelism`).
 #
 # # Encapsulation invariants
-#   - NO UnsafePointer / wildcard origins / unsafe_from_address / take_pointee /
+#   - NO Pointer / wildcard origins / unsafe_from_address / take_pointee /
 #     ArcPointer / additive parallel API. This is a pure trait surface (no
 #     storage); conformers carry POD captures + a POD per-partition State.
 # =============================================================================

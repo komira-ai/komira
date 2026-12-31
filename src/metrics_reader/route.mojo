@@ -237,7 +237,7 @@ def _query_from(params: List[_Param], now_ns: Int64) -> _Built:
             )
         if params[i].bad_key_escape:
             ref seg = params[i].segment
-            var eq = seg.find("=")
+            var eq = seg.find("=").or_else(-1)
             var raw = String(seg[byte=:eq]) if eq >= 0 else seg.copy()
             return _refused(
                 String("the query parameter name '")

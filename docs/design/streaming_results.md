@@ -1608,7 +1608,7 @@ polars, ADBC. Only when it is produced changes. Four rows are added, in the gold
 
 ```text
 version	1.13
-komira_run_error_code	Int32	Handle,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.12
+komira_run_error_code	Int32	Handle,Pointer[UInt8],UInt64,Pointer[UInt64]	1.12
 komira_run_error_step	Int32	Handle	1.12
 komira_sql_open	Int32	Handle,CStr,Handle,ArrowStream	1.12
 komira_plan_open	Int32	Handle,ConstBytes,UInt64,Handle,ArrowStream	1.13

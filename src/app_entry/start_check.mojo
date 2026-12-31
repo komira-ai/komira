@@ -18,6 +18,8 @@
 # Runtime API client dials, so the variable is read once.
 # =============================================================================
 
+from std.sys import stderr
+
 from .environment import EnvironmentSource
 from .places import PLACE_AWS_LAMBDA, PLACE_CLOUD_RUN
 
@@ -90,6 +92,6 @@ def start_or_refuse[
     the Runtime API's address (Lambda) or ""."""
     var check = start_check(place, env)
     if check.refusal:
-        print(check.refusal.value(), file=FileDescriptor(2))
+        print(check.refusal.value(), file=stderr)
         return None
     return check.lambda_runtime_api.copy()

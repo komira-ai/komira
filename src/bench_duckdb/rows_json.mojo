@@ -261,7 +261,7 @@ def _exact_cell(text: String, exactness: Int) raises -> Cell:
     """The cell of a value of an exact column written `text`."""
     var canonical = canonical_decimal(text)
     if exactness == EXACT_INTEGER or exactness == EXACT_WHOLE:
-        if canonical.find(String(".")) >= 0:
+        if canonical.find(String(".")).or_else(-1) >= 0:
             raise Error(String("JSON output: a fraction in an integer column: ") + text)
         if exactness == EXACT_INTEGER and _fits_int64(canonical):
             return _integer_cell(canonical)

@@ -329,10 +329,10 @@ def _captured_str(shared: ArcPointer[List[UInt8]]) -> String:
 
 def _count(haystack: String, needle: String) -> Int:
     var n = 0
-    var at = haystack.find(needle)
+    var at = haystack.find(needle).or_else(-1)
     while at >= 0:
         n = n + 1
-        at = haystack.find(needle, at + needle.byte_length())
+        at = haystack.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 

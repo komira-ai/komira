@@ -37,7 +37,7 @@
 #     "fail loud, do not guess".
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * ZERO `take_pointee` (Optional.take + stdlib swap suffice).

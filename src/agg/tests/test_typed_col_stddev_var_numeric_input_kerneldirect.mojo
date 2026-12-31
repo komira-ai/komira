@@ -52,7 +52,7 @@
 #                  g=2 [10.0]      -> sd=NULL,            vr=NULL  (n=1)
 #   float32 scalar [1.5,2.5,3.5,10.0] -> sd=3.8378596465564847, vr=14.729166666666666
 #
-# Encapsulation invariants: NO UnsafePointer / wildcard
+# Encapsulation invariants: NO Pointer / wildcard
 # origins / unsafe_from_address / take_pointee in THIS test. Kernel surface only.
 # =============================================================================
 

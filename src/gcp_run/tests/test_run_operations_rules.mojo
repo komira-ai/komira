@@ -23,18 +23,18 @@ def _read(path: String) raises -> String:
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
 def _value_after(hay: String, anchor: String, close: String) raises -> String:
     """The text between the one occurrence of `anchor` and the next `close`."""
     assert_equal(_count(hay, anchor), 1, String("not stated once: ") + anchor)
-    var start = hay.find(anchor) + anchor.byte_length()
-    var end = hay.find(close, start)
+    var start = hay.find(anchor).or_else(-1) + anchor.byte_length()
+    var end = hay.find(close, start).or_else(-1)
     assert_true(end > start, String("no value after: ") + anchor)
     return String(hay[byte=start:end])
 
@@ -72,7 +72,7 @@ def test_the_service_configuration_binds_the_mixin_to_runs_paths() raises:
 def test_the_generated_client_is_the_golden() raises:
     var module = _read("gen/operations.mojo")
     assert_equal(_count(module, _CLIENT), 1, "operations.mojo holds no operations client")
-    var at = module.find(_CLIENT)
+    var at = module.find(_CLIENT).or_else(-1)
     var client = String(module[byte=at : module.byte_length()])
     var golden = _read("operations_client.golden")
     assert_true(golden.startswith(_CLIENT), "the golden is not an operations client")

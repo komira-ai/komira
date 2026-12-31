@@ -20,7 +20,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.info import CompilationTarget
 
 from async_rt.reactor.socket_io import errno_get, msg_nosignal, set_nosigpipe
@@ -146,7 +146,7 @@ def _connect(port: UInt16) raises -> Int32:
     # at most the 16 bytes passed as the length.
     # FFI-BOUNDARY: the fd is owned by the caller (`WireLeg.run`), which closes
     # it in a `finally`; every failure path here closes it before raising.
-    var addr_ptr = UnsafePointer(to=addr).bitcast[UInt8]()
+    var addr_ptr = Pointer(to=addr).unsafe_bitcast[UInt8]()
     if external_call["connect", Int32](fd, addr_ptr, UInt32(16)) < Int32(0):
         _close(fd)
         raise Error("http_wire: connect() to the loopback server failed")
@@ -155,7 +155,7 @@ def _connect(port: UInt16) raises -> Int32:
     tv[0] = UInt8(_RECV_TIMEOUT_SECONDS)
     # SAFETY: `tv` is a 16-byte local that outlives the call; the kernel reads
     # exactly the 16 bytes passed as the length.
-    var tv_ptr = UnsafePointer(to=tv).bitcast[UInt8]()
+    var tv_ptr = Pointer(to=tv).unsafe_bitcast[UInt8]()
     if external_call["setsockopt", Int32](
         fd, _SOL_SOCKET, _SO_RCVTIMEO, tv_ptr, UInt32(16)
     ) < Int32(0):
@@ -216,7 +216,7 @@ def _lower(s: String) -> String:
 
 
 def _content_length(head: String) raises -> Int:
-    var at = head.find(String("\ncontent-length:"))
+    var at = head.find(String("\ncontent-length:")).or_else(-1)
     if at < 0:
         raise Error("http_wire: reply has no Content-Length: " + head)
     var b = head.as_bytes()

@@ -101,7 +101,7 @@ def test_binary_op_allow_list_is_exact() raises:
             accepted.append(op)
         except e:
             assert_true(
-                String(e).find("disallowed binary op code " + String(op)) >= 0,
+                String(e).find("disallowed binary op code " + String(op)).or_else(-1) >= 0,
                 String(e),
             )
     var want: List[Int] = [0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 15, 20, 21]
@@ -118,7 +118,7 @@ def test_unary_op_allow_list_is_exact() raises:
             accepted.append(op)
         except e:
             assert_true(
-                String(e).find("disallowed unary op code " + String(op)) >= 0,
+                String(e).find("disallowed unary op code " + String(op)).or_else(-1) >= 0,
                 String(e),
             )
     var want: List[Int] = [0, 1, 2, 3]
@@ -135,7 +135,7 @@ def test_string_op_allow_list_is_exact() raises:
             accepted.append(op)
         except e:
             assert_true(
-                String(e).find("disallowed string op code " + String(op)) >= 0,
+                String(e).find("disallowed string op code " + String(op)).or_else(-1) >= 0,
                 String(e),
             )
     var want: List[Int] = [0, 1, 2, 3]

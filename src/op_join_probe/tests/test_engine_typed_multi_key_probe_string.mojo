@@ -36,7 +36,7 @@ def _make_int64_col(name: String, values: List[Int]) raises -> Column[HeapRegion
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int64](values[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](values[i]))
     return Column.from_primitive(arr^)
 
 
@@ -76,7 +76,7 @@ def _make_string_array_with_nulls(
             var s_len = s.byte_length()
             if s_len > 0:
                 var src_view = ByteView(
-                    s.unsafe_ptr().bitcast[UInt8](), s_len
+                    s.unsafe_ptr().unsafe_bitcast[UInt8](), s_len
                 )
                 data_buf.view_range_mut(offset, s_len).copy_from_view_at(
                     0, src_view

@@ -70,7 +70,7 @@
 # bytes — but it is stated here because the two are one contract.
 #
 # # Encapsulation discipline
-#   * ZERO UnsafePointer anywhere; in/out are `List[UInt8]` / `Span[UInt8]`
+#   * ZERO Pointer anywhere; in/out are `List[UInt8]` / `Span[UInt8]`
 #     / `Int` only.
 #   * ZERO wildcard origins, ZERO `unsafe_from_address`, ZERO FFI.
 #   * Nothing here is a struct, let alone one stored in a byte-slab.

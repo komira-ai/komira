@@ -74,12 +74,12 @@ def _err_delete(path: String) -> String:
 def _assert_remove_error(msg: String, names: List[String], path: String) raises:
     assert_true(msg.byte_length() > 0, "expected a raised error, got success")
     assert_true(
-        msg.find("cannot remove '" + path + "'") >= 0,
+        msg.find("cannot remove '" + path + "'").or_else(-1) >= 0,
         "not a remove error naming the path: " + msg,
     )
     var named = False
     for i in range(len(names)):
-        if msg.find(names[i]) >= 0:
+        if msg.find(names[i]).or_else(-1) >= 0:
             named = True
     assert_true(named, "errno not named: " + msg)
 

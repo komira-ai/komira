@@ -25,7 +25,7 @@
 # Pointer discipline:
 #   * Copyable + Movable + Deinitable. Owns only String + UInt8 +
 #     List[String] + ArrowType. No OwnedPointer, no ArcPointer, no wildcard
-#     origin, no UnsafePointer in any signature.
+#     origin, no Pointer in any signature.
 #   * This POD is NEVER an element of a byte-slab — it sits on the plan node
 #     (`ParquetSourceData`) BY VALUE — so the stale-bytes hazard of a List
 #     inside a byte slab does not apply. (The async original's per-file

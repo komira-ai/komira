@@ -1172,7 +1172,7 @@ for want in \
     "wildcard_origin|$S:2: wildcard_origin: " \
     "from_address|$S:3: from_address: " \
     "partial_move|$S:3: partial_move: " \
-    "partial_move_two|$S:4: partial_move: var v = p.take_pointee() (bound to a field's address at line 3)" \
+    "partial_move_two|$S:4: partial_move: var v = p.unsafe_take_pointee() (bound to a field's address at line 3)" \
     "parallelize|$S:3: parallelize: " \
     "libc_read|$S:3: libc_redeclare: " \
     "libc_open|$S:3: libc_redeclare: " \

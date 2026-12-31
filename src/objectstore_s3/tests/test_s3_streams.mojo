@@ -463,7 +463,7 @@ def test_every_range_reads_its_window_and_the_end_answers_by_size() raises:
         raise Error("a range past the end read")
     except e:
         assert_equal(_kind(e), STORE_ERR_MALFORMED, String(e))
-        assert_true(String(e).find("range starts at 11") >= 0, String(e))
+        assert_true(String(e).find("range starts at 11").or_else(-1) >= 0, String(e))
     try:
         _ = _window(store, "absent", GetRange.offset(3))
         raise Error("an absent key read")

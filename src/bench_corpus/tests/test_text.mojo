@@ -37,15 +37,15 @@ from bench_corpus import (
 
 
 def _contains(text: String, needle: String) -> Bool:
-    return text.find(needle) >= 0
+    return text.find(needle).or_else(-1) >= 0
 
 
 def _count(text: String, needle: String) -> Int:
     var n = 0
-    var at = text.find(needle)
+    var at = text.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = text.find(needle, at + needle.byte_length())
+        at = text.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 

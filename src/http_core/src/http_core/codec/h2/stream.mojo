@@ -6,7 +6,7 @@
 # Per-stream state + transition matrix. CONTINUATION reassembly logic
 # (HEADERS + CONTINUATION* → one header block).
 #
-# No UnsafePointer in any public sig. No wildcard origin.
+# No Pointer in any public sig. No wildcard origin.
 # =============================================================================
 
 from http_core.codec.h2.frame import (

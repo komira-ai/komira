@@ -36,7 +36,7 @@
 # `parquet/parquet_bypass_payload.mojo`.
 #
 # Pointer discipline (maintainer): the public surface here is
-# UnsafePointer-free. Internal storage is a Mojo `ArcPointer[UInt64]`
+# Pointer-free. Internal storage is a Mojo `ArcPointer[UInt64]`
 # carrying a type-erased opaque handle that the parquet-internal code
 # bitcasts back to its owning payload type. The bitcast lives in
 # `parquet_bypass_payload.mojo` with a `# SAFETY:` comment per the
@@ -89,7 +89,7 @@ struct ParquetBypassRef(Movable, Copyable):
         """Return the opaque sentinel as a UInt64.
 
         Parquet-internal callers (`parquet/parquet_bypass_payload.mojo`)
-        re-bitcast this back to a `UnsafePointer[List[RawColumnChunk]]`
+        re-bitcast this back to a `Pointer[List[RawColumnChunk]]`
         for resolution. Engine callers never use this method — it is
         not part of the engine-facing API.
         """

@@ -96,7 +96,7 @@ assert_equal(len(codes), 10)
 assert_equal(codes[0].byte_length(), 20)
 
 var stored = recovery_hashes_json(codes)
-assert_true(stored.find(codes[0]) < 0)  # no code in plaintext
+assert_true(stored.find(codes[0]).or_else(-1) < 0)  # no code in plaintext
 
 var after = recovery_code_consume(stored, codes[0])
 assert_true(Bool(after))

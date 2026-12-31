@@ -157,10 +157,10 @@ def _erase_rows[
         var id = rows.row(i).get_text(0)
         db.begin[RT](reactor)
         try:
-            var guard = List[Pred]()
-            guard.append(Pred.eq(String("id"), text(id)))
-            guard.append(Pred.eq(String(iss_col), text(issuer)))
-            guard.append(Pred.eq(String(sub_col), text(subject)))
+            var `guard` = List[Pred]()
+            `guard`.append(Pred.eq(String("id"), text(id)))
+            `guard`.append(Pred.eq(String(iss_col), text(issuer)))
+            `guard`.append(Pred.eq(String(sub_col), text(subject)))
             var updates = List[DbColVal]()
             updates.append(DbColVal.bind(String(iss_col), text(String())))
             updates.append(DbColVal.bind(String(sub_col), text(String(new_sub))))
@@ -168,7 +168,7 @@ def _erase_rows[
             var n = db.conditional_update[RT](
                 reactor,
                 String(table),
-                Filter.all_of(guard^),
+                Filter.all_of(`guard`^),
                 updates^,
                 False,
                 Optional[String](String("version")),

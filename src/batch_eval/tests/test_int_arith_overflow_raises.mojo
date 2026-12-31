@@ -153,7 +153,7 @@ def _raise_text(e: Expr, batch: RecordBatch) raises -> String:
 def _assert_raises_exactly(e: Expr, batch: RecordBatch, want: String) raises:
     var got = _raise_text(e, batch)
     assert_true(
-        got.find(want) >= 0,
+        got.find(want).or_else(-1) >= 0,
         String("want a raise containing `") + want + "`, got `" + got + "`",
     )
 
@@ -451,17 +451,17 @@ def _kernel_raise[dt: DType](l: List[Scalar[dt]], r: List[Scalar[dt]], op: Int) 
 
 def test_every_width_raises_with_its_own_type_name() raises:
     var u = _kernel_raise[DType.uint64]([UInt64(18446744073709551615)], [UInt64(1)], 0)
-    assert_true(u.find("Overflow in addition of UINT64 (18446744073709551615 + 1)!") >= 0, u)
+    assert_true(u.find("Overflow in addition of UINT64 (18446744073709551615 + 1)!").or_else(-1) >= 0, u)
     var us = _kernel_raise[DType.uint64]([UInt64(0)], [UInt64(1)], 1)
-    assert_true(us.find("Overflow in subtraction of UINT64 (0 - 1)!") >= 0, us)
+    assert_true(us.find("Overflow in subtraction of UINT64 (0 - 1)!").or_else(-1) >= 0, us)
     var um = _kernel_raise[DType.uint32]([UInt32(4294967295)], [UInt32(2)], 2)
-    assert_true(um.find("Overflow in multiplication of UINT32 (4294967295 * 2)!") >= 0, um)
+    assert_true(um.find("Overflow in multiplication of UINT32 (4294967295 * 2)!").or_else(-1) >= 0, um)
     var i8 = _kernel_raise[DType.int8]([Int8(127)], [Int8(1)], 0)
-    assert_true(i8.find("Overflow in addition of INT8 (127 + 1)!") >= 0, i8)
+    assert_true(i8.find("Overflow in addition of INT8 (127 + 1)!").or_else(-1) >= 0, i8)
     var i16 = _kernel_raise[DType.int16]([Int16(32767)], [Int16(2)], 2)
-    assert_true(i16.find("Overflow in multiplication of INT16 (32767 * 2)!") >= 0, i16)
+    assert_true(i16.find("Overflow in multiplication of INT16 (32767 * 2)!").or_else(-1) >= 0, i16)
     var i32m = _kernel_raise[DType.int32]([Int32(-2147483648)], [Int32(-1)], 2)
-    assert_true(i32m.find("Overflow in multiplication of INT32 (-2147483648 * -1)!") >= 0, i32m)
+    assert_true(i32m.find("Overflow in multiplication of INT32 (-2147483648 * -1)!").or_else(-1) >= 0, i32m)
     # controls: the same widths at their bounds, in range
     assert_equal(_kernel_raise[DType.uint64]([UInt64(18446744073709551614)], [UInt64(1)], 0), "")
     assert_equal(_kernel_raise[DType.int8]([Int8(-64)], [Int8(2)], 2), "")
@@ -476,13 +476,13 @@ def test_scalar_kernels_raise() raises:
         _ = eval_add_scalar[DType.int64](col, Scalar[DType.int64](1))
     except err:
         t1 = String(err)
-    assert_true(t1.find("(9223372036854775807 + 1)!") >= 0, t1)
+    assert_true(t1.find("(9223372036854775807 + 1)!").or_else(-1) >= 0, t1)
     var t2 = String("")
     try:
         _ = eval_mul_scalar[DType.int64](col, Scalar[DType.int64](-2))
     except err:
         t2 = String(err)
-    assert_true(t2.find("(9223372036854775807 * -2)!") >= 0, t2)
+    assert_true(t2.find("(9223372036854775807 * -2)!").or_else(-1) >= 0, t2)
 
 
 # =============================================================================
@@ -662,7 +662,7 @@ def test_and_right_side_overflow_on_an_UNDECIDED_row_still_raises() raises:
     except err:
         text = String(err)
     assert_true(
-        text.find("Overflow in addition of INT64 (9223372036854775807 + 1)!") >= 0,
+        text.find("Overflow in addition of INT64 (9223372036854775807 + 1)!").or_else(-1) >= 0,
         String("a > 0 selects MAX, so MAX + 1 is asked and raises; got `") + text + "`",
     )
 

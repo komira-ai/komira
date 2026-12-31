@@ -98,7 +98,7 @@ def _running() raises -> List[UInt8]:
 def _one_violation(r: HeartbeatReceiver, contains: String) raises:
     assert_equal(len(r.violations), 1, "exactly one violation")
     assert_true(
-        r.violations[0].find(contains) >= 0,
+        r.violations[0].find(contains).or_else(-1) >= 0,
         "violation names '" + contains + "': " + r.violations[0],
     )
 
@@ -248,7 +248,7 @@ def test_a_first_beat_outside_the_enum_is_named_as_a_phase() raises:
     _ = r.receive(_beat(9))
     _one_violation(r, String("phase 9"))
     assert_true(
-        r.violations[0].find(String("before any RUNNING")) < 0,
+        r.violations[0].find(String("before any RUNNING")).or_else(-1) < 0,
         "not an early terminal beat: " + r.violations[0],
     )
     var r0 = _rx()

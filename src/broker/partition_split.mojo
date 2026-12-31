@@ -75,7 +75,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature — the surface is value / POD / List.
+#   * ZERO Pointer in any signature — the surface is value / POD / List.
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 #   * The map + lineage + read-order are plain Movable+Copyable values.
 #   * Every type here is a stack value (POD lists), never a byte-slab
@@ -289,8 +289,8 @@ def _is_already_retired_error(msg: String) -> Bool:
     idempotent proposal swallows as a no-op. The "too narrow" (hot-key) +
     "fixed-mode" + "CAS lost N times" errors do NOT match (they are surfaced)."""
     return (
-        msg.find("not a LIVE partition") >= 0
-        or msg.find("already retired") >= 0
+        msg.find("not a LIVE partition").or_else(-1) >= 0
+        or msg.find("already retired").or_else(-1) >= 0
     )
 
 
@@ -450,23 +450,23 @@ def _depth_of(pid: Int, retired: List[RetiredRange]) -> Int:
     return _depth_of_guarded(pid, retired, len(retired) + 1)
 
 
-def _depth_of_guarded(pid: Int, retired: List[RetiredRange], guard: Int) -> Int:
+def _depth_of_guarded(pid: Int, retired: List[RetiredRange], `guard`: Int) -> Int:
     """`_depth_of` with an explicit recursion-depth guard (decremented per hop).
     Returns 0 once the guard is exhausted (defensive against a malformed cyclic
     lineage that cannot occur for a valid forest)."""
-    if guard <= 0:
+    if `guard` <= 0:
         return 0
     # SPLIT edge: is `pid` a child of a retired split parent?
     for i in range(len(retired)):
         if not retired[i].is_merge():
             if retired[i].child_a_pid == pid or retired[i].child_b_pid == pid:
-                return _depth_of_guarded(retired[i].pid, retired, guard - 1) + 1
+                return _depth_of_guarded(retired[i].pid, retired, `guard` - 1) + 1
     # MERGE edge: is `pid` the merged child of two retired predecessors?
     var found_merge = False
     var best = 0
     for i in range(len(retired)):
         if retired[i].is_merge() and retired[i].merged_into_pid == pid:
-            var d = _depth_of_guarded(retired[i].pid, retired, guard - 1)
+            var d = _depth_of_guarded(retired[i].pid, retired, `guard` - 1)
             if not found_merge or d > best:
                 best = d
             found_merge = True

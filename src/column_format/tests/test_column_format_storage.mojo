@@ -26,7 +26,7 @@
 # Encapsulation invariants enforced indirectly: tests use ONLY the
 # public surface (`alloc`, `write_slot_*`, `read_slot_*`,
 # `read_slot_str_bytes`, `grow_to`, `set_slot_valid`, `is_slot_valid`,
-# `set_n_slots`, `n_cols`, `col_descriptor`). No UnsafePointer / no
+# `set_n_slots`, `n_cols`, `col_descriptor`). No Pointer / no
 # wildcard origin / no unsafe_from_address.
 # =============================================================================
 

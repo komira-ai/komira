@@ -49,7 +49,7 @@
 # # Encapsulation invariants
 #
 # - Public API: `pack_2_byte_spans_u64[ImmO, ImmO']` + `pack_3_byte_spans_u64`
-#   accept `Span[UInt8, ImmO]` (no UnsafePointer crossing) and return
+#   accept `Span[UInt8, ImmO]` (no Pointer crossing) and return
 #   `Optional[Int64]` (None on width-overflow → caller falls back).
 # - Reverse: `unpack_2_byte_spans_u64(packed) -> (List[UInt8], List[UInt8])`
 #   returns owned byte sequences for the finalize/decode path.
