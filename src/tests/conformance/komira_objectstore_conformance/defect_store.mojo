@@ -20,7 +20,7 @@
 #   DEFECT_LOSERS_CONFLICT the wrapped store's create decides the winner;
 #                          each loser is answered CONFLICT.
 #
-# Encapsulation: ZERO UnsafePointer in any signature; the state the clones
+# Encapsulation: ZERO Pointer in any signature; the state the clones
 # share is an `ArcPointer`.
 # =============================================================================
 

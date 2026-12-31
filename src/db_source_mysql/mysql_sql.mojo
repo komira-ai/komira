@@ -18,6 +18,9 @@
 # A table's SELECT names the columns it reads, the conditions the pushdown
 # offers (mysql_pushdown.mojo) and a LIMIT; every name is in backticks with
 # each backtick doubled, every string in single quotes with each `'` doubled.
+# A FLOAT column is read as `CAST(<name> AS DOUBLE)`: the text resultset
+# writes a FLOAT rounded to 6 significant digits and a DOUBLE whole, and a
+# FLOAT widened to DOUBLE keeps its value.
 # The query is the database's own SQL: it is never parsed or changed.
 # =============================================================================
 
@@ -97,11 +100,33 @@ def my_select_sql(
     """`SELECT` of `columns` (in that order) from `table`, with ` WHERE` the
     `conditions` joined by ` AND` when there are any, and ` LIMIT limit` when
     `limit` is not negative."""
-    var names = String("")
+    var items = List[String]()
     for i in range(len(columns)):
+        items.append(_select_item(columns[i], False))
+    return _select_sql(table, items, conditions, limit)
+
+
+def _select_item(name: String, float32: Bool) -> String:
+    """The column `name` in a SELECT list: its quoted name, or for a FLOAT
+    column `CAST(<quoted name> AS DOUBLE)`, so its text is not rounded."""
+    if float32:
+        return String("CAST(") + my_quote_identifier(name) + String(" AS DOUBLE)")
+    return my_quote_identifier(name)
+
+
+def _select_sql(
+    table: String,
+    items: List[String],
+    conditions: List[String],
+    limit: Int,
+) -> String:
+    """`SELECT` of `items`, each written by `_select_item`, from `table`,
+    with the conditions and the limit of `my_select_sql`."""
+    var names = String("")
+    for i in range(len(items)):
         if i > 0:
             names += String(", ")
-        names += my_quote_identifier(columns[i])
+        names += items[i]
     var sql = (
         String("SELECT ")
         + names

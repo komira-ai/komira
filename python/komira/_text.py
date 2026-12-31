@@ -21,6 +21,11 @@ and `strpos` (`StringFnN`), a CASE (`When`), and the regular expressions
   a list.
 - `partition` gives the text before the first separator, the separator and
   the text after it, or the string and two empty strings.
+- `matches_empty` says whether a regular expression matches the empty
+  string, `polars_reads_as_text` whether polars reads a pattern and its
+  value as text, and `polars_replacement` writes a polars replacement string (`$1`,
+  `${1}`, `$$`) in the engine's spelling (`\\1`, a literal `$`, `\\\\` for a
+  backslash), for polars' `str.replace` and `str.replace_all`.
 
 The regular expressions run over the input as the engine reads it: a column,
 not a computed string, so a verb whose node holds one is refused at the
@@ -29,7 +34,11 @@ terminal when its input is an expression.
 
 from __future__ import annotations
 
+import re
+import string
+
 from . import _ops
+from ._errors import UnsupportedOperation
 
 __all__ = [
     "PYTHON_WHITESPACE",
@@ -37,7 +46,10 @@ __all__ = [
     "concat",
     "concat_ws",
     "literal_pattern",
+    "matches_empty",
     "partition",
+    "polars_reads_as_text",
+    "polars_replacement",
     "split_list",
     "split_pieces",
     "strip",
@@ -149,3 +161,96 @@ def partition(child: _ops.Node, separator: str) -> tuple[_ops.Node, ...]:
         _ops.When(((_is_null(child), child), (found, _ops.Lit(separator))), _ops.Lit("")),
         _ops.Regexp("extract", child, f"^{_ANY}{sep}({_REST})\\z", group=1),
     )
+
+
+def matches_empty(pattern: str) -> bool:
+    """Does the regular expression `pattern` match the empty string (`""`,
+    `x*`, `a?`, `a|`, `^`)? Such a pattern matches between characters, which
+    the engine counts in bytes. A pattern Python's `re` cannot read is left to
+    the engine, which refuses it by name if it cannot read it either."""
+    try:
+        return re.compile(pattern).fullmatch("") is not None
+    except re.error:
+        return False
+
+
+def polars_reads_as_text(pattern: str) -> bool:
+    """Does polars' `str.replace` or `str.replace_all` read `pattern` as the
+    text itself? It does when the pattern holds no ASCII punctuation
+    (`string.punctuation`), and then it reads the value as text too, so `$1`
+    and `$$` stay as written: `replace("a", "$$")` writes `$$`, where
+    `replace("(a)", "$$")` writes `$`."""
+    return not any(c in string.punctuation for c in pattern)
+
+
+def _group_count(pattern: str, verb: str) -> int:
+    try:
+        return re.compile(pattern).groups
+    except re.error as e:
+        raise UnsupportedOperation(
+            f"{verb}: the groups of the pattern {pattern!r} cannot be counted ({e}), and the value refers to one; "
+            "write the value without $"
+        ) from None
+
+
+def polars_replacement(value: str, pattern: str, verb: str) -> str:
+    """The polars replacement `value` of a match of `pattern` in the engine's
+    spelling. polars (the Rust regex crate) reads `$$` as `$`, `$n` and `${n}`
+    as group n, `$name` and `${name}` as a named group, and any other `$` as
+    itself; a group the pattern does not have gives ''. A backslash is itself."""
+    out = []
+    i, end = 0, len(value)
+    groups = None
+    while i < end:
+        c = value[i]
+        if c == "\\":
+            out.append("\\\\")
+            i += 1
+            continue
+        if c != "$":
+            out.append(c)
+            i += 1
+            continue
+        if value.startswith("$$", i):
+            out.append("$")
+            i += 2
+            continue
+        name, after = _reference(value, i)
+        if name is None:
+            out.append("$")
+            i += 1
+            continue
+        if _DIGITS.fullmatch(name) is None:
+            raise UnsupportedOperation(
+                f"{verb}: the value refers to the group named {name!r}, and the engine refers to a group by its "
+                "number only: write $1 for the first group"
+            )
+        number = int(name)
+        if number > 9:
+            raise UnsupportedOperation(
+                f"{verb}: the value refers to group {number}, and the engine refers to groups 0 to 9 only"
+            )
+        if groups is None:
+            groups = _group_count(pattern, verb)
+        if number <= groups:
+            out.append("\\" + str(number))
+        i = after
+    return "".join(out)
+
+
+_NAME = re.compile(r"[0-9A-Za-z_]+")
+_DIGITS = re.compile(r"[0-9]+")
+
+
+def _reference(value: str, i: int) -> tuple[str | None, int]:
+    """The group name of the `$` at `i` of `value` and the index after it, or
+    (None, i) when that `$` is the character itself."""
+    if value.startswith("${", i):
+        close = value.find("}", i + 2)
+        if close == -1 or close == i + 2:
+            return None, i
+        return value[i + 2 : close], close + 1
+    m = _NAME.match(value, i + 1)
+    if m is None:
+        return None, i
+    return m.group(0), m.end()

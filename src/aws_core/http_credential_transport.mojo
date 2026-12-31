@@ -12,15 +12,26 @@
 # `https` URL), so `SchemeSplitCredentialTransport` holds one transport for
 # each and picks per request.
 #
+# `send[RT]` sends on the caller's reactor through the chosen transport's
+# `send[RT]`; `send` without one runs on the chosen transport's own runtime.
+#
 # The tests drive it over scripted `AwsHttpTransport`s. The production pair is
 # built by `process_credential_transport` (process_creds.mojo).
 # =============================================================================
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from .aws_send import AwsHttpTransport
 from .credential_transport import (
     CredentialHttpRequest,
     CredentialHttpResponse,
     CredentialTransport,
+)
+
+
+comptime _NO_SUCH_SCHEME = (
+    "a credential request names a scheme that is neither http nor https"
 )
 
 
@@ -47,7 +58,19 @@ struct SchemeSplitCredentialTransport[
         if req.scheme == "https":
             var res = self._tls.send(req)
             return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
-        raise Error(
-            "a credential request names a scheme that is neither http nor"
-            " https"
-        )
+        raise Error(_NO_SUCH_SCHEME)
+
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> CredentialHttpResponse:
+        """`send` on `reactor`, the reactor of the caller's runtime `RT`:
+        the chosen transport's `send[RT]`."""
+        if req.scheme == "http":
+            var res = self._plain.send[RT](req, reactor)
+            return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
+        if req.scheme == "https":
+            var res = self._tls.send[RT](req, reactor)
+            return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
+        raise Error(_NO_SUCH_SCHEME)

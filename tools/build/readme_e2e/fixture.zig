@@ -87,6 +87,19 @@ pub fn condaDeflated(a: Allocator, stem: []const u8) ![]u8 {
 /// and leaves the file out, a package that cannot be linked.
 pub const Static = struct { soname: []const u8, bytes: []const u8, ship: bool = true };
 
+/// A shared native library a package declares, as `mopm pack` lays one out: `lib/<soname>` named by `file`
+/// from `lib/mojo/`, `kind` shared, with the `mode` given (`load`: the package opens it itself; `link`: mopm
+/// puts it on the link line). `ship = false` declares it and leaves the file out. `macos` is the name the
+/// library has in the osx-arm64 builds, which the metadata (one file for every subdir) names beside it; a
+/// linux-64 package ships the `soname` file only.
+pub const Shared = struct {
+    soname: []const u8,
+    bytes: []const u8,
+    mode: []const u8 = "load",
+    ship: bool = true,
+    macos: ?[]const u8 = null,
+};
+
 /// A package as `mopm pack` makes it: `lib/mojo/<import name>.mojoc` (the bytes given)
 /// and `lib/mojo/<import name>.mopm.json` naming `deps`. `name` and `deps` are full names,
 /// `<namespace>/<name>`; the import name is the part after the slash, and the file is
@@ -97,6 +110,11 @@ pub fn package(a: Allocator, name: []const u8, version: []const u8, build: []con
 
 /// The same, shipping `natives`.
 pub fn packageWith(a: Allocator, name: []const u8, version: []const u8, build: []const u8, mojoc: []const u8, deps: []const []const u8, natives: []const Static) ![]u8 {
+    return packageShared(a, name, version, build, mojoc, deps, natives, &.{});
+}
+
+/// The same, shipping `natives` and the shared libraries `shared`.
+pub fn packageShared(a: Allocator, name: []const u8, version: []const u8, build: []const u8, mojoc: []const u8, deps: []const []const u8, natives: []const Static, shared: []const Shared) ![]u8 {
     var meta: std.ArrayList(u8) = .empty;
     try meta.appendSlice(a, try std.fmt.allocPrint(a, "{{\"deps\":[", .{}));
     for (deps, 0..) |d, i| {
@@ -106,12 +124,19 @@ pub fn packageWith(a: Allocator, name: []const u8, version: []const u8, build: [
     try meta.appendSlice(a, "],\"name\":\"");
     try meta.appendSlice(a, name);
     try meta.appendSlice(a, "\"");
-    if (natives.len != 0) {
+    if (natives.len + shared.len != 0) {
         try meta.appendSlice(a, ",\"native\":[");
         for (natives, 0..) |n, i| {
             if (i != 0) try meta.append(a, ',');
             const stem = n.soname["lib".len .. n.soname.len - ".a".len];
             try meta.appendSlice(a, try std.fmt.allocPrint(a, "{{\"id\":\"{s}\",\"kind\":\"static\",\"soname\":\"{s}\",\"static_file\":\"../{s}\"}}", .{ stem, n.soname, n.soname }));
+        }
+        for (shared, 0..) |n, i| {
+            if (i != 0 or natives.len != 0) try meta.append(a, ',');
+            const stem = n.soname["lib".len .. std.mem.indexOfScalar(u8, n.soname, '.').?];
+            try meta.appendSlice(a, try std.fmt.allocPrint(a, "{{\"file\":\"../{s}\",\"id\":\"{s}\",\"kind\":\"shared\",", .{ n.soname, stem }));
+            if (n.macos) |m| try meta.appendSlice(a, try std.fmt.allocPrint(a, "\"macos\":{{\"file\":\"../{s}\",\"soname\":\"{s}\"}},", .{ m, m }));
+            try meta.appendSlice(a, try std.fmt.allocPrint(a, "\"mode\":\"{s}\",\"soname\":\"{s}\"}}", .{ n.mode, n.soname }));
         }
         try meta.append(a, ']');
     }
@@ -122,6 +147,10 @@ pub fn packageWith(a: Allocator, name: []const u8, version: []const u8, build: [
     try entries.append(a, .{ .name = try std.fmt.allocPrint(a, "lib/mojo/{s}.mopm.json", .{import}), .bytes = meta.items });
     for (natives) |n| {
         if (n.ship) try entries.append(a, .{ .name = try std.fmt.allocPrint(a, "lib/{s}", .{n.soname}), .bytes = n.bytes });
+    }
+    for (shared) |n| {
+        if (!n.ship) continue;
+        try entries.append(a, .{ .name = try std.fmt.allocPrint(a, "lib/{s}", .{n.soname}), .bytes = n.bytes });
     }
     const tar = try tarOf(a, entries.items);
     const file = (try plan_mod.packageFile(a, name, version, build)) orelse return error.NoNamespace;

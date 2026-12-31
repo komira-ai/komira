@@ -41,10 +41,13 @@ from async_rt.work_stealing.runtime import (
 from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     OUTCOME_DONE,
+    OUTCOME_ERR,
     StealableTask,
     TaskStep,
 )
 from http_client.pool import (
+    CHECKOUT_AT_CAPACITY,
+    CHECKOUT_NEEDS_DIAL,
     ClientConn,
     PoolKey,
     PoolSizingKnobs,
@@ -100,6 +103,11 @@ def _checkout_id(mut pool: _Pool, key: PoolKey) raises -> Int:
 
 def _message(e: Error) -> String:
     return String(e)
+
+
+def _refused_dial() raises -> _Conn:
+    """A dial whose connect is refused."""
+    raise Error("connect refused")
 
 
 # -----------------------------------------------------------------------------
@@ -174,15 +182,22 @@ comptime _HOLD = 0  # raise `w1`, wait until `w2` holds 1, finish
 comptime _CHECKOUT = 1  # check a connection out; finish with it
 comptime _CHECKIN = 2  # check its connection in; finish
 comptime _CHURN = 3  # `rounds` times: check out (or dial) and check in
+comptime _ASK = 4  # ask for a connection (holding as `_HOLD` when `hold`), dial what it was told to
+comptime _DIAL_FAILS = 5  # ask; the dial it is told to make raises: give the place back
 
 
 struct _End(Movable):
     var conn: Optional[_Conn]
     var thread: Int64
+    # What `try_checkout` answered an `_ASK` task.
+    var answer: UInt8
 
-    def __init__(out self, var conn: Optional[_Conn], thread: Int64):
+    def __init__(
+        out self, var conn: Optional[_Conn], thread: Int64, answer: UInt8 = 0
+    ):
         self.conn = conn^
         self.thread = thread
+        self.answer = answer
 
 
 struct _PoolTask(StealableTask):
@@ -195,6 +210,7 @@ struct _PoolTask(StealableTask):
     var w1: Int
     var w2: Int
     var rounds: Int
+    var hold: Bool
 
     def __init__(
         out self,
@@ -205,6 +221,7 @@ struct _PoolTask(StealableTask):
         w1: Int = 0,
         w2: Int = 0,
         rounds: Int = 0,
+        hold: Bool = False,
     ):
         self.kind = kind
         self.board = ArcPointer[_Board](copy=board)
@@ -213,6 +230,7 @@ struct _PoolTask(StealableTask):
         self.w1 = w1
         self.w2 = w2
         self.rounds = rounds
+        self.hold = hold
 
     def step(mut self, mut io: StepIo) -> TaskStep[_End]:
         try:
@@ -232,6 +250,27 @@ struct _PoolTask(StealableTask):
             return TaskStep[_End].done(_End(got.take_conn(), _thread_id()))
         if self.kind == _CHECKIN:
             self.pool.checkin(self.conn.take(), 2)
+            return TaskStep[_End].done(_End(None, _thread_id()))
+        if self.kind == _ASK:
+            var got = self.pool.try_checkout(_key(), 0)
+            var answer = got.state()
+            if self.hold:
+                _raise(self.board, self.w1)
+                _wait_until(self.board, self.w2, Int32(1))
+            if got.is_needs_dial():
+                self.pool.insert_dialed(_key())
+            return TaskStep[_End].done(_End(None, _thread_id(), answer))
+        if self.kind == _DIAL_FAILS:
+            var got = self.pool.try_checkout(_key(), 0)
+            if not got.is_needs_dial():
+                return TaskStep[_End].error(String("not told to dial"))
+            try:
+                var conn = _refused_dial()
+                self.pool.insert_dialed(_key())
+                self.pool.checkin(conn^, 0)
+            except e:
+                self.pool.cancel_dial(_key())
+                raise e^
             return TaskStep[_End].done(_End(None, _thread_id()))
         while self.rounds > 0:
             var got = self.pool.try_checkout(_key(), 0)
@@ -339,6 +378,110 @@ def test_concurrent_tasks_never_hold_one_conn_at_once() raises:
     assert_true(pool.idle_count_for(_key()) >= 1)
     assert_equal(pool.dials_total(), Int(board[].next_id[].load()))
     _ = rt^
+
+
+def test_two_tasks_asking_at_once_on_two_workers_get_one_dial() raises:
+    """At `max_conns_per_host = 1`, a task on one worker asks for a
+    connection of a key and is told to dial; before its dial is inserted, a
+    task on the other worker asks for the same key. The second is told
+    AT_CAPACITY, not to dial: the place handed to the first counts from the
+    moment it was handed out. Once the first inserts its dial, the key has
+    one connection, in use, and the pool counts one dial."""
+    var board = ArcPointer[_Board](_Board(1))
+    var pool = _pool(1, 1, 1)
+    var rt = _runtime(2)
+
+    # The first asks, then holds its worker until word 1.
+    var first = rt.spawn(_PoolTask(_ASK, board, pool, w1=0, w2=1, hold=True))
+    _wait_until(board, 0, Int32(1))
+    # So the second can run only on the other worker.
+    var second = _join(rt.spawn(_PoolTask(_ASK, board, pool)))
+    _raise(board, 1)
+    var first_end = _join(first^)
+
+    assert_not_equal(second.thread, first_end.thread)
+    assert_equal(first_end.answer, CHECKOUT_NEEDS_DIAL)
+    assert_equal(second.answer, CHECKOUT_AT_CAPACITY)
+    assert_equal(pool.total_for(_key()), 1)
+    assert_equal(pool.in_use_for(_key()), 1)
+    assert_equal(pool.dials_total(), 1)
+    _ = rt^
+
+
+def test_a_key_told_to_dial_keeps_its_place() raises:
+    """With one place, a key told to dial holds it until its dial is
+    inserted: a checkout for another key in the meantime raises with
+    `PoolHostLimitError`'s message, and the dial is then inserted in the
+    place it was given."""
+    var pool = _pool(1, 1, 1)
+    assert_true(pool.try_checkout(_key(), 0).is_needs_dial())
+    assert_equal(pool.hosts_held(), 1)
+    var got = String()
+    try:
+        _ = pool.try_checkout(_other_key(), 0)
+    except e:
+        got = _message(e)
+    assert_equal(got, "http_client: shared pool host limit reached (max_hosts=1)")
+    pool.insert_dialed(_key())
+    assert_equal(pool.in_use_for(_key()), 1)
+    assert_equal(pool.total_for(_other_key()), 0)
+
+
+def test_a_dial_that_raises_on_a_worker_gives_its_place_back() raises:
+    """At `max_conns_per_host = 1`, a task told to dial whose dial raises
+    gives its place back with `cancel_dial` on that error path. Twice in a
+    row, the next task is told to dial again, not AT_CAPACITY; when a dial
+    then succeeds the key has its one connection."""
+    var board = ArcPointer[_Board](_Board(1))
+    var pool = _pool(1, 1, 1)
+    var rt = _runtime(2)
+    for _ in range(2):
+        var failed = rt.spawn(_PoolTask(_DIAL_FAILS, board, pool))
+        var outcome = failed^.join()
+        assert_equal(outcome.kind(), OUTCOME_ERR)
+        assert_equal(outcome.message(), "connect refused")
+        assert_equal(pool.dialing_for(_key()), 0)
+        assert_equal(pool.total_for(_key()), 0)
+        assert_equal(pool.hosts_held(), 0)
+    var ok = _join(rt.spawn(_PoolTask(_ASK, board, pool)))
+    assert_equal(ok.answer, CHECKOUT_NEEDS_DIAL)
+    assert_equal(pool.in_use_for(_key()), 1)
+    assert_equal(pool.total_for(_key()), 1)
+    assert_equal(pool.dials_total(), 1)
+    _ = rt^
+
+
+def test_cancel_dial_gives_back_only_a_reserved_place() raises:
+    """A reservation counts toward the key's connections and holds its
+    place (`dialing_for`, `total_for`, `hosts_held`); `cancel_dial` gives it
+    back, and the place is then free for another key. With nothing
+    reserved, `cancel_dial` frees no connection in use, and for a key the
+    pool holds no place for it changes nothing."""
+    var pool = _pool(2, 1, 1)
+    assert_true(pool.try_checkout(_key(), 0).is_needs_dial())
+    assert_true(pool.try_checkout(_key(), 0).is_needs_dial())
+    assert_equal(pool.dialing_for(_key()), 2)
+    assert_equal(pool.total_for(_key()), 2)
+    assert_equal(pool.in_use_for(_key()), 0)
+    assert_true(pool.try_checkout(_key(), 0).is_at_capacity())
+    pool.insert_dialed(_key())
+    assert_equal(pool.dialing_for(_key()), 1)
+    assert_equal(pool.in_use_for(_key()), 1)
+    pool.cancel_dial(_key())
+    assert_equal(pool.dialing_for(_key()), 0)
+    assert_equal(pool.total_for(_key()), 1)
+    pool.cancel_dial(_key())  # nothing reserved: the one in use stays
+    assert_equal(pool.in_use_for(_key()), 1)
+    pool.cancel_dial(_other_key())  # no place for it
+    assert_equal(pool.total_for(_other_key()), 0)
+
+    pool.release_in_use(_key())
+    assert_true(pool.try_checkout(_key(), 0).is_needs_dial())
+    assert_equal(pool.hosts_held(), 1)
+    pool.cancel_dial(_key())
+    assert_equal(pool.hosts_held(), 0)
+    assert_true(pool.try_checkout(_other_key(), 0).is_needs_dial())
+    assert_equal(pool.dialing_for(_other_key()), 1)
 
 
 def test_clones_share_one_pool() raises:
@@ -510,6 +653,10 @@ def test_shared_pool_refuses_sizes_it_cannot_hold() raises:
 def main() raises:
     test_conn_checked_out_on_one_worker_is_checked_in_on_another()
     test_concurrent_tasks_never_hold_one_conn_at_once()
+    test_two_tasks_asking_at_once_on_two_workers_get_one_dial()
+    test_a_key_told_to_dial_keeps_its_place()
+    test_a_dial_that_raises_on_a_worker_gives_its_place_back()
+    test_cancel_dial_gives_back_only_a_reserved_place()
     test_clones_share_one_pool()
     test_checkout_follows_the_per_core_pool_rules()
     test_a_new_host_past_max_hosts_raises_pool_host_limit_error()
