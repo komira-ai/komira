@@ -54,6 +54,18 @@ MODULAR_WHEELS = {
             "size": 3507893,
         },
     },
+    "1.3.0": {
+        "compiler": {
+            "url": "https://files.pythonhosted.org/packages/ed/41/b58cfd8b30d5a51fe2ea60ae94c3302e6e2a975684857d36b46546e40374/mojo_compiler-1.3.0-py3-none-manylinux_2_34_x86_64.whl",
+            "sha256": "1859a7c7a5f1e428f87f067067307901668e4a47682f9511d3e7284d0e9c0535",
+            "size": 61849023,
+        },
+        "libs": {
+            "url": "https://files.pythonhosted.org/packages/4e/6b/67d6df28fb28e47c6578166feae326815cfb70b766c49ec6388396b6f726/mojo_compiler_mojo_libs-1.3.0-py3-none-any.whl",
+            "sha256": "2ad093a25f83f4234d7f87ca036c8989e8f8ba85f92348bf05089f725a063287",
+            "size": 3951433,
+        },
+    },
 }
 
 # The Mojo of the toolchain: the version of its linux-x86_64 conda pin

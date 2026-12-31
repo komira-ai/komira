@@ -62,7 +62,7 @@ def _select_text_layout():
 
 
 def _has(s: String, needle: String) -> Bool:
-    return s.find(needle) >= 0
+    return s.find(needle).or_else(-1) >= 0
 
 
 def _count(s: String, needle: String) -> Int:
@@ -72,7 +72,7 @@ def _count(s: String, needle: String) -> Int:
     if nb == 0:
         return 0
     while True:
-        var i = s.find(needle, at)
+        var i = s.find(needle, at).or_else(-1)
         if i < 0:
             break
         n += 1

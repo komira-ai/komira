@@ -324,7 +324,7 @@ def test_bare_lines_count_as_commands() raises:
     assert_true(s.outcome.closing)
     var bare = String("500 5.5.2 Bare CR or LF is not allowed\r\n")
     # The sixth line is the one over the cap: its own 500, then the 421.
-    assert_equal(r.find("421"), 6 * bare.byte_length())
+    assert_equal(r.find("421").or_else(-1), 6 * bare.byte_length())
 
 
 def test_reply_queue_compaction_cost_is_linear() raises:

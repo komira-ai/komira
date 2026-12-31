@@ -79,7 +79,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -342,28 +343,28 @@ def join_key_cse_aliases(
 def _init_jkc_shared_cols() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: allocate the SHARED-COLUMNS counter once per process.
     """
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
 
 def _init_jkc_shared_bytes() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: allocate the SHARED-BYTES counter once per process."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
 
 def _init_jkc_gathered_cols() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: allocate the GATHERED-COLUMNS counter once."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
 
 def _init_jkc_declines() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: allocate the DECLINES counter once per process."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 

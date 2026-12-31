@@ -194,7 +194,7 @@ struct _FaultStore(
 
     def put(self, path: Path, bytes: List[UInt8]) raises -> ObjectMeta:
         self._write_fault(path)
-        if path.raw().find("/tombstones/") >= 0:
+        if path.raw().find("/tombstones/").or_else(-1) >= 0:
             # The stale view ends with the first plain tombstone write.
             var res = self._inner.list_with_delimiter(
                 Path.parse(String(_STALE_UNTIL_TOMB))
@@ -247,7 +247,7 @@ def _batch(base_val: Int64, n: Int) raises -> RecordBatch:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, base_val + Int64(i))
+        p.unsafe_store[width=1](i, base_val + Int64(i))
     var col = Column.from_primitive[DType.int64](arr^)
     return RecordBatch.from_typed_columns_1(schema^, col^)
 
@@ -699,7 +699,7 @@ def test_plain_tombstone_read_error_raises() raises:
         _ = _reap(store, prefix, Int64(10_000) + _GRACE)
     except e:
         raised = True
-        assert_true(String(e).find("503") >= 0, String(e))
+        assert_true(String(e).find("503").or_else(-1) >= 0, String(e))
     assert_true(raised, "the transport error is raised, not skipped")
     assert_true(_has(store, keys[0]), ".seg 0 still there")
     print("[test_plain_tombstone_read_error_raises] PASS")

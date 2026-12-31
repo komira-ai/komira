@@ -28,7 +28,7 @@ comptime CAVEAT = "Line coverage counts the lines the compiler emitted code for,
 def md_code(s: String) -> String:
     """`s` as a Markdown code span that is safe in a table cell."""
     var body = s.replace("|", "\\|")
-    if body.find("`") >= 0:
+    if body.find("`").or_else(-1) >= 0:
         return String("`` ") + body + String(" ``")
     return String("`") + body + String("`")
 

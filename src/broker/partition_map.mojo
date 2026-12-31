@@ -51,7 +51,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature — PartitionMap is a plain Movable +
+#   * ZERO Pointer in any signature — PartitionMap is a plain Movable +
 #     Copyable value (an Int version/epoch + a mode flag + a List[HashRange] of
 #     small POD range structs). No pointers needed anywhere.
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
@@ -1610,8 +1610,8 @@ def _conflict_is_precondition(msg: String) -> Bool:
     conflict — the create-if-absent loser case (the map already exists). Mirrors
     `broker_producer_spec._config_conflict_is_precondition`."""
     return (
-        msg.find("precondition") >= 0
-        or msg.find("Precondition") >= 0
-        or msg.find("status=412") >= 0
-        or msg.find("PreconditionFailed") >= 0
+        msg.find("precondition").or_else(-1) >= 0
+        or msg.find("Precondition").or_else(-1) >= 0
+        or msg.find("status=412").or_else(-1) >= 0
+        or msg.find("PreconditionFailed").or_else(-1) >= 0
     )

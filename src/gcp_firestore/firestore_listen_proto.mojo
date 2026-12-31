@@ -18,7 +18,7 @@
 # onto RowCells exactly as a REST read does. A response arm the watch does not
 # model (an existence `filter`) is `LE_UNKNOWN`.
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard origins;
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard origins;
 # ZERO unsafe_from_address. Owned `List[UInt8]` / `String` / `FsValue` only.
 # =============================================================================
 

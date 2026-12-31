@@ -26,7 +26,7 @@
 #   replay of an identical (session,index,ciphertext) fail the tag check even
 #   if the signature were somehow reused.
 #
-# ENCAPSULATION + gap6 (safety gate): ZERO UnsafePointer in any signature;
+# ENCAPSULATION + gap6 (safety gate): ZERO Pointer in any signature;
 # ZERO wildcard origins (Spans are origin_of(local)); ZERO unsafe_from_address;
 # ZERO take_pointee. gap6 N/A: MessageEnvelope carries owned List[UInt8] +
 # Array fields and is a STACK value — never a byte-Slab element under a

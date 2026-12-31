@@ -520,7 +520,7 @@ def count_numeric_dict_predicate(
     # codes are int32 dictionary indices; the LUT gather is L1-resident
     # (dict_size tiny). No intermediate mask, no separate popcount.
     var idx_view = codes.view_ro()
-    var idx_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     comptime W: Int = simd_width_of[DType.int64]()
     var total: Int = 0
     var i = 0
@@ -621,7 +621,7 @@ def survivors_numeric_dict_predicate(
     var out = List[Int]()
     if n > 0:
         var idx_view = codes.view_ro()
-        var idx_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var idx_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var r = 0
         while r < n:
             var code = Int((idx_ptr + r)[])

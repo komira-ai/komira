@@ -34,7 +34,7 @@
 # carries a chunk-extension and a trailer pins the CLASS, and stays true
 # when someone changes the scratch size or the decoder's internal cadence.
 #
-# No UnsafePointer crosses a boundary here; no wildcard origin.
+# No Pointer crosses a boundary here; no wildcard origin.
 # =============================================================================
 
 from std.sys.info import CompilationTarget

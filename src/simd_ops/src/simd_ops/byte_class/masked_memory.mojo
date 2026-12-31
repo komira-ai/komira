@@ -34,7 +34,7 @@
 # swapped for the SIMD masked intrinsic.
 #
 # Encapsulation: uses `Span[UInt8, origin]` rather than raw
-# UnsafePointer to keep the public API origin-clean.
+# Pointer to keep the public API origin-clean.
 # =============================================================================
 
 

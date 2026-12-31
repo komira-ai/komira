@@ -401,7 +401,7 @@ struct TreeListV2[o: ImmOrigin](Movable):
                 var child = walk.record(index)
                 var path = walk.name(child)
                 if dir != 0:
-                    path = paths[dir] + "/" + path
+                    path = paths[dir] + "/" + path.copy()
                 if child.kind == _KIND_DIR:
                     paths[index] = path^
                 elif child.kind == _KIND_FILE:

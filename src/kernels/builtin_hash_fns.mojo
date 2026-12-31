@@ -35,7 +35,7 @@
 #
 # For narrow types (Int8, Int16, Int32, etc.), we cast to UInt64 first
 # (Mojo's `.cast[DType.uint64]()` is a SIMD-aware widening cast). For
-# Float32 / Float64, we `.bitcast[DType.uint64]()` after canonicalizing
+# Float32 / Float64, we `.unsafe_bitcast[DType.uint64]()` after canonicalizing
 # (-0.0 -> +0.0, NaN -> fixed NaN bit pattern).
 #
 # For Bool, we use a 2-entry lookup table (since SplitMix64 on 0/1 is
@@ -52,7 +52,7 @@
 #
 # Mojo discipline
 # ---------------
-# - No `UnsafePointer` in any signature.
+# - No `Pointer` in any signature.
 # - No wildcard origins anywhere.
 # - File < 1000 LOC.
 # - Conformers are `@fieldwise_init struct ... (HashFn)`; zero captures.

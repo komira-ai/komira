@@ -37,7 +37,7 @@
 # its expiry on an injected retry `MonotonicClock` (`SystemClock`
 # unless `with_clock` swaps it), as AzureImdsProvider does.
 #
-# No UnsafePointer in any signature, no wildcard origin.
+# No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor
@@ -366,7 +366,7 @@ def _check_dns_name(what: String, s: String) raises:
                 " [A-Za-z0-9.-]"
             )
     var dot = UInt8(ord("."))
-    if b[0] == dot or b[len(b) - 1] == dot or s.find("..") >= 0:
+    if b[0] == dot or b[len(b) - 1] == dot or s.find("..").or_else(-1) >= 0:
         raise Error("ServicePrincipalProvider: " + what + " has an empty label")
 
 

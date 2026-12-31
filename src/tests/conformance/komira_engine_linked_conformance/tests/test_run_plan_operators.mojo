@@ -92,7 +92,7 @@ def _save(path: String, batch: RecordBatch, rows_per_group: Int) raises:
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 def _int_table(

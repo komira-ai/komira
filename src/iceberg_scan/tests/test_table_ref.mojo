@@ -84,7 +84,7 @@ def _write_text(path: String, text: String) raises:
     var data = fixture_text_bytes(text)
     var fh = open(path, "w")
     fh.write_bytes(Span(data))
-    fh.close()
+    fh^.close()
 
 
 def _snapshots() -> List[String]:

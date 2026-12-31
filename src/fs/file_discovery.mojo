@@ -16,7 +16,7 @@
 #
 # ---------------------------------------------------------------------------
 # Pointer discipline:
-#   * NO UnsafePointer in any trait method signature or impl method signature.
+#   * NO Pointer in any trait method signature or impl method signature.
 #   * The FS generic is METHOD-level (`open[FS: FileSystem]`), NOT a struct
 #     type-param — exactly the `PathDiscovery` shape. So `EagerGlobDiscovery`
 #     holds ZERO FS state; its fields are owned typed values only.
@@ -50,7 +50,7 @@ from arrow.arrow_types import ArrowType
 # Small typed value types for the partition-pruning hook. They are EMPTY by
 # default; the Hive-partition derivation populates them. They are owned,
 # Copyable+Movable value types — NO
-# UnsafePointer, NO wildcard origin. `EagerGlobDiscovery` never stores them
+# Pointer, NO wildcard origin. `EagerGlobDiscovery` never stores them
 # (its hooks return fresh empties); when `PrunedHiveDiscovery` stores them per
 # file it MUST follow arena-handle shape (NOT a List inside a
 # byte-slab) — flagged in this module header.
@@ -164,7 +164,7 @@ trait FileDiscovery(Movable, Deinitable):
     METHOD-level on each impl's `open[FS]`, so ONE impl spans
     LocalFs/S3Fs/GcsFs/AzureFs.
 
-    No `UnsafePointer` anywhere in the surface — `Bool`, `Int`, `String`, and
+    No `Pointer` anywhere in the surface — `Bool`, `Int`, `String`, and
     the two value PODs (`PartitionValues` / `PartitionSchema`). Pointer
     discipline upheld.
     """
@@ -491,7 +491,7 @@ struct EagerGlobDiscovery(FileDiscovery, Movable, Deinitable):
 
 
 # =============================================================================
-# module-private helpers (no UnsafePointer; pure list/string logic).
+# module-private helpers (no Pointer; pure list/string logic).
 # =============================================================================
 
 

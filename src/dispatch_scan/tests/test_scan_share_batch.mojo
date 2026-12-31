@@ -46,7 +46,7 @@
 # aliases these buffers under PROT_READ. Sharing is therefore SOUND.
 #
 # Encapsulation: tests use ONLY the public Column / typed-array / batch surface.
-# No UnsafePointer, no wildcard origin, no unsafe_from_address.
+# No Pointer, no wildcard origin, no unsafe_from_address.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false

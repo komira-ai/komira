@@ -35,7 +35,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -286,7 +286,7 @@ struct PercentileAcc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Float64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Float64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]
@@ -451,7 +451,7 @@ struct CountDistinctAcc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Int64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Int64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]

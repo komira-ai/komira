@@ -41,7 +41,7 @@
 #
 # # SAFETY discipline
 #
-# This file uses `UnsafePointer(to=a).bitcast[UInt8]()` INSIDE the helper
+# This file uses `Pointer(to=a).unsafe_bitcast[UInt8]()` INSIDE the helper
 # body. This is the lowest-tier pointer use, justified by:
 #   * The pointer never crosses a module boundary — it is constructed
 #     and consumed in the same function body.
@@ -53,7 +53,7 @@
 #     — no raw arithmetic in conformer bodies.
 #
 # Encapsulation invariants:
-#   * ZERO UnsafePointer in any public function signature.
+#   * ZERO Pointer in any public function signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * ZERO `take_pointee`.
@@ -78,7 +78,7 @@ def zeroize_inline_array[N: Int](mut a: Array[UInt8, N]):
         errno_t (0 on success); we discard it.
       * Linux/BSD: `explicit_bzero(ptr, n)` — POSIX extension.
 
-    # SAFETY: `UnsafePointer(to=a).bitcast[UInt8]()` constructs a
+    # SAFETY: `Pointer(to=a).unsafe_bitcast[UInt8]()` constructs a
     # local pointer with origin inferred from `a` (NOT a wildcard
     # origin). The pointer never crosses this function's boundary.
     # `memset_s`/`explicit_bzero` write exactly N bytes through it
@@ -89,7 +89,7 @@ def zeroize_inline_array[N: Int](mut a: Array[UInt8, N]):
         # memset_s(ptr, smax, c, n) — C11 Annex K bounds-checked memset.
         # Returns errno_t (Int, 0 on success). Discard return value.
         var _e = external_call["memset_s", Int](
-            UnsafePointer(to=a).bitcast[UInt8](),
+            Pointer(to=a).unsafe_bitcast[UInt8](),
             UInt(N),  # smax
             Int(0),   # c
             UInt(N),  # n
@@ -97,7 +97,7 @@ def zeroize_inline_array[N: Int](mut a: Array[UInt8, N]):
     else:
         # Linux / BSD path. void return.
         external_call["explicit_bzero", NoneType](
-            UnsafePointer(to=a).bitcast[UInt8](),
+            Pointer(to=a).unsafe_bitcast[UInt8](),
             UInt(N),
         )
 
@@ -114,14 +114,14 @@ def zeroize_inline_array_u32[N: Int](mut a: Array[UInt32, N]):
     """
     comptime if CompilationTarget.is_macos():
         var _e = external_call["memset_s", Int](
-            UnsafePointer(to=a).bitcast[UInt8](),
+            Pointer(to=a).unsafe_bitcast[UInt8](),
             UInt(N * 4),
             Int(0),
             UInt(N * 4),
         )
     else:
         external_call["explicit_bzero", NoneType](
-            UnsafePointer(to=a).bitcast[UInt8](),
+            Pointer(to=a).unsafe_bitcast[UInt8](),
             UInt(N * 4),
         )
 
@@ -139,14 +139,14 @@ def zeroize_inline_array_u64[N: Int](mut a: Array[UInt64, N]):
     """
     comptime if CompilationTarget.is_macos():
         var _e = external_call["memset_s", Int](
-            UnsafePointer(to=a).bitcast[UInt8](),
+            Pointer(to=a).unsafe_bitcast[UInt8](),
             UInt(N * 8),
             Int(0),
             UInt(N * 8),
         )
     else:
         external_call["explicit_bzero", NoneType](
-            UnsafePointer(to=a).bitcast[UInt8](),
+            Pointer(to=a).unsafe_bitcast[UInt8](),
             UInt(N * 8),
         )
 

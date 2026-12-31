@@ -33,7 +33,7 @@ def _exit_status_of_child(skip: Bool) raises -> Int:
             exit_cannot_tell("half-configured")
         external_call["_exit", NoneType](Int32(0))
     var status = Int32(0)
-    var rc = external_call["waitpid", Int32](pid, UnsafePointer(to=status), Int32(0))
+    var rc = external_call["waitpid", Int32](pid, Pointer(to=status), Int32(0))
     if rc < Int32(0):
         raise Error("waitpid failed")
     var s = Int(status)

@@ -43,7 +43,7 @@
 #
 # ENCAPSULATION: the whole surface is value-typed — `String` /
 # `Int` / `StaticString` in, `String` out (plus the one `print`). ZERO
-# `UnsafePointer` crosses any boundary; no wildcard origin; no
+# `Pointer` crosses any boundary; no wildcard origin; no
 # `unsafe_from_address`. `StructuredLogLine` is a POD value object (three
 # `String`s), never stored in a byte-slab.
 #

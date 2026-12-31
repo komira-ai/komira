@@ -38,7 +38,7 @@
 #
 # ENCAPSULATION
 # -----------------------------------
-# - NO UnsafePointer in any public signature. Cell reads land via
+# - NO Pointer in any public signature. Cell reads land via
 #   `BatchView`'s typed column accessors (ColumnCellSource) and
 #   `RowBlock.read_fixed[DT]` (RowCellSource) — both internal-pointer-safe.
 # - NO wildcard origins. ColumnCellSource carries `bo: Origin[mut=False]`;

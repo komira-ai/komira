@@ -38,7 +38,7 @@
 # StringArray / Column / ArcPointer inside a chunk; the output Column is built
 # ONCE on the calling thread after the fork-join barrier.
 #
-# Encapsulation: tests use ONLY the public surface — no UnsafePointer, no
+# Encapsulation: tests use ONLY the public surface — no Pointer, no
 # wildcard origin, no unsafe_from_address.
 # =============================================================================
 

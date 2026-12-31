@@ -679,7 +679,7 @@ def test_nway_nested_list_is_refused_not_reinterpreted() raises:
         _ = concat_record_batches_nway(batches^)
     except e:
         raised = True
-        assert_true(String(e).find("ArrowFixedWidthFallthrough") >= 0)
+        assert_true(String(e).find("ArrowFixedWidthFallthrough").or_else(-1) >= 0)
     assert_true(raised)
 
 

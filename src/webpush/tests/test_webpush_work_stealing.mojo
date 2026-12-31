@@ -105,7 +105,7 @@ struct _FakePushService(RequestDispatcher):
     ) raises -> HttpResponse:
         var path = String(req.path)
         self.paths.append(path.copy())
-        var answer = String(path[byte = path.rfind("/") + 1 :])
+        var answer = String(path[byte = path.rfind("/").or_else(-1) + 1 :])
         var resp = HttpResponse(Int32(201) if answer == "ok" else Int32(410))
         resp.headers[String("content-length")] = String("0")
         return resp^

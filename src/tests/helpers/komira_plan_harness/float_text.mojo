@@ -402,7 +402,7 @@ def parse_float_cell(text: String, width: Int) raises -> FloatCell:
     if text == "NaN":
         return FloatCell(False, True, 0)
     var w = String("float") + String(width)
-    var bar = text.find("|")
+    var bar = text.find("|").or_else(-1)
     if bar < 0:
         if text == "inf":
             return FloatCell(False, False, _inf_bits(False, width))

@@ -74,7 +74,7 @@ def _str_col_nullable(
         var s = values[i]
         var s_len = s.byte_length()
         if s_len > 0:
-            var s_ptr = s.unsafe_ptr().bitcast[UInt8]()
+            var s_ptr = s.unsafe_ptr().unsafe_bitcast[UInt8]()
             for k in range(s_len):
                 (data_ptr + offset + k).unsafe_write(copy=(s_ptr + k)[])
         offset += s_len
@@ -109,7 +109,7 @@ def _i64_col(values: List[Int64]) -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     return Column.from_primitive[DType.int64](arr^)
 
 
@@ -389,7 +389,7 @@ def test_sort_string_slice_offset() raises:
         var s = all_values[i]
         var s_len = s.byte_length()
         if s_len > 0:
-            var s_ptr = s.unsafe_ptr().bitcast[UInt8]()
+            var s_ptr = s.unsafe_ptr().unsafe_bitcast[UInt8]()
             for k in range(s_len):
                 (data_ptr + offset + k).unsafe_write(copy=(s_ptr + k)[])
         offset += s_len

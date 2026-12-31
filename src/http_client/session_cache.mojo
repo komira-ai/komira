@@ -23,7 +23,7 @@
 #     PerCorePool's `_find_bucket_idx`.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * ZERO `take_pointee` (Slab handles the partial-move primitives).

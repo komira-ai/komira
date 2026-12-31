@@ -65,7 +65,7 @@ struct RepoFiles(Copyable, Movable):
 
     def add(mut self, path: String):
         self.files[path] = True
-        var i = path.rfind("/")
+        var i = path.rfind("/").or_else(-1)
         var name = suffix(path, i + 1)
         if name == String("BUCK"):
             if i < 0:
@@ -77,7 +77,7 @@ struct RepoFiles(Copyable, Movable):
             if d in self.dirs:
                 break
             self.dirs[d] = True
-            i = d.rfind("/")
+            i = d.rfind("/").or_else(-1)
 
     def has_file(self, path: String) -> Bool:
         return path in self.files
@@ -190,9 +190,9 @@ def map_path(raw: String, pkgdir: String, prefixes: List[String], repo: RepoFile
             return Mapped(MAPPED, joined)
         if repo.has_dir(pkgdir + String("/") + first_segment(path)):
             return Mapped(UNMAPPED, joined)
-        if path.find("/") < 0 and repo.has_dir(pkgdir):
+        if path.find("/").or_else(-1) < 0 and repo.has_dir(pkgdir):
             return Mapped(UNMAPPED, joined)
-    if path.find("/") > 0 and repo.has_dir(first_segment(path)):
+    if path.find("/").or_else(-1) > 0 and repo.has_dir(first_segment(path)):
         return Mapped(UNMAPPED, path)
     return Mapped(OUTSIDE, path)
 
@@ -223,18 +223,18 @@ def generated_test_main(origin: String, path: String, repo: RepoFiles) -> Bool:
     """Whether `path`, which `map_path` left unmapped, is the generated main
     of the test whose report is `origin` (see the module header)."""
     var want = report_test_main(origin)
-    var i = path.rfind("/")
+    var i = path.rfind("/").or_else(-1)
     if want.byte_length() == 0 or i <= 0 or suffix(path, i + 1) != want:
         return False
     var d = substr(path, 0, i)
     if repo.has_dir(d):
         return False
-    var j = d.rfind("/")
+    var j = d.rfind("/").or_else(-1)
     while j > 0:
         d = substr(d, 0, j)
         if d in repo.buck_dirs:
             return True
-        j = d.rfind("/")
+        j = d.rfind("/").or_else(-1)
     return False
 
 
@@ -242,12 +242,12 @@ def package_of(path: String, repo: RepoFiles) raises -> String:
     """The nearest directory above the repository file `path` that holds a
     BUCK file; `(root)` when that is only the top directory; an error when
     there is none."""
-    var i = path.rfind("/")
+    var i = path.rfind("/").or_else(-1)
     while i > 0:
         var d = substr(path, 0, i)
         if d in repo.buck_dirs:
             return d
-        i = d.rfind("/")
+        i = d.rfind("/").or_else(-1)
     if repo.root_buck:
         return String("(root)")
     raise Error(String("no BUCK file in any directory above ") + path + String(", and none at the top"))

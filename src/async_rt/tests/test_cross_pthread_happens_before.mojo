@@ -26,7 +26,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_true
 
@@ -57,11 +58,11 @@ struct _ProbeTask(SpawnableTask, Movable, Deinitable):
     var tid: Int
 
     def run(mut self) raises -> Self.T:
-        # SAFETY (TEST-ONLY): counter_addr was Int(UnsafePointer(to=...))
+        # SAFETY (TEST-ONLY): counter_addr was Int(Pointer(to=...))
         # by the spawn-site; we recover the typed pointer via FFI
         # laundering.  The pointee
         # outlives every spawn (the test scope owns it).
-        var counter_ptr = UnsafePointer[
+        var counter_ptr = Pointer[
             AtomicI64, MutUntrackedOrigin,
         ](unsafe_from_address=self.counter_addr)
         _ = counter_ptr[].fetch_add(Int64(1))
@@ -84,9 +85,9 @@ struct _ReadTask(SpawnableTask, Movable, Deinitable):
     var value_addr: Int
 
     def run(mut self) raises -> Self.T:
-        # SAFETY (TEST-ONLY): value_addr was Int(UnsafePointer(to=...))
+        # SAFETY (TEST-ONLY): value_addr was Int(Pointer(to=...))
         # by the spawn-site.
-        var value_ptr = UnsafePointer[
+        var value_ptr = Pointer[
             AtomicI64, MutUntrackedOrigin,
         ](unsafe_from_address=self.value_addr)
         return value_ptr[].load()
@@ -100,11 +101,11 @@ struct _WriteTask(SpawnableTask, Movable, Deinitable):
     var value_to_write: Int64
 
     def run(mut self) raises -> Self.T:
-        var value_ptr = UnsafePointer[
+        var value_ptr = Pointer[
             AtomicI64, MutUntrackedOrigin,
         ](unsafe_from_address=self.value_addr)
         AtomicI64.store(
-            UnsafePointer(to=value_ptr[]).unsafe_bitcast[Scalar[DType.int64]](), self.value_to_write,
+            Pointer(to=value_ptr[]).unsafe_bitcast[Scalar[DType.int64]](), self.value_to_write,
         )
         return 1
 
@@ -128,12 +129,12 @@ def test_1024_tasks_4_workers_run_on_worker_pthreads() raises:
 
     # Shared counter.
     var counter_owned = OwnedPointer[AtomicI64](
-        unsafe_from_raw_pointer=alloc[AtomicI64](1),
+        unsafe_from_raw_pointer=unsafe_alloc[AtomicI64](1),
     )
     AtomicI64.store(
-        UnsafePointer(to=counter_owned[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(0),
+        Pointer(to=counter_owned[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(0),
     )
-    var counter_addr = Int(UnsafePointer(to=counter_owned[]))
+    var counter_addr = Int(Pointer(to=counter_owned[]))
 
     # Thread-id collector (last-seen-by-worker; sample-based since we
     # only need to confirm distinct pthread set has > 1 element).
@@ -190,12 +191,12 @@ def test_dependent_pair_happens_before() raises:
     var i = 0
     while i < 256:
         var v_owned = OwnedPointer[AtomicI64](
-            unsafe_from_raw_pointer=alloc[AtomicI64](1),
+            unsafe_from_raw_pointer=unsafe_alloc[AtomicI64](1),
         )
         AtomicI64.store(
-            UnsafePointer(to=v_owned[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(0),
+            Pointer(to=v_owned[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(0),
         )
-        var v_addr = Int(UnsafePointer(to=v_owned[]))
+        var v_addr = Int(Pointer(to=v_owned[]))
         var written = Int64(0xDEADBEEF) + Int64(i)
         var w_h = s.spawn[_WriteTask](
             _WriteTask(value_addr=v_addr, value_to_write=written)

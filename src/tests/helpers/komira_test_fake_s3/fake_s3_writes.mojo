@@ -106,7 +106,7 @@ def _source_name(source: String) raises -> String:
     var s = source
     if s.startswith("/"):
         s = _sub(s, 1, s.byte_length())
-    var q = s.find("?")
+    var q = s.find("?").or_else(-1)
     if q >= 0:
         s = _sub(s, 0, q)
     return unquote_plus(s.replace("+", "%2B"))
@@ -171,7 +171,7 @@ def upload_part_copy(
     var last = len(obj) - 1
     if source_range.byte_length() > 0:
         var spec = _sub(source_range, 6, source_range.byte_length())
-        var dash = spec.find("-")
+        var dash = spec.find("-").or_else(-1)
         first = Int(_sub(spec, 0, dash))
         last = Int(_sub(spec, dash + 1, spec.byte_length()))
         if first > last or last >= len(obj):

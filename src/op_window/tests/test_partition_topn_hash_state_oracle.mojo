@@ -107,7 +107,7 @@ def _col_i64(vals: List[Int64], valid: List[Bool]) -> Column[HeapRegion]:
 def _pad4(v: Int64) -> String:
     var t = String(v)
     while t.byte_length() < 4:
-        t = String("0") + t
+        t = String("0") + t.copy()
     return t^
 
 

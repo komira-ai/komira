@@ -30,7 +30,7 @@ from parquet.byte_stream_split import _decode_byte_stream_split_impl
 
 def _scalar_decode_f32[
     o: Origin[mut=True],
-](data: UnsafePointer[UInt8, o], n: Int) -> PrimitiveArray[DType.float32]:
+](data: Pointer[UInt8, o], n: Int) -> PrimitiveArray[DType.float32]:
     """Scalar reference BSS decode for f32 — uses block transposition impl."""
     var byte_count = n * 4
     var buf = OwnedAlignedBuffer(byte_count)
@@ -41,7 +41,7 @@ def _scalar_decode_f32[
 
 def _scalar_decode_f64[
     o: Origin[mut=True],
-](data: UnsafePointer[UInt8, o], n: Int) -> PrimitiveArray[DType.float64]:
+](data: Pointer[UInt8, o], n: Int) -> PrimitiveArray[DType.float64]:
     """Scalar reference BSS decode for f64 — uses block transposition impl."""
     var byte_count = n * 8
     var buf = OwnedAlignedBuffer(byte_count)

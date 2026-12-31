@@ -230,11 +230,11 @@ def _test_missing_committed_chunk_fails_loud() raises:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find("MISSING committed") >= 0,
+            msg.find("MISSING committed").or_else(-1) >= 0,
             "fail-loud message names the missing committed chunk",
         )
         assert_true(
-            msg.find("refusing to renumber") >= 0,
+            msg.find("refusing to renumber").or_else(-1) >= 0,
             "fail-loud message refuses to renumber",
         )
     assert_true(

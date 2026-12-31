@@ -18,13 +18,13 @@
 # What the Mojo runtime libraries need, per platform, above what komira's own
 # files need (the platform row's `os_floor` is the floor of what the
 # repository links): libAsyncRTRuntimeGlobals.so needs GLIBC_2.35,
-# libKGENCompilerRTShared.so GLIBCXX_3.4.30 and CXXABI_1.3.11 (src/so/README.md,
-# the table of libkomira_elf_report), within what manylinux_2_35 lets a wheel
-# need from the host. A platform that joins names its own row here; the
+# libKGENCompilerRTShared.so and libLLVMSupport.so GLIBCXX_3.4.30, and
+# libLLVMSupport.so CXXABI_1.3.13 (src/so/README.md), within what
+# manylinux_2_35 lets a wheel need from the host. A platform that joins names its own row here; the
 # package rules refuse a package whose files need more.
 DIST_NATIVE_NEEDS = {
     "linux-x86_64": {
-        "max_cxxabi": "1.3.11",
+        "max_cxxabi": "1.3.13",
         "max_glibcxx": "3.4.30",
         "os_floor": "glibc-2.35",
     },
@@ -36,7 +36,7 @@ DIST_NATIVE_NEEDS = {
 # The licence texts of the pinned Mojo compiler package the runtime libraries
 # come from, unmodified (third_party/modular/BUCK).
 DIST_MODULAR_LICENSE_FILES = {
-    "MODULAR_LICENSE": "komira//third_party/modular:mojo_compiler_licenses[info/licenses/LICENSE]",
+    "MODULAR_LICENSE": "komira//third_party/modular:mojo_compiler_licenses[info/licenses/MAX_LICENSE]",
     "MODULAR_THIRD_PARTY_NOTICES": "komira//third_party/modular:mojo_compiler_licenses[info/licenses/Third-Party-Notices]",
 }
 
@@ -56,5 +56,5 @@ DIST_LICENSE_FILES = {
 
 # komira's own files are Apache-2.0; the Mojo runtime libraries are Modular's,
 # under the licence their package declares (`LicenseRef-Modular-Proprietary`,
-# the Modular Community License Terms in MODULAR_LICENSE).
+# the MAX License in MODULAR_LICENSE).
 DIST_LICENSE_EXPRESSION = "Apache-2.0 AND LicenseRef-Modular-Proprietary"

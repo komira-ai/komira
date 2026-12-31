@@ -35,7 +35,7 @@ test "fn, other decorators between, and a multi-line signature" {
         \\@always_inline
         \\fn multi(
         \\    a: Int32,
-        \\    b: UnsafePointer[UInt8, MutAnyOrigin],
+        \\    b: Pointer[UInt8, MutAnyOrigin],
         \\) abi("C") -> Int32:
         \\    return a
     , &.{"multi"});

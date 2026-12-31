@@ -55,7 +55,7 @@
 # heavyweight source-mode compile.
 #
 # Pointer discipline:
-#   * NO UnsafePointer in any signature — `Expr` (OwnedPointer-internal),
+#   * NO Pointer in any signature — `Expr` (OwnedPointer-internal),
 #     `PartitionPredicate` / `PartitionConstraint` (POD-ish value types), and
 #     `String` / `Int` / `Bool` / `ArrowType` only.
 #   * safe across destroy-recreate: the output is by-value value types; no slab element holds a

@@ -22,7 +22,7 @@
 # re-query live in `broker` (`dual_tier_resolve`); this module is the
 # format-aware decode and the GET fetch.
 #
-# No UnsafePointer in any signature; the substrate is held by value.
+# No Pointer in any signature; the substrate is held by value.
 # =============================================================================
 
 from arrow.concat import concat_record_batches_nway
@@ -901,8 +901,8 @@ def _splice_repaired(
 @always_inline
 def _is_not_found_msg(msg: String) -> Bool:
     return (
-        msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("404") >= 0
-        or msg.find("NoSuchKey") >= 0
+        msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
     )

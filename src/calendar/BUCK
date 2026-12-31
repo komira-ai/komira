@@ -68,7 +68,7 @@ mojo_conda(
         "../protobuf": "//src/protobuf:mopm.toml",
         "../wkt": "//src/wkt:mopm.toml",
     },
-    mojo = "1.1.0",
+    mojo = "1.3.0",
     mopm = "toolchains//:mopm_0_0_173",
     package = "komira-ai/calendar",
     version = "0.1.0",

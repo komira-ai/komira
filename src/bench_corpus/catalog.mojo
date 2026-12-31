@@ -48,7 +48,7 @@ def suite(suite_id: String) raises -> Suite:
 def find_query(key: String) raises -> Query:
     """The query named `suite/id` (such as `tpch/q1` or `h2o/j3`); raises
     when the key has no slash, or the suite or the query does not exist."""
-    var slash = key.find(String("/"))
+    var slash = key.find(String("/")).or_else(-1)
     if slash < 0:
         raise Error(
             "bench_corpus: query key " + key + " is not suite/id"

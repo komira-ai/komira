@@ -49,7 +49,7 @@ def _arr_i32(vs: List[Int]) raises -> PrimitiveArray[DType.int32]:
     var a = PrimitiveArray[DType.int32].allocate(len(vs))
     var p = a._typed_ptr_mut()
     for i in range(len(vs)):
-        p.store[width=1](i, Scalar[DType.int32](vs[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int32](vs[i]))
     return a^
 
 
@@ -57,7 +57,7 @@ def _arr_i64(vs: List[Int]) raises -> PrimitiveArray[DType.int64]:
     var a = PrimitiveArray[DType.int64].allocate(len(vs))
     var p = a._typed_ptr_mut()
     for i in range(len(vs)):
-        p.store[width=1](i, Scalar[DType.int64](vs[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](vs[i]))
     return a^
 
 
@@ -65,7 +65,7 @@ def _arr_f64(vs: List[Float64]) raises -> PrimitiveArray[DType.float64]:
     var a = PrimitiveArray[DType.float64].allocate(len(vs))
     var p = a._typed_ptr_mut()
     for i in range(len(vs)):
-        p.store[width=1](i, vs[i])
+        p.unsafe_store[width=1](i, vs[i])
     return a^
 
 
@@ -97,7 +97,7 @@ def _nullable_i64_array(
     var arr = PrimitiveArray[DType.int64].allocate_nullable(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int64](v0[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](v0[i]))
     for i in range(len(nulls)):
         arr.validity.value().clear(nulls[i])
     arr.null_count = len(nulls)

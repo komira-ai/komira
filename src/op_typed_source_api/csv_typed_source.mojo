@@ -17,7 +17,7 @@
 #   own FS.
 #
 # Pointers: `CsvSource._fs` and `CsvReader._fs` are plain owned values. No
-#   `UnsafePointer`, no wildcard origin, no `unsafe_from_address`.
+#   `Pointer`, no wildcard origin, no `unsafe_from_address`.
 # =============================================================================
 
 from std.memory import ArcPointer

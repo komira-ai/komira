@@ -191,7 +191,7 @@ def _mk_echo() raises -> AwsEchoConnector:
 def _wire(e: Error, op: String) raises -> String:
     var text = String(e)
     var marker = op + " failed: HTTP 400 " + AWS_ECHO_CODE + " "
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     assert_true(at >= 0, text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
 
@@ -205,7 +205,7 @@ def _check(wire: String, request_line: String, extra: String = "") raises:
     if extra.byte_length() > 0:
         want.append(extra.lower())
     for i in range(len(want)):
-        assert_true(wire.find(want[i]) >= 0, want[i] + " is not in " + wire)
+        assert_true(wire.find(want[i]).or_else(-1) >= 0, want[i] + " is not in " + wire)
 
 
 def test_each_verb_on_the_wire() raises:
@@ -336,7 +336,7 @@ def _check_global(req: CredentialHttpRequest) raises:
     assert_equal(req.header("Host"), "route53.amazonaws.com")
     var auth = req.header("Authorization")
     assert_true(
-        auth.find("Credential=AKIDEXAMPLE/20260921/us-east-1/route53/aws4_request,") >= 0,
+        auth.find("Credential=AKIDEXAMPLE/20260921/us-east-1/route53/aws4_request,").or_else(-1) >= 0,
         auth,
     )
 

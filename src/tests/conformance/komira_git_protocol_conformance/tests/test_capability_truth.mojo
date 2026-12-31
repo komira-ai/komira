@@ -96,7 +96,7 @@ def test_upload_pack_v2() raises:
     assert_true(len(lines) > 0)
     for i in range(len(lines)):
         var line = lines[i]
-        var eq = line.find("=")
+        var eq = line.find("=").or_else(-1)
         var key = line if eq < 0 else String(line[byte=0:eq])
         if not _has(used, key):
             raise Error("advertised '" + line + "' but no git request used '" + key + "'")
@@ -150,7 +150,7 @@ def test_receive_pack() raises:
     assert_equal(len(words), 10)
     for i in range(len(words)):
         var word = String(words[i])
-        var eq = word.find("=")
+        var eq = word.find("=").or_else(-1)
         var key = word if eq < 0 else String(word[byte=0:eq])
         if _has(used, key):
             continue

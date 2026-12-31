@@ -29,7 +29,7 @@
 # Encapsulation: pure value type. Holds `List[String]` + `List[UInt8]`
 # (heap-owning, but NOT stored in any byte-backed slab — `EnvFilter` lives
 # inside `LogConfig` which is a process-static heap singleton, not a slab
-# element). No `UnsafePointer`, no wildcard origin.
+# element). No `Pointer`, no wildcard origin.
 # =============================================================================
 
 from log.levels import (

@@ -19,7 +19,7 @@
 # inputs are files the driver writes under $TEST_TMPDIR.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.os import getenv
 from std.sys import CompilationTarget
 
@@ -92,7 +92,7 @@ def _cstr(s: String) -> Int:
     # The address of a NUL-terminated copy of `s`. It is not freed: the driver
     # is a short-lived process and holds a handful of these.
     var b = s.as_bytes()
-    var p = alloc[UInt8](len(b) + 1)
+    var p = unsafe_alloc[UInt8](len(b) + 1)
     for i in range(len(b)):
         p[i] = b[i]
     p[len(b)] = UInt8(0)
@@ -150,15 +150,15 @@ def _contains(haystack: List[UInt8], needle: String) -> Bool:
 def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> List[UInt8]:
     # SAFETY: allocated here and freed below; the library writes the 8 bytes of
     # `out_len` and at most CAP bytes of `buf`.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     var rc = lib.call["komira_last_error", Int32](ctx, buf, UInt64(CAP), out_len)
     _expect(rc == 0, "komira_last_error returned " + String(rc))
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return text^
 
 
@@ -175,8 +175,8 @@ def _check_protocol(
     # an exact buffer and a larger one. Returns the bytes.
     # SAFETY: allocated here and freed below; the library writes the 8 bytes of
     # `out_len` and at most `cap` bytes of `buf`, where cap is what is passed.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     for i in range(CAP):
         buf[i] = SENTINEL
 
@@ -212,8 +212,8 @@ def _check_protocol(
 
     # A call that succeeded leaves no error behind from an earlier refusal.
     _expect(len(_last_error(lib, ctx)) == 0, "a good call left an error")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return first^
 
 
@@ -224,8 +224,8 @@ def _check_refusals(
     bad: Int,
 ) raises:
     # SAFETY: allocated here and freed below.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
 
     # A NULL context is -1 and writes nothing, even beside NULL arguments.
     out_len[0] = UInt64(77)
@@ -251,8 +251,8 @@ def _check_refusals(
     _expect(rc == -3, "a bad input returned " + String(rc) + ", want -3")
     _expect(len(_last_error(lib, ctx)) > 0, "a bad input stored no error")
     _expect(out_len[0] == 77, "a refused call set the length")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
 
 def _last_error_text(lib: OwnedDLHandle, ctx: Int) raises -> String:
@@ -271,8 +271,8 @@ def main() raises:
     # A text file is not ORC: refused at step bind (2) with the footer
     # message, which names the path.
     var text = _write_text(String("t.txt"), String("not an orc file at all\n"))
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     var rc = _call(lib, ctx, _cstr(text), Int(buf), UInt64(CAP), Int(out_len))
     _expect(rc == -3, "a text file returned " + String(rc) + ", want -3")
     _expect(
@@ -280,8 +280,8 @@ def main() raises:
         "a text file's last error is not the footer message",
     )
     _expect(lib.call["komira_last_error_step", Int32](ctx) == 2, "the refusal is not at step bind")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
     var bytes = _check_protocol(lib, ctx, good_c, good)
     _expect(_contains(bytes, String("komira.orc")), "the binding does not name the ORC kind")

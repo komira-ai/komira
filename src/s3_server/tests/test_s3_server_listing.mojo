@@ -69,21 +69,21 @@ def _h(name: String, value: String) -> List[Header]:
 
 
 def _status(answer: String) -> String:
-    return String(answer[byte = 9 : answer.find("\r\n")])
+    return String(answer[byte = 9 : answer.find("\r\n").or_else(-1)])
 
 
 def _body(answer: String) -> String:
-    return String(answer[byte = answer.find("\r\n\r\n") + 4 :])
+    return String(answer[byte = answer.find("\r\n\r\n").or_else(-1) + 4 :])
 
 
 def _header(answer: String, name: String) -> String:
     """The value of header `name` (lower case) of `answer`, or "<none>"."""
-    var head = String(answer[byte = 0 : answer.find("\r\n\r\n")])
-    var at = head.find("\r\n" + name + ": ")
+    var head = String(answer[byte = 0 : answer.find("\r\n\r\n").or_else(-1)])
+    var at = head.find("\r\n" + name + ": ").or_else(-1)
     if at < 0:
         return String("<none>")
     var start = at + 4 + name.byte_length()
-    var end = head.find("\r\n", start)
+    var end = head.find("\r\n", start).or_else(-1)
     if end < 0:
         end = head.byte_length()
     return String(head[byte=start:end])
@@ -91,21 +91,21 @@ def _header(answer: String, name: String) -> String:
 
 def _code(answer: String) -> String:
     var b = _body(answer)
-    var at = b.find("<Code>")
+    var at = b.find("<Code>").or_else(-1)
     if at < 0:
         return String("<none>")
-    return String(b[byte = at + 6 : b.find("</Code>")])
+    return String(b[byte = at + 6 : b.find("</Code>").or_else(-1)])
 def _all(answer: String, name: String) -> List[String]:
     """The text of every element `name` of `answer`'s body, in order."""
     var out = List[String]()
     var b = _body(answer)
     var open = "<" + name + ">"
-    var at = b.find(open)
+    var at = b.find(open).or_else(-1)
     while at >= 0:
         var start = at + open.byte_length()
-        var end = b.find("</" + name + ">", start)
+        var end = b.find("</" + name + ">", start).or_else(-1)
         out.append(String(b[byte=start:end]))
-        at = b.find(open, end)
+        at = b.find(open, end).or_else(-1)
     return out^
 
 
@@ -121,12 +121,12 @@ def _keys(answer: String) -> String:
         out += k + " "
     out += "|"
     var b = _body(answer)
-    var at = b.find("<CommonPrefixes><Prefix>")
+    var at = b.find("<CommonPrefixes><Prefix>").or_else(-1)
     while at >= 0:
         var start = at + 24
-        var end = b.find("</Prefix>", start)
+        var end = b.find("</Prefix>", start).or_else(-1)
         out += " " + String(b[byte=start:end])
-        at = b.find("<CommonPrefixes><Prefix>", end)
+        at = b.find("<CommonPrefixes><Prefix>", end).or_else(-1)
     return out^
 
 

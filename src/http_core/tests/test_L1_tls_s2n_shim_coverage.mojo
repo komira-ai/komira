@@ -326,7 +326,7 @@ def _expect_eq(got: Int, want: Int, what: String) raises:
 
 def _expect_raise_has(e: Error, needle: String, what: String) raises:
     var msg = String(e)
-    if msg.find(needle) < 0:
+    if msg.find(needle).or_else(-1) < 0:
         raise Error(what + ": raised '" + msg + "', expected it to contain '" + needle + "'")
 
 
@@ -522,7 +522,7 @@ def test_tls12_session_recv_and_close() raises:
         _handshake(server, client)
         _expect_eq(client.negotiated_tls_version(), TLS_VERSION_TLS12, "client version")
         _expect_eq(server.negotiated_tls_version(), TLS_VERSION_TLS12, "server version")
-        if client.negotiated_cipher().find("-") < 0:
+        if client.negotiated_cipher().find("-").or_else(-1) < 0:
             raise Error("TLS 1.2 cipher name: '" + client.negotiated_cipher() + "'")
         if client.last_handshake_message_name() != String("APPLICATION_DATA"):
             raise Error("last message after handshake: '" + client.last_handshake_message_name() + "'")

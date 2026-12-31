@@ -32,7 +32,7 @@
 #
 # # Encapsulation invariants
 #
-#   * ZERO UnsafePointer in any public method signature.
+#   * ZERO Pointer in any public method signature.
 #   * ZERO wildcard origins (Span[UInt8, _] is origin-inferred per call
 #     site; NOT wildcard widening).
 #   * ZERO `unsafe_from_address`.
@@ -124,7 +124,7 @@ struct ChaCha20Poly1305(Aead, Movable, Deinitable):
         ChaCha20Poly1305Ctx debug_asserts on NULL (process-level
         invariant).
         """
-        var key_span = Span[UInt8, origin_of(key)](key)
+        var key_span = Span(key)
         self._ctx = ChaCha20Poly1305Ctx(key_span)
 
     @always_inline

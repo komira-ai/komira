@@ -163,7 +163,7 @@ def test_claims_refusals() raises:
     assert_equal(_claims_err(now=Int64.MAX, ttl_s=1), FIT)
     var top = _claims(now=Int64.MAX - 300, scope="s")
     assert_true(
-        top.find(String(',"exp":') + String(Int64.MAX) + ",") >= 0,
+        top.find(String(',"exp":') + String(Int64.MAX) + ",").or_else(-1) >= 0,
         "the latest accepted time writes exp = Int64.MAX",
     )
 

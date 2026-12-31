@@ -12,7 +12,7 @@
 #   * Strings are NUL-terminated (CString).
 #
 # Encapsulation: all surfaces are List[UInt8] / Span / String / typed scalars.
-# ZERO UnsafePointer crosses any module boundary. The codec is pure value /
+# ZERO Pointer crosses any module boundary. The codec is pure value /
 # Span work — no FFI, no raw pointers, and no Movable struct with
 # heap-owning fields stored in a byte-slab.
 # =============================================================================
