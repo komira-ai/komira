@@ -842,9 +842,9 @@ park that finds an edge came since the read refuses, and the step reads
 again. Each read that finds data spends one unit of the step's budget
 (`COOP_BUDGET`, 128); once it is spent, a read reports `IO_YIELD` and the
 step yields. A listening socket's registration accepts the same way:
-`try_accept` gives the new descriptor (`accepted_fd`), non-blocking, and on
-EAGAIN the task parks with `park_read`. A cancel ends a parked task; a full
-table refuses a registration by name:
+`try_accept` gives the new descriptor (`accepted_fd`), non-blocking and
+close-on-exec, and on EAGAIN the task parks with `park_read`. A cancel ends
+a parked task; a full table refuses a registration by name:
 
 ```mojo module
 from std.testing import assert_equal

@@ -42,7 +42,7 @@ UDFs of a plan run on.
 - `credentials.mojo`: `SessionCredentials`, the credential calls on values (a
   kind, a name, a field's bytes in; an id out, or a raise with a named error).
 - `engine_reactor.mojo`: `engine_reactor`, a reactor of the engine runtime on
-  the host's backend: the GCS and Azure clients are built with one, and a
+  the host's backend: the GCS and Azure clients and the S3 file systems are built with one, and a
   session passes one to its store (the store leaves it untouched).
 - `credential_store.mojo`: `SessionSecretStore`, the `SecretStore` the values
   live in, wiped when replaced or dropped.

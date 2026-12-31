@@ -6,23 +6,26 @@
 # held parts of one upload) are the `InflightJobs` S3Fs hands to
 # `run_bounded_inflight` (inflight.mojo). Job `j` runs on worker `w` over
 # store `w` of the file system, which no other thread uses while the jobs
-# run; what each job writes (its ranges' bytes of the call's buffer, its slot
+# run, and so on the reactor store `w` was built with; what each job writes (its ranges' bytes of the call's buffer, its slot
 # of the answers) no other job writes. The pointers are borrowed for the
 # call: `run_bounded_inflight` returns only after every thread has joined.
 # =============================================================================
 
 from std.memory import Pointer
 
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsClock, AwsCredsSource
 from byte_buffer.byte_view import ByteView
 from http_core.transport.io_stream import Connector
 from objectstore.coalesce import CoalescePlan
 
 from .inflight import InflightJobs
-from .store import S3Store, S3UploadedPart
+from .store import S3Store
+from .store_types import S3UploadedPart
 
 
 struct S3SpanJobs[
+    RT: Runtime,
     C: Connector,
     T: AwsCredsSource & Copyable,
     K: AwsClock & Copyable & Deinitable,
@@ -33,7 +36,7 @@ struct S3SpanJobs[
     """The coalesced requests `first..` of a plan, job `j` being request
     `first + j`, each sent on its worker's store into the call's buffer."""
 
-    var stores: Pointer[List[S3Store[Self.C, Self.T, Self.K]], Self.so]
+    var stores: Pointer[List[S3Store[Self.RT, Self.C, Self.T, Self.K]], Self.so]
     var plan: Pointer[CoalescePlan, Self.po]
     var dst: ByteView[mut=True, Self.dsto]
     var bucket: String
@@ -43,7 +46,7 @@ struct S3SpanJobs[
 
     def __init__(
         out self,
-        stores: Pointer[List[S3Store[Self.C, Self.T, Self.K]], Self.so],
+        stores: Pointer[List[S3Store[Self.RT, Self.C, Self.T, Self.K]], Self.so],
         plan: Pointer[CoalescePlan, Self.po],
         dst: ByteView[mut=True, Self.dsto],
         bucket: String,
@@ -74,6 +77,7 @@ struct S3SpanJobs[
 
 
 struct S3PartJobs[
+    RT: Runtime,
     C: Connector,
     T: AwsCredsSource & Copyable,
     K: AwsClock & Copyable & Deinitable,
@@ -85,7 +89,7 @@ struct S3PartJobs[
     with body `bodies[j]`, each sent on its worker's store; its answer is
     written to `answers[j]`."""
 
-    var stores: Pointer[List[S3Store[Self.C, Self.T, Self.K]], Self.so]
+    var stores: Pointer[List[S3Store[Self.RT, Self.C, Self.T, Self.K]], Self.so]
     var bodies: Pointer[List[List[UInt8]], Self.bo]
     var answers: Pointer[List[Optional[S3UploadedPart]], Self.oo]
     var bucket: String
@@ -95,7 +99,7 @@ struct S3PartJobs[
 
     def __init__(
         out self,
-        stores: Pointer[List[S3Store[Self.C, Self.T, Self.K]], Self.so],
+        stores: Pointer[List[S3Store[Self.RT, Self.C, Self.T, Self.K]], Self.so],
         bodies: Pointer[List[List[UInt8]], Self.bo],
         answers: Pointer[List[Optional[S3UploadedPart]], Self.oo],
         bucket: String,

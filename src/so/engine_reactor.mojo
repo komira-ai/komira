@@ -3,10 +3,10 @@
 libkomira is the program here: it picks the engine's runtime (`EngineRuntime`)
 and builds each reactor of that runtime's sink on the host's own backend
 (kqueue on macOS, epoll elsewhere). `gcs_access` builds its GCS client with
-one, `store_fs` hands `engine_reactor` to each Azure client as its reactor
-factory, and the session passes one to its in-memory secret store with each
-resolve (`bindings`, `session_logins`), which leaves it untouched. Building a
-reactor starts no runtime and dials nothing.
+one, `store_fs` hands `engine_reactor` to each Azure client and each S3 file
+system as its reactor factory, and the session passes one to its in-memory
+secret store with each resolve (`bindings`, `session_logins`), which leaves it
+untouched. Building a reactor starts no runtime and dials nothing.
 """
 
 from std.sys.info import CompilationTarget

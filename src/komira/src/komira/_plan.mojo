@@ -746,19 +746,19 @@ def scan_binding(var binding: WireScanBinding) raises KomiraError -> Node:
     return _scan(WireScanSource(2, None, binding^), fields^, layout)
 
 
-def filter(var input: Node, predicates: List[Expr]) raises KomiraError -> Node:
-    """The rows where every one of `predicates` is true."""
+def filter(var input: Node, predicates: List[Expr], verb_name: String = "filter") raises KomiraError -> Node:
+    """The rows where every one of `predicates` is true; refusals name `verb_name`."""
     if len(predicates) == 0:
-        raise _refuse(EXPRESSION_UNSUPPORTED, "filter needs at least one predicate")
+        raise _refuse(EXPRESSION_UNSUPPORTED, verb_name + " needs at least one predicate")
     var predicate = predicates[0].copy()
     for i in range(1, len(predicates)):
         predicate = predicate & predicates[i]
-    var w = Windows("filter", input.fields, List[String](), order_of(input.plan))
+    var w = Windows(verb_name, input.fields, List[String](), order_of(input.plan))
     var t = scalar(gather(predicate, w, List[String](), False), w.fields())
     if t.field.arrow_type_id != ARROW_BOOL:
         raise _refuse(
             EXPRESSION_UNSUPPORTED,
-            "filter keeps the rows where a Boolean expression is true; " + describe(predicate) + " is " + type_name(t.field),
+            verb_name + " keeps the rows where a Boolean expression is true; " + describe(predicate) + " is " + type_name(t.field),
         )
     var p = List[WireExpr]()
     p.append(t.expr.copy())

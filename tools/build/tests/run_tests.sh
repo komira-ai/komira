@@ -245,7 +245,8 @@
 #      client adds a hand_srcs module and the overrides manifest naming it:
 #      the module is copied into the package, the header names its owner,
 #      and a caller test imports it. A client-mode client (tests//functional/aws_client_mode)
-#      carries the signed-send surface, the http_core and
+#      carries the signed-send surface (each send takes the caller's
+#      runtime and reactor, from a stub async_rt), the http_core and
 #      http_client imports, the constructor's HttpClientConfig and
 #      the error builder, and builds against the same stubs with their client
 #      half, once its layout probe and a caller test of what its send hands

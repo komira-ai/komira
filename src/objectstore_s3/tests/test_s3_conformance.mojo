@@ -11,6 +11,9 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from komira_objectstore_conformance import IdenticalPut, run_suite
@@ -33,11 +36,16 @@ comptime ALL_PASS = (
     + "PASS pages\n"
 )
 
-comptime _Cond = S3ConditionalStore[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+comptime _Cond = S3ConditionalStore[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
 
 
 def _mk_shared() raises -> FakeS3Connector:
     return FakeS3Connector.shared()
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
 
 
 def _store(bucket: String) raises -> _Cond:
@@ -54,7 +62,9 @@ def _store(bucket: String) raises -> _Cond:
     var creds = StaticCredsSource(
         AwsCredential(String("AKIDEXAMPLE"), String("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"), String(""))
     )
-    return _Cond.built(bucket, config^, _mk_shared, HttpClientConfig.defaults(), creds^, FixedClock(1790000000))
+    return _Cond.built(
+        bucket, config^, _mk_shared, _reactor, HttpClientConfig.defaults(), creds^, FixedClock(1790000000)
+    )
 
 
 def test_s3_passes_every_case_on_the_fake() raises:

@@ -12,11 +12,13 @@
 # Fixtures: http_core's test certificates (root_ca signs leaf_cert;
 # other_ca signs other_leaf_cert and is a CA the leaf does not chain to).
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import BACKEND_MOCK
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, BACKEND_MOCK, Reactor
 from async_rt.reactor.socket_setup import inet_loopback_be
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.io_lane import IoTicket, IoWork, submit_blocking
 from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
@@ -43,7 +45,8 @@ from retry import Backoff, Jitter, RetryPolicy
 
 comptime _T0 = 1790000000
 comptime _FIXTURES = "src/http_core/tests/fixtures/tls/"
-comptime _Cond = S3ConditionalStore[KernelTcpConnector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+comptime _Cond = S3ConditionalStore[_RT, KernelTcpConnector, StaticCredsSource, FixedClock]
 # The server's waits spin on non-blocking calls; this bounds each one, so a
 # client that never comes ends the job with an error instead of a hang.
 comptime _SPIN_CAP = 1 << 26
@@ -206,6 +209,12 @@ def _creds() -> StaticCredsSource:
     )
 
 
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
 def _mk_tcp() raises -> KernelTcpConnector:
     return KernelTcpConnector.new()
 
@@ -228,6 +237,7 @@ def test_a_custom_ca_is_trusted_for_the_endpoint_it_signed() raises:
         "lake",
         _config(endpoint, _FIXTURES + "root_ca.pem"),
         _mk_tcp,
+        _reactor,
         HttpClientConfig.defaults(),
         _creds(),
         FixedClock(_T0),
@@ -265,6 +275,7 @@ def test_an_unknown_ca_is_refused_before_a_request_is_sent() raises:
         "lake",
         _config(endpoint, _FIXTURES + "other_ca.pem"),
         _mk_tcp,
+        _reactor,
         HttpClientConfig.defaults(),
         _creds(),
         FixedClock(_T0),
@@ -290,6 +301,7 @@ def test_a_ca_file_that_cannot_be_read_is_refused_when_the_store_is_built() rais
             "lake",
             _config("https://localhost:1", "absent/ca.pem"),
             _mk_tcp,
+            _reactor,
             HttpClientConfig.defaults(),
             _creds(),
             FixedClock(_T0),
@@ -309,10 +321,11 @@ def _mk_scripted_plain() raises -> ScriptedConnector:
 
 def test_a_connector_that_dials_tls_itself_is_refused_with_a_ca_file() raises:
     try:
-        _ = S3ConditionalStore[ScriptedConnector, StaticCredsSource, FixedClock].built(
+        _ = S3ConditionalStore[_RT, ScriptedConnector, StaticCredsSource, FixedClock].built(
             "lake",
             _config("https://localhost:1", _FIXTURES + "root_ca.pem"),
             _mk_claims_tls,
+            _reactor,
             HttpClientConfig.defaults(),
             _creds(),
             FixedClock(_T0),
