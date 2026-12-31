@@ -3,7 +3,7 @@
 `readme_e2e_staged` writes a release's staged set from the packages the build made.
 `readme_e2e_take` copies a staged set the build did not make into one action's output.
 `readme_e2e` installs one package from a staged set into a fresh project and runs
-its README examples against the installed copy, as one build action.
+its README examples, and then its scenarios, against the installed copy, as one build action.
 `readme_e2e_scenario` is one scenario of the tool's own tests.
 
 `readme_e2e`, `readme_e2e_all` and `readme_e2e_complete` build only for linux x86_64
@@ -119,6 +119,7 @@ def _e2e_impl(ctx):
             compile,
             "--run",
             run,
+            [cmd_args("--scenario", name, program, expected) for name, (program, expected) in sorted(ctx.attrs.scenarios.items())],
             hidden = [mopm_in, readme_in, compile_in, run_in],
         ),
         category = "readme_e2e",
@@ -128,12 +129,13 @@ def _e2e_impl(ctx):
 
 _readme_e2e = rule(
     impl = _e2e_impl,
-    doc = "One package of a staged set, tried as a user of it: a fresh project runs `mopm add <package>@=<version> --overlay <staged set>`, the locked closure is unpacked into a prefix, and the README the set holds is compiled and run example by example against that prefix, with nothing of the source tree on the path. The target exists (its marker) only when every example passed. See README.md.",
+    doc = "One package of a staged set, tried as a user of it: a fresh project runs `mopm add <package>@=<version> --overlay <staged set>`, the locked closure is unpacked into a prefix, and the README the set holds is compiled and run example by example against that prefix, with nothing of the source tree on the path; a closure that ships a shared native library has its directory given to every run. Then each of `scenarios` (a program and the text it must print) is compiled and run the same way, and what it printed is held to the text byte for byte. The target exists (its marker) only when every example and scenario passed. See README.md.",
     attrs = {
         "mojo": attrs.string(default = "1.3.0", doc = "The compiler version the packages are built for."),
         "mopm": attrs.exec_dep(providers = [RunInfo], doc = "The mopm that installs. It must have `--overlay`: one that lacks it fails the target, naming the option."),
         "package": attrs.string(),
         "readme_tool": attrs.exec_dep(providers = [RunInfo], default = _README_TOOL),
+        "scenarios": attrs.dict(attrs.string(), attrs.tuple(attrs.source(), attrs.source()), default = {}, doc = "{name: (a Mojo program, the file of what it prints to stdout)}, run after the README examples (README.md, \"Scenarios\"). A name is letters, digits and underscores."),
         "staged": attrs.dep(doc = "A target whose output is a staged set: `readme_e2e_staged`, or `mopm stage`'s directory."),
         "tool": attrs.exec_dep(providers = [RunInfo], default = _TOOL),
         "toolchain": attrs.toolchain_dep(default = "toolchains//:mojo", providers = [MojoToolchainInfo]),

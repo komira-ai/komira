@@ -76,6 +76,7 @@ kg_code
 kg_mode
 kg_scip
 kg_spec
+komira
 komira_error
 libc
 log

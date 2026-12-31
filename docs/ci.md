@@ -856,7 +856,8 @@ osx-arm64, in the same group and at the same version: a member of the plan has o
 platform. [`//release:mopm_artifacts`](../release/mopm_artifacts.bzl)
 builds each package's `:lib` (the `.mojoc`, which exists only once the tests
 passed) into `linux-64/komira-ai/<name>.mojoc`, and each declared native's
-archive into `linux-64/komira-ai/<name>.native/lib<id>.a`;
+archive into `linux-64/komira-ai/<name>.native/lib<id>.a`, or, for a shared native (komira's `libkomira`,
+read from the package's unit graph), the library file into `lib<id>.so`;
 [`//release:mopm_darwin_libs`](../release/darwin_libs.bzl) does the same under `osx-arm64/`, built
 for darwin-arm64; and `//release:mopm_release_artifacts` merges the two into one directory (its rule
 configures the macOS half for darwin-arm64 through a transition, so one build of it, for Linux,
@@ -878,7 +879,7 @@ steps (a documentation-only push does not start the workflow, so it publishes no
 | `prod-commit` | after `prod-test`, on a push to `main` | in the environment `prod`, with `contents: read` and `id-token: write`. The same command without `--no-commit`, on the same directory with its `state.json`, after a fresh OIDC exchange: the same group is committed and the job waits until it is visible. It keeps `plan.json`, `state.json` and `report.json` as `mopm-prod-committed-<sha>`. |
 | `prod-abort` | after `prod-stage`, `prod-test` and `prod-commit`, when one of them failed or the run was cancelled, on a push to `main` and with a `prod-stage` that was not skipped | in the environment `prod`, same permissions: `mopm publish --staged S --registry prod --oidc --abort` ends the open group and gives its place back. |
 | `prod-smoke` | after `prod-commit`, on a push to `main` | no environment, no identity, no secret, no farm: `release_staged_verify smoke` downloads the published files from the prod channel and compares each with the plan. On a difference it prints the `mopm yank --group <id> ...` command for a human and fails; it yanks nothing. |
-| `prod-add` | after `prod-commit` and `prod-smoke`, on a push to `main` | no environment, no identity, no secret, no farm (a farm action has no network): `release_staged_verify add` makes a fresh project with the mopm `mopm-stage` built, sets its Mojo to the one this release was built for, runs `mopm add komira-ai/<name> --registry prod` for `json`, `uuid` and every package that ships a native archive (`async_api`, `awslc`, `compression`, `crypto`, `libc`, `log`, `metrics`) and then `mopm sync`, and checks the lock and the installed files against the plan. It yanks nothing. |
+| `prod-add` | after `prod-commit` and `prod-smoke`, on a push to `main` | no environment, no identity, no secret, no farm (a farm action has no network): `release_staged_verify add` makes a fresh project with the mopm `mopm-stage` built, sets its Mojo to the one this release was built for, runs `mopm add komira-ai/<name> --registry prod` for `json`, `uuid` and every package that ships a native (`async_api`, `awslc`, `compression`, `crypto`, `komira`, `libc`, `log`, `lz4`, `metrics`) and then `mopm sync`, and checks the lock and the installed files against the plan. It yanks nothing. |
 | `prod-served-readmes` | after `prod-commit`, on a push to `main` | in the environment `build` (the farm's; `id-token: write` for the tailnet join only), with **no registry identity and no secret**. `release_staged_verify served --stage prod` downloads, on the runner, every file of the plan from the prod channel and every member's README from the prod API at this run's version, checks them against the plan of the set `mopm-stage` kept (sha256 and size; each README byte for byte), writes `release/staged_set` from what matched, and runs `-c komira_release.staged=stage -c komira_release.beta_version=0.1.<run number> //release/readme_e2e/verify:all` on that set on the farm ([below](#the-readme-e2e-on-what-the-registry-serves)). |
 
 **The staged set is the whole set.** `mopm stage` packs one `.conda` per subdir a member has a library in,
@@ -1018,9 +1019,9 @@ would be handed two files for one name.
    names two Mojo versions, or a `mopm.toml` without exactly one such line, is refused before `mopm add` runs.
    Then `mopm add komira-ai/<name> --registry prod` for packages of
    [`packages.bzl`](../release/readme_e2e/packages.bzl): a library with no dependency (`json`), one with
-   dependencies (`uuid`: `atomic_alias`, `awslc`, `clock`), and every package that ships a native archive
+   dependencies (`uuid`: `atomic_alias`, `awslc`, `clock`), and every package that ships a native
    (the keys of `RELEASE_NATIVES` in [`release/BUCK`](../release/BUCK): `async_api`, `awslc`, `compression`,
-   `crypto`, `libc`, `log`, `metrics`), each by its own name; then
+   `crypto`, `komira`, `libc`, `log`, `lz4`, `metrics`), each by its own name; then
    `mopm sync --registry prod --cache <its own directory>`. `//tools/build/ci:prod_add_set_cases` fails the
    build when a package of `RELEASE_NATIVES` is not in that list or a name of the list is no package of
    `packages.bzl`, so a native package that joins the release is added from prod from its first release
@@ -1065,7 +1066,7 @@ the full names under the namespace's channel at this run's version and install e
   resolved from the index.
 - A package's own unit tests are not in the `.conda`: they ran when its `.mojoc` was built.
 - Native libraries are loaded as the packages say: `prod-add` installs every package that ships a native
-  archive, and its static library, from the registry, but no job builds or runs a program against what it
+  (a static archive, or komira's shared `libkomira`), from the registry, but no job builds or runs a program against what it
   installed.
 - A plan member that is not an `upload` (a version the registry already holds) makes the README e2e and
   `release_staged_verify` refuse the set; a release publishes only a set of new versions, which is why every
@@ -2391,7 +2392,7 @@ A failing lint prints `Validation for <target> failed:` and its findings.
 ## A cold build of the Linux check set
 
 How long the farm takes when nothing is cached: the Linux set that `pr / check` builds when a change
-is built as the aggregate (`//ci:pr`; `//ci:pr_default` is the same set while `HEAVY` is empty), and
+is built as the aggregate (`//ci:pr`; `//ci:pr_default` is the same set less the roots of `HEAVY`), and
 the smaller set of `//src/arrow:arrow` and `//src/bench:bench`. A cold measurement is a sanctioned
 use of `--no-remote-cache` (B2), never a step of CI. Run it from a fresh worktree at the commit to
 measure, when the farm's queue is quiet:

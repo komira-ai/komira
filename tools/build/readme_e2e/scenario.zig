@@ -40,6 +40,8 @@ const Pkg = struct {
     payload_name: ?[]const u8 = null,
     /// Static native libraries the package declares (and, unless `ship` is false, holds).
     natives: []const fix.Static = &.{},
+    /// Shared native libraries the package declares (and, unless `ship` is false, holds).
+    shared: []const fix.Shared = &.{},
 };
 
 const Env = struct {
@@ -104,7 +106,7 @@ const Env = struct {
             const mojoc = std.fmt.allocPrint(self.a, "mojoc of {s}", .{inside}) catch die("out of memory", .{});
             const deps = self.a.alloc([]const u8, p.deps.len) catch die("out of memory", .{});
             for (p.deps, deps) |d, *out| out.* = fullName(self.a, d);
-            const bytes = fix.packageWith(self.a, fullName(self.a, inside), p.version, build, mojoc, deps, p.natives) catch die("cannot build the fixture {s}", .{p.name});
+            const bytes = fix.packageShared(self.a, fullName(self.a, inside), p.version, build, mojoc, deps, p.natives, p.shared) catch die("cannot build the fixture {s}", .{p.name});
             const file = std.fmt.allocPrint(self.a, "in/{s}/linux-64/mojo-" ++ namespace ++ ".{s}-{s}-{s}.conda", .{ p.name, p.name, p.version, build }) catch die("out of memory", .{});
             self.put(file, bytes);
             const readme = std.fmt.allocPrint(self.a, "in/{s}/README.md", .{p.name}) catch die("out of memory", .{});
@@ -116,6 +118,11 @@ const Env = struct {
 
     /// `readme_e2e verify` of `package` (an import name) over `set`, with `mopm` as the stand-in's name.
     fn verify(self: Env, package: []const u8, version: []const u8, mojo: []const u8, mopm: []const u8) Result {
+        return self.verifyWith(package, version, mojo, mopm, &.{});
+    }
+
+    /// The same, with `extra` words after the options: the `--scenario NAME PROGRAM EXPECTED` of the run.
+    fn verifyWith(self: Env, package: []const u8, version: []const u8, mojo: []const u8, mopm: []const u8, extra: []const []const u8) Result {
         const fake = self.fake;
         const full = fullName(self.a, package);
         const argv = [_][]const u8{
@@ -131,7 +138,7 @@ const Env = struct {
             "--compile",                                            self.cmd("compile", &.{ fake, "compile", "build" }),
             "--run",                                                self.cmd("run", &.{ fake, "gate", "mojo" }),
         };
-        return self.exec(&argv);
+        return self.exec(std.mem.concat(self.a, []const u8, &.{ &argv, extra }) catch die("out of memory", .{}));
     }
 };
 
@@ -648,6 +655,224 @@ fn nativeUndefinedSymbol(env: Env) void {
     expectNoText(r, "PASS example/good");
 }
 
+// ---- shared native libraries --------------------------------------------------
+
+const shared_use = "from good import value\n# NEEDS_LIB libgood_shared.so\nprint(value())";
+
+fn sharedPkg(env: Env, body: []const u8, mode: []const u8, ship: bool) Pkg {
+    // On the heap: the package outlives this function.
+    const shared = env.a.alloc(fix.Shared, 1) catch die("out of memory", .{});
+    shared[0] = .{ .soname = "libgood_shared.so", .bytes = "\x7fELF made-up shared object", .mode = mode, .ship = ship };
+    return .{ .name = "good", .readme = readmeOf(env, "good", &.{body}), .shared = shared };
+}
+
+fn nativeShared(env: Env) void {
+    // The package opens libgood_shared.so by its bare name (mode load): the example runs only because the
+    // gate was given the directory of the prefix the library was unpacked into.
+    expectCode(env.stage(&.{sharedPkg(env, shared_use, "load", true)}, "1.0.0"), 0, "stage");
+    const r = env.verify("good", "1.2.3", "1.0.0", "mopm");
+    expectCode(r, 0, "verify");
+    expectText(r, "PASS example/good 1.2.3: 1 README example(s) compiled and ran against the installed package");
+    if (!env.exists("run/prefix/lib/libgood_shared.so")) die("the shared library was not unpacked into the prefix", .{});
+}
+
+fn nativeSharedLink(env: Env) void {
+    // Mode link: mopm's command names the library (-L<prefix>/lib -lgood_shared), which the e2e takes; the run
+    // is given the library directory too.
+    expectCode(env.stage(&.{sharedPkg(env, shared_use, "link", true)}, "1.0.0"), 0, "stage");
+    const r = env.verify("good", "1.2.3", "1.0.0", "mopm");
+    expectCode(r, 0, "verify");
+    expectText(r, "link: mopm links 1 native librar(ies) with ");
+    expectText(r, "PASS example/good 1.2.3");
+}
+
+fn nativeSharedMissing(env: Env) void {
+    // The metadata declares libgood_shared.so and the package holds no such file.
+    expectCode(env.stage(&.{sharedPkg(env, shared_use, "load", false)}, "1.0.0"), 0, "stage");
+    const r = env.verify("good", "1.2.3", "1.0.0", "mopm");
+    expectCode(r, 1, "verify");
+    expectText(r, "FAIL install: example/good: example/good declares the shared native library libgood_shared.so and linux-64/mojo-example.good-1.2.3-mojo1.0.0_0.conda holds no lib/libgood_shared.so");
+    expectNoText(r, "compiled and passed");
+    expectNoText(r, "PASS example/good");
+    if (env.exists("run.marker")) die("a marker was written for a package that did not pass", .{});
+}
+
+fn nativeSharedUnlinked(env: Env) void {
+    // A library of mode link that mopm's command leaves out is refused, naming it.
+    expectCode(env.stage(&.{sharedPkg(env, shared_use, "link", true)}, "1.0.0"), 0, "stage");
+    const r = env.verify("good", "1.2.3", "1.0.0", "mopm_nolink");
+    expectCode(r, 1, "verify");
+    expectText(r, "FAIL link: example/good: example/good ships the native library libgood_shared.so (shared) and mopm's link command does not link it");
+    expectNoText(r, "PASS example/good");
+}
+
+fn nativeSharedLoadUnlinked(env: Env) void {
+    // A library of mode load is not on mopm's link line, and that is not a library left out.
+    expectCode(env.stage(&.{sharedPkg(env, shared_use, "load", true)}, "1.0.0"), 0, "stage");
+    const r = env.verify("good", "1.2.3", "1.0.0", "mopm_nolink");
+    expectCode(r, 0, "verify");
+    expectText(r, "PASS example/good 1.2.3");
+}
+
+// ---- scenarios ----------------------------------------------------------------
+
+/// The words of one `--scenario hello` whose program and expected output are the files made from the texts.
+fn scenarioWords(env: Env, program: []const u8, expected: []const u8) []const []const u8 {
+    return namedWords(env, "hello", program, expected);
+}
+
+/// The same for a scenario of any `name`.
+fn namedWords(env: Env, name: []const u8, program: []const u8, expected: []const u8) []const []const u8 {
+    const src = std.fmt.allocPrint(env.a, "scn/{s}.mojo", .{name}) catch die("out of memory", .{});
+    const out = std.fmt.allocPrint(env.a, "scn/{s}.out", .{name}) catch die("out of memory", .{});
+    env.put(src, program);
+    env.put(out, expected);
+    const words = env.a.alloc([]const u8, 4) catch die("out of memory", .{});
+    words[0] = "--scenario";
+    words[1] = name;
+    words[2] = env.join(&.{src});
+    words[3] = env.join(&.{out});
+    return words;
+}
+
+fn scenarioPasses(env: Env) void {
+    expectCode(env.stage(&.{goodReadme(env, &.{good_use})}, "1.0.0"), 0, "stage");
+    const words = scenarioWords(env, "from good import value\n# PRINT alpha\n# PRINT beta", "alpha\nbeta\n");
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", words);
+    expectCode(r, 0, "verify");
+    expectText(r, "scenario hello: compiled, ran, and printed the expected 11 byte(s)");
+    expectText(r, "PASS example/good 1.2.3: 1 README example(s) compiled and ran against the installed package, and 1 scenario(s) printed what was expected");
+    const marker = env.get("run.marker") orelse die("no marker written", .{});
+    if (std.mem.indexOf(u8, marker, "1 scenario(s)") == null) die("the marker is `{s}`", .{marker});
+}
+
+fn scenarioDiffers(env: Env) void {
+    expectCode(env.stage(&.{goodReadme(env, &.{good_use})}, "1.0.0"), 0, "stage");
+    const words = scenarioWords(env, "from good import value\n# PRINT alpha\n# PRINT gamma", "alpha\nbeta\n");
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", words);
+    expectCode(r, 1, "verify");
+    expectText(r, "FAIL scenario: example/good: scenario hello did not print what ");
+    expectText(r, "scenario hello stdout:2: expected \"beta\", printed \"gamma\"");
+    expectText(r, "--- scenario hello stdout expected ---\nalpha\nbeta\n--- printed ---\nalpha\ngamma\n--- end ---");
+    expectNoText(r, "PASS example/good");
+    if (env.exists("run.marker")) die("a marker was written for a package that did not pass", .{});
+}
+
+fn scenarioTrailingLine(env: Env) void {
+    // Byte for byte: the final line feed counts.
+    expectCode(env.stage(&.{goodReadme(env, &.{good_use})}, "1.0.0"), 0, "stage");
+    const words = scenarioWords(env, "from good import value\n# PRINT alpha", "alpha");
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", words);
+    expectCode(r, 1, "verify");
+    expectText(r, "scenario hello stdout:2: expected missing, printed \"\"");
+}
+
+fn scenarioCompileError(env: Env) void {
+    expectCode(env.stage(&.{goodReadme(env, &.{good_use})}, "1.0.0"), 0, "stage");
+    const words = scenarioWords(env, "from good import value\nCOMPILE_ERROR", "");
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", words);
+    expectCode(r, 1, "verify");
+    expectText(r, "FAIL scenario: example/good: scenario hello does not compile against the installed package:");
+    expectText(r, "use of unknown declaration 'COMPILE_ERROR'");
+    expectNoText(r, "PASS example/good");
+}
+
+fn scenarioRunError(env: Env) void {
+    expectCode(env.stage(&.{goodReadme(env, &.{good_use})}, "1.0.0"), 0, "stage");
+    const words = scenarioWords(env, "from good import value\n# RUN_ERROR", "");
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", words);
+    expectCode(r, 1, "verify");
+    expectText(r, "FAIL scenario: example/good: scenario hello fails when run:");
+    expectText(r, "the test raised RUN_ERROR");
+}
+
+fn scenarioLibDir(env: Env) void {
+    // The scenario opens the shipped library by its bare name: found through the --lib-dir of its run.
+    expectCode(env.stage(&.{sharedPkg(env, good_use, "load", true)}, "1.0.0"), 0, "stage");
+    const words = scenarioWords(env, "from good import value\n# NEEDS_LIB libgood_shared.so\n# PRINT opened", "opened\n");
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", words);
+    expectCode(r, 0, "verify");
+    expectText(r, "1 scenario(s) printed what was expected");
+}
+
+fn scenarioNoLibDir(env: Env) void {
+    // A closure that ships no shared library gives the gate no --lib-dir: a program that opens one is refused.
+    expectCode(env.stage(&.{goodReadme(env, &.{good_use})}, "1.0.0"), 0, "stage");
+    const words = scenarioWords(env, "from good import value\n# NEEDS_LIB libgood_shared.so\n# PRINT opened", "opened\n");
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", words);
+    expectCode(r, 1, "verify");
+    expectText(r, "FAIL scenario: example/good: scenario hello fails when run:");
+    expectText(r, "libgood_shared.so: cannot open shared object file: no such file in any --lib-dir (0 given)");
+}
+
+fn scenarioMissingExpected(env: Env) void {
+    expectCode(env.stage(&.{goodReadme(env, &.{good_use})}, "1.0.0"), 0, "stage");
+    const words = scenarioWords(env, "from good import value\n# PRINT alpha", "alpha\n");
+    const gone = env.a.dupe([]const u8, words) catch die("out of memory", .{});
+    gone[3] = env.join(&.{"scn/nothing.out"});
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", gone);
+    expectCode(r, 1, "verify");
+    expectText(r, "FAIL scenario: example/good: cannot read the expected output ");
+    expectText(r, "of scenario hello: FileNotFound");
+}
+
+fn scenarioMissingProgram(env: Env) void {
+    expectCode(env.stage(&.{goodReadme(env, &.{good_use})}, "1.0.0"), 0, "stage");
+    const words = scenarioWords(env, "from good import value\n# PRINT alpha", "alpha\n");
+    const gone = env.a.dupe([]const u8, words) catch die("out of memory", .{});
+    gone[2] = env.join(&.{"scn/nothing.mojo"});
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", gone);
+    expectCode(r, 1, "verify");
+    expectText(r, "FAIL scenario: example/good: cannot read the program ");
+    expectText(r, "of scenario hello: FileNotFound");
+    expectNoText(r, "PASS example/good");
+}
+
+fn scenarioNoStdout(env: Env) void {
+    // The gate exits 0 and writes no --stdout file: the scenario fails, naming the file, and is not compared with nothing.
+    expectCode(env.stage(&.{goodReadme(env, &.{good_use})}, "1.0.0"), 0, "stage");
+    const words = scenarioWords(env, "from good import value\n# NO_STDOUT", "");
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", words);
+    expectCode(r, 1, "verify");
+    expectText(r, "FAIL scenario: example/good: scenario hello left no stdout file ");
+    expectText(r, "/scenarios/stdout/hello: FileNotFound");
+    expectNoText(r, "PASS example/good");
+}
+
+fn scenarioTwoPass(env: Env) void {
+    // Two scenarios of one run each keep their own stdout file and marker, and each is held to its own expected file.
+    expectCode(env.stage(&.{goodReadme(env, &.{good_use})}, "1.0.0"), 0, "stage");
+    var words: std.ArrayList([]const u8) = .empty;
+    words.appendSlice(env.a, namedWords(env, "first", "from good import value\n# PRINT alpha", "alpha\n")) catch die("out of memory", .{});
+    words.appendSlice(env.a, namedWords(env, "second", "from good import value\n# PRINT beta\n# PRINT gamma", "beta\ngamma\n")) catch die("out of memory", .{});
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", words.items);
+    expectCode(r, 0, "verify");
+    expectText(r, "scenario first: compiled, ran, and printed the expected 6 byte(s)");
+    expectText(r, "scenario second: compiled, ran, and printed the expected 11 byte(s)");
+    expectText(r, "PASS example/good 1.2.3: 1 README example(s) compiled and ran against the installed package, and 2 scenario(s) printed what was expected");
+    const first = env.get("run/scenarios/stdout/first") orelse die("no stdout file of scenario first", .{});
+    const second = env.get("run/scenarios/stdout/second") orelse die("no stdout file of scenario second", .{});
+    if (!std.mem.eql(u8, first, "alpha\n")) die("the stdout of first is `{s}`", .{first});
+    if (!std.mem.eql(u8, second, "beta\ngamma\n")) die("the stdout of second is `{s}`", .{second});
+    if (!env.exists("run/scenarios/markers/first") or !env.exists("run/scenarios/markers/second")) die("a scenario has no marker of its own", .{});
+}
+
+fn scenarioFirstDiffers(env: Env) void {
+    // The first scenario's output differs: the verdict names it, and the second one is not run.
+    expectCode(env.stage(&.{goodReadme(env, &.{good_use})}, "1.0.0"), 0, "stage");
+    var words: std.ArrayList([]const u8) = .empty;
+    words.appendSlice(env.a, namedWords(env, "first", "from good import value\n# PRINT alpha", "beta\n")) catch die("out of memory", .{});
+    words.appendSlice(env.a, namedWords(env, "second", "from good import value\n# PRINT beta", "beta\n")) catch die("out of memory", .{});
+    const r = env.verifyWith("good", "1.2.3", "1.0.0", "mopm", words.items);
+    expectCode(r, 1, "verify");
+    expectText(r, "FAIL scenario: example/good: scenario first did not print what ");
+    expectText(r, "scenario first stdout:1: expected \"beta\", printed \"alpha\"");
+    expectNoText(r, "scenario second");
+    expectNoText(r, "PASS example/good");
+    if (env.exists("run/scenarios/stdout/second")) die("scenario second ran after the first one failed", .{});
+    if (env.exists("run.marker")) die("a marker was written for a package that did not pass", .{});
+}
+
 const Scenario = struct { name: []const u8, run: *const fn (Env) void };
 
 const table = [_]Scenario{
@@ -680,6 +905,23 @@ const table = [_]Scenario{
     .{ .name = "native_missing_archive", .run = nativeMissingArchive },
     .{ .name = "native_unlinked", .run = nativeUnlinked },
     .{ .name = "native_undefined_symbol", .run = nativeUndefinedSymbol },
+    .{ .name = "native_shared", .run = nativeShared },
+    .{ .name = "native_shared_link", .run = nativeSharedLink },
+    .{ .name = "native_shared_load_unlinked", .run = nativeSharedLoadUnlinked },
+    .{ .name = "native_shared_missing", .run = nativeSharedMissing },
+    .{ .name = "native_shared_unlinked", .run = nativeSharedUnlinked },
+    .{ .name = "scenario_compile_error", .run = scenarioCompileError },
+    .{ .name = "scenario_differs", .run = scenarioDiffers },
+    .{ .name = "scenario_first_differs", .run = scenarioFirstDiffers },
+    .{ .name = "scenario_lib_dir", .run = scenarioLibDir },
+    .{ .name = "scenario_missing_expected", .run = scenarioMissingExpected },
+    .{ .name = "scenario_missing_program", .run = scenarioMissingProgram },
+    .{ .name = "scenario_no_lib_dir", .run = scenarioNoLibDir },
+    .{ .name = "scenario_no_stdout", .run = scenarioNoStdout },
+    .{ .name = "scenario_passes", .run = scenarioPasses },
+    .{ .name = "scenario_run_error", .run = scenarioRunError },
+    .{ .name = "scenario_trailing_line", .run = scenarioTrailingLine },
+    .{ .name = "scenario_two_pass", .run = scenarioTwoPass },
     .{ .name = "usage", .run = usageError },
     .{ .name = "two_platforms", .run = twoPlatforms },
     .{ .name = "other_platform_tampered", .run = otherPlatformTampered },

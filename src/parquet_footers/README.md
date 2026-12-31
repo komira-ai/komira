@@ -18,6 +18,9 @@ a scan of a catalog table are
 `sql_parquet_catalog`'s, so this package
 depends on no SQL front end: `closure_excludes` refuses `sql` in its closure.
 
+This sketch is not run: it reads a Parquet file, and nothing in the package's
+closure writes one (`tests/test_lowering_facts.mojo` runs the same calls).
+
 ```text
 from parquet_footers.lowering_facts import add_read_parquet_scan
 from parquet_footers.parquet_footers import ParquetFooters
@@ -69,45 +72,47 @@ registered; each query reads the footers again and checks every file.
 Refusals read as values: a glob that matches nothing, and a directory where
 SQL does not allow one, in an empty temporary directory the example creates:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.tempfile import mkdtemp
 from parquet_footers.parquet_files import resolve_parquet_source
 from file_binding.read_options import HIVE_PARTITIONING_OFF
 from parquet_footers.parquet_footers import ParquetFooters
 
-var footers = ParquetFooters()
-var root = mkdtemp(prefix="komira_footers_readme_")
 
-var no_match = String()
-try:
-    _ = resolve_parquet_source(footers, root + "/*.parquet", HIVE_PARTITIONING_OFF, False)
-except e:
-    no_match = String(e)
-assert_equal(no_match, "PARQUET_GLOB_NO_MATCH: no file matches '" + root + "/*.parquet'")
+def main() raises:
+    var footers = ParquetFooters()
+    var root = mkdtemp(prefix="komira_footers_readme_")
 
-# `ParquetFooters.parquet_relation` is the same call with directories refused.
-var is_dir = String()
-try:
-    _ = footers.parquet_relation(root, HIVE_PARTITIONING_OFF)
-except e:
-    is_dir = String(e)
-assert_true(is_dir.startswith("PARQUET_PATH_IS_DIRECTORY: "))
+    var no_match = String()
+    try:
+        _ = resolve_parquet_source(footers, root + "/*.parquet", HIVE_PARTITIONING_OFF, False)
+    except e:
+        no_match = String(e)
+    assert_equal(no_match, "PARQUET_GLOB_NO_MATCH: no file matches '" + root + "/*.parquet'")
 
-# Registration allows a directory; one with no `.parquet` file matches nothing.
-var empty_dir = String()
-try:
-    _ = resolve_parquet_source(footers, root, HIVE_PARTITIONING_OFF, True)
-except e:
-    empty_dir = String(e)
-assert_equal(empty_dir, "PARQUET_GLOB_NO_MATCH: the directory '" + root + "' holds no .parquet file")
+    # `ParquetFooters.parquet_relation` is the same call with directories refused.
+    var is_dir = String()
+    try:
+        _ = footers.parquet_relation(root, HIVE_PARTITIONING_OFF)
+    except e:
+        is_dir = String(e)
+    assert_true(is_dir.startswith("PARQUET_PATH_IS_DIRECTORY: "))
+
+    # Registration allows a directory; one with no `.parquet` file matches nothing.
+    var empty_dir = String()
+    try:
+        _ = resolve_parquet_source(footers, root, HIVE_PARTITIONING_OFF, True)
+    except e:
+        empty_dir = String(e)
+    assert_equal(empty_dir, "PARQUET_GLOB_NO_MATCH: the directory '" + root + "' holds no .parquet file")
 ```
 
 The facts of a scan are appended only when every footer reads. A source naming
 a file that does not exist is refused naming the file and adds no scan:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.tempfile import mkdtemp
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema
@@ -116,18 +121,20 @@ from parquet_footers.lowering_facts import add_parquet_files_scan
 from parquet_footers.parquet_footers import ParquetFooters
 from scan_source.parquet_source import ParquetSource
 
-var footers = ParquetFooters()
-var inputs = LoweringInputs()
-var absent = mkdtemp(prefix="komira_footers_readme_") + "/absent.parquet"
-var source = ParquetSource(absent.copy(), Schema.from_fields_1(Field("x", ArrowType.INT64, False)))
 
-var no_file = String()
-try:
-    add_parquet_files_scan(inputs, footers, source)
-except e:
-    no_file = String(e)
-assert_true(no_file.find(absent).or_else(-1) >= 0)  # the error names the file
-assert_equal(len(inputs.scans), 0)  # and no scan was added
+def main() raises:
+    var footers = ParquetFooters()
+    var inputs = LoweringInputs()
+    var absent = mkdtemp(prefix="komira_footers_readme_") + "/absent.parquet"
+    var source = ParquetSource(absent.copy(), Schema.from_fields_1(Field("x", ArrowType.INT64, False)))
+
+    var no_file = String()
+    try:
+        add_parquet_files_scan(inputs, footers, source)
+    except e:
+        no_file = String(e)
+    assert_true(no_file.find(absent).or_else(-1) >= 0)  # the error names the file
+    assert_equal(len(inputs.scans), 0)  # and no scan was added
 ```
 
 ## Why a package of its own

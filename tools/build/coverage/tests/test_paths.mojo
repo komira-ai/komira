@@ -114,6 +114,53 @@ def test_repo_directory_but_no_file_is_unmapped() raises:
     )
 
 
+def test_a_package_generated_library_is_a_build_output() raises:
+    # A generated library's sources are written by the build into `<package>/generated/<name>/`
+    # (tools/build/gen/defs.bzl), where the checkout has no file: not in the repository, so
+    # outside, at any depth below the library's directory, in a nested package too, and as a
+    # Buck2 output copy or a PKGDIR-relative path.
+    _check(String("src/retry/generated/retry/policy.mojo"), String(""), _no_prefixes(), OUTSIDE, String("src/retry/generated/retry/policy.mojo"))
+    _check(String("src/retry/generated/retry/_parts/a.mojo"), String(""), _no_prefixes(), OUTSIDE, String("src/retry/generated/retry/_parts/a.mojo"))
+    _check(String("src/other/sub/generated/s/y.mojo"), String(""), _no_prefixes(), OUTSIDE, String("src/other/sub/generated/s/y.mojo"))
+    _check(
+        String("buck-out/v2/art/komira/src/retry/__lib__/fedcba9876543210/src/retry/generated/retry/policy.mojo"),
+        String(""), _no_prefixes(), OUTSIDE, String("src/retry/generated/retry/policy.mojo"),
+    )
+    _check(String("generated/retry/policy.mojo"), String("src/retry"), _no_prefixes(), OUTSIDE, String("src/retry/generated/retry/policy.mojo"))
+    # The top directory holds a BUCK file here: its generated directory is one too.
+    _check(String("generated/top/a.mojo"), String(""), _no_prefixes(), OUTSIDE, String("generated/top/a.mojo"))
+
+
+def test_a_committed_file_under_generated_is_still_mapped() raises:
+    # The repository's own file comes first: a committed file in a generated directory (which
+    # tools/build/gen refuses) is measured as any file is, not set aside by its path.
+    var l = List[String]()
+    l.append("src/retry/BUCK")
+    l.append("src/retry/generated/retry/kept.mojo")
+    var m = map_path(String("src/retry/generated/retry/kept.mojo"), String(""), _no_prefixes(), repo_files_of(l))
+    assert_equal(m.kind, MAPPED)
+    assert_equal(m.path, "src/retry/generated/retry/kept.mojo")
+
+
+def test_near_misses_of_a_generated_library_stay_unmapped() raises:
+    # A misspelt directory.
+    _check(String("src/retry/generatd/retry/policy.mojo"), String(""), _no_prefixes(), UNMAPPED, String("src/retry/generatd/retry/policy.mojo"))
+    # A directory only named like it.
+    _check(String("src/retry/generated_x/retry/policy.mojo"), String(""), _no_prefixes(), UNMAPPED, String("src/retry/generated_x/retry/policy.mojo"))
+    # A file directly in `generated/`, in no library's directory.
+    _check(String("src/retry/generated/policy.mojo"), String(""), _no_prefixes(), UNMAPPED, String("src/retry/generated/policy.mojo"))
+    # An empty library name.
+    _check(String("src/retry/generated//policy.mojo"), String(""), _no_prefixes(), UNMAPPED, String("src/retry/generated//policy.mojo"))
+    # The library's directory itself, no file in it.
+    _check(String("src/retry/generated/retry/"), String(""), _no_prefixes(), UNMAPPED, String("src/retry/generated/retry/"))
+    # `generated` in a directory of the package that is no package (no BUCK file).
+    _check(String("src/retry/inner/generated/i/x.mojo"), String(""), _no_prefixes(), UNMAPPED, String("src/retry/inner/generated/i/x.mojo"))
+    # `generated` in a package that does not exist.
+    _check(String("src/gone/generated/gone/x.mojo"), String(""), _no_prefixes(), UNMAPPED, String("src/gone/generated/gone/x.mojo"))
+    # A deleted hand-written file beside the generated directory.
+    _check(String("src/retry/gone.mojo"), String(""), _no_prefixes(), UNMAPPED, String("src/retry/gone.mojo"))
+
+
 def test_stdlib_relative_is_outside() raises:
     _check(String("oss/modular/mojo/stdlib/std/collections/list.mojo"), String(""), _no_prefixes(), OUTSIDE, String("oss/modular/mojo/stdlib/std/collections/list.mojo"))
     _check(String("oss/modular/mojo/stdlib/std/collections/list.mojo"), String("src/retry"), _no_prefixes(), OUTSIDE, String("oss/modular/mojo/stdlib/std/collections/list.mojo"))
@@ -230,6 +277,9 @@ def main() raises:
     test_pkgdir_missing_one_segment_file_is_unmapped()
     test_without_pkgdir_a_package_relative_path_is_outside()
     test_repo_directory_but_no_file_is_unmapped()
+    test_a_package_generated_library_is_a_build_output()
+    test_a_committed_file_under_generated_is_still_mapped()
+    test_near_misses_of_a_generated_library_stay_unmapped()
     test_stdlib_relative_is_outside()
     test_absolute_without_prefix_is_outside()
     test_package_is_nearest_buck()

@@ -21,7 +21,15 @@
 #   * `AWS_STAGE_CURRENT`, `AWS_SELECTOR_VERSION_ID`,
 #     `AWS_SELECTOR_VERSION_STAGE`     the grammar's words.
 #
-# DEPENDENCIES: aws_secretsmanager (the client), aws_core (the
+# RUNTIME. `resolve` takes the caller's reactor, as the trait says, and leaves
+# it untouched: the generated client's aws_core transport builds and drives a
+# `BlockingRuntime` of its own, so the call blocks its thread. Until aws_core
+# takes its reactor from its caller, the store cannot be used on a worker
+# thread of `WorkStealingRuntime`, where building a `BlockingRuntime` raises
+# `NestedRuntimeError`.
+#
+# DEPENDENCIES: async_rt (the runtime trait and the reactor `resolve` takes),
+# aws_secretsmanager (the client), aws_core (the
 # credential-source trait), http_core (the connector trait),
 # secret_store, crypto (the buffer wipe).
 # =============================================================================

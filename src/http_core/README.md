@@ -413,3 +413,138 @@ def main() raises:
     conn = TlsConnection.new_client(trusts_new)
     assert_equal(handshake(server, conn), "server DONE, client DONE")
 ```
+
+`server_cert_chain(conn)` is the chain the server of a client-mode connection
+sent, leaf first, each certificate as DER, in the order the server sent it.
+Read it once `handshake()` has returned DONE; no application data need have
+been sent.
+Before that it raises `SERVER_CERT_CHAIN_BEFORE_HANDSHAKE` (a handshake that
+failed never returns DONE), and on a server-mode connection
+`SERVER_CERT_CHAIN_SERVER_MODE`. On a connection that verifies it is the chain
+as sent, not the one the client built: a root the server did not send is not
+in it. s2n keeps at most seven certificates.
+
+Its one use without verification is a caller that pins a CA by hash and does
+not trust it yet. `UnverifiedChainProbe` is a client connection that verifies
+nothing and has no `send` or `recv`: the caller runs its handshake only to read
+the chain, checks the SHA-256 of the certificate the chain ends in, closes, and
+then opens a new connection that trusts that CA alone and verifies. The
+example serves the test leaf and its root, and runs both handshakes over
+loopback TCP:
+
+```mojo module
+from std.pathlib import Path
+
+from async_rt.reactor.socket_io import try_io_connect
+from async_rt.reactor.socket_setup import (
+    close_fd,
+    inet_loopback_be,
+    sockaddr_in_bytes,
+    socket_tcp_nonblocking,
+    wait_readable,
+)
+from async_rt.runtime.tcp_stream import TcpListener
+from crypto import sha256
+from encoding import pem_decode, pem_encode
+from http_core.tls import (
+    TLS_OUTCOME_BLOCKED_ON_WRITE,
+    TLS_OUTCOME_DONE,
+    TLS_OUTCOME_ERROR,
+    TlsConfig,
+    TlsConnection,
+    UnverifiedChainProbe,
+    server_cert_chain,
+)
+from std.testing import assert_equal, assert_true
+
+comptime FIXTURES = "src/http_core/tests/fixtures/tls/"
+
+
+def pem(name: String) raises -> String:
+    return Path(FIXTURES + name).read_text()
+
+
+def loopback_pair() raises -> Tuple[Int32, Int32]:
+    """The two ends (server, client) of a loopback TCP connection."""
+    var listener = TcpListener.bind_loopback(0, 1)
+    var client_fd = socket_tcp_nonblocking()
+    var addr = sockaddr_in_bytes(inet_loopback_be(), listener.local_port())
+    if try_io_connect(client_fd, Span[UInt8](addr)).is_error():
+        close_fd(client_fd)
+        raise Error("connect failed")
+    _ = wait_readable(listener.fd(), -1, -1)
+    var accepted = listener.try_accept()
+    if not accepted.is_ready():
+        close_fd(client_fd)
+        raise Error("accept failed")
+    return (Int32(accepted.value()), client_fd)
+
+
+def step(mut server: TlsConnection, s: UInt8, server_fd: Int32, c: UInt8, client_fd: Int32) raises -> UInt8:
+    """One server handshake step, after waiting for either end to be readable
+    when neither is blocked on a write."""
+    if s != TLS_OUTCOME_BLOCKED_ON_WRITE and c != TLS_OUTCOME_BLOCKED_ON_WRITE:
+        _ = wait_readable(server_fd if s != TLS_OUTCOME_DONE else -1, client_fd if c != TLS_OUTCOME_DONE else -1, 1000)
+    return server.handshake() if s != TLS_OUTCOME_DONE else s
+
+
+def ended(s: UInt8, c: UInt8) -> Bool:
+    return s == TLS_OUTCOME_ERROR or c == TLS_OUTCOME_ERROR or (s == TLS_OUTCOME_DONE and c == TLS_OUTCOME_DONE)
+
+
+def main() raises:
+    var server_config = TlsConfig()
+    server_config.load_cert(pem("leaf_cert.pem") + pem("root_ca.pem"), pem("leaf_key.pem"))
+    var root_pem = pem("root_ca.pem")
+    var pin = sha256(Span(pem_decode(root_pem.as_bytes(), "CERTIFICATE")))
+
+    # 1. Probe: verify nothing, send no application data, read the chain.
+    var fds = loopback_pair()
+    var server = TlsConnection(server_config)
+    server.bind_fd(fds[0])
+    var probe = UnverifiedChainProbe()
+    probe.set_server_name("localhost")
+    probe.bind_fd(fds[1])
+    var s = UInt8(255)
+    var c = UInt8(255)
+    for _ in range(64):
+        s = step(server, s, fds[0], c, fds[1])
+        if c != TLS_OUTCOME_DONE and s != TLS_OUTCOME_ERROR:
+            c = probe.handshake()
+        if ended(s, c):
+            break
+    assert_equal(c, TLS_OUTCOME_DONE)
+    var chain = probe.server_cert_chain()
+    close_fd(fds[0])
+    close_fd(fds[1])
+    assert_equal(len(chain), 2)  # the leaf, then the root, as the server sent them
+
+    # 2. The CA the chain ends in is the pinned one.
+    var ca = chain[len(chain) - 1].copy()
+    var got = sha256(Span(ca))
+    for i in range(32):
+        assert_equal(got[i], pin[i])
+
+    # 3. A new connection that trusts that CA alone and verifies.
+    var trusted = TlsConfig()
+    trusted.wipe_trust()
+    trusted.add_trust_pem(pem_encode("CERTIFICATE", Span(ca)))
+    fds = loopback_pair()
+    server = TlsConnection(server_config)
+    server.bind_fd(fds[0])
+    var conn = TlsConnection.new_client(trusted)
+    conn.set_server_name("localhost")
+    conn.bind_fd(fds[1])
+    s = UInt8(255)
+    c = UInt8(255)
+    for _ in range(64):
+        s = step(server, s, fds[0], c, fds[1])
+        if c != TLS_OUTCOME_DONE and s != TLS_OUTCOME_ERROR:
+            c = conn.handshake()
+        if ended(s, c):
+            break
+    assert_equal(c, TLS_OUTCOME_DONE)
+    assert_equal(len(server_cert_chain(conn)), 2)
+    close_fd(fds[0])
+    close_fd(fds[1])
+```

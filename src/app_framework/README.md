@@ -157,8 +157,9 @@ def main() raises:
 
 The app proves it is itself with an app credential: an identity token whose
 `iss`, `sub` and `aud` are its app id, signed with the private key of one of
-its record's `credential_keys`. `credential_key(flags, store)` reads that key
-from the app's secret store through `--credential-key-ref`; the secret is
+its record's `credential_keys`. `credential_key[S, RT](flags, store, reactor)`
+reads that key from the app's secret store, on the reactor of the caller's
+runtime, through `--credential-key-ref`; the secret is
 the 32-byte P-256 scalar in base64url without padding. `credential_source`
 signs the credential, reusing it until 60 s before it expires. No refusal
 repeats the secret.
@@ -172,6 +173,8 @@ from app_framework import (
     credential_key,
     credential_source,
 )
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from secret_store import StaticSecretStore
 
 var line = List[String]()
@@ -189,7 +192,10 @@ store.put(
     String("store:ledger/credential-key"),
     String("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEE"),
 )
-var key = credential_key(flags, store)
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+var key = credential_key[StaticSecretStore, BlockingRuntime[NoopSink]](
+    flags, store, rt.reactor()
+)
 assert_equal(key.len(), CREDENTIAL_KEY_BYTES)
 var credentials = credential_source(flags, key^)
 assert_equal(credentials.subject().to_hyphenated(), "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06")

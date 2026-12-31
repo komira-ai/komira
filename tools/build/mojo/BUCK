@@ -307,6 +307,32 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
+# threads_probe (tools/threads_probe.zig): which functions of a group a C-ABI
+# library's object, compiled on every thread, defines; the check of
+# mojo_compile_threads_probe (threads_probe.bzl). It reads objects with the
+# `native_objects` module. Built behind its unit tests.
+zig_test(
+    name = "threads_probe_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["tools/threads_probe.zig"],
+    src = "tools/threads_probe_test.zig",
+    deps = ["komira//tools/build/native:native_objects"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
+zig_exe(
+    name = "threads_probe",
+    exec_compatible_with = TOOL_EXEC,
+    src = "tools/threads_probe.zig",
+    target = exec_tool_target(),
+    deps = ["komira//tools/build/native:native_objects"],
+    unit_tests = [":threads_probe_unit", "komira//tools/build/toolchains:zig_next_version"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+    visibility = ["PUBLIC"],
+)
+
 # archive_files (tools/archive_files.zig): the `archive_files` rule's action
 # (archive.bzl): files out of a pinned archive, copied or with substitutions.
 # Built behind its unit tests; its cases are the archive_files targets of
@@ -344,12 +370,27 @@ zig_test(
     zig = "komira//tools/build/toolchains:zig_next",
 )
 
+# proto_gen.zig as a module, for the test that holds its `__init__.mojo`
+# headers to the form of proto-codegen's src/header.rs
+# (//tools/build/proto-codegen:header_text_agreement).
+zig_module(
+    name = "proto_gen_module",
+    src = "tools/proto_gen.zig",
+    deps = ["//tools/build/act_util:act_util"],
+    unit_tests = [":proto_gen_unit"],
+    visibility = ["//tools/build/proto-codegen:"],
+)
+
 zig_exe(
     name = "proto_gen",
     exec_compatible_with = TOOL_EXEC,
     src = "tools/proto_gen.zig",
     deps = ["//tools/build/act_util:act_util"],
-    unit_tests = [":proto_gen_unit", "komira//tools/build/toolchains:zig_next_version"],
+    unit_tests = [
+        "//tools/build/proto-codegen:header_text_agreement",
+        ":proto_gen_unit",
+        "komira//tools/build/toolchains:zig_next_version",
+    ],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",
     visibility = ["PUBLIC"],

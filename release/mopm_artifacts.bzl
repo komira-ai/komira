@@ -21,7 +21,9 @@ reads no other layout: a `.mojoc` without the namespace directory is a member wi
 
 A package with a `[native.<id>] kind = "static"` in its mopm.toml also has `natives = {"<package>":
 {"<id>": "<archive target>"}}`: the archive is `linux-64/<namespace>/<package>.native/lib<id>.a`, the file
-`mopm stage` packs as the package's native. The target is the one the package's `mojo_conda` passes
+`mopm stage` packs as the package's native. A `kind = "shared"` native (komira's libkomira) is the one
+shared library file instead, `lib<id>.so` for linux-64 and `lib<id>.dylib` for osx-arm64 (which natives are
+shared is read from the unit graph: `SHARED_NATIVE_IDS`, mopm_native_ids.bzl). The target is the one the package's `mojo_conda` passes
 to `--native`, so the archive staged is the one that was linked into the tests and packed into the
 `.conda`. `mopm stage` refuses a package whose manifest names a native that this directory does not
 hold ("has no archive for linux-64: expected ...").
@@ -43,15 +45,25 @@ Nothing here runs buck2 or sends anything: the targets are dependencies.
 """
 
 load("//release/readme_e2e:packages.bzl", "NAMESPACE")
-load(":mopm_native_ids.bzl", "NATIVE_IDS")
+load(":mopm_native_ids.bzl", "NATIVE_IDS", "SHARED_NATIVE_IDS")
 
 def mojoc_path(subdir, name):
     """The path of package `name`'s library in the `mopm stage --artifacts` directory for `subdir`."""
     return "{}/{}/{}.mojoc".format(subdir, NAMESPACE, name)
 
-def native_path(subdir, package, native_id):
-    """The path of `package`'s `[native.<native_id>]` archive in the `mopm stage --artifacts` directory for `subdir`."""
-    return "{}/{}/{}.native/lib{}.a".format(subdir, NAMESPACE, package, native_id)
+_SHARED_SUFFIX = {"linux-64": ".so", "osx-arm64": ".dylib"}
+
+def native_file(subdir, native_id, shared):
+    """The file name `mopm stage --artifacts` reads for a native of `subdir`: `lib<id>.a` for a static one, `lib<id>.so` (linux-64) or `lib<id>.dylib` (osx-arm64) for a shared one."""
+    if not shared:
+        return "lib{}.a".format(native_id)
+    if subdir not in _SHARED_SUFFIX:
+        fail("no shared library suffix for the subdir {}".format(subdir))
+    return "lib{}{}".format(native_id, _SHARED_SUFFIX[subdir])
+
+def native_path(subdir, package, native_id, shared_ids = SHARED_NATIVE_IDS):
+    """The path of `package`'s `[native.<native_id>]` in the `mopm stage --artifacts` directory for `subdir`; `shared_ids` is `{package: [id]}` of the shared ones."""
+    return "{}/{}/{}.native/{}".format(subdir, NAMESPACE, package, native_file(subdir, native_id, native_id in shared_ids.get(package, [])))
 
 # The files of one subdir of the `mopm stage --artifacts` directory: `subdir` (`linux-64`, `osx-arm64`) and
 # `tree`, `{path: artifact}` with every path under `<subdir>/`. :mopm_artifacts and :mopm_darwin_libs give it,
@@ -119,6 +131,13 @@ def mopm_artifacts(name, packages, natives = {}, **kwargs):
         natives = natives,
         **kwargs
     )
+
+def _shared_native_ids_json_impl(ctx):
+    return [DefaultInfo(default_output = ctx.actions.write_json("shared_native_ids.json", SHARED_NATIVE_IDS))]
+
+# `SHARED_NATIVE_IDS` as JSON, `{package: [id, ...]}`: the natives that are shared libraries, which
+# //release:artifacts_layout_cases holds to the `.so` / `.dylib` file names.
+shared_native_ids_json = rule(impl = _shared_native_ids_json_impl, attrs = {})
 
 def _native_ids_json_impl(ctx):
     return [DefaultInfo(default_output = ctx.actions.write_json("native_ids.json", NATIVE_IDS))]

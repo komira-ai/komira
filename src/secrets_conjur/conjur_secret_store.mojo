@@ -30,8 +30,8 @@
 # never picks or starts a runtime"): `resolve` is generic over `[RT: Runtime]`
 # and drives the reactor its caller passes in, for the authn POST and the read.
 # A synchronous caller passes the reactor of the `BlockingRuntime` its program
-# built. Because `resolve` takes that reactor, the store does not conform to
-# secret_store's `SecretStore`, whose `resolve` takes none.
+# built. secret_store's `SecretStore.resolve` takes the caller's reactor the
+# same way, so the store conforms to that trait.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor
@@ -44,6 +44,7 @@ from http_client.url import Url
 from http_core.codec.types import HTTP_METHOD_GET, HttpMethod
 from http_core.transport.io_stream import Connector
 
+from secret_store.secret_store import SecretStore
 from secret_store.secret_value import SecretValue
 
 from secrets_conjur.conjur_auth_source import (
@@ -181,7 +182,7 @@ def build_read_request_headers(var token: String) raises -> HeaderMap:
 # §1 — ConjurSecretStore[C, T] — the Conjur secret store.
 # =============================================================================
 struct ConjurSecretStore[C: Connector, T: ConjurAuthSource](
-    Movable, Deinitable
+    SecretStore, Movable, Deinitable
 ):
     """The CyberArk Conjur secret store.
     `resolve[RT](secret_ref, reactor)` GETs `https://{appliance}/secrets/{account}/variable/

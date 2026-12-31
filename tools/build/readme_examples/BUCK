@@ -115,13 +115,17 @@ zig_module(
 
 # The exact output compare (output.zig) as a module, for a Zig tool that
 # holds what a program printed to its expected-output file: node_act's
-# `run-task-example` (tools/build/node_tools). Imported only once
-# `:readme_examples_unit` passed.
+# `run-task-example` (tools/build/node_tools) and the scenarios of the README
+# e2e (tools/build/readme_e2e). Imported only once `:readme_examples_unit`
+# passed.
 zig_module(
     name = "output",
     src = "output.zig",
     unit_tests = [":readme_examples_unit"],
-    visibility = ["//tools/build/node_tools:"],
+    visibility = [
+        "//tools/build/node_tools:",
+        "//tools/build/readme_e2e:",
+    ],
 )
 
 # What is left in Mojo: the Markdown reader `buildtools.doc_links`
