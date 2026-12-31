@@ -7,7 +7,9 @@
 //! `darwin-loopback-properties`, so every workflow step that passes `darwin-properties` passes
 //! exactly `darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}` too.
 //! No step is excepted: the key adds an execution platform for those libraries and changes nothing
-//! for a build that reaches none of them (release.yml's macOS packages today).
+//! for a build that reaches none of them: release.yml builds the macOS packages, whose set
+//! //release:mopm_darwin_libs depends on no such library today (neither //src/http_client nor
+//! //src/http_server is a mopm package), so it built without the key.
 //!
 //! What the cases catch:
 //!  - a step of any workflow (the zig_test's `data`, KOMIRA_TEST_WORK/workflows) that passes the
