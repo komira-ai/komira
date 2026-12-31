@@ -70,7 +70,9 @@ each name from its module:
 - `libc.fd_calls`: on a descriptor any owner lends (`OwnedFd.raw()`,
   `RawWriteFd.raw()`): `fdatasync`, `fallocate_keep_size`, `punch_hole`,
   and `flock_try`, which answers `FlockAnswer.HELD` when another open file
-  holds the lock, and `flock_unlock`.
+  holds the lock, and `flock_unlock`. `close_on_exec` reads whether a
+  program the process starts with exec inherits the descriptor
+  (FD_CLOEXEC).
 - `libc.path_calls`: `statvfs` (`FsUsage`), `link_create_only`, which
   answers `LinkAnswer.EXISTS` when the new name is taken and never replaces
   it, `lstat` (`FileStat`, `FileKind`; `None` only for a missing path) and
@@ -332,6 +334,7 @@ from std.os.path import exists
 from std.pathlib import cwd
 from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
+from libc.fd_calls import close_on_exec
 from libc.pipe import make_pipe, pipe_capacity, set_pipe_capacity, splice
 from libc.unix_socket import (
     SocketKind,
@@ -355,6 +358,7 @@ def main() raises:
         var file = open(path, "r")
         var fd = RawFileDescriptor(file)._raw()
         var pair = unix_socketpair()
+        assert_true(close_on_exec(pair.first.raw()))  # no child inherits it
         var tag = List[UInt8]("F".as_bytes())
         _ = send_frame(pair.first.raw(), Span(tag), Optional(fd))
         _ = send_frame(pair.first.raw(), Span(tag))
@@ -390,6 +394,7 @@ def main() raises:
         var listener = unix_listen("s.sock")
         var client = unix_connect("s.sock")
         var server = unix_accept(listener.raw())
+        assert_true(close_on_exec(server.raw()))
         _ = send_frame(client.raw(), Span(tag))
         assert_equal(recv_frame(server.raw(), Span(buf)).byte_count, 1)
         # A value lives until its last use, and `.raw()` hands out a plain
@@ -832,7 +837,7 @@ def main() raises:
 | `anonymous_map.mojo` | `AnonymousMap` |
 | `at_calls.mojo` | `OpenFlags`, `Resolve`, `MkdirAnswer`, `at_cwd`, `openat`, `openat2`, `mkdirat`, `unlinkat`, `renameat`, `symlinkat`, `fstatat`, `fchownat`, `fchmodat` |
 | `dir_walk.mojo` | `DirEntry`, `list_dir`, `walk_dir` |
-| `fd_calls.mojo` | `fdatasync`, `fallocate_keep_size`, `punch_hole`, `FlockMode`, `FlockAnswer`, `flock_try`, `flock_unlock` |
+| `fd_calls.mojo` | `close_on_exec`, `fdatasync`, `fallocate_keep_size`, `punch_hole`, `FlockMode`, `FlockAnswer`, `flock_try`, `flock_unlock` |
 | `path_calls.mojo` | `FsUsage`, `statvfs`, `LinkAnswer`, `link_create_only`, `FileKind`, `FileStat`, `lstat`, `readlink` |
 | `native/komira_libc_posix.c` | the C shim: the `komira_*` wrappers and the memory-map counters |
 | `unix_socket.mojo` | `SocketKind`, `SocketPair`, `ReceivedFrame`, `unix_socketpair`, `unix_listen`, `unix_accept`, `unix_connect`, `send_frame`, `recv_frame` |
