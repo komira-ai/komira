@@ -87,13 +87,16 @@ clients.
   over injected seams (`AwsHttpTransport`, the clocks, the retry loop and
   budget), and `AwsConnectorTransport`; `send_unsigned_request` and
   `send_unsigned_request_with`, the same sends for an anonymous operation.
+  Each send has a form that takes the caller's runtime and reactor
+  (`[RT: Runtime]`, `mut reactor: Reactor[RT.Sink]`) and starts no runtime;
+  the form without one runs on a `BlockingRuntime` the transport builds.
 - `aws_stream.mojo`: `AwsStreamingTransport`, the transport for a body of
   any size: the request body drawn from a http_client `RequestBody` in
   pieces, a 2xx response body read into the pieces of a `BodyPieceWindow`,
   at most its count held at once, and an error answer read whole up to the
   caller's cap (`AwsStreamingResponse`); and
   `send_sigv4_signed_streaming_request`, one signed send through it, never
-  retried.
+  retried; each also on the caller's reactor.
 - `aws_retry.mojo`: `AwsRetryClassifier`, botocore's standard retry
   conditions for retry over an `AwsAttempt`, with
   `aws_standard_retry_policy` and `AwsRetryQuota`, the retry quota a
@@ -239,6 +242,7 @@ from .aws_send import (
     send_unsigned_request_with,
 )
 from .aws_stream import (
+    AWS_STREAM_READ_ON_ITS_REACTOR,
     AwsStreamingResponse,
     AwsStreamingTransport,
     send_sigv4_signed_streaming_request,

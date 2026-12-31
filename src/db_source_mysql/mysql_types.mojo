@@ -16,7 +16,7 @@
 #   the same, COLUMN_TYPE holds ` unsigned` the UNSIGNED flag            UINT8 UINT16
 #                                                                        UINT32 UINT32
 #                                                                        UINT64
-#   float, double                           FLOAT, DOUBLE                FLOAT32 FLOAT64
+#   float, double                           DOUBLE (FLOAT: see below)    FLOAT32 FLOAT64
 #   decimal, precision at most 38           NEWDECIMAL                   DECIMAL128(p, s)
 #   char varchar tinytext text mediumtext   STRING VAR_STRING BLOB       STRING
 #   longtext                                TINY_BLOB MEDIUM_BLOB
@@ -26,8 +26,16 @@
 #   mediumblob longblob                     set binary
 #   date                                    DATE, NEWDATE                DATE32
 #   datetime                                DATETIME                     TIMESTAMP_US
-#   timestamp                               TIMESTAMP                    TIMESTAMP_US, UTC
+#   timestamp                               TIMESTAMP                    TIMESTAMP_US
 #   year                                    YEAR                         INT32
+#
+# A TIMESTAMP is a TIMESTAMP with no zone, as DuckDB's mysql extension types
+# it: its value is the UTC time, because the session's time zone is UTC.
+#
+# A FLOAT in a query's result is refused: the text resultset writes a FLOAT
+# rounded to 6 significant digits, so its value is not the column's. A
+# table's FLOAT column is read whole, through a cast to DOUBLE in the
+# SELECT (mysql_sql.mojo), which a query's text never gets.
 #
 # A table's definition gives `p` and `s` of a DECIMAL as NUMERIC_PRECISION and
 # NUMERIC_SCALE; a query's as the column's length (which counts the sign and
@@ -311,7 +319,18 @@ def mysql_column_from_definition(
     elif code == _T_LONGLONG:
         kind = MY_COL_UINT64 if unsigned else MY_COL_INT64
     elif code == _T_FLOAT:
-        kind = MY_COL_FLOAT32
+        raise Error(
+            String(DATABASE_TYPE_UNSUPPORTED)
+            + String(": describe ")
+            + where
+            + String(" column=")
+            + name
+            + String(
+                ": MySQL type float in a query's result, which MySQL sends"
+                " rounded to 6 significant digits; cast it to DOUBLE in the"
+                " query"
+            )
+        )
     elif code == _T_DOUBLE:
         kind = MY_COL_FLOAT64
     elif code == _T_NEWDECIMAL:
@@ -397,10 +416,8 @@ def mysql_arrow_field(column: MysqlColumnInfo) raises -> Field:
         return Field(n, ArrowType.BINARY, True)
     if k == MY_COL_DATE:
         return Field(n, ArrowType.DATE32, True)
-    if k == MY_COL_DATETIME:
+    if k == MY_COL_DATETIME or k == MY_COL_TIMESTAMP:
         return Field.timestamp(n, ArrowType.TIMESTAMP_US, "", True)
-    if k == MY_COL_TIMESTAMP:
-        return Field.timestamp(n, ArrowType.TIMESTAMP_US, "UTC", True)
     return Field(n, ArrowType.STRING, True)
 
 

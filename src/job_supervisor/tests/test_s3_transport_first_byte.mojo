@@ -10,6 +10,16 @@
 #       (first byte 'G' of "GET"). Catches an https arm that dials plain TCP:
 #       a closed port refuses both alike, so only a listener that reads the
 #       bytes can tell the transports apart.
+#   test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https
+#       The same two dials through `S3CredentialTransport.send[RT]`, on the
+#       reactor of a `BlockingRuntime` the test builds: https opens with a TLS
+#       handshake record, http with "GET". Catches a reactor form whose arms
+#       are swapped or that dials plain TCP for both.
+#   test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential
+#       `SharedChainCreds.credentials[RT]` on the test's reactor hands out the
+#       credential the chain resolved from the environment (the example key
+#       id). Catches a reactor form that answers anything but the shared
+#       chain's credential.
 #   test_the_s3_entry_point_speaks_tls_for_an_https_endpoint
 #       `run_job_supervisor_on_s3` with a log bucket on an https:// endpoint
 #       writes logs.txt over TLS (first byte 0x16); the CONTROL, the same log
@@ -58,7 +68,7 @@ from job_supervisor import (
     SupervisorHeartbeat,
     run_job_supervisor_on_s3,
 )
-from job_supervisor.s3_store import S3CredentialTransport
+from job_supervisor.s3_store import S3CredentialTransport, shared_chain_creds
 
 
 comptime _AF_INET: Int32 = 2
@@ -75,6 +85,8 @@ comptime _CRED_HTTPS: Int = 0
 comptime _CRED_HTTP: Int = 1
 comptime _ENTRY_HTTPS: Int = 2
 comptime _ENTRY_HTTP: Int = 3
+comptime _CRED_HTTPS_ON_REACTOR: Int = 4
+comptime _CRED_HTTP_ON_REACTOR: Int = 5
 
 
 struct Recorder(HeartbeatReporter):
@@ -265,6 +277,21 @@ def _credential_dial(scheme: String, port: Int) -> String:
         return String("raised: ") + String(e)
 
 
+def _credential_dial_on_reactor(scheme: String, port: Int) -> String:
+    """`_credential_dial` through `send[RT]`, on the reactor of a
+    `BlockingRuntime` this caller builds."""
+    var t = S3CredentialTransport()
+    var req = CredentialHttpRequest(
+        String("GET"), scheme, String("127.0.0.1"), port, String("/credentials")
+    )
+    try:
+        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        var res = t.send[BlockingRuntime[NoopSink]](req, rt.reactor())
+        return String("answered ") + String(res.status)
+    except e:
+        return String("raised: ") + String(e)
+
+
 def _exit_zero_argv() -> List[String]:
     """`sh -c "exit 0"`: a job that succeeds, with no dependence on where the
     platform keeps `true` (/bin on Linux, /usr/bin on macOS)."""
@@ -328,6 +355,10 @@ def _first_bytes(kind: Int) raises -> _Seen:
         outcome = _credential_dial(String("https"), port)
     elif kind == _CRED_HTTP:
         outcome = _credential_dial(String("http"), port)
+    elif kind == _CRED_HTTPS_ON_REACTOR:
+        outcome = _credential_dial_on_reactor(String("https"), port)
+    elif kind == _CRED_HTTP_ON_REACTOR:
+        outcome = _credential_dial_on_reactor(String("http"), port)
     elif kind == _ENTRY_HTTPS:
         outcome = _entry_run(String("https"), port)
     else:
@@ -367,6 +398,32 @@ def test_the_credential_transport_speaks_tls_for_https() raises:
     print("  test_the_credential_transport_speaks_tls_for_https: PASS")
 
 
+def test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https() raises:
+    var tls = _first_bytes(_CRED_HTTPS_ON_REACTOR)
+    assert_equal(tls.connections, 1, "https is dialled: " + tls.outcome)
+    assert_equal(
+        _first(tls), Int(_TLS_HANDSHAKE),
+        "https opens with a TLS handshake record: " + tls.outcome,
+    )
+    assert_true(tls.outcome.startswith(String("raised: ")), tls.outcome)
+
+    var plain = _first_bytes(_CRED_HTTP_ON_REACTOR)
+    assert_equal(plain.connections, 1, "http is dialled: " + plain.outcome)
+    assert_true(len(plain.head) >= 4, "http sent a request line")
+    assert_equal(_first(plain), Int(ord("G")), "http opens with GET: " + plain.outcome)
+    assert_equal(Int(plain.head[3]), Int(ord(" ")))
+    print("  test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https: PASS")
+
+
+def test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential() raises:
+    _set_example_keys()
+    var creds = shared_chain_creds(String("us-east-1"))
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    var cred = creds.credentials[BlockingRuntime[NoopSink]](rt.reactor())
+    assert_equal(cred.access_key_id, String("AKIAIOSFODNN7EXAMPLE"))
+    print("  test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential: PASS")
+
+
 def test_the_s3_entry_point_speaks_tls_for_an_https_endpoint() raises:
     _set_example_keys()
     var tls = _first_bytes(_ENTRY_HTTPS)
@@ -389,5 +446,7 @@ def test_the_s3_entry_point_speaks_tls_for_an_https_endpoint() raises:
 def main() raises:
     print("test_s3_transport_first_byte:")
     test_the_credential_transport_speaks_tls_for_https()
+    test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https()
+    test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential()
     test_the_s3_entry_point_speaks_tls_for_an_https_endpoint()
     print("test_s3_transport_first_byte: ALL PASS")

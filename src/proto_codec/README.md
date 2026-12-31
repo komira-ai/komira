@@ -16,8 +16,8 @@ schema.
 A message with two fields, `string name = 1; int64 id = 2;`, round-tripped
 through the protobuf binary form:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo module
+from std.testing import assert_equal
 from proto_codec import Serializable, WireDecoder, WireEncoder, decode_proto, encode_proto
 
 
@@ -57,9 +57,10 @@ def main() raises:
 The same message as proto3 JSON; an `int64` is written as a JSON string, so no
 reader loses precision above 2^53:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
 from proto_codec import Serializable, WireDecoder, WireEncoder
+from proto_codec import decode_json, encode_json
 
 
 @fieldwise_init
@@ -85,9 +86,6 @@ struct User(Serializable):
             else:
                 dec.skip()
         return user^
--->
-```mojo module
-from proto_codec import decode_json, encode_json
 
 
 def main() raises:
@@ -99,8 +97,8 @@ def main() raises:
 A `map<string, uint64>` field: on the JSON wire each value is a string too, and
 a key that appears twice keeps its last value, as protobuf specifies:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo module
+from std.testing import assert_equal
 from proto_codec import Serializable, WireDecoder, WireEncoder, decode_json, encode_json
 
 
@@ -141,9 +139,10 @@ def main() raises:
 
 An unknown key is refused; the lenient decoder ignores it:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_true
 from proto_codec import Serializable, WireDecoder, WireEncoder
+from proto_codec import decode_json, decode_json_lenient
 
 
 @fieldwise_init
@@ -169,9 +168,6 @@ struct User(Serializable):
             else:
                 dec.skip()
         return user^
--->
-```mojo module
-from proto_codec import decode_json, decode_json_lenient
 
 
 def main() raises:
