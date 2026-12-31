@@ -236,7 +236,7 @@ rb.add_column(Column.from_string(StringArray.from_strings(k)))
 var bytes = write_record_batch_to_parquet_bytes(rb.build(schema.copy()), CompressionCodec.UNCOMPRESSED)
 var fh = open(dir + "/in.parquet", "w")
 fh.write_bytes(Span(bytes))
-fh.close()
+fh^.close()
 
 var ctx = EngineContext(EngineOptions(worker_count=1))
 var csv = run_plan_write(
@@ -307,7 +307,7 @@ rb.add_column(Column.from_primitive[DType.int64](n^))
 var bytes = write_record_batch_to_parquet_bytes(rb.build(schema.copy()), CompressionCodec.UNCOMPRESSED)
 var fh = open(path, "w")
 fh.write_bytes(Span(bytes))
-fh.close()
+fh^.close()
 
 var ctx = EngineContext(EngineOptions(worker_count=1))
 var control = RunControl()
