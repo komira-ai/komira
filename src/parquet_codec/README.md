@@ -34,30 +34,34 @@ Every entry takes `Span`s: the input, and a caller-owned output whose length
 is the capacity; it returns the number of bytes written, and refuses an
 output too small for the result. No public signature holds a raw pointer.
 
-```mojo
+```mojo module
 from parquet_api import CompressionCodec
 from parquet_codec import compress, compress_bound, decompress
 
-var data: List[UInt8] = [1, 2, 3, 1, 2, 3, 1, 2, 3]
-var packed = List[UInt8](length=compress_bound(CompressionCodec.ZSTD, len(data)), fill=0)
-var n = compress(CompressionCodec.ZSTD, Span(data), Span(packed))
-var out = List[UInt8](length=len(data), fill=0)
-_ = decompress(CompressionCodec.ZSTD, Span(packed)[0:n], Span(out))
+
+def main() raises:
+    var data: List[UInt8] = [1, 2, 3, 1, 2, 3, 1, 2, 3]
+    var packed = List[UInt8](length=compress_bound(CompressionCodec.ZSTD, len(data)), fill=0)
+    var n = compress(CompressionCodec.ZSTD, Span(data), Span(packed))
+    var out = List[UInt8](length=len(data), fill=0)
+    _ = decompress(CompressionCodec.ZSTD, Span(packed)[0:n], Span(out))
 ```
 
 BROTLI is read only, through the Brotli decoder this package owns (its C):
 here `hello` as one uncompressed meta-block, then the empty last one.
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from parquet_api import CompressionCodec
 from parquet_codec import decompress
 
-var stream: List[UInt8] = [0x40, 0x00, 0x10, 0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x03]
-var text = List[UInt8](length=5, fill=0)
-assert_equal(decompress(CompressionCodec.BROTLI, Span(stream), Span(text)), 5)
-assert_equal(text[0], 0x68)  # h
-assert_equal(text[4], 0x6F)  # o
+
+def main() raises:
+    var stream: List[UInt8] = [0x40, 0x00, 0x10, 0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x03]
+    var text = List[UInt8](length=5, fill=0)
+    assert_equal(decompress(CompressionCodec.BROTLI, Span(stream), Span(text)), 5)
+    assert_equal(text[0], 0x68)  # h
+    assert_equal(text[4], 0x6F)  # o
 ```
 
 ## Native libraries

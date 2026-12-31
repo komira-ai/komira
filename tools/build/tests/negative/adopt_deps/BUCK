@@ -12,6 +12,10 @@ load(":cases.bzl", "adopt_deps_case")
 #                                                 Must BUILD: the control, so the refusal above is about the state of the closure
 #   native_static            the same library with `native_static = True`, the check stating none
 #                                                 Must BUILD: the library ships the C as a static archive, the dependent's closure finds its owner
+#   shared_native_no_lib_dirs  komira's `:lib`, whose libkomira is a provided shared native, adopted with no `lib_dirs`
+#                                                 Must FAIL: no dependent links the shared library, and no run would find it
+#   shared_native            the same with `lib_dirs` naming libkomira's directory
+#                                                 Must BUILD: the control, so the refusal above is about `lib_dirs`
 # With no case set the package declares only its doc_tree, so loading it never fails by accident. The
 # scenario is tools/build/selftest:analysis_refusals_adopt_deps.
 adopt_deps_case()

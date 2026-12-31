@@ -453,7 +453,7 @@ mojo_library_rule = rule(
         "test_env": attrs.dict(attrs.string(), attrs.string(), default = {}),
         # Directories of shared libraries the library opens by name at run time
         # and the build makes (not the pinned conda-forge files of
-        # system_libs.bzl): `//src/so:libkomira[mojo_host_dist]` for src/komira.
+        # system_libs.bzl): `//src/so:libkomira[mojo_host_dist]` for src/sql_shell.
         # Every run of its welded tests, README examples, coverage and mutation
         # runs, and those of a library or test that depends on it, gets each as
         # `--lib-dir` (MojoInfo.system_libs). A compile is never given them.

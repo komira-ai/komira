@@ -17,15 +17,17 @@ and `verify` checks the presented password, comparing the derived keys in
 constant time. The password is hashed as its UTF-8 bytes, as given: nothing is
 trimmed or normalized.
 
-```mojo
+```mojo module
 from password import PasswordHash
 from std.testing import assert_false, assert_true
 
-var stored = PasswordHash.create("correct horse battery staple").as_str()
-var h = PasswordHash.from_encoded(stored)
-assert_true(h.verify("correct horse battery staple"))
-assert_false(h.verify("correct horse battery stapler"))
-assert_true(stored.startswith("pbkdf2_sha256$600000$"))
+
+def main() raises:
+    var stored = PasswordHash.create("correct horse battery staple").as_str()
+    var h = PasswordHash.from_encoded(stored)
+    assert_true(h.verify("correct horse battery staple"))
+    assert_false(h.verify("correct horse battery stapler"))
+    assert_true(stored.startswith("pbkdf2_sha256$600000$"))
 ```
 
 The iteration count is read from the stored value, so raising
@@ -42,12 +44,14 @@ non-hex digit) fails `verify`, answering False as a wrong password does. It neve
 a corrupt row is a failed sign-in and not a server error. Hex digits are read
 in either case.
 
-```mojo
+```mojo module
 from password import PasswordHash
 from std.testing import assert_false
 
-assert_false(PasswordHash.from_encoded("").verify(""))
-assert_false(PasswordHash.from_encoded("pbkdf2_sha256$0$00$00").verify(""))
+
+def main() raises:
+    assert_false(PasswordHash.from_encoded("").verify(""))
+    assert_false(PasswordHash.from_encoded("pbkdf2_sha256$0$00$00").verify(""))
 ```
 
 A password longer than `MAX_PASSWORD_BYTES` (1024 UTF-8 bytes) is refused
@@ -56,14 +60,16 @@ choose how much a check costs. A password longer than 64 bytes is hashed once
 before the derivation, which gives the key HMAC would use (RFC 2104) without
 hashing it again on every round.
 
-```mojo
+```mojo module
 from password import MAX_PASSWORD_BYTES, PasswordHash
 from std.testing import assert_false
 
-var too_long = String("")
-for _ in range(MAX_PASSWORD_BYTES + 1):
-    too_long += "a"
-assert_false(PasswordHash.dummy().verify(too_long))
+
+def main() raises:
+    var too_long = String("")
+    for _ in range(MAX_PASSWORD_BYTES + 1):
+        too_long += "a"
+    assert_false(PasswordHash.dummy().verify(too_long))
 ```
 
 `PasswordHash.dummy()` is a fixed, well-formed value at the production
@@ -89,31 +95,35 @@ that cost, so a value written under any cost verifies, and `cost` gives that
 cost back (to tell a value written under a weaker cost than today's). The tags
 are compared in constant time.
 
-```mojo
+```mojo module
 from password import Argon2idCost, Argon2idHash
 from std.testing import assert_equal, assert_false, assert_true
 
-var cost = Argon2idCost(memory_kib=64, iterations=1, parallelism=1)
-var stored = Argon2idHash.create("correct horse battery staple", cost).as_str()
-assert_true(stored.startswith("$argon2id$v=19$m=64,t=1,p=1$"))
-var h = Argon2idHash.from_encoded(stored)
-assert_true(h.verify("correct horse battery staple"))
-assert_false(h.verify("correct horse battery stapler"))
-assert_equal(h.cost().value().memory_kib, 64)
+
+def main() raises:
+    var cost = Argon2idCost(memory_kib=64, iterations=1, parallelism=1)
+    var stored = Argon2idHash.create("correct horse battery staple", cost).as_str()
+    assert_true(stored.startswith("$argon2id$v=19$m=64,t=1,p=1$"))
+    var h = Argon2idHash.from_encoded(stored)
+    assert_true(h.verify("correct horse battery staple"))
+    assert_false(h.verify("correct horse battery stapler"))
+    assert_equal(h.cost().value().memory_kib, 64)
 ```
 
 A value the Rust `argon2` crate wrote verifies as it is, with one lane or
 more:
 
-```mojo
+```mojo module
 from password import Argon2idHash
 from std.testing import assert_true
 
-var h = Argon2idHash.from_encoded(
-    "$argon2id$v=19$m=64,t=3,p=2$Ns9JtxZ0JjtiK4yYXzqqmg"
-    "$FW0F1UjRCCycEpItbpRBiPhuLwlLGIgZTKAsYLQmQFw"
-)
-assert_true(h.verify("tangerine-lamp-44"))
+
+def main() raises:
+    var h = Argon2idHash.from_encoded(
+        "$argon2id$v=19$m=64,t=3,p=2$Ns9JtxZ0JjtiK4yYXzqqmg"
+        "$FW0F1UjRCCycEpItbpRBiPhuLwlLGIgZTKAsYLQmQFw"
+    )
+    assert_true(h.verify("tangerine-lamp-44"))
 ```
 
 A stored value is read only when it is exactly that form: the algorithm
@@ -130,7 +140,7 @@ wrong password does, and has no `cost`
 when it does not parse. A password longer than `MAX_PASSWORD_BYTES` is refused
 before any work, as for `PasswordHash`.
 
-```mojo
+```mojo module
 from password import (
     ARGON2ID_MAX_ITERATIONS,
     ARGON2ID_MAX_MEMORY_KIB,
@@ -142,21 +152,23 @@ from password import (
 )
 from std.testing import assert_equal, assert_false, assert_raises
 
-var h = Argon2idHash.from_encoded(
-    "$argon2id$v=19$m=64,t=0,p=1$AAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAA"
-)
-assert_false(h.verify(""))
-assert_false(Bool(h.cost()))
 
-var too_much = Argon2idCost(
-    memory_kib=ARGON2ID_MAX_MEMORY_KIB,
-    iterations=ARGON2ID_MAX_ITERATIONS + 1,
-    parallelism=ARGON2ID_MAX_PARALLELISM,
-)
-with assert_raises():
-    _ = Argon2idHash.create("correct horse battery staple", too_much)
-assert_equal(ARGON2ID_SALT_BYTES, 16)
-assert_equal(ARGON2ID_TAG_BYTES, 32)
+def main() raises:
+    var h = Argon2idHash.from_encoded(
+        "$argon2id$v=19$m=64,t=0,p=1$AAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAA"
+    )
+    assert_false(h.verify(""))
+    assert_false(Bool(h.cost()))
+
+    var too_much = Argon2idCost(
+        memory_kib=ARGON2ID_MAX_MEMORY_KIB,
+        iterations=ARGON2ID_MAX_ITERATIONS + 1,
+        parallelism=ARGON2ID_MAX_PARALLELISM,
+    )
+    with assert_raises():
+        _ = Argon2idHash.create("correct horse battery staple", too_much)
+    assert_equal(ARGON2ID_SALT_BYTES, 16)
+    assert_equal(ARGON2ID_TAG_BYTES, 32)
 ```
 
 ## The policy
@@ -171,21 +183,23 @@ passwords that would pass the length floor (`password12`, `1234567890`,
 `qwertyuiop` and the others in `password_policy.mojo`). Only equality is
 refused, and case is folded for A to Z only.
 
-```mojo
+```mojo module
 from password import check_password
 from std.testing import assert_equal, assert_false, assert_true
 
-assert_true(check_password("tangerine-lamp-44").ok)
 
-var short = check_password("パスワード")
-assert_false(short.ok)
-assert_equal(short.message, "password must be at least 10 characters")
+def main() raises:
+    assert_true(check_password("tangerine-lamp-44").ok)
 
-var common = check_password("QwertyUiop")
-assert_false(common.ok)
-assert_equal(
-    common.message, "password is too common — choose a less-guessable password"
-)
+    var short = check_password("パスワード")
+    assert_false(short.ok)
+    assert_equal(short.message, "password must be at least 10 characters")
+
+    var common = check_password("QwertyUiop")
+    assert_false(common.ok)
+    assert_equal(
+        common.message, "password is too common — choose a less-guessable password"
+    )
 ```
 
 The length is checked first, so a short password gets the too-short message
