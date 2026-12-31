@@ -542,9 +542,11 @@ the first process of a container. It is built in four actions:
    ([third_party/mojo_compiler_rt](../../../third_party/mojo_compiler_rt/README.md))
    does not define. A refused program fails here, before the link, naming the
    entry point and the file of Modular's source that defines it;
-3. the link, by the pinned zig through `zig_launch`: the object and the static
-   runtime's archive, `-static` against zig's musl, with an 8 MiB default
-   thread stack (`-z stack-size`);
+3. the link, by the pinned zig through `zig_launch`: the object, the C
+   libraries of the closure built for musl (below) and the static runtime's
+   archive, `-static` against zig's musl (the platform row's
+   `static_zig_triple`), with an 8 MiB default thread stack (`-z stack-size`);
+   a C++ library's `-lc++` links zig's libc++ built for musl;
 4. `static_elf` ([../native/static_elf.zig](../native/static_elf.zig)), a
    validation of every build that holds the program: an ELF executable for
    the toolchain's CPU, no interpreter, no dynamic section, and no program
@@ -553,12 +555,29 @@ the first process of a container. It is built in four actions:
 `[runnable]` holds the program (and its `helpers`) with no `lib/`; `[run_check]`
 runs it from there. `[sbom]` is the same as an ordinary program's. There is no `[shared]`.
 
+The C libraries of a static program's closure (each `cxx_library` in `deps`,
+and those a Mojo package's `MojoInfo.c_link` brings, the archives of libraries
+built with buildrules among them) are compiled a second time, for musl.
+`mojo_binary` gives a static target `_static_deps`, its `deps` again behind a
+configuration transition (`static_transition`) that adds the prelude's `abi`
+constraint at `musl`; in that configuration the C/C++ toolchain
+(`toolchains//:cxx`, [cxx.bzl](cxx.bzl)) compiles for the platform row's
+`static_zig_triple` instead of its glibc `zig_triple`, and s2n-tls takes its
+musl feature list (third_party/s2n-tls/features_musl.bzl). Only the C link is
+read from that copy: the Mojo packages of the program are the ordinary
+`.mojoc` files of `deps`. So an ordinary program's graph has no musl
+configuration, and a library's C is compiled for musl only when a static
+program's closure holds it. `static_built` ([static.bzl](static.bzl)) builds
+any targets in that configuration without a program (the s2n-tls probes for
+musl, `tests//functional/s2n_probes:musl`).
+
 Refused at analysis, each naming the target and the reason
 ([`analysis_refusals_static`](../selftest/analysis_refusals_static.zig)): a
-target configured for macOS, or for another CPU than x86_64; a closure that
-declares `dlopen` (a static program cannot load a shared library); and a
-closure that links C libraries, which are built for glibc only so far (the
-design's step 2 builds them for musl). The default, `static = False`, leaves an
+target configured for macOS, or for a row with no `static_zig_triple`; a
+closure that declares `dlopen` (a static program cannot load a shared library);
+and `static` given by a `select` that chooses True for a program with `deps`
+(`mojo_binary` reads `static = True` at load to configure the closure for musl,
+and a `select` is not known there). The default, `static = False`, leaves an
 ordinary target's commands and action keys as they were.
 
 ## Optimization levels

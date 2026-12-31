@@ -106,10 +106,13 @@ def _check_deps(ctx):
 def _dep_closure(ctx):
     return mojo_pkg_children(ctx, [d[MojoInfo] for d in ctx.attrs.deps if MojoInfo in d])
 
-def _c_link(ctx):
-    """MergedLinkInfo of every C/C++ library this target's code may call, or None."""
+def _c_link(ctx, deps = None):
+    """MergedLinkInfo of every C/C++ library this target's code may call, or None.
+
+    `deps` replaces `ctx.attrs.deps`: a static program's are the same targets
+    configured for musl (static.bzl)."""
     infos = []
-    for d in ctx.attrs.deps:
+    for d in (ctx.attrs.deps if deps == None else deps):
         if MojoInfo in d:
             if d[MojoInfo].c_link != None:
                 infos.append(d[MojoInfo].c_link)

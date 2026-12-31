@@ -66,6 +66,8 @@
 # answer's head arrived is TRANSPORT (`s3_transport_error`).
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsCredential, AwsCredsSource, aws_is_throttling_code
 from http_client.error import HTTP_ERROR_CONNECT_FAILED, HTTP_ERROR_STALLED, HTTP_ERROR_URL_INVALID
 
@@ -223,11 +225,14 @@ def s3_send_error(outcome: UInt8, op: String, where: String, what: String) -> Er
     return Error(msg + op + " " + where + ": " + _one_line(what))
 
 
-def s3_credentials[T: AwsCredsSource](mut creds: T, bucket: String) raises -> AwsCredential:
-    """`creds`' credential for a request to `bucket`; a source that has
-    none raises NOT_SENT, naming why (nothing was dialed)."""
+def s3_credentials[
+    T: AwsCredsSource, //, RT: Runtime
+](mut creds: T, mut reactor: Reactor[RT.Sink], bucket: String) raises -> AwsCredential:
+    """`creds`' credential for a request to `bucket`, a refresh's requests
+    sent on `reactor`, the reactor of the caller's runtime `RT`; a source
+    that has none raises NOT_SENT, naming why (nothing was dialed)."""
     try:
-        return creds.credentials()
+        return creds.credentials[RT](reactor)
     except e:
         raise Error(
             String("StoreError[NOT_SENT] no credential for s3://") + bucket + ": " + _one_line(String(e))

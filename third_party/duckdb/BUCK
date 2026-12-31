@@ -27,9 +27,10 @@ _LICENSE_SIZE = 1072
 # the rule's own
 # tests in the `tests` cell. That cell exists only in komira's own checkout; a label naming it would fail to load in a
 # repository that uses komira as a cell, so it is named only when it exists.
-# `komira//src/db_source_postgres:`'s integration test runs this binary with
-# the postgres extension below against the server it starts, for DuckDB's
-# answers to the tables komira's Postgres reader reads (test data only).
+# `komira//src/db_source_mysql:`'s and `komira//src/db_source_postgres:`'s
+# integration tests run this binary with the mysql and the postgres extension
+# below against the server each starts, for DuckDB's answers to the tables
+# komira's MySQL and Postgres readers read (test data only).
 # `komira//src/iceberg_catalog:` loads the iceberg and avro extensions below
 # into a sql_oracle to read back the Iceberg tables that package writes, with
 # a reader that is not komira's. `komira//python/tests:` writes DuckDB's answers to the string and window cases the
@@ -38,6 +39,7 @@ _LICENSE_SIZE = 1072
 # (python/tests/range_join).
 _USERS = [
     "komira//python/tests:",
+    "komira//src/db_source_mysql:",
     "komira//src/db_source_postgres:",
     "komira//src/iceberg_catalog:",
     "komira//src/sql_shell:",
@@ -173,6 +175,29 @@ archive_files(
     exec_compatible_with = LINUX_X86_64,
     archive = ":sqlite_scanner.duckdb_extension.gz",
     files = ["sqlite_scanner.duckdb_extension"],
+    visibility = _USERS,
+)
+
+# The mysql extension of this DuckDB release for linux amd64 (MIT licensed,
+# github.com/duckdb/duckdb-mysql), gzip as the extension repository serves
+# it, test data only: //src/db_source_mysql:db_source_mysql_integration loads
+# it into this binary (`LOAD`) and ATTACHes the server that test starts, to
+# read with a reader that is not komira's. It links MariaDB Connector/C and
+# OpenSSL in; beyond glibc it needs only :native_libs. The repository
+# publishes no checksum, so the sha256 is of the file as downloaded twice from
+# its URL (http and https); decompressed, it is 41669118 bytes.
+pinned_file(
+    name = "mysql_scanner.duckdb_extension.gz",
+    url = "https://extensions.duckdb.org/v{}/linux_amd64/mysql_scanner.duckdb_extension.gz".format(_VERSION),
+    sha256 = "98a6520486c48986507892c8c61c336264299aa646bee1c81600eeabd0cf0f64",
+    size_bytes = 14570698,
+)
+
+archive_files(
+    name = "mysql_scanner_extension",
+    exec_compatible_with = LINUX_X86_64,
+    archive = ":mysql_scanner.duckdb_extension.gz",
+    files = ["mysql_scanner.duckdb_extension"],
     visibility = _USERS,
 )
 

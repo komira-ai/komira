@@ -3,7 +3,7 @@
 # S3 bucket
 # =============================================================================
 #
-# `S3Fs[C, T, K]` is S3 as fs's `FileSystem`, bound to ONE bucket: the
+# `S3Fs[RT, C, T, K]` is S3 as fs's `FileSystem`, bound to ONE bucket: the
 # trait's `path` is the object key in it (a bare key, no `s3://bucket/`; what
 # `list` returns is what `open` takes). Every verb is an S3Store verb
 # (store.mojo), so every request is the generated client's, signed and sent
@@ -50,6 +50,13 @@
 # call's buffer. A store is built the first time a worker needs it and kept
 # for the file system's later calls.
 #
+# THE RUNTIME. `RT` is the caller's runtime and `mk_reactor` the factory of
+# its reactors (a thin function, like the connector factory). Each store is
+# built with a reactor of its own from it, as with a connector of its own,
+# so each worker, the calling thread and each of fork_join's helper threads,
+# sends on a reactor no other thread drives. Nothing here builds or picks a
+# runtime (store.mojo).
+#
 # ONE REQUEST PER FOOTER. `read_footer` asks for the object's last bytes with
 # `Range: bytes=-<window>`; the 206's Content-Range gives the object's size,
 # which a HEAD would otherwise have had to fetch first.
@@ -82,8 +89,8 @@
 # gets a NEW empty Arc: two file systems never share a store (its connection
 # and HTTP client are not shared between threads), and none shares a retry
 # quota. A clone copies the configuration, the caller's `HttpClientConfig`,
-# the options, the credential source and the clock; the connector factory is
-# a thin function pointer (a code address, no heap).
+# the options, the credential source and the clock; the connector and
+# reactor factories are thin function pointers (code addresses, no heap).
 #
 # CREDENTIALS THAT EXPIRE. `StaticCredsSource` is one fixed credential and
 # fits keys that do not expire. For temporary credentials (an instance or
@@ -99,6 +106,8 @@
 
 from std.memory import ArcPointer, Pointer, unsafe_memcpy
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsClock, AwsCredsSource
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
@@ -126,7 +135,8 @@ from .errors import store_error_kind_from_message
 from .inflight import inflight_workers, run_bounded_inflight
 from .s3_fs_jobs import S3PartJobs, S3SpanJobs
 from .s3express import S3ExpressSessions
-from .store import S3RangeRead, S3Store, S3UploadedPart
+from .store import S3Store
+from .store_types import S3RangeRead, S3UploadedPart
 
 
 struct S3WriteFile(Movable, Deinitable):
@@ -252,6 +262,7 @@ struct _Footer(Movable):
 
 
 struct S3Fs[
+    RT: Runtime,
     C: Connector,
     T: AwsCredsSource & Copyable,
     K: AwsClock & Copyable & Deinitable,
@@ -260,14 +271,15 @@ struct S3Fs[
 
         def mk() raises -> MyConnector: ...
 
-        var fs = S3Fs[MyConnector, ProcessCredsSource, SystemAwsClock](
-            "lake", S3Config.aws("us-east-1"), mk, HttpClientConfig.defaults(),
-            my_creds, SystemAwsClock(),
+        var fs = S3Fs[MyRuntime, MyConnector, ProcessCredsSource, SystemAwsClock](
+            "lake", S3Config.aws("us-east-1"), mk, mk_reactor,
+            HttpClientConfig.defaults(), my_creds, SystemAwsClock(),
         )
         var footer = fs.read_footer("events/part-0.parquet", 64 * 1024)
 
     `MyConnector` is any http_core `Connector`; for an https endpoint
-    such as AWS's, one whose streams speak TLS.
+    such as AWS's, one whose streams speak TLS. `MyRuntime` is the caller's
+    runtime and `mk_reactor` a thin function making a reactor of it.
     """
 
     comptime File = S3FileHandle
@@ -285,11 +297,14 @@ struct S3Fs[
     var _config: S3Config
     var _options: S3FsOptions
     var _mk_connector: def () raises thin -> Self.C
+    # A code pointer as `_mk_connector`: one reactor per store (module
+    # header).
+    var _mk_reactor: def () raises thin -> Reactor[Self.RT.Sink]
     var _http_config: HttpClientConfig
     var _creds: Self.T
     var _clock: Self.K
     # Store 0 serves every verb; stores 1.. are the workers' (module header).
-    var _stores: ArcPointer[List[S3Store[Self.C, Self.T, Self.K]]]
+    var _stores: ArcPointer[List[S3Store[Self.RT, Self.C, Self.T, Self.K]]]
     # The S3 Express sessions every store of this file system, and of its
     # clones, signs a directory bucket's requests with (s3express.mojo).
     var _sessions: S3ExpressSessions
@@ -301,6 +316,7 @@ struct S3Fs[
         var bucket: String,
         var config: S3Config,
         mk_connector: def () raises thin -> Self.C,
+        mk_reactor: def () raises thin -> Reactor[Self.RT.Sink],
         http_config: HttpClientConfig,
         var creds: Self.T,
         var clock: Self.K,
@@ -315,6 +331,8 @@ struct S3Fs[
             config: The store's configuration (region, endpoint, retry, the
                 store's own in-flight bound, listing pages).
             mk_connector: Makes the connector each store dials through.
+            mk_reactor: Makes the reactor of the caller's runtime `RT` each
+                store sends on.
             http_config: The caller's HTTP client configuration, which each
                 store's client is built from (it has no default).
             creds: The credential source requests are signed with.
@@ -327,11 +345,12 @@ struct S3Fs[
         self._config = config^
         self._options = options
         self._mk_connector = mk_connector
+        self._mk_reactor = mk_reactor
         self._http_config = http_config.copy()
         self._creds = creds^
         self._clock = clock^
-        self._stores = ArcPointer[List[S3Store[Self.C, Self.T, Self.K]]](
-            List[S3Store[Self.C, Self.T, Self.K]]()
+        self._stores = ArcPointer[List[S3Store[Self.RT, Self.C, Self.T, Self.K]]](
+            List[S3Store[Self.RT, Self.C, Self.T, Self.K]]()
         )
         self._sessions = sessions.copy()
         self._test_clock = None
@@ -351,6 +370,7 @@ struct S3Fs[
         var bucket: String,
         var config: S3Config,
         mk_connector: def () raises thin -> Self.C,
+        mk_reactor: def () raises thin -> Reactor[Self.RT.Sink],
         http_config: HttpClientConfig,
         var creds: Self.T,
         var clock: Self.K,
@@ -358,10 +378,18 @@ struct S3Fs[
         sessions: S3ExpressSessions = S3ExpressSessions(),
     ) raises -> Self:
         """A file system whose store is built now, so a failure to build it
-        (a bad endpoint, a connector that cannot be made) raises here rather
+        (a bad endpoint, a connector or a reactor that cannot be made) raises here rather
         than on the first verb."""
         var fs = Self(
-            bucket^, config^, mk_connector, http_config, creds^, clock^, options, sessions
+            bucket^,
+            config^,
+            mk_connector,
+            mk_reactor,
+            http_config,
+            creds^,
+            clock^,
+            options,
+            sessions,
         )
         fs._build_if_absent()
         return fs^
@@ -376,6 +404,7 @@ struct S3Fs[
             self._bucket.copy(),
             self._config.copy(),
             self._mk_connector,
+            self._mk_reactor,
             self._http_config,
             self._creds.copy(),
             self._clock.copy(),
@@ -395,13 +424,14 @@ struct S3Fs[
         self._ensure_stores(1)
 
     def _ensure_stores(self, n: Int) raises:
-        """Builds stores until there are `n`, each over a connector of its
-        own from the factory."""
+        """Builds stores until there are `n`, each over a connector and a
+        reactor of its own from the factories."""
         ref stores = self._stores[]
         while len(stores) < n:
-            var store = S3Store[Self.C, Self.T, Self.K](
+            var store = S3Store[Self.RT, Self.C, Self.T, Self.K](
                 self._config.copy(),
                 self._mk_connector,
+                self._mk_reactor,
                 self._http_config,
                 self._creds.copy(),
                 self._clock.copy(),

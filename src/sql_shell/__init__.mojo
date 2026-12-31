@@ -53,8 +53,6 @@ from .refusal import (
 from .script import ScriptStatement, SplitScript, split_script
 from .shell import SqlShell
 from .statement import (
-    COPY_CSV_OPTIONS_UNSERVED,
-    COPY_PARTITION_BY_UNSERVED,
     TABLE_ALREADY_EXISTS,
     ShellPlan,
     plan_statement,

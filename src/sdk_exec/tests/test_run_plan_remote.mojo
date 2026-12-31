@@ -108,7 +108,9 @@ from sql_parquet_catalog.catalog_tables import register_parquet_table
 from komira_test_fake_azure import FakeAzureConnector
 from komira_test_fake_s3 import FakeS3Connector
 
-comptime _S3Opener = S3ScanFs[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _S3Opener = S3ScanFs[
+    PerCoreAsyncRuntime[NoopSink], FakeS3Connector, StaticCredsSource, FixedClock
+]
 
 
 # ---- the data: two files, the same bytes on disk and in each store ---------
@@ -341,6 +343,7 @@ def _s3(mk: def () raises thin -> FakeS3Connector) raises -> _S3Opener:
     return _S3Opener(
         S3Config.custom_endpoint("us-east-1", "http://127.0.0.1:9000"),
         mk,
+        _reactor,
         HttpClientConfig.defaults(),
         StaticCredsSource(
             AwsCredential(

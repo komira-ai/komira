@@ -1,6 +1,6 @@
 # Database sources: reading a SQLite, Postgres or MySQL table or query result into a frame
 
-Status: design, partly built: slices 1 to 4 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`, and `komira.pl`'s `read_database` and `read_database_uri` with `partition_on`, and filter and `head` pushdown into a table read), slice 5 (the Postgres client's COPY reader), slice 6 (Postgres, through the three pandas readers), slice 7 (Postgres parallel reads: an exported snapshot, `ctid` splits of a table and `partition_on` ranges of a query, through `komira.pl`'s two readers too), slice 8 (`db_source_postgres_integration`: the pinned PostgreSQL server on the farm, and the Postgres type table held to the pinned DuckDB's `postgres` extension), slice 9 (the MySQL client) and slice 10 (MySQL, through the three pandas readers and `komira.pl`'s two, with one split per read and filter and `head` pushdown into a table read); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
+Status: design, partly built: slices 1 to 4 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`, and `komira.pl`'s `read_database` and `read_database_uri` with `partition_on`, and filter and `head` pushdown into a table read), slice 5 (the Postgres client's COPY reader), slice 6 (Postgres, through the three pandas readers), slice 7 (Postgres parallel reads: an exported snapshot, `ctid` splits of a table and `partition_on` ranges of a query, through `komira.pl`'s two readers too), slice 8 (`db_source_postgres_integration`: the pinned PostgreSQL server on the farm, and the Postgres type table held to the pinned DuckDB's `postgres` extension), slice 9 (the MySQL client), slice 10 (MySQL, through the three pandas readers and `komira.pl`'s two, with one split per read and filter and `head` pushdown into a table read) and slice 11 (`db_source_mysql_integration`: the pinned MySQL server on the farm, and the MySQL type table held to the pinned DuckDB's `mysql` extension); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
 **PROPOSED** marks what this design adds. Statements marked *(inferred)* are reasoning, not something
 read in code or in a specification. Statements marked *(to confirm)* are DuckDB, pandas or polars
 behaviour that this document read from that project's documentation but has not run against the
@@ -52,17 +52,17 @@ hands the password to the library under a generated credential name
 
 A user keeps data in an operational database and wants to work on it with komira: join it with Parquet
 files, aggregate it, or take a query's result as a frame. Five common tasks in
-[docs/tasks/catalogue.json](../tasks/catalogue.json) need this. Their status in the catalogue after slice 10 is in the table:
+[docs/tasks/catalogue.json](../tasks/catalogue.json) need this. Their status in the catalogue after slice 11 is in the table:
 
 | rank | question | status today | what this design gives |
 |---|---|---|---|
-| 20 | load a database query result into a DataFrame | partial | `read_sql_query`, `read_sql`, `kpl.read_database`, `kpl.read_database_uri` |
-| 86 | read a whole table from Postgres, MySQL or SQLite | partial | `read_sql_table`, `read_sql` with a table name |
+| 20 | load a database query result into a DataFrame | works | `read_sql_query`, `read_sql`, `kpl.read_database`, `kpl.read_database_uri` |
+| 86 | read a whole table from Postgres, MySQL or SQLite | works | `read_sql_table`, `read_sql` with a table name |
 | 87 | copy a table from one database to another | partial | the read half; the write half is komira-ai/komira#2335 |
 | 90 | keep history of changing rows (slowly changing dimension) | partial | reading the history table back; changing it is komira-ai/komira#2335 |
 | 91 | query a SQLite file with SQL | works | `read_sql_query` with SQLite's own SQL against the file |
 
-After slice 10, ranks 20 and 86 read all three engines and stay partial until slice 11's MySQL integration run has passed; rank 87 stays partial, its read half now reading Postgres and MySQL too.
+After slice 11, ranks 20 and 86 are `works`: they read all three engines, and the Postgres and MySQL readers have passed their integration runs against a real server; rank 87 stays partial, its read half reading Postgres and MySQL too.
 
 Rank 91 asks for SQL against a SQLite file. Under the frame-only shape it is answered by
 `read_sql_query`, whose SQL is SQLite's own text, sent to SQLite as an opaque parameter. komira's own SQL
@@ -577,8 +577,8 @@ once, and a NULL is read once: the partitions together are exactly the query's r
 The DuckDB answers in these tables were first read from DuckDB's documentation. The SQLite table is
 compared with the pinned DuckDB's `sqlite` extension (slice 2, `komira_sqlite_scan_conformance`), and
 the Postgres table with its `postgres` extension against the pinned PostgreSQL server (slice 8,
-`db_source_postgres_integration`); the MySQL table stays *to confirm* until slice 11 pins DuckDB's
-`mysql` extension and runs every row against it ([Tests](#how-is-it-tested)).
+`db_source_postgres_integration`), and the MySQL table with its `mysql` extension against the pinned
+MySQL server (slice 11, `db_source_mysql_integration`) ([Tests](#how-is-it-tested)).
 
 A column's type is fixed when the reader is called, from the database's declared type. The tables below
 are DuckDB's documented mappings where DuckDB documents one, so that the same table gives the same
@@ -665,29 +665,39 @@ Values refused at read with `DATABASE_VALUE_UNREPRESENTABLE`:
 
 ### MySQL
 
-From the column definition's type and flags *(DuckDB's MySQL page documents only the boolean, time and
-zero-date settings; the rest is to confirm against DuckDB 1.5.6 when the oracle can run it)*:
+From `information_schema` for a table and from the column definition's type and flags for a query.
+Compared with DuckDB 1.5.6's `mysql` extension over MySQL 9.7 by `db_source_mysql_integration`: the type
+of every row, and every value of a table holding each row's limits, NULLs and empty values, with
+DuckDB's settings at their defaults (its own filter pushdown off where the test compares a filter's rows).
 
 | MySQL type | komira type |
 |---|---|
 | `TINYINT(1)`, `BIT(1)` | BOOLEAN (DuckDB's `mysql_tinyint1_as_boolean` and `mysql_bit1_as_boolean`, both default `true`) |
 | `TINYINT`, `SMALLINT`, `MEDIUMINT`, `INT`, `BIGINT` | TINYINT, SMALLINT, INTEGER, INTEGER, BIGINT |
 | the same `UNSIGNED` | UTINYINT, USMALLINT, UINTEGER, UINTEGER, UBIGINT. A UBIGINT mixed with a signed integer in an expression is refused by the existing ruling ([query_semantics_types.md](query_semantics_types.md) §8.18) |
-| `FLOAT`, `DOUBLE` | FLOAT, DOUBLE |
+| `FLOAT`, `DOUBLE` | FLOAT, DOUBLE. A table's `FLOAT` column is selected as `CAST(... AS DOUBLE)`: the text resultset writes a `FLOAT` rounded to 6 significant digits and a `DOUBLE` whole, and DuckDB, which reads the binary resultset, gets every bit. A `FLOAT` in a query's result is refused (below) |
 | `DECIMAL(p, s)`, p ≤ 38 | DECIMAL(p, s) |
 | `CHAR`, `VARCHAR`, `TINYTEXT` to `LONGTEXT` | VARCHAR |
 | `BINARY`, `VARBINARY`, `TINYBLOB` to `LONGBLOB` | BLOB |
 | `DATE` | DATE |
 | `DATETIME` | TIMESTAMP |
-| `TIMESTAMP` | TIMESTAMP WITH TIME ZONE, read with the session time zone set to `+00:00` |
+| `TIMESTAMP` | TIMESTAMP, as DuckDB types it, read with the session time zone set to `+00:00`, so its value is the UTC time. DuckDB reads it in its `mysql_session_time_zone`, the server's own zone by default: the two agree when that zone is UTC |
 | `YEAR` | INTEGER |
 
-Refused by name: `JSON` (DuckDB types it JSON, which komira has no type for), `DECIMAL` with p > 38, `TIME` (DuckDB's `mysql_time_as_time` defaults to `false`, and
-what it reads instead is to confirm), `BIT(n)` for n > 1, `ENUM`, `SET`, and the spatial types.
+Refused by name: `JSON`, `DECIMAL` with p > 38, `TIME`, `BIT(n)` for n > 1, `ENUM`, `SET`, the spatial
+types, and a `FLOAT` in a query's result (the query's text is never rewritten to widen it; the message
+says to cast it to `DOUBLE` in the query). DuckDB 1.5.6's `mysql` extension reads every one of them:
+`JSON`, `ENUM`, `SET` and `TIME` (its `mysql_time_as_time` defaults to `false`) as VARCHAR, a `DECIMAL`
+with p > 38 as DOUBLE, `BIT(n)` and the spatial types as BLOB, and a query's `FLOAT` as FLOAT. Each is a
+parity gap until komira has the type, never a silently different answer.
 
-Values refused at read: a zero date (year, month and day all zero) or an incomplete one (month or day
-zero), which DuckDB reads as NULL only with `mysql_incomplete_dates_as_nulls`, default `false` *(to
-confirm that the default raises)*.
+Values refused at read with `DATABASE_VALUE_UNREPRESENTABLE`:
+
+- A zero date (year, month and day all zero) in a `DATE`, `DATETIME` or `TIMESTAMP` column, which DuckDB
+  reads as NULL.
+- An incomplete date (month or day zero), which DuckDB refuses too (`Conversion Error: Date out of
+  range`), and reads as NULL only with `mysql_incomplete_dates_as_nulls`, default `false`.
+- A `TINYINT(1)` value other than 0 or 1, which DuckDB reads as `true`.
 
 ## The plan
 
@@ -968,7 +978,10 @@ run in the pull request's check on the farm; the integration targets below run o
   have passed, a page says the engine is checked against the fake only. Where they run is a question for
   the owner. **EXISTS** for Postgres (slice 8): `//src/db_source_postgres:db_source_postgres_integration`
   runs PostgreSQL 17 ([third_party/postgresql](../../third_party/postgresql/README.md)) and is built and
-  run on request (`./buck2 test`); no schedule runs it yet.
+  run on request (`./buck2 test`); no schedule runs it yet. **EXISTS** for MySQL (slice 11):
+  `//src/db_source_mysql:db_source_mysql_integration` runs MySQL 9.7
+  ([third_party/mysql](../../third_party/mysql/README.md)), with TLS required for every login, and is
+  built and run on request the same way.
 - **DuckDB parity.** The oracle runs the pinned DuckDB 1.5.6 with no network, and DuckDB's `sqlite`,
   `postgres` and `mysql` extensions are not part of the pinned build *(inferred from the oracle's
   `native_libs` and its no-network rule)*. To compare type mappings, the extension binaries must be
@@ -980,6 +993,9 @@ run in the pull request's check on the farm; the integration targets below run o
   server lives only while the test runs), so `db_source_postgres_integration` runs the pinned DuckDB
   itself with the extension loaded, against the server it starts, and compares the types and values
   of every type-table row, a query read, a read in `ctid` splits and one in `partition_on` ranges.
+  **EXISTS** for MySQL (slice 11): `db_source_mysql_integration` runs the pinned DuckDB the same way
+  with its `mysql` extension, and compares the types and values of every type-table row, a query read,
+  a view, each pushed filter's rows, and what DuckDB reads for each value and type komira refuses.
 
 ### Python
 
@@ -1013,7 +1029,7 @@ The packages this design adds or changes; a row marked **EXISTS** is built:
 | `src/db_postgres/wire` (**EXISTS**, slice 5) | `PgCopyOutOp`, binary decoders, verified TLS by default; a `bpchar` value read without its trailing spaces (slice 8) |
 | `src/mysql_wire` (new, **EXISTS**) | the MySQL client: handshake, verified TLS, `caching_sha2_password`, `COM_QUERY` and the text resultset (slice 9); `COM_STMT_PREPARE` and `COM_STMT_CLOSE` to learn a query's columns, and `COM_QUIT` (slice 10) |
 | `src/db_source` (new, **EXISTS** in part) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes; built: the error codes, the table and query parameters, the fingerprint, the schema check and the SQLite path check (slice 2); the login a server kind asks for, `DbLogin` and `DbLoginSource` (slice 10) |
-| `src/db_source_mysql` (new, **EXISTS**) | `komira.mysql.table` and `komira.mysql.query`, one split each (slice 10): the descriptors, the bindings, the type table, the prepare probe of a query, and one `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` at `REPEATABLE READ`, one text resultset and `COMMIT` per scan, on the reactor the engine passes (no runtime of its own); a table of an engine other than InnoDB refused; filter and `head` pushdown with the collation rule |
+| `src/db_source_mysql` (new, **EXISTS**) | `komira.mysql.table` and `komira.mysql.query`, one split each (slice 10): the descriptors, the bindings, the type table, the prepare probe of a query, and one `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` at `REPEATABLE READ`, one text resultset and `COMMIT` per scan, on the reactor the engine passes (no runtime of its own); a table of an engine other than InnoDB refused; filter and `head` pushdown with the collation rule; `db_source_mysql_integration`, both kinds against the pinned server held to DuckDB's answers, a table's FLOAT read through a cast to DOUBLE and a TIMESTAMP read as a TIMESTAMP (slice 11) |
 | `src/db_source_postgres` (new, **EXISTS**) | `komira.postgres.table` and `komira.postgres.query` (slice 6): the descriptors, the bindings, the Parse and Describe probe, and a scan in one `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` transaction; the query kind's partition params, and a scan of several splits (`ctid` page ranges of a table, `partition_on` ranges of a query) read on up to 8 connections that import the coordinator's exported snapshot (slice 7); `db_source_postgres_integration`, both kinds against the pinned server held to DuckDB's answers (slice 8) |
 | `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2), and the query kind's partition params (slice 3); filter and `head` pushdown into a table read (slice 4) |
 | `src/so` (**EXISTS** in part) | the password credential kind (ABI kind 9) and its field rows (14 and 15) at ABI 1.15, and `SessionLogins`, the login source of the Postgres and MySQL kinds, which registers the Postgres kinds with the engine's worker count as their connection bound; `libkomira.so` links `db_source_postgres` (slices 6 and 7) and `db_source_mysql` (slice 10) |
@@ -1077,6 +1093,11 @@ Each is a case the issue does not settle, decided here with its reason.
     plans, so no schema call is added.
 22. **The TypeScript and Mojo SDKs get no database reader until their names are approved**: there is no
     pandas or polars spelling in those languages to mirror.
+23. **A MySQL `TIMESTAMP` is a TIMESTAMP with no zone, holding the UTC time**: DuckDB's `mysql`
+    extension types it TIMESTAMP, and the session's `+00:00` keeps its value the instant MySQL stores.
+24. **A MySQL `FLOAT` is read whole or refused**: a table's column through a cast to `DOUBLE` in the
+    `SELECT`; a query's, whose text komira does not rewrite, is refused by name, because the text
+    resultset rounds it to 6 significant digits.
 
 ## Slices
 
@@ -1095,7 +1116,7 @@ cross-release test (rule B8).
 | 8 | `db_source_postgres_integration` on the farm, and the DuckDB `postgres` extension pinned for the integration test, which runs DuckDB itself (an oracle cannot attach a Postgres server) | the parity runs | none; turns *to confirm* rows into tested ones |
 | 9 | `mysql_wire`: handshake, TLS, `caching_sha2_password`, text resultset | fake-server protocol tests | none |
 | 10 | the SDK's parser for `mysql:` strings, the MySQL kinds, the readers on MySQL; pushdown with the MySQL collation rule | fake-server end-to-end tests; connection-string tests for `mysql:` | none: 86 and 20 stay partial until slice 11's integration run has passed |
-| 11 | `db_source_mysql_integration` and the DuckDB `mysql` extension pinned for the oracle | parity runs | 86 partial → works and 20 partial → works: both are reads, every engine the question names reads, and the server engines have passed their integration runs. 87 and 90 stay partial |
+| 11 | `db_source_mysql_integration` and the DuckDB `mysql` extension pinned for the integration test, which runs DuckDB itself (as slice 8 does) | parity runs | 86 partial → works and 20 partial → works: both are reads, every engine the question names reads, and the server engines have passed their integration runs. 87 and 90 stay partial |
 
 Ranks 87 and 90 move to `works` only with komira-ai/komira#2335's write half.
 

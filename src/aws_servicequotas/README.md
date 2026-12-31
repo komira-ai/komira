@@ -18,7 +18,9 @@ module `aws_servicequotas.aws_servicequotas` holds, for GetServiceQuota:
   `ServiceQuotasEndpointConfig`;
 - `ServiceQuotasClient`, which resolves each call's endpoint, signs it with
   SigV4 (signing name `servicequotas`) and sends it over the http_core
-  `Connector` it is given, retried as botocore's standard mode retries
+  `Connector` it is given, on the caller's runtime and reactor
+  (`get_service_quota[Rt](request, reactor)`), retried as botocore's
+  standard mode retries
   (a TooManyRequestsException is a throttling code and is resent after a
   backoff). Its errors carry the HTTP status, the error code and the
   service's message, never the response body.
@@ -78,10 +80,13 @@ assert_equal(err.message.value(), "The requested resource does not exist.")
 ```
 
 Read a quota through the client, here over a scripted connector with no
-socket:
+socket. Each call takes the caller's runtime type and its reactor (here a
+`BlockingRuntime` the example builds):
 
 <!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource
 from aws_servicequotas.aws_servicequotas import ServiceQuotasClient
 from aws_servicequotas.aws_servicequotas import ServiceQuotasEndpointConfig
@@ -107,6 +112,9 @@ def _connector() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(ScriptedStream.from_read_script(_script()))
 
 
+comptime Rt = BlockingRuntime[NoopSink]
+
+var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
 var config = ServiceQuotasEndpointConfig()
 config.endpoint = Optional[String](String("http://127.0.0.1:4566"))
 var client = ServiceQuotasClient[ScriptedConnector, StaticCredsSource](
@@ -122,8 +130,9 @@ var client = ServiceQuotasClient[ScriptedConnector, StaticCredsSource](
     String("us-east-1"),
     config^,
 )
-var got = client.get_service_quota(
-    ServiceQuotasGetServiceQuotaRequest(String("ec2"), String("L-1216C47A"))
+var got = client.get_service_quota[Rt](
+    ServiceQuotasGetServiceQuotaRequest(String("ec2"), String("L-1216C47A")),
+    rt.reactor(),
 )
 assert_equal(got.quota.value().value.value(), 256.0)
 ```

@@ -23,6 +23,7 @@ from plan_proto.plan import (
     WireAsofTolerance,
     WireCastToVarcharNode,
     WireCseRefNode,
+    WireCsvWriteOptions,
     WireDistinctNode,
     WireFilterNode,
     WireJoinNode,
@@ -780,6 +781,25 @@ def test_write_target_and_envelope(mut L: _Ledger) raises:
     _strs(wt.partition_by, "year month", "WireWriteTarget.partition_by")
     _same(encode_proto(wt), w, "WireWriteTarget")
 
+    # The CSV options; `header` present and false is not absent (a header).
+    var c = List[UInt8]()
+    _s(L, c, "WireCsvWriteOptions.delimiter", ";")
+    _s(L, c, "WireCsvWriteOptions.quote", "'")
+    _s(L, c, "WireCsvWriteOptions.escape", "\\")
+    _s(L, c, "WireCsvWriteOptions.null_text", "NA")
+    _u(L, c, "WireCsvWriteOptions.header", 0)
+    _s(L, c, "WireCsvWriteOptions.date_format", "%d/%m/%Y")
+    _s(L, c, "WireCsvWriteOptions.timestamp_format", "%H:%M")
+    var o = decode_proto[WireCsvWriteOptions](c.copy())
+    assert_equal(o.delimiter.value() + " " + o.quote.value() + " " + o.escape.value() + " " + o.null_text.value() + " " + o.date_format.value() + " " + o.timestamp_format.value(), "; ' \\ NA %d/%m/%Y %H:%M", "WireCsvWriteOptions: each string field")
+    assert_true(Bool(o.header) and not o.header.value(), "WireCsvWriteOptions: header present and false")
+    assert_equal(_hex(encode_proto(o)), _hex(c), "WireCsvWriteOptions: a present false header and every field re-encode exactly")
+    var wc = List[UInt8]()
+    _raw_s(wc, 1, "out.csv")
+    _m(L, wc, "WireWriteTarget.csv", c)
+    var wtc = decode_proto[WireWriteTarget](wc.copy())
+    _same(encode_proto(wtc), wc, "WireWriteTarget: csv re-encodes as field 6")
+
     var b = List[UInt8]()
     _u(L, b, "WirePlanEnvelope.format_version", 3)
     assert_equal(b[0], UInt8(0x08), "WirePlanEnvelope field 1, varint: tag byte 0x08")
@@ -840,7 +860,7 @@ def main() raises:
     print("ALL komira.plan.v1 PLAN FIELD NUMBERS PINNED:", len(L.names), "fields")
 
 
-# ---- THE LEDGER: every field of the 20 plan messages, numbers written by hand --------
+# ---- THE LEDGER: every field of the plan messages, numbers written by hand --------
 # Change a number here only with the .proto, and only one that never
 # shipped: a shipped number is permanent.
 
@@ -951,6 +971,14 @@ WireWriteTarget.path 1
 WireWriteTarget.format 2
 WireWriteTarget.codec 3
 WireWriteTarget.partition_by 5
+WireWriteTarget.csv 6
+WireCsvWriteOptions.delimiter 1
+WireCsvWriteOptions.quote 2
+WireCsvWriteOptions.escape 3
+WireCsvWriteOptions.null_text 4
+WireCsvWriteOptions.header 5
+WireCsvWriteOptions.date_format 6
+WireCsvWriteOptions.timestamp_format 7
 WirePlanEnvelope.format_version 1
 WirePlanEnvelope.plan 2
 WirePlanEnvelope.write_target 3

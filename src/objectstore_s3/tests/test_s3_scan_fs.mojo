@@ -8,6 +8,9 @@
 # The fake keeps objects in memory: no socket.
 from std.testing import assert_equal, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from objectstore_s3 import AddressingStyle, S3Config, S3ScanFs
@@ -16,7 +19,14 @@ from retry import Backoff, Jitter, RetryPolicy
 
 from komira_test_fake_s3 import FakeS3Connector
 
-comptime _Opener = S3ScanFs[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+
+
+comptime _Opener = S3ScanFs[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
 
 
 def _config() raises -> S3Config:
@@ -53,7 +63,7 @@ def _mk_refused() raises -> FakeS3Connector:
 
 
 def _opener(mk: def () raises thin -> FakeS3Connector) raises -> _Opener:
-    return _Opener(_config(), mk, HttpClientConfig.defaults(), _creds(), FixedClock(1790000000))
+    return _Opener(_config(), mk, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(1790000000))
 
 
 def test_an_opened_file_system_reads_the_named_bucket() raises:

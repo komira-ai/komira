@@ -43,7 +43,7 @@
 #       lattice walker, returns the inferred Schema.
 #
 # Encapsulation discipline:
-#   - Public surface accepts `Span[UInt8, _]` (no UnsafePointer).
+#   - Public surface accepts `Span[UInt8, _]` (no Pointer).
 #   - No wildcard origins.
 #   - No `unsafe_from_address=Int(...)`.
 #   - Internal byte indexing uses Span subscripting (Mojo lowers without

@@ -39,8 +39,9 @@ A `mysql:` string is read the same way (`parse_mysql_connection`): the binding
 is of the kind `komira.mysql.table` (params `host`, `port`, `database`, `tls`
 and `table`) or `komira.mysql.query` (the same with `query`), `tls` is always
 `verify-full`, and the login is sealed under the credential name as for
-Postgres. The columns of a MySQL read may be DECIMAL and TIMESTAMP WITH TIME
-ZONE, which `learned_fields` carries with their precision, scale and zone.
+Postgres. The columns of a MySQL read may be DECIMAL, which `learned_fields`
+carries with its precision and scale; a MySQL TIMESTAMP is a TIMESTAMP with no
+zone, as DuckDB reads it.
 
 `to_sql` is defined here and attached to `DataFrame` at the end of the module,
 since a frame module may not name SQL and `_frame` cannot import this module.

@@ -1165,25 +1165,25 @@ mod tests {
         // The send takes the flag and hands it to aws_core.
         assert!(
             src.contains(
-                "    def send(mut self, var req: AwsRequest, s3_200_error: Bool = False) raises -> HttpResult:\n"
+                "    def send[RT: Runtime](mut self, var req: AwsRequest, mut reactor: Reactor[RT.Sink], s3_200_error: Bool = False) raises -> HttpResult:\n"
             ),
             "{src}"
         );
         assert!(src.contains("            s3_200_error=s3_200_error,\n"), "{src}");
         // Each verb, up to the next method of the client.
         let verb = |name: &str| -> &str {
-            let at = src.find(&format!("    def {name}(mut self")).expect(name);
+            let at = src.find(&format!("    def {name}[RT: Runtime](mut self")).expect(name);
             let rest = &src[at..];
             let end = rest[1..].find("\n    def ").map_or(rest.len(), |e| e + 1);
             &rest[..end]
         };
         // botocore's `_should_handle_200_error`: an output shape whose
         // payload is not a blob or a string (`Head`) ...
-        assert!(verb("head").contains("var res = self.send(req^, s3_200_error=True)\n"), "{src}");
+        assert!(verb("head").contains("var res = self.send[RT](req^, reactor, s3_200_error=True)\n"), "{src}");
         // ... and not a payload that is a blob, streaming or not, or a
         // string, nor an operation with no output shape.
         for name in ["get", "get_bytes", "get_text", "drop", "put", "purge"] {
-            assert!(verb(name).contains("var res = self.send(req^)\n"), "{name}: {src}");
+            assert!(verb(name).contains("var res = self.send[RT](req^, reactor)\n"), "{name}: {src}");
         }
         // The verb over injected seams says the same.
         let with = |name: &str| -> &str {
@@ -1192,9 +1192,9 @@ mod tests {
             let end = rest[1..].find("\n    def ").map_or(rest.len(), |e| e + 1);
             &rest[..end]
         };
-        assert!(with("head").contains("budget, s3_200_error=True)\n"), "{src}");
+        assert!(with("head").contains("budget, reactor, s3_200_error=True)\n"), "{src}");
         for name in ["get", "get_bytes", "get_text", "drop", "put", "purge"] {
-            assert!(with(name).contains("budget)\n"), "{name}: {src}");
+            assert!(with(name).contains("budget, reactor)\n"), "{name}: {src}");
         }
         assert_eq!(src.matches("s3_200_error=True").count(), 2, "{src}");
         // A pure module has no send.

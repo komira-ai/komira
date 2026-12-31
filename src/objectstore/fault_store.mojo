@@ -27,7 +27,7 @@
 # failed and counted as one. This sits beside the slow and latency test
 # stores; no production path builds it.
 #
-# Encapsulation: ZERO UnsafePointer in any signature; the shared plan is an
+# Encapsulation: ZERO Pointer in any signature; the shared plan is an
 # `ArcPointer`, the sanctioned shared-ownership pointer.
 # =============================================================================
 

@@ -43,6 +43,8 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_secretsmanager.aws_secretsmanager import (
     SecretsManagerCreateSecretRequest,
     SecretsManagerDescribeSecretRequest,
@@ -68,6 +70,9 @@ comptime _V1 = "kz9-custody-canary-retry-one-5d20"
 comptime _V2 = "kz9-custody-canary-retry-two-9b6c"
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+
+
 struct _CreateRetried(ClientLeg):
     """CreateSecret answered 500 after it was applied, then the reads."""
 
@@ -81,14 +86,16 @@ struct _CreateRetried(ClientLeg):
         self.versions_listed = -1
 
     def run(mut self) raises:
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
         var client = loopback_client(self.port, String(EXAMPLE_SECRET_ACCESS_KEY))
         var create = SecretsManagerCreateSecretRequest(String(_NAME))
         create.secret_string = Optional[String](String(_V1))
-        var created = client.create_secret(create)
+        var created = client.create_secret[_RT](create, reactor)
         self.created_version = created.version_id.value()
-        var got = client.get_secret_value(SecretsManagerGetSecretValueRequest(String(_NAME)))
+        var got = client.get_secret_value[_RT](SecretsManagerGetSecretValueRequest(String(_NAME)), reactor)
         assert_equal(got.secret_string.value(), _V1)
-        var d = client.describe_secret(SecretsManagerDescribeSecretRequest(String(_NAME)))
+        var d = client.describe_secret[_RT](SecretsManagerDescribeSecretRequest(String(_NAME)), reactor)
         self.versions_listed = len(d.version_ids_to_stages.value())
 
 
@@ -106,17 +113,19 @@ struct _PutRetried(ClientLeg):
         self.versions_listed = -1
 
     def run(mut self) raises:
+        var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
         var client = loopback_client(self.port, String(EXAMPLE_SECRET_ACCESS_KEY))
         var create = SecretsManagerCreateSecretRequest(String(_NAME))
         create.secret_string = Optional[String](String(_V1))
-        _ = client.create_secret(create)
+        _ = client.create_secret[_RT](create, reactor)
         var put = SecretsManagerPutSecretValueRequest(String(_NAME))
         put.secret_string = Optional[String](String(_V2))
-        var p = client.put_secret_value(put)
+        var p = client.put_secret_value[_RT](put, reactor)
         self.put_version = p.version_id.value()
-        var got = client.get_secret_value(SecretsManagerGetSecretValueRequest(String(_NAME)))
+        var got = client.get_secret_value[_RT](SecretsManagerGetSecretValueRequest(String(_NAME)), reactor)
         assert_equal(got.secret_string.value(), _V2)
-        var d = client.describe_secret(SecretsManagerDescribeSecretRequest(String(_NAME)))
+        var d = client.describe_secret[_RT](SecretsManagerDescribeSecretRequest(String(_NAME)), reactor)
         self.versions_listed = len(d.version_ids_to_stages.value())
 
 
