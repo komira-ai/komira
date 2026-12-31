@@ -23,7 +23,7 @@
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.runtime_trait import Runtime
 from http_core.transport.io_stream import Connector, NoDialAddress
-from net.dns import IpAddr
+from ip_addr import IpAddr
 
 
 struct JudgedAddressConnector[C: Connector](

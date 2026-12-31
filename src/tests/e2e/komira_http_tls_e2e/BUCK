@@ -27,10 +27,11 @@ mojo_library(
         "//src/atomic_alias:atomic_alias",
         "//src/clock:clock",
         "//src/fork_join:fork_join",
+        "//src/host_resolve:host_resolve",
         "//src/http_client:http_client",
         "//src/http_core:http_core",
         "//src/http_server:http_server",
-        "//src/net:net",
+        "//src/ip_addr:ip_addr",
     ],
     test_srcs = [
         "tests/test_large_response_flush.mojo",

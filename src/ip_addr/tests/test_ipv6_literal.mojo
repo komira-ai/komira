@@ -1,7 +1,7 @@
 # =============================================================================
 # test_ipv6_literal.mojo
 # =============================================================================
-# IPv6 literals through `parse_ip_literal` and `resolve_host`: every text form
+# IPv6 literals through `parse_ip_literal`: every text form
 # RFC 4291 section 2.2 allows (eight groups, `::` at the start, middle or end,
 # a trailing dotted IPv4, either letter case) gives its sixteen bytes, and the
 # bracketed host of a URL (`[2001:db8::1]`) parses as the address inside the
@@ -10,7 +10,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from net.dns import IpAddr, parse_ip_literal, resolve_host, resolve_host_be
+from ip_addr import IpAddr, parse_ip_literal
 
 
 def _bytes(*values: Int) -> List[Int]:
@@ -117,34 +117,6 @@ def test_ipv4_literals_are_unchanged() raises:
     for i in range(16):
         assert_equal(Int(v4.value().v6[i]), 0)
     assert_false(Bool(parse_ip_literal("db.example.com")))
-
-
-def test_resolve_host_returns_the_v6_literal_as_its_target() raises:
-    """`resolve_host` gives an IPv6 literal back as its one target, with the
-    port, and never looks it up."""
-    var targets = resolve_host("[2001:db8::7]", UInt16(8443))
-    assert_equal(len(targets), 1)
-    assert_equal(Int(targets[0].port), 8443)
-    assert_true(targets[0].ip.is_ipv6())
-    assert_equal(Int(targets[0].ip.v6[0]), 0x20)
-    assert_equal(Int(targets[0].ip.v6[15]), 7)
-    var bare = resolve_host("::1", UInt16(22))
-    assert_equal(len(bare), 1)
-    assert_equal(Int(bare[0].ip.v6[15]), 1)
-
-
-def test_resolve_host_be_refuses_a_v6_literal() raises:
-    """`resolve_host_be` returns an IPv4 address only, so an IPv6 literal is
-    refused by name rather than handed back as some IPv4 address."""
-    var message = String()
-    try:
-        _ = resolve_host_be("::1", UInt16(80))
-    except e:
-        message = String(e)
-    assert_equal(
-        message,
-        "DnsError[NO_IPV4_RECORD]: host '::1' is an IPv6 address",
-    )
 
 
 def main() raises:

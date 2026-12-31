@@ -12,12 +12,9 @@
 from std.testing import assert_equal, assert_false, assert_true
 from std.sys.info import CompilationTarget
 
-from net.dns import (
-    _getaddrinfo_collect,
-    resolve_host,
-    resolve_host_be,
-)
-from async_rt.reactor.socket_setup import inet_loopback_be
+from host_resolve import resolve_host, resolve_host_be
+from host_resolve.resolve import _getaddrinfo_collect
+from ip_addr.addr import _INET_LOOPBACK_BE
 
 
 def test_resolve_host_localhost_via_getaddrinfo() raises:
@@ -26,7 +23,7 @@ def test_resolve_host_localhost_via_getaddrinfo() raises:
     fast-path branch."""
     var targets = resolve_host(String("localhost"), UInt16(5432))
     assert_true(len(targets) >= 1)
-    assert_equal(Int(targets[0].ip.v4_be), Int(inet_loopback_be()))
+    assert_equal(Int(targets[0].ip.v4_be), Int(_INET_LOOPBACK_BE))
     assert_equal(Int(targets[0].port), 5432)
 
 
@@ -42,7 +39,7 @@ def test_resolve_host_dotted_quad_fast_path() raises:
 def test_resolve_host_be_localhost() raises:
     """resolve_host_be("localhost") → 127.0.0.1 in network byte order."""
     var ip_be = resolve_host_be(String("localhost"), UInt16(5432))
-    assert_equal(Int(ip_be), Int(inet_loopback_be()))
+    assert_equal(Int(ip_be), Int(_INET_LOOPBACK_BE))
 
 
 def test_resolve_host_be_dotted_quad_parity() raises:
@@ -51,7 +48,7 @@ def test_resolve_host_be_dotted_quad_parity() raises:
     round-trips are proven by test_getaddrinfo_collect_localhost_success (the
     success path) and test_resolve_nxdomain_raises (the free-on-raise path)."""
     var ip_be = resolve_host_be(String("127.0.0.1"), UInt16(5432))
-    assert_equal(Int(ip_be), Int(inet_loopback_be()))
+    assert_equal(Int(ip_be), Int(_INET_LOOPBACK_BE))
 
 
 def test_getaddrinfo_collect_localhost_success() raises:
@@ -66,7 +63,7 @@ def test_getaddrinfo_collect_localhost_success() raises:
         assert_true(len(addrs) >= 1)
         # /etc/hosts maps localhost → 127.0.0.1; the first A record must be
         # loopback in network byte order.
-        assert_equal(Int(addrs[0].v4_be), Int(inet_loopback_be()))
+        assert_equal(Int(addrs[0].v4_be), Int(_INET_LOOPBACK_BE))
         assert_true(addrs[0].is_ipv4())
 
 
@@ -93,7 +90,7 @@ def test_ffi_lifetime_stress_no_leak() raises:
     so the FFI thunk's free path is hit repeatedly. No leak / no crash."""
     for _i in range(1000):
         var ip_be = resolve_host_be(String("127.0.0.1"), UInt16(80))
-        assert_equal(Int(ip_be), Int(inet_loopback_be()))
+        assert_equal(Int(ip_be), Int(_INET_LOOPBACK_BE))
 
     comptime if CompilationTarget.is_linux():
         for _j in range(16):
@@ -115,4 +112,4 @@ def main() raises:
     test_getaddrinfo_collect_localhost_success()
     test_resolve_nxdomain_raises()
     test_ffi_lifetime_stress_no_leak()
-    print("PASS net.dns resolve_host")
+    print("PASS host_resolve resolve_host")

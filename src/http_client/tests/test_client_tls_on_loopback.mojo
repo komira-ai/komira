@@ -68,7 +68,7 @@ from http_core.tls import (
 )
 from http_core.transport.io_stream import Connector
 from http_core.transport.kernel_tcp import KernelTcpConnector
-from net.dns import IpAddr
+from ip_addr import IpAddr
 from runtime_paths import test_tmpdir
 
 

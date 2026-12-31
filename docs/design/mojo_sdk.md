@@ -847,8 +847,8 @@ Three facts about the graph:
   Some libraries could go a wave earlier by their imports alone.
 - **Iceberg brings in the whole HTTP stack.** One module of `sdk_exec`, `engine_iceberg.mojo`
   (`register_iceberg_table`), imports `iceberg_catalog`. That alone brings in `http_client`,
-  `http_core` (with s2n-tls), `net` and `iceberg`. No other module of `sdk_exec` imports any of
-  them. SQL's `iceberg_scan('<path>')` does not need them: `engine_lower.mojo` imports
+  `http_core` (with s2n-tls), `host_resolve`, `ip_addr` and `iceberg`. No other module of `sdk_exec`
+  imports any of them. SQL's `iceberg_scan('<path>')` does not need them: `engine_lower.mojo` imports
   `iceberg_scan`, which stays.
 
 #### The recommended closure: without `engine_iceberg`
@@ -874,7 +874,7 @@ The same walk over the imports of `sdk_exec`'s other modules then gives:
 | of the 56: no README example | 16 |
 | of the 56: native dependency pending | 5: `async_rt`, `fs`, `objectstore`, `parquet_codec`, `scan_source` |
 | of the 56: none | 2: `arrow`, `secret_store` |
-| left out of the physical-plan surface's first package (Iceberg catalogs) | `http_client`, `http_core`, `iceberg`, `iceberg_catalog`, `net`, `sdk_exec_iceberg` |
+| left out of the physical-plan surface's first package (Iceberg catalogs) | `host_resolve`, `http_client`, `http_core`, `iceberg`, `iceberg_catalog`, `ip_addr`, `sdk_exec_iceberg` |
 
 The split matters most for `http_core`. It is the one native library with no path in a single pull
 request: s2n-tls built on komira's renamed aws-lc (`komira_s2n_*` called by `external_call`) would

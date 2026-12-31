@@ -1,7 +1,7 @@
 # =============================================================================
-# net.ip_text — the text forms of IP addresses and ports
+# ip_addr.ip_text — the text forms of IP addresses and ports
 # =============================================================================
-# Byte-level parsers the public functions of `net.dns` and `net.tcp` share.
+# Byte-level parsers `parse_ip_literal` and `parse_sock_addr` share.
 # Each takes a span and a [start, end) range of it and returns the value, or
 # a negative number (`None` for the IPv6 bytes) when the text is malformed;
 # the caller raises with its own message. They follow the grammar Rust's

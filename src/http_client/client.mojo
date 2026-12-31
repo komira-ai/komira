@@ -36,7 +36,8 @@ from std.memory import ArcPointer, OwnedPointer
 
 from containers.slab import Slab
 from async_rt.cancellation.token import CancellationToken
-from net.dns import parse_ip_literal, resolve_host_be
+from host_resolve import resolve_host_be
+from ip_addr import parse_ip_literal
 from clock import now_ns as _mono_now_ns
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.runtime_trait import MODEL_WORK_STEALING, Runtime

@@ -1,0 +1,38 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Host names to connect targets: an IP literal is its own target (read by
+# ip_addr's parse_ip_literal, no lookup), any other host is resolved to its
+# IPv4 (A) records by libc's getaddrinfo on the calling thread. The
+# getaddrinfo FFI lives here and nowhere else. See __init__.mojo.
+#
+# The welded tests (each file's header says what each case holds):
+# - test_dns_addrinfo_offsets: the struct addrinfo walk over hand-built
+#   layouts of the platform it compiles on.
+# - test_dns_hints: the hints getaddrinfo is given (no AI_ADDRCONFIG,
+#   AF_INET, SOCK_STREAM).
+# - test_dns_resolve: loopback and dotted quads through the fast path, and
+#   localhost through getaddrinfo.
+# - test_dns_resolve_errors: a name through getaddrinfo (one target per A
+#   record, the list freed), and the DnsError class of each failure.
+# - test_dns_targets: the targets built from the records, and the guards.
+# - test_dns_transient: a transient failure and NXDOMAIN told apart.
+# - test_ipv6_literal_resolve: IPv6 literals through resolve_host and
+#   resolve_host_be, the malformed one refused with the parser's message.
+mojo_library(
+    name = "host_resolve",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/ip_addr:ip_addr",
+    ],
+    test_srcs = [
+        "tests/test_dns_addrinfo_offsets.mojo",
+        "tests/test_dns_hints.mojo",
+        "tests/test_dns_resolve.mojo",
+        "tests/test_dns_resolve_errors.mojo",
+        "tests/test_dns_targets.mojo",
+        "tests/test_dns_transient.mojo",
+        "tests/test_ipv6_literal_resolve.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

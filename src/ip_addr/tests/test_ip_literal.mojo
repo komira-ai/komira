@@ -1,15 +1,15 @@
 # =============================================================================
-# test_dns_literal.mojo
+# test_ip_literal.mojo
 # =============================================================================
-# The DNS resolver.
+# IP literals.
 # Unit tests for parse_ip_literal — the IP-literal FAST PATH. These are
 # hermetic: no network, no getaddrinfo (literals never call it).
 # =============================================================================
 
 from std.testing import assert_equal, assert_false, assert_true
 
-from net.dns import IpAddr, parse_ip_literal
-from async_rt.reactor.socket_setup import inet_loopback_be
+from ip_addr import IpAddr, parse_ip_literal
+from ip_addr.addr import _INET_LOOPBACK_BE
 
 
 comptime _AF_INET: Int32 = Int32(2)
@@ -19,22 +19,22 @@ def test_loopback_aliases_some_loopback() raises:
     """Loopback aliases ("", "localhost", "127.0.0.1") → Some(loopback)."""
     var a = parse_ip_literal(String(""))
     assert_true(Bool(a))
-    assert_equal(Int(a.value().v4_be), Int(inet_loopback_be()))
+    assert_equal(Int(a.value().v4_be), Int(_INET_LOOPBACK_BE))
     assert_equal(Int(a.value().family), Int(_AF_INET))
     assert_true(a.value().is_ipv4())
 
     var b = parse_ip_literal(String("localhost"))
     assert_true(Bool(b))
-    assert_equal(Int(b.value().v4_be), Int(inet_loopback_be()))
+    assert_equal(Int(b.value().v4_be), Int(_INET_LOOPBACK_BE))
 
     var c = parse_ip_literal(String("127.0.0.1"))
     assert_true(Bool(c))
-    assert_equal(Int(c.value().v4_be), Int(inet_loopback_be()))
+    assert_equal(Int(c.value().v4_be), Int(_INET_LOOPBACK_BE))
 
 
 def test_dotted_quad_byte_order() raises:
     """Valid dotted-quads → Some with correct network-byte-order packing
-    (byte[0] == first octet, matching inet_loopback_be / sockaddr_in_bytes)."""
+    (byte[0] == first octet, matching _INET_LOOPBACK_BE / sockaddr_in_bytes)."""
     # 127.0.0.1 hand-packed = 0x0100007F (octets little-end-first into UInt32).
     var lo = parse_ip_literal(String("127.0.0.1"))
     assert_true(Bool(lo))
@@ -115,4 +115,4 @@ def main() raises:
     test_dotted_quad_byte_order()
     test_non_literal_returns_none()
     test_malformed_literal_raises()
-    print("PASS net.dns parse_ip_literal")
+    print("PASS ip_addr parse_ip_literal")

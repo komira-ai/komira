@@ -94,7 +94,7 @@ from mysql_wire import (
     MysqlLocation,
     MysqlTextRow,
 )
-from net.dns import resolve_host_be
+from host_resolve import resolve_host_be
 from scan_source.scan_binding import SCAN_EPOCH_NONE, ScanBinding
 from scan_source.scan_kind_registry import ScanKindDescriptor
 from scan_source.scan_params import ScanParams

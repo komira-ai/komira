@@ -41,7 +41,7 @@ from http_client.judged_address import JudgedAddressConnector
 from http_core.tls import tls_init
 from http_core.transport.io_stream import TRANSPORT_KIND_KERNEL_TCP
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
-from net.dns import IpAddr
+from ip_addr import IpAddr
 from runtime_paths import test_tmpdir
 
 

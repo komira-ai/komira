@@ -24,7 +24,7 @@ from std.ffi import external_call
 from std.sys.info import CompilationTarget
 from std.testing import assert_equal
 
-from net.dns import resolve_host
+from host_resolve import resolve_host
 
 
 def _set_no_resolver_attempts() raises:
@@ -79,4 +79,4 @@ def main() raises:
         _set_no_resolver_attempts()
     test_eai_again_is_classified_as_transient()
     test_malformed_name_is_classified_as_nxdomain()
-    print("PASS net.dns resolve_host transient and nxdomain")
+    print("PASS host_resolve resolve_host transient and nxdomain")

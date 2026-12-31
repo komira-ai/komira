@@ -22,7 +22,7 @@
 #     or reserved) are never exempt.
 #
 # The classes and their order are the registry rule of the jobscheduler OCI
-# client. Only IPv4 is classified: the client dials IPv4 only (`net.IpAddr`
+# client. Only IPv4 is classified: the client dials IPv4 only (`ip_addr.IpAddr`
 # carries an IPv4 address and nothing else), so there is no IPv6 address to
 # judge.
 # =============================================================================
@@ -30,7 +30,7 @@
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.runtime_trait import Runtime
 from http_core.transport.io_stream import Connector
-from net.dns import IpAddr
+from ip_addr import IpAddr
 
 
 struct AddressClass(Equatable, ImplicitlyCopyable, Movable):
@@ -84,7 +84,7 @@ struct AddressClass(Equatable, ImplicitlyCopyable, Movable):
 
 def _octet(ip_be: UInt32, index: Int) -> Int:
     """Octet `index` (0 is the first one written) of an address in network
-    byte order as `net` stores it: the first octet is the low byte."""
+    byte order as `ip_addr` stores it: the first octet is the low byte."""
     return Int((ip_be >> UInt32(8 * index)) & UInt32(0xFF))
 
 

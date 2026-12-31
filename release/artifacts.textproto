@@ -695,12 +695,30 @@ artifacts {
 }
 
 artifacts {
-  name: "net"
+  name: "ip_addr"
   build_system: "buck2"
-  args: "//src/net:net_conda[release]"
+  args: "//src/ip_addr:ip_addr_conda[release]"
   args: "--out"
   args: "{out_dir}"
-  targets: "//src/net:net_conda"
+  targets: "//src/ip_addr:ip_addr_conda"
+}
+
+artifacts {
+  name: "host_resolve"
+  build_system: "buck2"
+  args: "//src/host_resolve:host_resolve_conda[release]"
+  args: "--out"
+  args: "{out_dir}"
+  targets: "//src/host_resolve:host_resolve_conda"
+}
+
+artifacts {
+  name: "tcp_dial"
+  build_system: "buck2"
+  args: "//src/tcp_dial:tcp_dial_conda[release]"
+  args: "--out"
+  args: "{out_dir}"
+  targets: "//src/tcp_dial:tcp_dial_conda"
 }
 
 artifacts {

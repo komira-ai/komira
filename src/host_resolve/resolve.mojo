@@ -1,10 +1,19 @@
 # =============================================================================
-# net.dns — host resolution above the socket layer
+# host_resolve.resolve — host names to connect targets
 # =============================================================================
-# The DNS resolver: API surface, FFI/SAFETY plan, IP-literal fast path,
-# error model. Names resolve to IPv4 (AF_INET) only; an IPv6 literal parses
-# without a lookup. HTTP-site wiring, caching, AAAA lookups and per-core
-# blocking-IO offload are OUT OF SCOPE here.
+# The DNS resolver: API surface, FFI/SAFETY plan, error model. Names resolve
+# to IPv4 (AF_INET) only; an IP literal (IPv4 or IPv6) is read by `ip_addr`'s
+# `parse_ip_literal` without a lookup. HTTP-site wiring, caching, AAAA
+# lookups and per-core blocking-IO offload are OUT OF SCOPE here.
+#
+# FFI-BOUNDARY: libc's getaddrinfo(3) and freeaddrinfo(3). The `struct
+# addrinfo` list getaddrinfo allocates is owned by libc; `_getaddrinfo_collect`
+# holds its head in a stack local, copies each A record out into a value
+# `IpAddr`, and frees the list with freeaddrinfo before it returns or raises.
+# The host and service C strings are borrowed from locals of that function
+# for the call only, and the hints struct is a stack local it owns. No pointer
+# leaves this module: `resolve_host` and `resolve_host_be` take and return
+# values.
 #
 # Why this lives ABOVE the socket layer and never touches the reactor:
 # `getaddrinfo(3)` is a SYNCHRONOUS, BLOCKING call. Resolution happens on the
@@ -15,7 +24,6 @@
 #
 # Public API (all return SAFE typed values — no Pointer crosses the
 # module boundary; mirrors socket_setup.mojo's FFI-shim house style):
-#   - parse_ip_literal(host) raises -> Optional[IpAddr]   # IPv4/IPv6 literal fast path
 #   - resolve_host(host, port) raises -> List[SockAddr]    # literal-or-getaddrinfo
 #   - resolve_host_be(host, port) raises -> UInt32         # first A record, ip_be
 #
@@ -33,9 +41,7 @@ from std.sys.info import CompilationTarget
 from std.memory import Pointer
 from std.collections import Optional
 
-from async_rt.reactor.socket_setup import inet_loopback_be
-
-from .ip_text import _parse_ipv6_octets
+from ip_addr import IpAddr, SockAddr, parse_ip_literal
 
 
 @always_inline
@@ -63,9 +69,6 @@ def _null_ext_byte() -> Pointer[UInt8, MutUntrackedOrigin]:
 # -----------------------------------------------------------------------------
 
 comptime _AF_INET: Int32 = Int32(2)        # AF_INET == 2 on BOTH glibc + BSD/Darwin
-comptime _AF_INET6: Int32 = (               # Linux 10; BSD/Darwin 30
-    Int32(30) if CompilationTarget.is_macos() else Int32(10)
-)
 comptime _SOCK_STREAM: Int32 = Int32(1)    # SOCK_STREAM == 1 on BOTH
 
 # ai_flags is 0: no AI_ADDRCONFIG. AI_ADDRCONFIG makes getaddrinfo return a
@@ -139,162 +142,6 @@ comptime _ADDRINFO_SIZE: Int = 48
 # Either way sin_addr (the network-byte-order value we want) sits at +4, so a
 # single offset constant is correct on both.
 comptime _SIN_OFF_ADDR: Int = 4
-
-
-# -----------------------------------------------------------------------------
-# Address value types. They carry a `family` tag: AF_INET reads `v4_be`,
-# AF_INET6 reads `v6`.
-# -----------------------------------------------------------------------------
-
-
-struct IpAddr(Copyable, ImplicitlyCopyable, Movable, Deinitable):
-    """An IP address. `family` is AF_INET (2) or AF_INET6 (the platform's
-    value: 10 on Linux, 30 on macOS). For AF_INET, `v4_be` holds the
-    address in network byte order (the value the socket layer wants) and
-    `v6` is zero; for AF_INET6, `v6` holds the 16 address bytes in network
-    order and `v4_be` is 0. POD — `IpAddr(family, v4_be)` builds an IPv4
-    address, `IpAddr.from_v6(bytes)` an IPv6 one."""
-
-    var family: Int32  # AF_INET (2) or AF_INET6
-    var v4_be: UInt32  # network-byte-order IPv4; 0 for IPv6
-    var v6: SIMD[DType.uint8, 16]  # IPv6 bytes, network order; 0 for IPv4
-
-    def __init__(out self, family: Int32, v4_be: UInt32):
-        self.family = family
-        self.v4_be = v4_be
-        self.v6 = SIMD[DType.uint8, 16](0)
-
-    @staticmethod
-    def from_v6(v6: SIMD[DType.uint8, 16]) -> IpAddr:
-        """The IPv6 address whose 16 bytes, in network order, are `v6`."""
-        var ip = IpAddr(_AF_INET6, UInt32(0))
-        ip.v6 = v6
-        return ip
-
-    @always_inline
-    def is_ipv4(self) -> Bool:
-        return self.family == _AF_INET
-
-    @always_inline
-    def is_ipv6(self) -> Bool:
-        return self.family == _AF_INET6
-
-
-struct SockAddr(Copyable, ImplicitlyCopyable, Movable, Deinitable):
-    """An (IpAddr, port) pair — what a connect actually needs. `port` is host
-    byte order (the socket layer's sockaddr_in_bytes converts to network byte
-    order). POD — field-wise init: `SockAddr(ip, port)`."""
-
-    var ip: IpAddr
-    var port: UInt16
-
-    def __init__(out self, ip: IpAddr, port: UInt16):
-        self.ip = ip
-        self.port = port
-
-
-# -----------------------------------------------------------------------------
-# IP-literal fast path — NEVER calls getaddrinfo; reactor-safe in
-# every context. Consolidates pg's `_resolve_host_be` literal logic.
-# -----------------------------------------------------------------------------
-
-
-def parse_ip_literal(host: String) raises -> Optional[IpAddr]:
-    """IP-LITERAL FAST PATH. Returns Some(IpAddr) if `host` is a loopback alias
-    ("", "localhost", "127.0.0.1"), a dotted-quad IPv4 literal, or an IPv6
-    literal, bare (`2001:db8::1`) or in the brackets of a URL's host
-    (`[2001:db8::1]`); None if `host` is NOT an IP literal (i.e. it needs
-    DNS). Raises only on a *malformed* literal (octet > 255, wrong dot count,
-    empty octet between dots; for IPv6, any text with a `:` or a leading `[`
-    that is not an RFC 4291 address in the grammar `net.ip_text` describes,
-    a zone id included).
-
-    NEVER calls getaddrinfo. Allocation-light and reactor-safe everywhere.
-
-    A "literal" here means: every character is a digit or a dot (IPv4), or the
-    host has a `:` or starts with `[` (IPv6; so `host:port` text raises as a
-    malformed IPv6 literal rather than reaching getaddrinfo). Loopback
-    aliases ("" / "localhost") short-circuit to 127.0.0.1 (kept for parity with
-    pg's pre-DNS behavior + zero-dependency tests — KEEP). Any other host
-    containing a non-digit-non-dot character (e.g. a DNS name like
-    `postgres.example.svc.cluster.local`) returns None → caller falls through to
-    getaddrinfo. The old pg code RAISED on such names; this returns None."""
-    # Loopback aliases — exact-match shortcut.
-    if (
-        len(host.as_bytes()) == 0
-        or host == String("localhost")
-        or host == String("127.0.0.1")
-    ):
-        return Optional[IpAddr](IpAddr(_AF_INET, inet_loopback_be()))
-
-    var b = host.as_bytes()
-    # IPv6: a leading `[` or any `:` (never part of a DNS name) claims an
-    # IPv6 literal, so one that does not parse RAISES, as a malformed IPv4
-    # literal does.
-    var n = len(b)
-    var v6_start = 0
-    var v6_end = n
-    var claims_v6 = n > 0 and b[0] == UInt8(ord("["))
-    if claims_v6:
-        v6_start = 1
-        if n >= 2 and b[n - 1] == UInt8(ord("]")):
-            v6_end = n - 1
-        else:
-            v6_end = 0  # no closing bracket: an empty range, refused below
-    else:
-        for i in range(n):
-            if b[i] == UInt8(ord(":")):
-                claims_v6 = True
-                break
-    if claims_v6:
-        var v6 = _parse_ipv6_octets(b, v6_start, v6_end)
-        if not v6:
-            raise Error("dns: malformed IPv6 literal '" + host + "'")
-        return Optional[IpAddr](IpAddr.from_v6(v6.value()))
-
-    # Classify: is every char digit-or-dot? If any other char appears, this is
-    # NOT an IP literal → needs DNS → return None (NOT a raise).
-    for i in range(len(b)):
-        var ch = b[i]
-        var is_digit = ch >= UInt8(ord("0")) and ch <= UInt8(ord("9"))
-        var is_dot = ch == UInt8(ord("."))
-        if not (is_digit or is_dot):
-            return Optional[IpAddr]()  # None — needs DNS
-
-    # Every char is digit-or-dot: it CLAIMS to be a dotted-quad literal, so a
-    # malformed one RAISES (matches pg's old behavior exactly).
-    var parts = List[Int]()
-    var cur = 0
-    var seen_digit = False
-    for i in range(len(b)):
-        var ch = b[i]
-        if ch == UInt8(ord(".")):
-            if not seen_digit:
-                raise Error("dns: malformed IP literal '" + host + "'")
-            parts.append(cur)
-            cur = 0
-            seen_digit = False
-        else:
-            cur = cur * 10 + Int(ch) - ord("0")
-            seen_digit = True
-    if seen_digit:
-        parts.append(cur)
-    if len(parts) != 4:
-        raise Error("dns: malformed IPv4 literal '" + host + "'")
-    for i in range(4):
-        if parts[i] < 0 or parts[i] > 255:
-            raise Error("dns: IPv4 octet out of range in '" + host + "'")
-    # Network byte order: octet[0] is the high octet on the wire (big-endian);
-    # inet_loopback_be returns 0x0100007F for 127.0.0.1, i.e. octets packed
-    # little-end-first into the UInt32 so byte[0]==a. Match that packing exactly
-    # (parity with pg's _resolve_host_be:137 and sockaddr_in_bytes).
-    var packed = (
-        UInt32(parts[0])
-        | (UInt32(parts[1]) << 8)
-        | (UInt32(parts[2]) << 16)
-        | (UInt32(parts[3]) << 24)
-    )
-    return Optional[IpAddr](IpAddr(_AF_INET, packed))
 
 
 # -----------------------------------------------------------------------------

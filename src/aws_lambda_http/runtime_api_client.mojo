@@ -44,7 +44,7 @@ from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.runtime.tcp_stream import TcpStream
 from http_client.response_parser import ResponseParseLimits, parse_response_head
 from json import JsonValue
-from net.dns import resolve_host_be
+from host_resolve import resolve_host_be
 
 from .pump import LambdaInvocationTransport, LambdaInvokeEvent
 

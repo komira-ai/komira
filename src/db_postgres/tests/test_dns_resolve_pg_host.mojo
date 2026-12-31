@@ -16,7 +16,7 @@ from std.sys.info import CompilationTarget
 
 from db_postgres.wire.pg_tls import _resolve_host_be
 from async_rt.reactor.socket_setup import inet_loopback_be
-from net.dns import _getaddrinfo_collect
+from host_resolve.resolve import _getaddrinfo_collect
 
 
 def test_pg_literal_fast_path_parity() raises:

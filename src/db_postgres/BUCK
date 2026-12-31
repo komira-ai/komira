@@ -48,8 +48,9 @@ mojo_library(
         "//src/crypto:crypto",
         "//src/db:db",
         "//src/encoding:encoding",
+        "//src/host_resolve:host_resolve",
         "//src/http_core:http_core",
-        "//src/net:net",
+        "//src/ip_addr:ip_addr",
     ],
     test_srcs = [
         "tests/test_binary_codec.mojo",

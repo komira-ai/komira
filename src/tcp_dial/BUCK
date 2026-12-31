@@ -1,0 +1,25 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# TCP listeners and dials by socket address: listen_tcp and dial_tcp take an
+# ip_addr SockAddr of either family to async_rt's TcpListener and TcpStream
+# (bind or bind_v6, connect or connect_v6). No lookup happens here. TCP itself
+# stays in async_rt. See __init__.mojo.
+#
+# The welded tests (each file's header says what each case holds):
+# - test_listen_dial: a listener on loopback of each family, a dial to it,
+#   and a byte carried each way.
+# - test_loopback_constant: ip_addr's loopback value is async_rt's.
+mojo_library(
+    name = "tcp_dial",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/ip_addr:ip_addr",
+    ],
+    test_srcs = [
+        "tests/test_listen_dial.mojo",
+        "tests/test_loopback_constant.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

@@ -1,9 +1,11 @@
-# net
+# ip_addr
 
-Host resolution for the socket layer: turn a host string and a port into the
-connect targets that `async_rt`'s sockets take, read a socket address
-written as text, and bind or dial one of either family. The TCP layer is in
-`async_rt`; `net.tcp` only picks its IPv4 or IPv6 call.
+IP addresses and socket addresses, as values and as text: the `IpAddr` and
+`SockAddr` types that `async_rt`'s sockets take, an IPv4 or IPv6 literal read
+from a host, and a socket address read from text. Nothing here makes a system
+call, so every function is safe on any thread, a reactor thread included. A
+host name is resolved by `host_resolve`; a listener or a dial is `tcp_dial`'s.
+The package depends on nothing outside the standard library.
 
 - `parse_ip_literal(host)` never calls the resolver. `""`, `localhost` and
   `127.0.0.1` are loopback; a dotted-quad IPv4 literal is parsed. A host
@@ -15,28 +17,16 @@ written as text, and bind or dial one of either family. The TCP layer is in
   malformed literal (wrong number of octets, an empty octet before a dot,
   an octet over 255, an IPv6 literal that does not parse). One trailing dot
   after four octets is accepted: `192.0.2.10.` parses as `192.0.2.10`.
-- `resolve_host(host, port)` returns a literal (IPv4 or IPv6) as one target
-  without a lookup; otherwise it calls `getaddrinfo` on the calling thread
-  (a blocking call: never call it on a reactor thread) and returns one
-  `SockAddr` per A record. It raises on an unknown name, a lookup failure
-  or no A record.
-- `resolve_host_be(host, port)` is the first target's IPv4 address; it
-  raises on an IPv6 literal.
 - `IpAddr` holds the family (`AF_INET`, 2, or `AF_INET6`, the platform's
   value) and the address: `v4_be` in network byte order for IPv4 (the first
   octet is the lowest byte of the `UInt32`), `v6` (16 bytes, network order)
-  for IPv6; `is_ipv4()` and `is_ipv6()` say which. `IpAddr.from_v6(bytes)`
-  builds an IPv6 one. `SockAddr` pairs an address with a port in host byte
-  order.
-- `parse_sock_addr(text)` (`net.tcp`) reads `A.B.C.D:PORT` or
-  `[IPV6]:PORT`, the grammar of Rust's `SocketAddr`: strict decimal octets,
-  a bracketed IPv6 address, a port of 0 to 65535, no host name. It raises
+  for IPv6; `is_ipv4()` and `is_ipv6()` say which. `IpAddr(family, v4_be)`
+  builds an IPv4 one and `IpAddr.from_v6(bytes)` an IPv6 one.
+- `SockAddr(ip, port)` pairs an address with a port in host byte order.
+- `parse_sock_addr(text)` reads `A.B.C.D:PORT` or `[IPV6]:PORT`, the
+  grammar of Rust's `SocketAddr`: strict decimal octets, a bracketed IPv6
+  address, a port of 0 to 65535, no host name. It raises
   `net: malformed socket address '<text>'` on anything else.
-- `listen_tcp(addr, backlog)` and `dial_tcp(reactor, addr)` (`net.tcp`) bind
-  or dial a `SockAddr` of either family through `async_rt`'s
-  `TcpListener.bind` / `bind_v6` and `TcpStream.connect` / `connect_v6`.
-
-Names resolve to IPv4 only: no AAAA lookups, no SRV records, no caching.
 
 ## Examples
 
@@ -45,7 +35,7 @@ path:
 
 ```mojo module
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
-from net.dns import IpAddr, parse_ip_literal
+from ip_addr import IpAddr, parse_ip_literal
 
 
 def main() raises:
@@ -73,7 +63,7 @@ is refused. `IpAddr.from_v6` builds the same value from its 16 bytes:
 
 ```mojo module
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
-from net.dns import IpAddr, parse_ip_literal
+from ip_addr import IpAddr, parse_ip_literal
 
 
 def main() raises:
@@ -103,45 +93,34 @@ def main() raises:
         _ = parse_ip_literal("fe80::1%eth0")  # a zone id
 ```
 
-A socket address in text, bound and dialled on IPv6 loopback:
+A socket address in text, of either family; an IPv6 address needs its
+brackets, and a host name is not a socket address. `SockAddr` is built from
+its parts the same way:
 
 ```mojo module
 from std.testing import assert_equal, assert_raises, assert_true
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
-from net.dns import SockAddr
-from net.tcp import dial_tcp, listen_tcp, parse_sock_addr
+from ip_addr import IpAddr, SockAddr, parse_sock_addr
 
 
 def main() raises:
-    var at = parse_sock_addr("[::1]:0")
-    assert_true(at.ip.is_ipv6())
+    var v6 = parse_sock_addr("[::1]:8443")
+    assert_true(v6.ip.is_ipv6())
+    assert_equal(Int(v6.ip.v6[15]), 1)
+    assert_equal(Int(v6.port), 8443)
+
+    var v4 = parse_sock_addr("192.0.2.10:5432")
+    assert_true(v4.ip.is_ipv4())
+    assert_equal(v4.ip.v4_be, 0x0A0200C0)
+    assert_equal(Int(v4.port), 5432)
+
+    var built = SockAddr(IpAddr(2, 0x0A0200C0), 5432)
+    assert_equal(built.ip.v4_be, v4.ip.v4_be)
+    assert_equal(built.port, v4.port)
+
     with assert_raises():
         _ = parse_sock_addr("::1:80")  # an IPv6 address needs its brackets
-
-    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-    ref reactor = rt.reactor()
-    var listener = listen_tcp(at, backlog=Int32(1))
-    var client = dial_tcp[NoopSink](reactor, SockAddr(at.ip, listener.local_port()))
-    var server = listener.accept[NoopSink](reactor)
-    _ = server^
-    _ = client^
-    _ = listener^
-    _ = rt^
-```
-
-`resolve_host` on a literal returns it as the only target and does not call
-`getaddrinfo`:
-
-```mojo module
-from std.testing import assert_equal
-from net.dns import resolve_host, resolve_host_be
-
-
-def main() raises:
-    var targets = resolve_host("198.51.100.7", 8080)
-    assert_equal(len(targets), 1)
-    assert_equal(targets[0].port, 8080)
-    assert_equal(targets[0].ip.v4_be, 0x076433C6)
-    assert_equal(resolve_host_be("127.0.0.1", 5432), 0x0100007F)
+    with assert_raises():
+        _ = parse_sock_addr("localhost:80")  # no host names
+    with assert_raises():
+        _ = parse_sock_addr("[::1]:65536")  # port out of range
 ```

@@ -31,6 +31,7 @@ src/compression/src/compression/snappy_block.mojo	the snappy C API (statically l
 src/compression/src/compression/xz_buffer.mojo	liblzma's single-call buffer encode and decode
 src/compression/src/compression/zstd_frame.mojo	zstd's one-shot frame calls, linked statically
 src/csv/csv_sink.mojo	pwrite into disjoint ranges of the output file
+src/host_resolve/resolve.mojo	libc's getaddrinfo and freeaddrinfo: the addrinfo list libc allocates for one lookup, read and freed before the lookup returns
 src/http_client/tests/test_L2_tls_starttls_upgrade.mojo	the socketpair and pthread FFI of the STARTTLS upgrade test: the server thread argument and the PEM buffers it carries
 src/job_supervisor/tests/test_s3_transport_first_byte.mojo	the socket and pthread FFI of its one-shot 127.0.0.1 listener: the listener thread's heap argument and the C NULLs it passes
 src/komira/src/komira/_lib.mojo	the libkomira shared library: its handle, the session's context, the C strings and buffers of each call, the ArrowArrayStream each query returns, and a plan's run handle and the job of native/komira_mojo_run.c that runs it

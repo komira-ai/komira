@@ -25,7 +25,7 @@ from std.testing import assert_equal, assert_true
 
 from std.sys import argv
 
-from net.dns import resolve_host_be
+from host_resolve import resolve_host_be
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.socket_setup import inet_loopback_be
 from async_rt.runtime.blocking_runtime import BlockingRuntime

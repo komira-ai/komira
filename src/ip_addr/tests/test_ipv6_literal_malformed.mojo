@@ -12,7 +12,7 @@
 
 from std.testing import TestSuite, assert_equal
 
-from net.dns import parse_ip_literal, resolve_host
+from ip_addr import parse_ip_literal
 
 
 def _raised(host: String) -> String:
@@ -104,17 +104,6 @@ def test_characters_outside_the_grammar() raises:
     _assert_refused(" ::1")
     _assert_refused("::1 ")
     _assert_refused("db.example.com:5432")
-
-
-def test_resolve_host_refuses_before_any_lookup() raises:
-    """`resolve_host` refuses a malformed IPv6 literal with the parser's
-    message rather than the resolver's."""
-    var message = String()
-    try:
-        _ = resolve_host("2001:db8::g", UInt16(443))
-    except e:
-        message = String(e)
-    assert_equal(message, "dns: malformed IPv6 literal '2001:db8::g'")
 
 
 def main() raises:

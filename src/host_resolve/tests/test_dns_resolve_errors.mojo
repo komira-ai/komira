@@ -25,7 +25,8 @@ from std.ffi import external_call
 from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
-from net.dns import _getaddrinfo_collect, resolve_host
+from host_resolve import resolve_host
+from host_resolve.resolve import _getaddrinfo_collect
 
 
 comptime _RLIMIT_NOFILE_LINUX: Int32 = 7
@@ -35,7 +36,7 @@ comptime _ADDRINFO_SIZE: Int = 48
 
 def _raw_getaddrinfo_rc(host: String) raises -> Int32:
     """getaddrinfo's own nonzero return code for `host`, called directly
-    (zeroed hints, service "80"), independent of the net code under
+    (zeroed hints, service "80"), independent of the host_resolve code under
     test. Raises if the name resolves: a `.invalid` name must not, and the
     process then exits red without freeing the list."""
     var host_local = host.copy()
@@ -212,4 +213,4 @@ def main() raises:
     test_nxdomain_is_classified_as_nxdomain()
     test_a_system_error_is_resolve_failed_with_its_code()
     test_the_literal_fast_path_never_calls_getaddrinfo()
-    print("PASS net.dns resolve_host errors")
+    print("PASS host_resolve resolve_host errors")
