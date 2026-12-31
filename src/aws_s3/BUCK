@@ -8,7 +8,8 @@ load("@komira//tools/build/cloud:aws.bzl", "mojo_aws_client")
 # and partition table, embedded in the module, and `S3Client`, whose
 # verbs resolve that endpoint per call and send through aws_core's
 # send_sigv4_signed_request (signed per attempt, retried as the AWS SDKs'
-# standard mode does) over the http_core Connector it is given. The
+# standard mode does) over the http_core Connector it is given, on the
+# runtime and reactor the caller passes to each call. The
 # builders, parsers and resolvers stay exported for a caller with its own
 # transport.
 #
@@ -102,6 +103,8 @@ mojo_aws_client(
     ],
     visibility = ["PUBLIC"],
     deps = [
+        # The client's sends and operations take the caller's runtime and reactor.
+        "//src/async_rt:async_rt",
         "//src/aws_core:aws_core",
         "//src/http_client:http_client",
         "//src/http_core:http_core",

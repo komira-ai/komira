@@ -16,6 +16,8 @@
 #
 # None of the three carries a request checksum: their models name no
 # checksum algorithm member, and UploadPartCopy has no body.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_s3.aws_s3 import (
     S3_ENCODING_TYPE_URL,
     S3Client,
@@ -45,6 +47,7 @@ from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
 
+comptime _Rt = BlockingRuntime[NoopSink]
 comptime _NS = 'xmlns="http://s3.amazonaws.com/doc/2006-03-01/"'
 comptime _UPLOAD_ID = "VXBsb2FkIElEIGZvciA2aWWpbmcncyBteS1tb3ZpZS5tMnRzIHVwbG9hZA"
 # Thu, 01 Oct 2026 12:00:00 GMT
@@ -594,10 +597,11 @@ def _mk_list_parts_404() raises -> ScriptedConnector:
 
 
 def test_list_parts_two_pages() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var first = _client(_mk_parts_page_1, _creds())
     var input = S3ListPartsRequest(String("lake"), String("big.bin"), String("u1"))
     input.set_max_parts(Int32(1))
-    var page = first.list_parts(input)
+    var page = first.list_parts[_Rt](input, rt.reactor())
     assert_true(page.is_truncated.value())
     assert_equal(page.parts.value()[0].e_tag.value(), '"e1"')
     var marker = page.next_part_number_marker.value()
@@ -605,7 +609,7 @@ def test_list_parts_two_pages() raises:
     # The next page, asked for from the marker the first one gave.
     var second = _client(_mk_parts_page_2, first^.into_creds_source())
     input.set_part_number_marker(marker)
-    var last = second.list_parts(input)
+    var last = second.list_parts[_Rt](input, rt.reactor())
     assert_false(last.is_truncated.value())
     assert_false(Bool(last.next_part_number_marker))
     assert_equal(last.parts.value()[0].part_number.value(), Int32(2))
@@ -613,16 +617,19 @@ def test_list_parts_two_pages() raises:
 
 
 def test_list_parts_of_a_gone_upload_is_404() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_list_parts_404, _creds())
     with assert_raises(contains="ListParts failed: HTTP 404 NoSuchUpload"):
-        _ = client.list_parts(
-            S3ListPartsRequest(String("lake"), String("big.bin"), String("u1"))
+        _ = client.list_parts[_Rt](
+            S3ListPartsRequest(String("lake"), String("big.bin"), String("u1")),
+            rt.reactor(),
         )
 
 
 def test_list_multipart_uploads_verb() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_uploads, _creds())
-    var out = client.list_multipart_uploads(S3ListMultipartUploadsRequest(String("lake")))
+    var out = client.list_multipart_uploads[_Rt](S3ListMultipartUploadsRequest(String("lake")), rt.reactor())
     assert_false(out.is_truncated.value())
     var uploads = out.uploads.value().copy()
     assert_equal(len(uploads), 1)
@@ -631,15 +638,17 @@ def test_list_multipart_uploads_verb() raises:
 
 
 def test_upload_part_copy_verb() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_part_copy, _creds())
-    var out = client.upload_part_copy(
+    var out = client.upload_part_copy[_Rt](
         S3UploadPartCopyRequest(
             String("lake"),
             s3_copy_source(String("lake"), String("a")),
             String("big.bin"),
             Int32(1),
             String("u1"),
-        )
+        ),
+        rt.reactor(),
     )
     assert_equal(out.copy_part_result.value().e_tag.value(), '"e3"')
 
@@ -683,11 +692,12 @@ def _check(wire: String, line: String, *wants: String) raises:
 
 
 def test_parts_verbs_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _echo()
     var parts = S3ListPartsRequest(String("lake"), String("big.bin"), String("u1"))
     parts.set_part_number_marker(Int32(5))
     try:
-        _ = client.list_parts(parts)
+        _ = client.list_parts[_Rt](parts, rt.reactor())
         raise Error("the echo answered ListParts with a success")
     except e:
         _check(
@@ -695,7 +705,7 @@ def test_parts_verbs_on_the_wire() raises:
             "GET /lake/big.bin?part-number-marker=5&uploadId=u1 HTTP/1.1",
         )
     try:
-        _ = client.list_multipart_uploads(S3ListMultipartUploadsRequest(String("lake")))
+        _ = client.list_multipart_uploads[_Rt](S3ListMultipartUploadsRequest(String("lake")), rt.reactor())
         raise Error("the echo answered ListMultipartUploads with a success")
     except e:
         _check(_wire(e), "GET /lake?uploads HTTP/1.1")
@@ -708,7 +718,7 @@ def test_parts_verbs_on_the_wire() raises:
     )
     copy.set_copy_source_range(String("bytes=0-5242879"))
     try:
-        _ = client.upload_part_copy(copy)
+        _ = client.upload_part_copy[_Rt](copy, rt.reactor())
         raise Error("the echo answered UploadPartCopy with a success")
     except e:
         _check(

@@ -29,6 +29,8 @@ from aws_core import (
     AwsHttpTransport,
     HttpResult,
 )
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.transport.io_stream import Connector
 from retry import MonotonicClock, RetryBudget, RetryLoop, RetryRng, Sleeper
 
@@ -65,13 +67,15 @@ def check_delete_secret_request(input: SecretsManagerDeleteSecretRequest) raises
         )
 
 
-def delete_secret[C: Connector, T: AwsCredsSource](
+def delete_secret[C: Connector, T: AwsCredsSource, //, RT: Runtime](
     mut client: SecretsManagerClient[C, T],
     input: SecretsManagerDeleteSecretRequest,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> SecretsManagerDeleteSecretResponse:
-    """`DeleteSecret`: the arguments checked, then the generated verb."""
+    """`DeleteSecret`: the arguments checked, then the generated verb, which
+    runs on the caller's reactor."""
     check_delete_secret_request(input)
-    return client.delete_secret_raw(input)
+    return client.delete_secret_raw[RT](input, reactor)
 
 
 def delete_secret_with[
@@ -83,6 +87,8 @@ def delete_secret_with[
     S: Sleeper,
     R: RetryRng,
     B: RetryBudget,
+    //,
+    RT: Runtime,
 ](
     mut client: SecretsManagerClient[C, T],
     input: SecretsManagerDeleteSecretRequest,
@@ -90,11 +96,15 @@ def delete_secret_with[
     mut clock: K,
     mut retry: RetryLoop[L, S, R],
     mut budget: B,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> HttpResult:
     """`delete_secret` over the given seams: the arguments checked, then the
-    generated `delete_secret_raw_with`, whose response is returned."""
+    generated `delete_secret_raw_with` on the caller's reactor, whose
+    response is returned."""
     check_delete_secret_request(input)
-    return client.delete_secret_raw_with(input, transport, clock, retry, budget)
+    return client.delete_secret_raw_with[RT](
+        input, transport, clock, retry, budget, reactor
+    )
 
 
 def secret_name_is_scheduled_for_deletion(error_text: String) -> Bool:

@@ -1118,7 +1118,7 @@ mod tests {
             "    var _rules: EndpointRuleSet\n",
             "        var endpoint_config: TinyEndpointConfig = TinyEndpointConfig(),\n    ) raises:\n",
             "        var rules = tiny_endpoint_rules()\n",
-            "    def send(mut self, var req: AwsRequest, target: AwsSigningTarget) raises -> HttpResult:\n",
+            "    def send[RT: Runtime](mut self, var req: AwsRequest, target: AwsSigningTarget, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:\n",
             "            target.signing_region.copy(),\n            target.signing_name.copy(),\n            target.endpoint.with_host_prefix(req.host_prefix),\n",
         ] {
             assert!(src.contains(want), "`{want}` missing");
@@ -1126,7 +1126,7 @@ mod tests {
         assert!(!src.contains("_endpoint_override"));
         assert!(!src.contains("resolve_endpoint(self._endpoint_override"));
         // Each verb resolves its own endpoint, from its own input.
-        let verb = &src[src.find("    def op(mut self").unwrap()..];
+        let verb = &src[src.find("    def op[RT: Runtime](mut self").unwrap()..];
         let mut at = 0;
         for want in [
             "var req = build_op_request(input)",
@@ -1134,7 +1134,7 @@ mod tests {
             "resolve_op_endpoint(self._rules, self._endpoint_config, input),",
             "self._region.copy(),",
             "String(TINY_SERVICE),",
-            "var res = self.send(req^, target)",
+            "var res = self.send[RT](req^, target, reactor)",
         ] {
             let i = verb[at..].find(want).unwrap_or_else(|| panic!("`{want}` missing or out of order"));
             at += i + want.len();
