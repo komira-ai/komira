@@ -1,4 +1,6 @@
 load("@komira//tools/build/mojo:proto.bzl", "proto_srcs")
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "TOOL_EXEC")
 load("@komira//tools/build/rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load(":conformance.bzl", "aws_conformance_drivers", "xml_equiv_verdicts")
 
@@ -34,6 +36,28 @@ rust_test(
     crate_root = "src/lib.rs",
     crate_name = "komira_proto_codegen",
     deps = _DEPS,
+)
+
+# The generated-file header of src/header.rs and the `__init__.mojo` headers
+# the two Zig rule actions write (aws_act.zig, proto_gen.zig) are one form in two
+# languages: this test reads header.rs's constants and imports the Zig ones, and
+# fails when they differ (header_text_agreement_test.zig). Both actions are built
+# behind it (their `unit_tests`), so neither side changes alone.
+zig_test(
+    name = "header_text_agreement",
+    exec_compatible_with = TOOL_EXEC,
+    src = "header_text_agreement_test.zig",
+    imports = ["src/header.rs"],
+    deps = [
+        "//tools/build/cloud:aws_act_module",
+        "//tools/build/mojo:proto_gen_module",
+    ],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+    visibility = [
+        "//tools/build/cloud:",
+        "//tools/build/mojo:",
+    ],
 )
 
 # Reads a CodeGeneratorRequest on stdin, writes one `<stem>.mojo` per input

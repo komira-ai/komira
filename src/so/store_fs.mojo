@@ -37,8 +37,8 @@
 # factory of that runtime's reactor. libkomira is the program here: its reads
 # run inside an engine run, so it passes the engine's runtime
 # (`EngineRuntime`, from engine_runtime, the type `build_engine_runtime`
-# builds) and `_engine_reactor`, which builds each Azure client's reactor of
-# that runtime's sink.
+# builds) and `engine_reactor` (engine_reactor.mojo), which builds each Azure
+# client's reactor of that runtime's sink.
 #
 # A GCS bucket's backend is built from its `GcsAccess` (the endpoint's host
 # and port and the OAuth access token; `gcs_access.mojo`) by
@@ -50,10 +50,6 @@
 # Writable. Nothing here reads the environment.
 # =============================================================================
 
-from std.sys.info import CompilationTarget
-
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from aws_core import (
     AwsClock,
     AwsCredential,
@@ -104,6 +100,7 @@ from plan_expr.fs_descriptor_pod import (
     FsDescriptorPod,
 )
 
+from .engine_reactor import engine_reactor
 from .gcs_access import (
     GcsAccess,
     KernelGcsBackend,
@@ -121,15 +118,6 @@ comptime STORE_FS_HANDLE = "STORE_FS_HANDLE"
 
 
 # ---- the connectors --------------------------------------------------------
-
-
-def _engine_reactor() raises -> Reactor[EngineRuntime.Sink]:
-    """A reactor of the engine runtime's sink on the OS's backend (epoll
-    on Linux, kqueue on macOS): the reactor each Azure client of a run is
-    built with (module header)."""
-    comptime if CompilationTarget.is_linux():
-        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
-    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 struct StoreConnectors[
@@ -687,7 +675,7 @@ struct StoreScanFs[
             credential,
             self._connectors.az_plain,
             self._connectors.az_tls,
-            _engine_reactor,
+            engine_reactor,
         )
         self._az.append(_AzureEntry[Self.AZC](container.copy(), fs.spec()))
 
