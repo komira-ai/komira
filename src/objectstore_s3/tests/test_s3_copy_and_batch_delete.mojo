@@ -6,6 +6,9 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from komira_test_fake_s3 import FakeS3Connector
@@ -25,7 +28,14 @@ from retry import Backoff, Jitter, RetryPolicy
 
 comptime _T0 = 1790000000
 comptime _MIB = 1024 * 1024
-comptime _Cond = S3ConditionalStore[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+
+
+comptime _Cond = S3ConditionalStore[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
 
 
 def _config(copy_part_bytes: Int = 5 * 1024 * 1024 * 1024) raises -> S3Config:
@@ -71,7 +81,7 @@ def _store(
     bucket: String, mk: def () raises thin -> FakeS3Connector, copy_part_bytes: Int = 5 * 1024 * 1024 * 1024
 ) raises -> _Cond:
     return _Cond.built(
-        bucket, _config(copy_part_bytes), mk, HttpClientConfig.defaults(), _creds(), FixedClock(_T0)
+        bucket, _config(copy_part_bytes), mk, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0)
     )
 
 

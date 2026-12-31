@@ -41,8 +41,12 @@
 #     PUTs and listings behave as with sessions; on the wire and in the
 #     ruleset's answer.
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AwsClock,
     AwsCredential,
@@ -124,8 +128,17 @@ struct _CellClock(AwsClock, Copyable, Movable, Deinitable):
         return self.cell[]
 
 
-comptime _Fs = S3Fs[FakeS3Connector, StaticCredsSource, FixedClock]
-comptime _Store = S3Store[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+comptime _Fs = S3Fs[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _Store = S3Store[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
 
 
 def _store(
@@ -133,7 +146,7 @@ def _store(
     creds: StaticCredsSource = _creds(),
     sessions: S3ExpressSessions = S3ExpressSessions(),
 ) raises -> _Store:
-    return _Store(_config(), mk, HttpClientConfig.defaults(), creds.copy(), FixedClock(_T0), sessions)
+    return _Store(_config(), mk, _reactor, HttpClientConfig.defaults(), creds.copy(), FixedClock(_T0), sessions)
 
 
 def _seed(mut c: FakeS3Connector):
@@ -173,7 +186,7 @@ def _mk_two_lifetimes() raises -> FakeS3Connector:
 
 
 def _sessions_made[K: AwsClock & Movable & Deinitable](
-    mut store: S3Store[FakeS3Connector, StaticCredsSource, K]
+    mut store: S3Store[_RT, FakeS3Connector, StaticCredsSource, K]
 ) raises -> String:
     """How many CreateSessions the store's fake answered ("none" before the
     first)."""
@@ -227,8 +240,8 @@ def test_a_second_expired_refusal_is_raised() raises:
 
 def test_a_session_is_renewed_before_it_expires() raises:
     var cell = ArcPointer[Int](_T0)
-    var s = S3Store[FakeS3Connector, StaticCredsSource, _CellClock](
-        _config(), _mk_two_lifetimes, HttpClientConfig.defaults(), _creds(), _CellClock(cell)
+    var s = S3Store[_RT, FakeS3Connector, StaticCredsSource, _CellClock](
+        _config(), _mk_two_lifetimes, _reactor, HttpClientConfig.defaults(), _creds(), _CellClock(cell)
     )
     assert_equal(_text(s.get(_DIR, "a/k")), "v1")
     # 46 s of session 1 left: still used.
@@ -258,7 +271,7 @@ def test_stores_built_from_one_handle_share_a_session() raises:
     # Another account key: its own session, made on its own fake (which
     # checks no key, as the store signs with another).
     var rotated = _Store(
-        _config(), _mk_no_key, HttpClientConfig.defaults(), _creds("AKIDROTATED"), FixedClock(_T0), shared
+        _config(), _mk_no_key, _reactor, HttpClientConfig.defaults(), _creds("AKIDROTATED"), FixedClock(_T0), shared
     )
     assert_equal(_text(rotated.get(_DIR, "a/k")), "v1")
     assert_equal(_sessions_made(rotated), "1")
@@ -274,11 +287,11 @@ def _mk_no_key() raises -> FakeS3Connector:
     return c^
 
 
-comptime _Cond = S3ConditionalStore[FakeS3Connector, StaticCredsSource, FixedClock]
+comptime _Cond = S3ConditionalStore[_RT, FakeS3Connector, StaticCredsSource, FixedClock]
 
 
 def test_create_only_and_compare_and_swap_puts_on_a_directory_bucket() raises:
-    var store = _Cond.built(_DIR, _config(), _mk_express, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    var store = _Cond.built(_DIR, _config(), _mk_express, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
     var meta = store.conditional_put(
         Path.parse("m.json"), _bytes("1"), WritePrecondition.if_none_match_star()
     )
@@ -332,8 +345,8 @@ def test_a_directory_bucket_lists_in_no_order() raises:
     assert_equal(got[0], "a/k")
     assert_equal(got[1], "a/m")
     assert_equal(got[2], "b/n")
-    var fs = S3Fs[FakeS3Connector, StaticCredsSource, FixedClock].built(
-        _DIR, _config(), _mk_express, HttpClientConfig.defaults(), _creds(), FixedClock(_T0)
+    var fs = S3Fs[_RT, FakeS3Connector, StaticCredsSource, FixedClock].built(
+        _DIR, _config(), _mk_express, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0)
     )
     var listed = fs.list("a/")
     assert_equal(len(listed), 2)
@@ -382,7 +395,7 @@ def test_the_zonal_endpoint_of_a_directory_bucket() raises:
         )
 
 
-comptime _Echo = S3Store[AwsEchoConnector, StaticCredsSource, FixedClock]
+comptime _Echo = S3Store[_RT, AwsEchoConnector, StaticCredsSource, FixedClock]
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -390,7 +403,7 @@ def _mk_echo() raises -> AwsEchoConnector:
 
 
 def test_the_create_session_request_on_the_wire() raises:
-    var s = _Echo(_config(), _mk_echo, HttpClientConfig.defaults(), _creds(token="STS-TOKEN"), FixedClock(_T0))
+    var s = _Echo(_config(), _mk_echo, _reactor, HttpClientConfig.defaults(), _creds(token="STS-TOKEN"), FixedClock(_T0))
     try:
         _ = s.get(_DIR, "a/k")
         raise Error("the echo answered with a success")
@@ -424,7 +437,7 @@ def test_an_s3fs_clone_signs_with_the_session_it_shares() raises:
     assert_equal(_text(maker.get(_DIR, "a/k")), "v1")
     assert_equal(_sessions_made(maker), "1")
     var fs = _Fs.built(
-        _DIR, _config(), _mk_denied, HttpClientConfig.defaults(), _creds(), FixedClock(_T0), S3FsOptions.standard(), shared
+        _DIR, _config(), _mk_denied, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0), S3FsOptions.standard(), shared
     )
     assert_equal(len(fs.list("a/")), 2)
     var clone = fs.clone()
@@ -433,7 +446,7 @@ def test_an_s3fs_clone_signs_with_the_session_it_shares() raises:
     assert_equal(clone.stores_built(), 1)
     # The same file system with a handle of its own makes a session, which
     # its fake refuses: the clone's read was signed with the shared one.
-    var alone = _Fs.built(_DIR, _config(), _mk_denied, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    var alone = _Fs.built(_DIR, _config(), _mk_denied, _reactor, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
     try:
         _ = alone.list("a/")
         raise Error("an S3Fs with a handle of its own read without a CreateSession")
@@ -468,7 +481,7 @@ def _mk_plain_express() raises -> FakeS3Connector:
 
 def _plain_store(mk: def () raises thin -> FakeS3Connector) raises -> _Store:
     return _Store(
-        _config(session_auth=False), mk, HttpClientConfig.defaults(), _creds(token="STS-TOKEN"), FixedClock(_T0)
+        _config(session_auth=False), mk, _reactor, HttpClientConfig.defaults(), _creds(token="STS-TOKEN"), FixedClock(_T0)
     )
 
 
@@ -509,7 +522,7 @@ def test_session_auth_off_is_refused_by_a_bucket_that_needs_sessions() raises:
 
 def test_session_auth_off_on_the_wire_and_in_the_ruleset() raises:
     var s = _Echo(
-        _config(session_auth=False), _mk_echo, HttpClientConfig.defaults(), _creds(token="STS-TOKEN"), FixedClock(_T0)
+        _config(session_auth=False), _mk_echo, _reactor, HttpClientConfig.defaults(), _creds(token="STS-TOKEN"), FixedClock(_T0)
     )
     try:
         _ = s.get(_DIR, "a/k")

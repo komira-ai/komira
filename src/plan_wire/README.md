@@ -7,10 +7,16 @@ written by one program, in any language, and executed by another. A decoded
 plan renders to the same text as the original, so its structural hash is the
 same; `plan_round_trip` does both directions in one call.
 `plan_to_bytes_with_write_target` adds a destination (`COPY <plan> TO
-<target>`) and declares format version 5, or 7 when the destination carries
-partition columns; a plan whose scan carries a credential name declares version
-6 (see "A scan's credential"); a plain plan declares version 4, and
-`plan_wire_supported_versions` is the set this build reads, `{4, 5, 6, 7, 8}`.
+<target>`) and declares format version 5, 7 when the destination carries
+partition columns, or 9 when it carries CSV options (`WriteTarget.csv`, a
+`CsvWriteDialect` other than DuckDB's defaults: delimiter, quote, escape, NULL
+text, header, date and timestamp formats; a delimiter that is not one byte, a
+quote or an escape of more than one, or a dialect DuckDB refuses is
+`PLAN_WIRE_CSV_OPTIONS_INVALID`, and options on a target that is not CSV are
+`PLAN_WIRE_UNSUPPORTED_WRITE_TARGET`); a plan whose scan carries a credential
+name declares version 6 (see "A scan's credential"); a plain plan declares
+version 4, and `plan_wire_supported_versions` is the set this build reads,
+`{4, 5, 6, 7, 8, 9}`.
 `plan_to_bytes_with_database_target` writes the rows into a database table
 instead (`DatabaseTableTarget`) and declares version 8. A SQLite target is an
 absolute database file, a table name and one of the four `DATABASE_WRITE_*`
@@ -58,8 +64,8 @@ This package does not optimize or execute a plan.
 
 Scan, filter and limit a Parquet file, encode the plan and decode it again:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 from plan_expr.expr import Expr, BIN_GT
@@ -69,12 +75,14 @@ from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
 from plan_wire import plan_from_bytes, plan_to_bytes, plan_wire_admit, plan_wire_supported_versions
 
+
 def orders_schema() raises -> Schema:
     var sb = SchemaBuilder()
     sb.add_field(Field("id", ArrowType.INT64, False))
     sb.add_field(Field("qty", ArrowType.INT64, True))
     sb.add_field(Field("note", ArrowType.STRING, True))
     return sb.build()
+
 
 def orders_plan(column: String) raises -> LogicalPlan:
     var scan = LogicalPlan.scan_from_source(
@@ -83,19 +91,21 @@ def orders_plan(column: String) raises -> LogicalPlan:
     var over_25 = Expr.binary(BIN_GT, Expr.col_ref(column), Expr.literal(ScalarValue.from_int64(25)))
     return LogicalPlan.limit(10, LogicalPlan.filter(over_25^, scan^))
 
-var plan = orders_plan("qty")
-var wire = plan_to_bytes(plan)
-plan_wire_admit(wire, plan_wire_supported_versions())  # the checks before parsing pass
-var back = plan_from_bytes(wire.copy())
-assert_equal(String(back), String(plan))  # the same plan text
-assert_equal(back.structural_hash(), plan.structural_hash())
-assert_equal(back.output_schema.field_name(1), "qty")
+
+def main() raises:
+    var plan = orders_plan("qty")
+    var wire = plan_to_bytes(plan)
+    plan_wire_admit(wire, plan_wire_supported_versions())  # the checks before parsing pass
+    var back = plan_from_bytes(wire.copy())
+    assert_equal(String(back), String(plan))  # the same plan text
+    assert_equal(back.structural_hash(), plan.structural_hash())
+    assert_equal(back.output_schema.field_name(1), "qty")
 ```
 
 A plan whose filter names a column the scan does not have, and bytes that are
 not a whole message, are refused when decoded:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_true
 from arrow.schema import Field
 from arrow.arrow_types import ArrowType
@@ -105,6 +115,8 @@ from plan_expr.scalar_value import ScalarValue
 from plan_ir.logical_plan import LogicalPlan
 from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
+from plan_wire import PLAN_WIRE_UNRESOLVED_COLUMN, plan_from_bytes, plan_to_bytes
+
 
 def orders_schema() raises -> Schema:
     var sb = SchemaBuilder()
@@ -113,15 +125,14 @@ def orders_schema() raises -> Schema:
     sb.add_field(Field("note", ArrowType.STRING, True))
     return sb.build()
 
+
 def orders_plan(column: String) raises -> LogicalPlan:
     var scan = LogicalPlan.scan_from_source(
         SourceVariant(ParquetSource("orders.parquet", orders_schema())), orders_schema()
     )
     var over_25 = Expr.binary(BIN_GT, Expr.col_ref(column), Expr.literal(ScalarValue.from_int64(25)))
     return LogicalPlan.limit(10, LogicalPlan.filter(over_25^, scan^))
--->
-```mojo
-from plan_wire import PLAN_WIRE_UNRESOLVED_COLUMN, plan_from_bytes, plan_to_bytes
+
 
 def decode_error(var data: List[UInt8]) -> String:
     try:
@@ -130,15 +141,17 @@ def decode_error(var data: List[UInt8]) -> String:
         return String(e)
     return String("decoded")
 
-var good = plan_to_bytes(orders_plan("qty"))
-assert_true(decode_error(good.copy()) == "decoded")
 
-var unknown_column = plan_to_bytes(orders_plan("quantity"))
-assert_true(PLAN_WIRE_UNRESOLVED_COLUMN in decode_error(unknown_column^))
+def main() raises:
+    var good = plan_to_bytes(orders_plan("qty"))
+    assert_true(decode_error(good.copy()) == "decoded")
 
-# Field 1 claims 127 bytes and one follows.
-var truncated: List[UInt8] = [0x0A, 0x7F, 0x00]
-assert_true(decode_error(truncated^) != "decoded")
+    var unknown_column = plan_to_bytes(orders_plan("quantity"))
+    assert_true(PLAN_WIRE_UNRESOLVED_COLUMN in decode_error(unknown_column^))
+
+    # Field 1 claims 127 bytes and one follows.
+    var truncated: List[UInt8] = [0x0A, 0x7F, 0x00]
+    assert_true(decode_error(truncated^) != "decoded")
 ```
 
 A plan can write its rows into a SQLite or a Postgres table. The envelope declares version 8,
@@ -149,7 +162,7 @@ database file, an empty Postgres host, a port outside 1 to 65535, a missing
 credential name, an empty table name, a mode that is not one of the four) is
 refused when it is encoded:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_true
 from arrow.schema import Field
 from arrow.arrow_types import ArrowType
@@ -157,18 +170,6 @@ from arrow.schema import Schema, SchemaBuilder
 from plan_ir.logical_plan import LogicalPlan
 from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
-
-def orders_schema() raises -> Schema:
-    var sb = SchemaBuilder()
-    sb.add_field(Field("id", ArrowType.INT64, False))
-    return sb.build()
-
-def orders_plan() raises -> LogicalPlan:
-    return LogicalPlan.scan_from_source(
-        SourceVariant(ParquetSource("orders.parquet", orders_schema())), orders_schema()
-    )
--->
-```mojo
 from plan_wire import (
     DATABASE_TLS_REQUIRE,
     DATABASE_WRITE_APPEND_OR_CREATE,
@@ -180,36 +181,50 @@ from plan_wire import (
     plan_to_bytes_with_database_target,
 )
 
-var target = DatabaseTableTarget("/data/app.db", "orders", DATABASE_WRITE_APPEND_OR_CREATE)
-var wire = plan_to_bytes_with_database_target(orders_plan(), target.copy())
-assert_true(wire[1] == 8)  # format_version
 
-var decoded = plan_envelope_from_bytes(wire.copy())
-assert_true(not decoded.write_target)
-assert_true(decoded.database_target.value().describe() == "sqlite:/data/app.db table=orders")
+def orders_schema() raises -> Schema:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, False))
+    return sb.build()
 
-var dropped = String("")
-try:
-    _ = plan_from_bytes(wire^)
-except e:
-    dropped = String(e)
-assert_true(PLAN_WIRE_WRITE_TARGET_DROPPED in dropped)
 
-var relative = String("")
-try:
-    _ = plan_to_bytes_with_database_target(orders_plan(), DatabaseTableTarget("app.db", "orders", 1))
-except e:
-    relative = String(e)
-assert_true(PLAN_WIRE_DATABASE_PATH_RELATIVE in relative)
+def orders_plan() raises -> LogicalPlan:
+    return LogicalPlan.scan_from_source(
+        SourceVariant(ParquetSource("orders.parquet", orders_schema())), orders_schema()
+    )
 
-var pg = DatabaseTableTarget.postgres(
-    "db.example.com", 5432, "app", DATABASE_TLS_REQUIRE, "sales", "orders",
-    DATABASE_WRITE_APPEND_OR_CREATE, "pg-main",
-)
-var pg_wire = plan_to_bytes_with_database_target(orders_plan(), pg^)
-var pg_back = plan_envelope_from_bytes(pg_wire^).database_target.value().copy()
-assert_true(pg_back.describe() == "postgres://db.example.com:5432/app table=sales.orders")
-assert_true(pg_back.credential == "pg-main")
+
+def main() raises:
+    var target = DatabaseTableTarget("/data/app.db", "orders", DATABASE_WRITE_APPEND_OR_CREATE)
+    var wire = plan_to_bytes_with_database_target(orders_plan(), target.copy())
+    assert_true(wire[1] == 8)  # format_version
+
+    var decoded = plan_envelope_from_bytes(wire.copy())
+    assert_true(not decoded.write_target)
+    assert_true(decoded.database_target.value().describe() == "sqlite:/data/app.db table=orders")
+
+    var dropped = String("")
+    try:
+        _ = plan_from_bytes(wire^)
+    except e:
+        dropped = String(e)
+    assert_true(PLAN_WIRE_WRITE_TARGET_DROPPED in dropped)
+
+    var relative = String("")
+    try:
+        _ = plan_to_bytes_with_database_target(orders_plan(), DatabaseTableTarget("app.db", "orders", 1))
+    except e:
+        relative = String(e)
+    assert_true(PLAN_WIRE_DATABASE_PATH_RELATIVE in relative)
+
+    var pg = DatabaseTableTarget.postgres(
+        "db.example.com", 5432, "app", DATABASE_TLS_REQUIRE, "sales", "orders",
+        DATABASE_WRITE_APPEND_OR_CREATE, "pg-main",
+    )
+    var pg_wire = plan_to_bytes_with_database_target(orders_plan(), pg^)
+    var pg_back = plan_envelope_from_bytes(pg_wire^).database_target.value().copy()
+    assert_true(pg_back.describe() == "postgres://db.example.com:5432/app table=sales.orders")
+    assert_true(pg_back.credential == "pg-main")
 ```
 
 ## Versions and partitioned writes
@@ -249,8 +264,8 @@ not know field 5, so a write with partition columns takes version 7. So:
 `sdk_exec.engine_plan.run_plan_write` writes such a target as SQL's
 `COPY ... TO '<dir>' (PARTITION_BY (...))` writes it.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from arrow.write_target import WCOMP_SNAPPY, WFMT_PARQUET, WriteTarget
@@ -264,25 +279,27 @@ from plan_wire import (
     plan_wire_envelope_prescan,
 )
 
-var sb = SchemaBuilder()
-sb.add_field(Field("id", ArrowType.INT64, False))
-sb.add_field(Field("year", ArrowType.INT64, False))
-var schema = sb.build()
-var source = SourceVariant(ParquetSource("sales.parquet", schema.copy()))
-var scan = LogicalPlan.scan_from_source(source^, schema^)
 
-var by_year = WriteTarget("out", WFMT_PARQUET, WCOMP_SNAPPY, [String("year")])
-var wire = plan_to_bytes_with_write_target(scan, by_year)
-assert_equal(Int(plan_wire_envelope_prescan(wire).version), 7)
-var back = plan_envelope_from_bytes(wire^)
-assert_equal(back.write_target.value().partition_by[0], "year")
+def main() raises:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, False))
+    sb.add_field(Field("year", ArrowType.INT64, False))
+    var schema = sb.build()
+    var source = SourceVariant(ParquetSource("sales.parquet", schema.copy()))
+    var scan = LogicalPlan.scan_from_source(source^, schema^)
 
-var refused = String("")
-try:
-    _ = plan_to_bytes_with_write_target(scan, WriteTarget("out", WFMT_PARQUET, WCOMP_SNAPPY, [String("day")]))
-except e:
-    refused = String(e)
-assert_true(refused.startswith(PLAN_WIRE_PARTITION_COLUMN_MISSING + ": "))
+    var by_year = WriteTarget("out", WFMT_PARQUET, WCOMP_SNAPPY, [String("year")])
+    var wire = plan_to_bytes_with_write_target(scan, by_year)
+    assert_equal(Int(plan_wire_envelope_prescan(wire).version), 7)
+    var back = plan_envelope_from_bytes(wire^)
+    assert_equal(back.write_target.value().partition_by[0], "year")
+
+    var refused = String("")
+    try:
+        _ = plan_to_bytes_with_write_target(scan, WriteTarget("out", WFMT_PARQUET, WCOMP_SNAPPY, [String("day")]))
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith(PLAN_WIRE_PARTITION_COLUMN_MISSING + ": "))
 ```
 
 `parquet_source_to_bytes` writes a whole source, the way a frontend in
@@ -290,7 +307,7 @@ another language takes the files a glob or a directory resolved to: its paths,
 the files' schema, and the Hive partition columns with one value row per
 file, which a scan reads after the files' columns.
 
-```mojo
+```mojo module
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from plan_proto.plan import WireParquetSource
@@ -299,24 +316,26 @@ from proto_codec import decode_proto
 from scan_source.parquet_source import ParquetSource
 from std.testing import assert_equal
 
-var data = SchemaBuilder()
-data.add_field(Field("id", ArrowType.INT64, False))
-var keys = List[Field]()
-keys.append(Field("year", ArrowType.INT64, False))
-var values = List[List[String]]()
-values.append([String("2026")])
-values.append([String("2027")])
-var files = ParquetSource.partitioned(
-    [String("/sales/year=2026/a.parquet"), String("/sales/year=2027/b.parquet")],
-    data.build(),
-    keys^,
-    values^,
-)
-var source = decode_proto[WireParquetSource](parquet_source_to_bytes(files))
-assert_equal(len(source.paths), 2)
-assert_equal(source.schema.value().fields[0].name, "id")
-assert_equal(source.partition_cols[0].name, "year")
-assert_equal(source.partition_values[1].values[0], "2027")
+
+def main() raises:
+    var data = SchemaBuilder()
+    data.add_field(Field("id", ArrowType.INT64, False))
+    var keys = List[Field]()
+    keys.append(Field("year", ArrowType.INT64, False))
+    var values = List[List[String]]()
+    values.append([String("2026")])
+    values.append([String("2027")])
+    var files = ParquetSource.partitioned(
+        [String("/sales/year=2026/a.parquet"), String("/sales/year=2027/b.parquet")],
+        data.build(),
+        keys^,
+        values^,
+    )
+    var source = decode_proto[WireParquetSource](parquet_source_to_bytes(files))
+    assert_equal(len(source.paths), 2)
+    assert_equal(source.schema.value().fields[0].name, "id")
+    assert_equal(source.partition_cols[0].name, "year")
+    assert_equal(source.partition_values[1].values[0], "2027")
 ```
 
 ## A scan's credential
@@ -342,8 +361,8 @@ binding without one keeps its id. An optimized plan carries no credential
 (`OPTIMIZED_FIELD_UNSUPPORTED` on encode and on decode): its header declares no
 credential need.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from plan_ir.logical_plan import LogicalPlan
@@ -358,6 +377,7 @@ from plan_wire import (
     plan_to_bytes,
     plan_wire_envelope_prescan,
 )
+
 
 def table_scan(credential: String) raises -> LogicalPlan:
     var sb = SchemaBuilder()
@@ -379,15 +399,17 @@ def table_scan(credential: String) raises -> LogicalPlan:
         SourceVariant(tag=SOURCE_VARIANT_BINDING, binding=binding^), schema.build()
     )
 
-var open_scan = plan_to_bytes(table_scan(""))
-var login_scan = plan_to_bytes(table_scan("uri.0123456789abcdef"))
-assert_equal(plan_wire_envelope_prescan(open_scan).version, PLAN_WIRE_FORMAT_VERSION)
-assert_equal(plan_wire_envelope_prescan(login_scan).version, PLAN_WIRE_ACCESS_MIN_VERSION)
-var back = plan_from_bytes(login_scan^)
-assert_equal(back.scan_data_ref().source.binding_ref().credential, "uri.0123456789abcdef")
-assert_equal(back.scan_data_ref().source.binding_ref().render(),
-    "komira.postgres.table(postgres://db.example.test:5432/app table=public.t)"
-    " credential=uri.0123456789abcdef")
+
+def main() raises:
+    var open_scan = plan_to_bytes(table_scan(""))
+    var login_scan = plan_to_bytes(table_scan("uri.0123456789abcdef"))
+    assert_equal(plan_wire_envelope_prescan(open_scan).version, PLAN_WIRE_FORMAT_VERSION)
+    assert_equal(plan_wire_envelope_prescan(login_scan).version, PLAN_WIRE_ACCESS_MIN_VERSION)
+    var back = plan_from_bytes(login_scan^)
+    assert_equal(back.scan_data_ref().source.binding_ref().credential, "uri.0123456789abcdef")
+    assert_equal(back.scan_data_ref().source.binding_ref().render(),
+        "komira.postgres.table(postgres://db.example.test:5432/app table=public.t)"
+        " credential=uri.0123456789abcdef")
 ```
 
 ## A scan of a bound source
@@ -415,7 +437,7 @@ stays 4 (5 with a write target). A reader that predates the field skips it,
 sees `fs_is_local` false and refuses the scan with
 `PLAN_WIRE_UNSUPPORTED_REMOTE_FS`, never reading the keys as local files.
 
-```mojo
+```mojo module
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from plan_expr.fs_descriptor_pod import FS_SCHEME_S3, FsDescriptorPod
@@ -425,23 +447,25 @@ from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
 from std.testing import assert_equal, assert_true
 
-var data = SchemaBuilder()
-data.add_field(Field("id", ArrowType.INT64, False))
-var lake = FsDescriptorPod.cloud(FS_SCHEME_S3, String("lake"), 0)
-var source = ParquetSource(String("t/a.parquet"), data.build()).with_fs_descriptor(lake)
-source.bound_source = String("trips")
-var schema = source.schema_cached.copy()
-var bytes = plan_to_bytes(LogicalPlan.scan_from_source(SourceVariant(source^), schema^))
-var bound = PlanBoundSources()
-bound.add(String("trips"), lake)
-var plan = plan_from_bytes(bytes.copy(), bound)
-assert_equal(plan.scan_data_ref().source._parquet.value().fs_descriptor.bucket, "lake")
-var refused = String()
-try:
-    _ = plan_from_bytes(bytes^)
-except e:
-    refused = String(e)
-assert_true(refused.startswith("BIND_NAME_UNBOUND: no source is bound to 'trips'"))
+
+def main() raises:
+    var data = SchemaBuilder()
+    data.add_field(Field("id", ArrowType.INT64, False))
+    var lake = FsDescriptorPod.cloud(FS_SCHEME_S3, String("lake"), 0)
+    var source = ParquetSource(String("t/a.parquet"), data.build()).with_fs_descriptor(lake)
+    source.bound_source = String("trips")
+    var schema = source.schema_cached.copy()
+    var bytes = plan_to_bytes(LogicalPlan.scan_from_source(SourceVariant(source^), schema^))
+    var bound = PlanBoundSources()
+    bound.add(String("trips"), lake)
+    var plan = plan_from_bytes(bytes.copy(), bound)
+    assert_equal(plan.scan_data_ref().source._parquet.value().fs_descriptor.bucket, "lake")
+    var refused = String()
+    try:
+        _ = plan_from_bytes(bytes^)
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith("BIND_NAME_UNBOUND: no source is bound to 'trips'"))
 ```
 
 ## User code: `UdfRef` and the UDF arms
@@ -470,8 +494,8 @@ index, the kind, the argument types, the read set against the input, the
 node schema against the return type). An unset read set means every input
 column; an empty one means none, and the two never share bytes.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 from plan_expr.expr import Expr
@@ -486,8 +510,10 @@ from plan_wire import optimized_plan_from_bytes, optimized_plan_to_bytes
 from plan_wire import udf_ref_from_bytes, udf_ref_to_bytes, udf_runtime_id_is_valid
 from plan_wire import OPTIMIZED_UDF_ARGUMENT_TYPE_MISMATCH
 
+
 def f64(name: String) -> UdfType:
     return UdfType(name, ArrowType.FLOAT64, DType.float64, True)
+
 
 def score() -> UdfRef:
     """A SCALAR `score(x: float64) -> float64` from an installed package."""
@@ -498,11 +524,13 @@ def score() -> UdfRef:
         args^, Optional(f64("score")), UDF_STABILITY_STABLE, UDF_NULL_PROPAGATE,
     )
 
+
 def prices() raises -> Schema:
     var sb = SchemaBuilder()
     sb.add_field(Field("id", ArrowType.INT64, False))
     sb.add_field(Field("price", ArrowType.FLOAT64, True))
     return sb.build()
+
 
 def scored(column: String) raises -> LogicalPlan:
     var scan = LogicalPlan.scan_from_source(
@@ -514,37 +542,39 @@ def scored(column: String) raises -> LogicalPlan:
     exprs.append(Expr.alias(Expr.udf_apply(0, f64("score"), call_args^), "s"))
     return LogicalPlan.project(exprs^, scan^)
 
-var udfs = List[UdfRef]()
-udfs.append(score())
-var plan = scored("price")
 
-# RAW: the list rides in the envelope and comes back beside the plan.
-var raw = plan_envelope_from_bytes(plan_to_bytes_with_udfs(plan, udfs))
-assert_equal(len(raw.udfs), 1)
-assert_equal(raw.take_plan().structural_hash(), plan.structural_hash())
+def main() raises:
+    var udfs = List[UdfRef]()
+    udfs.append(score())
+    var plan = scored("price")
 
-# OPTIMIZED: a bare plan, decoded against the list the optimized plan declares.
-var back = optimized_plan_from_bytes(optimized_plan_to_bytes(plan, udfs), udfs)
-assert_equal(back.output_schema.field_name(0), "s")
+    # RAW: the list rides in the envelope and comes back beside the plan.
+    var raw = plan_envelope_from_bytes(plan_to_bytes_with_udfs(plan, udfs))
+    assert_equal(len(raw.udfs), 1)
+    assert_equal(raw.take_plan().structural_hash(), plan.structural_hash())
 
-# A call whose argument is not the declared type is refused by name: `id` is int64.
-var refused = String("")
-try:
-    plan_wire_check_udfs(scored("id"), udfs)
-except e:
-    refused = String(e)
-assert_true(refused.startswith(OPTIMIZED_UDF_ARGUMENT_TYPE_MISMATCH))
+    # OPTIMIZED: a bare plan, decoded against the list the optimized plan declares.
+    var back = optimized_plan_from_bytes(optimized_plan_to_bytes(plan, udfs), udfs)
+    assert_equal(back.output_schema.field_name(0), "s")
 
-# Unset and empty read sets are different values with different bytes.
-var every = UdfRef(
-    UDF_REF_KIND_ROW, UdfCode("komira/python", CODE_FORM_PACKAGE, "pkg.mod:row"),
-    List[UdfType](), Optional(f64("r")), UDF_STABILITY_STABLE, UDF_NULL_MANUAL,
-)
-var none = every.copy()
-none.read_set = Optional(List[String]())
-assert_false(Bool(udf_ref_from_bytes(udf_ref_to_bytes(every)).read_set))
-assert_true(Bool(udf_ref_from_bytes(udf_ref_to_bytes(none)).read_set))
-assert_true(udf_runtime_id_is_valid("example.org/go"))
+    # A call whose argument is not the declared type is refused by name: `id` is int64.
+    var refused = String("")
+    try:
+        plan_wire_check_udfs(scored("id"), udfs)
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith(OPTIMIZED_UDF_ARGUMENT_TYPE_MISMATCH))
+
+    # Unset and empty read sets are different values with different bytes.
+    var every = UdfRef(
+        UDF_REF_KIND_ROW, UdfCode("komira/python", CODE_FORM_PACKAGE, "pkg.mod:row"),
+        List[UdfType](), Optional(f64("r")), UDF_STABILITY_STABLE, UDF_NULL_MANUAL,
+    )
+    var none = every.copy()
+    none.read_set = Optional(List[String]())
+    assert_false(Bool(udf_ref_from_bytes(udf_ref_to_bytes(every)).read_set))
+    assert_true(Bool(udf_ref_from_bytes(udf_ref_to_bytes(none)).read_set))
+    assert_true(udf_runtime_id_is_valid("example.org/go"))
 ```
 
 ## The optimizer's fields: RAW and OPTIMIZED
@@ -578,8 +608,8 @@ for a codec that embeds the `WirePlan` in a larger message.
 `EXPR_ROW_SAMPLE` anywhere, which the header that wraps the body must declare a
 format version for.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 from plan_ir.logical_plan import LogicalPlan, JOIN_INNER, JOIN_ALGO_AUTO, JOIN_BUILD_SIDE_RIGHT, JOIN_BUILD_SIDE_UNSET
@@ -589,15 +619,18 @@ from scan_source.source_variant import SourceVariant
 from plan_wire import optimized_plan_from_wire, optimized_plan_to_wire, plan_to_bytes
 from plan_wire import OPTIMIZED_JOIN_BUILD_SIDE_MISSING, PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION
 
+
 def key_schema(key: String) raises -> Schema:
     var sb = SchemaBuilder()
     sb.add_field(Field(key, ArrowType.INT64, False))
     return sb.build()
 
+
 def table(name: String, key: String) raises -> LogicalPlan:
     return LogicalPlan.scan_from_source(
         SourceVariant(ParquetSource(name, key_schema(key))), key_schema(key)
     )
+
 
 def join_on(build_side: UInt8) raises -> LogicalPlan:
     var left_on: List[String] = ["a"]
@@ -607,34 +640,36 @@ def join_on(build_side: UInt8) raises -> LogicalPlan:
         JOIN_INNER, JOIN_ALGO_AUTO, None, build_side,
     )
 
-var udfs = List[UdfRef]()
 
-# OPTIMIZED: the recorded side crosses the wire.
-var wire = optimized_plan_to_wire(join_on(JOIN_BUILD_SIDE_RIGHT), udfs)
-assert_equal(wire.join[0].build_side.number(), 2)
-var back = optimized_plan_from_wire(wire, udfs)
-assert_equal(Int(back.join_data_ref().build_side), Int(JOIN_BUILD_SIDE_RIGHT))
+def main() raises:
+    var udfs = List[UdfRef]()
 
-# OPTIMIZED refuses a join with no side; RAW refuses a join that has one.
-var missing = String("")
-try:
-    _ = optimized_plan_to_wire(join_on(JOIN_BUILD_SIDE_UNSET), udfs)
-except e:
-    missing = String(e)
-assert_true(missing.startswith(OPTIMIZED_JOIN_BUILD_SIDE_MISSING))
-var recorded = String("")
-try:
-    _ = plan_to_bytes(join_on(JOIN_BUILD_SIDE_RIGHT))
-except e:
-    recorded = String(e)
-assert_true(recorded.startswith(PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION))
+    # OPTIMIZED: the recorded side crosses the wire.
+    var wire = optimized_plan_to_wire(join_on(JOIN_BUILD_SIDE_RIGHT), udfs)
+    assert_equal(wire.join[0].build_side.number(), 2)
+    var back = optimized_plan_from_wire(wire, udfs)
+    assert_equal(Int(back.join_data_ref().build_side), Int(JOIN_BUILD_SIDE_RIGHT))
+
+    # OPTIMIZED refuses a join with no side; RAW refuses a join that has one.
+    var missing = String("")
+    try:
+        _ = optimized_plan_to_wire(join_on(JOIN_BUILD_SIDE_UNSET), udfs)
+    except e:
+        missing = String(e)
+    assert_true(missing.startswith(OPTIMIZED_JOIN_BUILD_SIDE_MISSING))
+    var recorded = String("")
+    try:
+        _ = plan_to_bytes(join_on(JOIN_BUILD_SIDE_RIGHT))
+    except e:
+        recorded = String(e)
+    assert_true(recorded.startswith(PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION))
 ```
 
 A row sample's expression crosses the wire only in an optimized plan, and the
 read says whether the body holds one:
 
-<!-- mojo-hidden from std.testing import assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from plan_expr.expr import Expr
@@ -642,6 +677,7 @@ from plan_ir.logical_plan import ExprArray, LogicalPlan, SOURCE_PARQUET
 from plan_ir.udf_ref import UdfRef
 from plan_wire import optimized_plan_read, optimized_plan_to_bytes, plan_to_bytes
 from plan_wire import PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION
+
 
 def project(var e: Expr) raises -> LogicalPlan:
     var sb = SchemaBuilder()
@@ -652,19 +688,21 @@ def project(var e: Expr) raises -> LogicalPlan:
         xs^, LogicalPlan.scan(String("t.parquet"), SOURCE_PARQUET, sb.build())
     )
 
-var udfs = List[UdfRef]()
-var sampled = project(Expr.row_sample_key(UInt64(7), Expr.col_ref(String("id"))))
 
-var read = optimized_plan_read(optimized_plan_to_bytes(sampled, udfs), udfs)
-assert_true(read.sample_expansion)
-var plain = project(Expr.col_ref(String("id")))
-assert_false(optimized_plan_read(optimized_plan_to_bytes(plain, udfs), udfs).sample_expansion)
+def main() raises:
+    var udfs = List[UdfRef]()
+    var sampled = project(Expr.row_sample_key(UInt64(7), Expr.col_ref(String("id"))))
 
-# A RAW plan never holds it.
-var refused = String("")
-try:
-    _ = plan_to_bytes(sampled)
-except e:
-    refused = String(e)
-assert_true(refused.startswith(PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION))
+    var read = optimized_plan_read(optimized_plan_to_bytes(sampled, udfs), udfs)
+    assert_true(read.sample_expansion)
+    var plain = project(Expr.col_ref(String("id")))
+    assert_false(optimized_plan_read(optimized_plan_to_bytes(plain, udfs), udfs).sample_expansion)
+
+    # A RAW plan never holds it.
+    var refused = String("")
+    try:
+        _ = plan_to_bytes(sampled)
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith(PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION))
 ```

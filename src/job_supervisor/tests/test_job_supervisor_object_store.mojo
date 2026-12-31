@@ -31,7 +31,7 @@ from std.os.path import exists
 from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from libc.posix import _read_env
@@ -63,6 +63,12 @@ from job_supervisor.job_supervisor_state import FailureReport
 
 comptime _RT = BlockingRuntime[NoopSink]
 comptime _ENDPOINT = "http://127.0.0.1:9000"
+
+
+def _mock_reactor() raises -> Reactor[NoopSink]:
+    """A reactor that opens no descriptor: the scripted connectors have no
+    socket."""
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
 
 
 # =============================================================================
@@ -376,14 +382,22 @@ def test_the_s3_store_verbs() raises:
         String("AWS_SECRET_ACCESS_KEY"),
         String("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"),
     )
-    var store = make_s3_store[ScriptedConnector](
-        _mk_get_ok, String("bin"), String("us-east-1"), Optional[String](String(_ENDPOINT))
+    var store = make_s3_store[_RT, ScriptedConnector](
+        _mk_get_ok,
+        _mock_reactor,
+        String("bin"),
+        String("us-east-1"),
+        Optional[String](String(_ENDPOINT)),
     )
     assert_equal(_text(store.get(Path.parse(String("job/binary")))), String("BODY"))
 
     # CONTROL: a 403 on PUT is an error the caller sees.
-    var denied = make_s3_store[ScriptedConnector](
-        _mk_put_denied, String("logs"), String("us-east-1"), Optional[String](String(_ENDPOINT))
+    var denied = make_s3_store[_RT, ScriptedConnector](
+        _mk_put_denied,
+        _mock_reactor,
+        String("logs"),
+        String("us-east-1"),
+        Optional[String](String(_ENDPOINT)),
     )
     var raised = False
     try:

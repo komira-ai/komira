@@ -69,7 +69,7 @@ def _source_refusal(session: Session, path: String) -> KomiraError:
 
 def _run_refusal(session: Session, frame: LazyFrame) -> KomiraError:
     try:
-        _ = run_frame(session._lib, session._ctx, frame._scan, frame._verbs)
+        _ = run_frame(session._lib, session._ctx, frame._query.scan.value(), frame._query.verbs)
     except e:
         return e^
     return KomiraError(Stage.SETUP, "answered")
@@ -135,7 +135,7 @@ def test_a_plan_that_cannot_be_lowered_is_physical_plan() raises:
     scan_csv(_csv(dir, "gone", "city\nLyon\n")).sink_parquet(path)
     var frame = scan_parquet(path)
     var session = Session()
-    var plan = _plan_bytes(session._lib, session._ctx, frame._scan, frame._verbs, None)
+    var plan = _plan_bytes(session._lib, session._ctx, frame._query.scan.value(), frame._query.verbs, None)
     remove(path)
     var e = _plan_refusal(session, plan)
     assert_true(e.stage == Stage.PHYSICAL_PLAN, String(e))

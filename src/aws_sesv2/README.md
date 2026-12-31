@@ -19,7 +19,8 @@ DeleteConfigurationSet and SendEmail:
   over an `SESv2EndpointConfig` (the host is `email.<region>`);
 - `SESv2Client`, which resolves each call's endpoint, signs it with SigV4
   (signing name `ses`) and sends it over the http_core `Connector` it
-  is given.
+  is given, on the caller's runtime and reactor (each operation is called
+  as `<operation>[Rt](request, reactor)`).
 
 A SendEmail with `EndpointId` goes to a multi-region endpoint that needs
 SigV4a, which aws_core does not sign: the client refuses such a call

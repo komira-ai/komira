@@ -246,7 +246,7 @@ def _a_missing_partition_column_is_refused_by_name(library: Int) raises:
     # Wire numbers are engine codes + 1: parquet 1, snappy 1.
     env.write_target = Optional(
         WireWriteTarget(
-            WriteFormat(1), WriteCompression(1), [String("day")], 1, Optional(out), None
+            WriteFormat(1), WriteCompression(1), [String("day")], None, 1, Optional(out), None
         )
     )
     _refused(
