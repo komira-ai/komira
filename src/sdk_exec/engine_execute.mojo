@@ -24,6 +24,15 @@
 # the builder's handle is the plan's index. A source of several batches is
 # concatenated into one, and a source of none is an empty batch of its schema.
 #
+# The plan is checked whole before any segment runs. First, before anything of
+# the run is set up, its result segment must be in the plan and be its only
+# root (`physical_plan.result_root`, PHYSICAL_PLAN_RESULT_NOT_ROOT). Then
+# `run_plan` starts with `check_plan`, which refuses a plan that breaks the
+# driver's rules or ends a segment in a sink triple the executor does not serve
+# (PHYSICAL_PLAN_SINK_UNSERVED), before it builds any segment. `lower` builds
+# plans that pass both; a plan built by hand meets them before any segment
+# runs.
+#
 # The run's cancel token and progress counter are the caller's `RunControl`
 # when it gives one (`run_lowered_plan_with(ctx, lowered, opener, control)`):
 # a cancel on the control stops the run at its next check, and the run counts
@@ -51,6 +60,7 @@ from physical_plan.physical_plan import (
     SortSinkData,
     TopNSinkData,
 )
+from physical_plan.result_root import check_result_root
 from fs.scan_fs import ScanFsOpener
 from pipeline_exec.real_builder import RealBuilder
 from pipeline_exec.run_plan import run_plan
@@ -93,10 +103,13 @@ def run_lowered_plan_with[
     can cancel the run.
 
     Raises:
-        Error starting with `EXECUTE_POOL_NOT_RELEASED` when a run leaves
-        bytes granted, `SCAN_FS_UNSERVED` when `opener` does not serve a
-        scan's store, and the driver's, a member's or the store's error
-        otherwise.
+        Error starting with `PHYSICAL_PLAN_RESULT_NOT_ROOT` when the result
+        segment is not in the plan or is not its only root, and with
+        `PHYSICAL_PLAN_SINK_UNSERVED` when a segment's sink triple has no row
+        of the sink capability table, both before any segment runs;
+        `EXECUTE_POOL_NOT_RELEASED` when a run leaves bytes granted;
+        `SCAN_FS_UNSERVED` when `opener` does not serve a scan's store; and
+        the driver's, a member's or the store's error otherwise.
     """
     return run_lowered_plan_with(ctx, lowered^, opener^, RunControl())
 
@@ -137,6 +150,7 @@ def run_lowered_plan_with[
         What the form without `udfs` raises, and a UDF call's refusal
         (`udf_host.instance`: `UDF_RAISED`, `UDF_WORKER_CRASHED`, ...).
     """
+    check_result_root(lowered.segments, lowered.result_seg_id)
     var t_setup = pt_now()
     var cache = ParquetMetadataCache()
     var pool = ExprPool()
