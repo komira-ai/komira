@@ -372,8 +372,7 @@ struct LazyFrame(Copyable, Movable):
         the run; its `fetch_blocking()` answers what `collect` would, its
         `progress()` reads the run's plan segments and its `cancel()` stops
         it, so that its fetch raises QUERY_CANCELLED. The names, types and
-        sources are checked before it returns, as `collect` checks them. A
-        library of ABI 1.11 has no run handle: LIBRARY_VERSION_UNSUPPORTED."""
+        sources are checked before it returns, as `collect` checks them."""
         var session = Session()
         var names = source_names(self._query, session)
         var plan = frame_plan(session._lib, session._ctx, self._query, names)

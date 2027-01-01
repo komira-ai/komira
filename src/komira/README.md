@@ -213,9 +213,8 @@ def main() raises:
 
 `collect_background()` starts the plan and returns at once with an
 `InProcessQuery`, the handle polars' `collect(background=True)` returns; the
-program goes on while the plan runs (libkomira ABI 1.12 or later; an older
-library refuses with `LIBRARY_VERSION_UNSUPPORTED`). The names, types and
-sources are checked before it returns, as `collect` checks them.
+program goes on while the plan runs. The names, types and sources are checked
+before it returns, as `collect` checks them.
 
 | call | what it does |
 |---|---|
