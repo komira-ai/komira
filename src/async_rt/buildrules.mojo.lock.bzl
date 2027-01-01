@@ -7,10 +7,11 @@ CLOSURE_SHA256 = "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24
 MANIFEST_SHA256 = {
     "../async_api/mopm.toml": "a688820846106cf61cbee429645210f69d59dc817386996429143dd149f29f02",
     "../atomic_alias/mopm.toml": "a8c09daefd6e2b34131a448996203cb145ae63c420070e44a7d52dd133a1b0a2",
+    "../cgroup/mopm.toml": "7c502538c3696f577a3707621c18e4b6c85fed92ec3593a0ace59625f66ff675",
     "../clock/mopm.toml": "55b74c814c581331cd62ba36c48da4797214786d5fca974c0ba52e92233c9c34",
     "../containers/mopm.toml": "75c3a389c31eaa4bf2d8e3c8fbb25902d32a6009992cf0c3c5aefa1ce348ae9c",
     "../hashing/mopm.toml": "9128bde3aa3be40498ebe8d9665c0ed2691c9a965775e6a4d67f9d5de627d3bd",
-    "../host_probe/mopm.toml": "3e148b689267a1dc0b83c6b52f0250b8cb0735830b10fa0027da5ce535be50ac",
+    "../host_probe/mopm.toml": "9a13826190cc532998d7d7b60781c8de0527d11bbfb24de6ed7ecb3f480ecd49",
     "../libc/mopm.toml": "881ef47772fb349f2d3d4f037bd892385edd1c8125fd81a81338569ab49f62a9",
     "../log/mopm.toml": "85ebca07ab315d9b56a77293b12ece881ae17093496e7ab085de0e34fe3dba42",
     "../metrics/mopm.toml": "5e69f10831939537c3f78b2c67e05f4a6674a684f7ddcfa08395d297f18cdabd",
@@ -21,7 +22,7 @@ MANIFEST_SHA256 = {
     "../sync/mopm.toml": "f661e6e7a0ce77f64f3679f62280302a20a1409a8bbf7b9b74e8439d3da287ec",
     "../trace/mopm.toml": "9701a7291670cb5737537cd057726b82c22bc91d871d7d82eb882b82f269d1e6",
     "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
-    "mopm.lock": "a4b6a3160df7abfaf1d9b4ac76c297b92fba4546761b39c076aad2049383e7ac",
+    "mopm.lock": "466676b3efd58bb592a02718acdb88ff47df485afc06fc00147dcec271de8f8f",
     "mopm.toml": "9a3c5213e42ed8cd575cdaa3f8e3a0bf2126397bac17feeec304eadccd3b8abe",
 }
 GRAPH_JSON = r'''{
@@ -3545,6 +3546,18 @@ GRAPH_JSON = r'''{
       "outputs": ["atomic_alias.mojoc"]
     },
     {
+      "id": "komira-ai/cgroup@0.1.0#mojo1.3.0/lib",
+      "package": "komira-ai/cgroup",
+      "import": "cgroup",
+      "version": "0.1.0",
+      "kind": "lib",
+      "root": "src/cgroup/src/cgroup",
+      "deps": [],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["cgroup.mojoc"]
+    },
+    {
       "id": "komira-ai/clock@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/clock",
       "import": "clock",
@@ -3587,7 +3600,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/host_probe/src/host_probe",
-      "deps": [],
+      "deps": ["komira-ai/cgroup@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["host_probe.mojoc"]
@@ -7309,6 +7322,18 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["atomic_alias.mojoc"]
     },
     {
+      "id": "komira-ai/cgroup@0.1.0#mojo1.3.0/lib",
+      "package": "komira-ai/cgroup",
+      "import": "cgroup",
+      "version": "0.1.0",
+      "kind": "lib",
+      "root": "src/cgroup/src/cgroup",
+      "deps": [],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["cgroup.mojoc"]
+    },
+    {
       "id": "komira-ai/clock@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/clock",
       "import": "clock",
@@ -7351,7 +7376,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/host_probe/src/host_probe",
-      "deps": [],
+      "deps": ["komira-ai/cgroup@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["host_probe.mojoc"]
@@ -11070,6 +11095,18 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["atomic_alias.mojoc"]
     },
     {
+      "id": "komira-ai/cgroup@0.1.0#mojo1.3.0/lib",
+      "package": "komira-ai/cgroup",
+      "import": "cgroup",
+      "version": "0.1.0",
+      "kind": "lib",
+      "root": "src/cgroup/src/cgroup",
+      "deps": [],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["cgroup.mojoc"]
+    },
+    {
       "id": "komira-ai/clock@0.1.0#mojo1.3.0/lib",
       "package": "komira-ai/clock",
       "import": "clock",
@@ -11112,7 +11149,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/host_probe/src/host_probe",
-      "deps": [],
+      "deps": ["komira-ai/cgroup@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["host_probe.mojoc"]

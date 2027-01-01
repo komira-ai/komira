@@ -67,6 +67,7 @@ mojo_conda(
         "../async_rt": "//src/async_rt:mopm.toml",
         "../atomic_alias": "//src/atomic_alias:mopm.toml",
         "../awslc": "//src/awslc:mopm.toml",
+        "../cgroup": "//src/cgroup:mopm.toml",
         "../clock": "//src/clock:mopm.toml",
         "../containers": "//src/containers:mopm.toml",
         "../hashing": "//src/hashing:mopm.toml",

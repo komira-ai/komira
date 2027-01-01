@@ -121,6 +121,7 @@ mojo_conda(
         "../atomic_alias": "//src/atomic_alias:mopm.toml",
         "../awslc": "//src/awslc:mopm.toml",
         "../byte_buffer": "//src/byte_buffer:mopm.toml",
+        "../cgroup": "//src/cgroup:mopm.toml",
         "../clock": "//src/clock:mopm.toml",
         "../compression": "//src/compression:mopm.toml",
         "../containers": "//src/containers:mopm.toml",

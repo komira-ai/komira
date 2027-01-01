@@ -53,6 +53,12 @@
       "path": "../awslc"
     },
     {
+      "name": "komira-ai/cgroup",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../cgroup"
+    },
+    {
       "name": "komira-ai/clock",
       "version": "0.1.0",
       "source": "path",
@@ -93,7 +99,10 @@
       "name": "komira-ai/host_probe",
       "version": "0.1.0",
       "source": "path",
-      "path": "../host_probe"
+      "path": "../host_probe",
+      "deps": [
+        "komira-ai/cgroup"
+      ]
     },
     {
       "name": "komira-ai/json",
