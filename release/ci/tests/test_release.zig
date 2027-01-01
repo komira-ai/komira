@@ -16,6 +16,8 @@
 //!   release_version.sh rule, and each of its refusals.
 //! - the artifacts file (artifacts.zig): the names and the metapackage's
 //!   arguments the set is held to.
+//! - the programs (test_release_programs.zig): the names the set is held to
+//!   with programs, and the ARCHIVE and program members of the set.
 //! - the flags (util.zig).
 const std = @import("std");
 const lib = @import("release_lib");
@@ -27,6 +29,7 @@ const stamp = lib.stamp;
 const artifacts = lib.artifacts;
 
 test {
+    _ = @import("test_release_programs.zig");
     _ = @import("test_set_json.zig");
 }
 
