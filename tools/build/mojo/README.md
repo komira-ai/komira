@@ -278,7 +278,11 @@ coverage is the package's own: `:coverage` (line and branch counts per file), `:
 repository paths), `:coverage[branches]` (one lcov file per test, the branch records from the compiler's IR) and, when
 `coverage_floor.txt` (`lines NN.NN`, and `branches NN.NN` when the package has branches) sits beside the BUCK file,
 `:coverage_floor`, which is a minimum: the build fails when the line or the branch coverage falls below its figure; above it, it passes and prints a hint to raise
-the floor (the pull request check builds it). `coverage.yml`, which runs after each merge, selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
+the floor (the pull request check builds it, and with it the package's `:coverage`, branch records included). In a package with no
+`coverage_floor.txt` nothing of the pull request check reads `:coverage`, so the check leaves it out, with each test's kcov run, -O0 compile
+and branch-count targets (`<stem>__cov`, `__cov_bin`, `__bc`, `__pgo`, `__profdata`, `__ir`, `__info`): the row of
+`unfloored_coverage_pattern` in rules.bzl EXCLUDED ([`../ci/README.md`](../ci/README.md#the-bxl-selector-affectedbxl)), as a `mojo_library`'s coverage
+is out of it (it exists only with `-c komira.coverage=true`). `coverage.yml`, which runs after each merge, selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
 counts the library's sources only, for lines and for branches (the tests' own sources are in the reports and left out); a `branch` line of the
 package's `coverage_held` is checked against those branch records. `conda_package` takes the adopted library as it takes a
 `mojo_library`, so the conda packages of the libraries that depend on it still name it. The mopm package's `.conda` is
@@ -313,7 +317,7 @@ when the library's bytes change, with no compile, and does not run when the libr
 the test in the pull request's check ([`lib_dirs_cases.bxl`](../ci/lib_dirs_cases.bxl)). Linking a `.so` from `deps` is not supported (the end of
 [C-ABI shared libraries](#c-abi-shared-libraries)).
 
-Two graph checks hold a package that loads libkomira to that shape ([`libkomira_loads.zig`](../selftest/graph/libkomira_loads.zig)):
+Graph checks hold a package that loads libkomira to that shape, and the library to what it is built from ([`libkomira_loads.zig`](../selftest/graph/libkomira_loads.zig)):
 
 - `//tools/build/selftest/graph:libkomira_engine_free`: a target whose runs are given a directory of libkomira (its own `lib_dirs`, or one its
   `deps` or `test_deps` carry) links none of `//src/pipeline_exec`, `//src/sdk_exec` and `//src/so`; otherwise its tests compile the whole engine
@@ -322,6 +326,9 @@ Two graph checks hold a package that loads libkomira to that shape ([`libkomira_
 - `//tools/build/selftest/graph:libkomira_no_cycle`: no target libkomira is built from depends on it, `test_deps` and every branch of a `select`
   included. A test helper that a library of the engine names in `test_deps` therefore takes no `lib_dirs` on libkomira: that library's tests would
   wait for the libkomira built from it.
+- `//tools/build/selftest/graph:libkomira_no_sql`: the build closure of libkomira, `//src/so:so` and `//src/sdk_exec:sdk_exec` (their `deps` and
+  inputs, never `test_deps`) holds neither `//src/sql` nor `//src/sql_parquet_catalog`; a finding names the way from the library to the package.
+  A test of those libraries that authors its plans from SQL text names the package in `test_deps`.
 
 A release of libkomira runs those tests. They depend on the library, so building the wheel or an npm package does not run them:
 `pypi.yml` and `npm.yml` list them from the build graph and run the list, and a failing test stops the release. A package that names libkomira in
@@ -1421,14 +1428,15 @@ generated entry file and no `komira_main`; that is `mojo_binary[shared]`.
 - **Compile threads.** Above -O0 the library is compiled with `--num-threads <n>`, where `n` is
   `ABI_LIB_COMPILE_THREADS` in [`compile.bzl`](compile.bzl), the one place it is set: 1 today. 0 would pass
   no flag, so the compiler would take its own default, every thread. The -O0 builds (coverage) always keep
-  every thread. Built on several threads, Mojo 1.3.0 leaves the call from `lowering::cut_walk::cut_plan` to
-  `_walk` in libkomira's object with no definition of `_walk`, `_walk_node`, `_walk_range` or `_resolve` (at
-  -O1, -O2 and -O3), so the library links and then fails its gate's `RTLD_NOW` open. One thread costs that compile
+  every thread. Built on several threads, Mojo 1.3.0 leaves calls in libkomira's object to functions it
+  does not define (at -O3 today, the expression evaluators `batch_eval::eval_column::_eval_column_expr` and
+  `batch_eval::eval_predicate::_eval_predicate`; which group it drops depends on what else the module holds),
+  so the library links and then fails its gate's `RTLD_NOW` open. One thread costs that compile
   worker time: libkomira's `-O3` build on one thread took 1365 s of worker execute time, and the probe's
   compile of the same file to an object on every thread 384 s (each from its build's event log). `//src/so:libkomira_compile_threads_probe`
   (`mojo_compile_threads_probe`, [below](#the-compile-threads-probe)) holds the fault: it compiles libkomira's
-  object on every thread and is green while the object references `_walk` and defines none of the four.
-  It goes red, saying what to change, when a Mojo release defines all four: then the count goes to 0 and
+  object on every thread and is green while the object references the two evaluators and defines neither.
+  It goes red, saying what to change, when a Mojo release defines both: then the count goes to 0 and
   the probe's `expect` to `"defined"`, and the `RTLD_NOW` gates guard the new value.
 - **`toolchain`** names the Mojo toolchain, `toolchains//:mojo` by default. The variant links of libkomira (`src/so/BUCK`) name a toolchain with another `target_cpu` (`toolchains//:mojo_linux_x86_64_x86_64_v2`): the library and its drivers are built for that CPU, and the `.mojoc` of `deps` are the default configuration's, since a `.mojoc` holds no machine code.
 - **`[runnable]`** (Linux x86_64 and macOS arm64): the gated library with `lib/` beside it, holding the Mojo runtime libraries (the platform row's `runtime_libs`) and the closure of each `native_owners` library. It is the directory a host loads the library from with no library path set (a Node test hands it to `load()`, [`node`](../../../node/README.md); a Python test finds it through `DYLD_LIBRARY_PATH` on macOS); a copy, since the Linux loader expands `$ORIGIN` from the resolved path. On macOS arm64 it is the same directory as `[dist]`, because libc++ and libSystem are the system's. Like the public file it exists only if the gate passed.
@@ -1461,7 +1469,7 @@ undefined symbol only) or `absent`.
 
 The default output is the report, one `<function>\t<state>` line per function; `[object]` is the object.
 `//src/so:libkomira_compile_threads_probe` is libkomira's: `_c_abi.mojo` over `:so`, `expect = "dropped"`
-for `_walk`, `_walk_node`, `_walk_range` and `_resolve` of `lowering::cut_walk`. It holds no compiler fix to come:
+for `batch_eval::eval_column::_eval_column_expr` and `batch_eval::eval_predicate::_eval_predicate`. It holds no compiler fix to come:
 it says only whether this compiler, on every thread, drops the group from this object. It is a heavy check (`HEAVY` in [`../ci/rules.bzl`](../ci/rules.bzl)): the pull request check builds it only
 for a change to the Mojo compiler's pin, the toolchains, the C-ABI compile rules, the probe or `src/so/BUCK`.
 A change to libkomira's sources can move its answer too (whether the group is dropped depends on what

@@ -14,9 +14,9 @@
 # `statement_from_sql` serves every statement kind (a query, `COPY ... TO`,
 # `CREATE TABLE ... AS`) and returns the `BoundStatement` that says which.
 # `plan_from_sql` serves a query only and refuses a write statement by name
-# (`STATEMENT_NOT_A_QUERY`), through `query_plan`. `sdk_exec.engine_sql`'s
-# `run_sql` runs a `COPY ... TO` itself and refuses a `CREATE TABLE AS` under
-# the same name.
+# (`STATEMENT_NOT_A_QUERY`), through `query_plan`. `sql_run`'s `run_sql`
+# (`src/sql_shell/sql_run`, test-only) runs a `COPY ... TO` itself and refuses a
+# `CREATE TABLE AS` under the same name.
 #
 # Every failure raises an `Error` whose text is the failing step's own message,
 # unchanged: `SQL syntax error ...` or `SQL not supported ...` from the

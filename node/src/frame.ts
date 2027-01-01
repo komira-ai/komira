@@ -544,8 +544,7 @@ export class LazyDataFrame {
    * file is written all or nothing: an existing file is replaced, or left as
    * it was when the write is refused. An option at another value than the
    * one komira writes is refused by name. Resolves with the
-   * number of rows written when the file is complete. Needs libkomira ABI
-   * 1.12.
+   * number of rows written when the file is complete.
    */
   async sinkCSV(path: ScanPath, options?: SinkCsvOptions): Promise<number> {
     return this.#write(csvTarget(path, options));
@@ -589,8 +588,7 @@ export class LazyDataFrame {
    * RangeError for a column the frame lacks; with a TypeError or an
    * UnsupportedOperation for an expression its verb does not take; and, when
    * `signal` aborts, with a KomiraError whose status is the cancelled one
-   * (-6). The session takes its next call after any of them. Needs
-   * libkomira ABI 1.12.
+   * (-6). The session takes its next call after any of them.
    */
   async collect(options?: CollectOptions): Promise<Result> {
     const o = optionsOf("the collect options", options, ["signal", "progress"]);
@@ -713,8 +711,7 @@ const scanned = ({ scan, session }: Scan): LazyDataFrame => construct({ scan, se
  * against the working directory now; the schema is read by `collect()`,
  * which rejects for a missing file, a glob that matches nothing, files whose
  * schemas differ, a store's refusal, and a URL the library does not read
- * (code `STORAGE_URL_REFUSED`). A `files` source and a URL need libkomira
- * ABI 1.15.
+ * (code `STORAGE_URL_REFUSED`).
  */
 export function scanParquet(source: ScanPath | FileSource, options?: ScanParquetOptions): LazyDataFrame {
   return scanned(parquetScan(source, options));

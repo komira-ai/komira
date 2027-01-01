@@ -55,8 +55,8 @@ export type { ExprStringNameSpace, ParseOptions, ToDatetimeOptions } from "./tex
 export { version } from "./version.ts";
 
 /**
- * The C ABI version of the loaded libkomira, `major * 1000 + minor` (1008 is
- * 1.8). Loads the library if no call has yet; throws LibraryLoadError when it
+ * The C ABI version of the loaded libkomira, `major * 1000 + minor` (2001 is
+ * 2.1). Loads the library if no call has yet; throws LibraryLoadError when it
  * cannot.
  */
 export function abiVersion(): number {

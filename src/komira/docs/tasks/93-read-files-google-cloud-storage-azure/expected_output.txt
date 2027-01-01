@@ -1,0 +1,18 @@
+AzureKey(reports-reader, account=devstoreaccount1, key=<set>)
++---------+-------+
+| product | units |
+| str     | i64   |
++---------+-------+
+| cake    |    21 |
+| tea     |    71 |
++---------+-------+
+2 rows
++---------+-------+
+| product | units |
+| str     | i64   |
++---------+-------+
+| cake    |    12 |
+| tea     |    30 |
++---------+-------+
+2 rows
+BIND_SOURCE_UNSUPPORTED

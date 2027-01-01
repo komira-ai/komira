@@ -236,8 +236,9 @@ jobs:
         with:
           args: bxl komira//tools/build/selftest/graph/checks.bxl:check -- --check komira//release:readme_coverage
           assert-remote: ${{ steps.assert.outputs.path }}
-      # What loads libkomira when it runs links no engine, and nothing libkomira is
-      # built from loads it (tools/build/selftest/graph/libkomira_loads.zig).
+      # What loads libkomira when it runs links no engine, nothing libkomira is
+      # built from loads it, and its build closure holds no SQL
+      # (tools/build/selftest/graph/libkomira_loads.zig).
       - name: graph check, libkomira_engine_free
         timeout-minutes: 30
         uses: ./.github/actions/buck2-farm
@@ -249,6 +250,12 @@ jobs:
         uses: ./.github/actions/buck2-farm
         with:
           args: bxl komira//tools/build/selftest/graph/checks.bxl:check -- --check komira//tools/build/selftest/graph:libkomira_no_cycle
+          assert-remote: ${{ steps.assert.outputs.path }}
+      - name: graph check, libkomira_no_sql
+        timeout-minutes: 30
+        uses: ./.github/actions/buck2-farm
+        with:
+          args: bxl komira//tools/build/selftest/graph/checks.bxl:check -- --check komira//tools/build/selftest/graph:libkomira_no_sql
           assert-remote: ${{ steps.assert.outputs.path }}
       # //ci:pr holds every check target of the graph (fails, naming the
       # targets, when one exists outside it), and the selector and the guard

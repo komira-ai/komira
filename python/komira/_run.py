@@ -1,4 +1,4 @@
-"""One serialized plan (ABI 1.12) run under a run handle (src/so/README.md,
+"""One serialized plan run under a run handle (src/so/README.md,
 "Cancel and progress"), so that Ctrl-C cancels it and a callback reads its
 progress.
 
@@ -172,9 +172,7 @@ def _report(call: _Call, progress: Progress, seen: tuple[int, int]) -> tuple[int
 def run_plan(native: _native.Native, ctx: int, plan: bytes, progress: Progress | None) -> _arrow.ArrowArrayStream:
     """Runs the serialized plan `plan` (a `WirePlanEnvelope`) on the context
     `ctx` under a new run handle, with `komira_plan_stream_run`, and returns
-    the Arrow C stream of its answer. A library without
-    `komira_plan_stream_run` (older than ABI 1.12) raises its KomiraError
-    before a handle is made.
+    the Arrow C stream of its answer.
 
     `progress`, when given, is called on this thread with (done, total) plan
     segments each time a reading differs from the one before (the first
@@ -187,7 +185,6 @@ def run_plan(native: _native.Native, ctx: int, plan: bytes, progress: Progress |
     exception) cancels the run and is raised once the run stopped; the context
     then answers the next call.
     """
-    native._fn("komira_plan_stream_run")
     return _wait(_Call(native, ctx, plan, native.run_new()), progress)
 
 

@@ -109,8 +109,7 @@ export class Session {
    * RangeError before the library is loaded. Loads libkomira on the first
    * session or call of this environment, so it throws LibraryLoadError when
    * the library cannot be loaded. With an option, it throws KomiraError when
-   * the library is older than ABI 1.4, which cannot take options, or when the
-   * engine cannot start with them.
+   * the engine cannot start with them.
    */
   constructor(options?: SessionOptions) {
     const o = optionsOf("the session options", options, ["threads", "memoryLimit"]);

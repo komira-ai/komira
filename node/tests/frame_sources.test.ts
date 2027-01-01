@@ -254,7 +254,7 @@ test("a URL the library does not read rejects collect with STORAGE_URL_REFUSED b
   const cases: [LazyDataFrame, RegExp][] = [
     [
       scanParquet("https://example.com/t.parquet", { session: s, cloudOptions: { token: SECRET } }),
-      /^STORAGE_URL_REFUSED: add_sql_binding name=#frame-source-[0-9]+: no store of this library reads 'https:\/\/' locations; s3:\/\/, gs:\/\/ and az:\/\/ \(abfs:\/\/, abfss:\/\/\) are read$/,
+      /^STORAGE_URL_REFUSED: bind_source name=#frame-source-[0-9]+: no store of this library reads 'https:\/\/' locations; s3:\/\/, gs:\/\/ and az:\/\/ \(abfs:\/\/, abfss:\/\/\) are read$/,
     ],
     [scanCsv("https://example.com/t.csv", { session: s }), /^STORAGE_URL_REFUSED: 'https:\/\/example\.com\/t\.csv' is a URL, and a local file path is read here; .*$/],
     [scanNdjson("s3://lake/t.ndjson", { session: s, cloudOptions: {} }), /^STORAGE_URL_REFUSED: 's3:\/\/lake\/t\.ndjson' is a URL, and a local file path is read here; .*$/],
@@ -276,5 +276,5 @@ test("a URL the library does not read rejects collect with STORAGE_URL_REFUSED b
 test("an s3:// URL with no credential rejects collect with CREDENTIALS_NOT_FOUND: no environment is read", async () => {
   await using s = new Session();
   const text = await rejected(scanParquet("s3://lake/t.parquet", { session: s, cloudOptions: { aws_region: "eu-west-1" } }).collect(), KomiraError);
-  assert.match(text, /^CREDENTIALS_NOT_FOUND: add_sql_binding name=#frame-source-[0-9]+: /);
+  assert.match(text, /^CREDENTIALS_NOT_FOUND: bind_source name=#frame-source-[0-9]+: /);
 });
