@@ -13,8 +13,15 @@
 # kernel answers EBADF) and a closed `RawWriteFd` for its methods (refused
 # before any call, with EBADF). ENOSPC is 28 and EBADF 9 on both platforms;
 # EDQUOT is 122 on Linux and 69 on macOS.
+#
+# A write a signal interrupted before it wrote anything (EINTR) is made
+# again. The C shim's test hook `komira_libc_fail_next_writes_with_eintr`
+# makes the next writes on this thread fail with EINTR before the system
+# call, so each case drives the retry with no real signal to race, and
+# checks that every injected failure was met and the bytes landed.
 # =============================================================================
 
+from std.ffi import external_call
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -89,6 +96,21 @@ def _writev_error(mut fd: RawWriteFd, a: String, b: String) -> SysError:
     except e:
         return e.copy()
     return _no_error()
+
+
+def _fail_next_writes_with_eintr(n: Int):
+    external_call["komira_libc_fail_next_writes_with_eintr", NoneType](
+        Int32(n)
+    )
+
+
+def _eintr_writes_pending() -> Int:
+    return Int(external_call["komira_libc_eintr_writes_pending", Int32]())
+
+
+def _read(path: String) raises -> String:
+    with open(path, "r") as f:
+        return f.read()
 
 
 comptime _TRUNCATED = (
@@ -239,6 +261,66 @@ def test_pwrite_at_refuses_a_negative_offset_with_einval() raises:
     )
 
 
+# -----------------------------------------------------------------------------
+# A write a signal interrupted is made again.
+# -----------------------------------------------------------------------------
+
+
+def test_write_all_fd_makes_an_interrupted_write_again() raises:
+    var path = _scratch("eintr_write_all")
+    var fd = openat(
+        at_cwd(), path, OpenFlags.WRITE_ONLY | OpenFlags.CREATE, 0o600
+    )
+    _fail_next_writes_with_eintr(2)
+    assert_equal(write_all_fd(fd.raw(), "data".as_bytes(), "eintr"), 4)
+    assert_equal(_eintr_writes_pending(), 0)
+    _ = fd^
+    assert_equal(_read(path), "data")
+
+
+def test_write_bytes_makes_an_interrupted_write_again() raises:
+    var path = _scratch("eintr_write_bytes")
+    var fd = RawWriteFd.open_truncate(path)
+    _fail_next_writes_with_eintr(2)
+    fd.write_bytes("data".as_bytes())
+    assert_equal(_eintr_writes_pending(), 0)
+    fd.close()
+    assert_equal(_read(path), "data")
+
+
+def test_pwrite_at_makes_an_interrupted_write_again() raises:
+    var path = _scratch("eintr_pwrite")
+    var fd = RawWriteFd.open_truncate(path)
+    fd.write_bytes("abc".as_bytes())
+    _fail_next_writes_with_eintr(2)
+    fd.pwrite_at(3, "de".as_bytes())
+    assert_equal(_eintr_writes_pending(), 0)
+    fd.close()
+    assert_equal(_read(path), "abcde")
+
+
+def test_writev_addr_len_makes_an_interrupted_write_again() raises:
+    var path = _scratch("eintr_writev")
+    var fd = RawWriteFd.open_truncate(path)
+    var a = String("abc")
+    var b = String("de")
+    var addrs = List[Int]()
+    var lens = List[Int]()
+    # SAFETY: `a` and `b` are locals that outlive the writev call that reads
+    # these addresses (kept alive by the `_ =` lines after it).
+    addrs.append(Int(a.unsafe_ptr()))
+    lens.append(a.byte_length())
+    addrs.append(Int(b.unsafe_ptr()))
+    lens.append(b.byte_length())
+    _fail_next_writes_with_eintr(1)
+    assert_equal(fd.writev_addr_len(Span(addrs), Span(lens)), 5)
+    _ = a
+    _ = b
+    assert_equal(_eintr_writes_pending(), 0)
+    fd.close()
+    assert_equal(_read(path), "abcde")
+
+
 comptime _FULL_SKIP = (
     "macOS has no /dev/full, the device whose writes fail with ENOSPC"
 )
@@ -247,11 +329,15 @@ comptime _FULL_SKIP = (
 def main() raises:
     var suite = TestSuite()
     suite.test[test_errno_maps_enospc_and_edquot_from_the_platform_number]()
+    suite.test[test_pwrite_at_makes_an_interrupted_write_again]()
     suite.test[test_pwrite_at_refuses_a_negative_offset_with_einval]()
     suite.test[test_pwrite_at_to_a_closed_fd_raises_ebadf]()
+    suite.test[test_write_all_fd_makes_an_interrupted_write_again]()
     suite.test[test_write_all_fd_refuses_a_clamp_of_zero_with_einval]()
     suite.test[test_write_all_fd_to_a_descriptor_not_open_raises_ebadf]()
+    suite.test[test_write_bytes_makes_an_interrupted_write_again]()
     suite.test[test_write_bytes_to_a_closed_fd_raises_ebadf]()
+    suite.test[test_writev_addr_len_makes_an_interrupted_write_again]()
     suite.test[test_writev_addr_len_to_a_closed_fd_raises_ebadf]()
     # The cases that write to /dev/full.
     comptime if CompilationTarget.is_linux():
