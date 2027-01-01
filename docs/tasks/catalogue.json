@@ -454,7 +454,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3086"]}
     }
   },
   {
@@ -467,7 +467,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -480,7 +480,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -493,7 +493,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -506,7 +506,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -519,7 +519,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3088"]}
     }
   },
   {
@@ -532,7 +532,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "not-shown", "reason": "the Mojo package has no regular-expression function yet: no str.extract, and str.contains takes only literal text", "issues": ["komira-ai/komira#3087"]}
     }
   },
   {
@@ -545,7 +545,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {

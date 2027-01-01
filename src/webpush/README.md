@@ -99,84 +99,85 @@ The subscriber's key pair and authentication secret come from the browser's
 `PushSubscription`; here they are RFC 8291's example values. Two encryptions
 of the same message differ (new salt, new sender key) and both decrypt:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
-from crypto import hex_lower, p256_ecdh
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
+from crypto import hex_lower
 from encoding import base64_url_decode_nopad
-from webpush import AUTH_SECRET_SIZE, MAX_PLAINTEXT_SIZE, PUBLIC_KEY_SIZE, RECORD_SIZE, WebPushRandomness, aes128gcm_decrypt, aes128gcm_encrypt, aes128gcm_keys, aes128gcm_parse_header, p256_public_key, webpush_decrypt, webpush_encrypt, webpush_encrypt_with, webpush_ikm
+from webpush import AUTH_SECRET_SIZE, PUBLIC_KEY_SIZE, RECORD_SIZE, aes128gcm_parse_header, p256_public_key, webpush_decrypt, webpush_encrypt
+
 
 def text_of(bytes: List[UInt8]) raises -> String:
     return String(StringSlice(from_utf8=Span[UInt8](bytes)))
 
-var ua_private = base64_url_decode_nopad("q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94")
-var ua_public = p256_public_key(Span[UInt8](ua_private))
-var auth = base64_url_decode_nopad("BTBZMqHH6r4Tts7J_aSIgg")
-assert_equal(len(auth), AUTH_SECRET_SIZE)
 
-var message = List[UInt8](String("build 42 finished").as_bytes())
-var body = webpush_encrypt(Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](message))
+def main() raises:
+    var ua_private = base64_url_decode_nopad("q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94")
+    var ua_public = p256_public_key(Span[UInt8](ua_private))
+    var auth = base64_url_decode_nopad("BTBZMqHH6r4Tts7J_aSIgg")
+    assert_equal(len(auth), AUTH_SECRET_SIZE)
 
-# The header names the record size and carries the sender's public key.
-var header = aes128gcm_parse_header(Span[UInt8](body))
-assert_equal(header.rs, RECORD_SIZE)
-assert_equal(len(header.keyid), PUBLIC_KEY_SIZE)
-# One record: the message, a one-byte delimiter, a 16-byte tag.
-assert_equal(len(body), header.records_offset + len(message) + 1 + 16)
+    var message = List[UInt8](String("build 42 finished").as_bytes())
+    var body = webpush_encrypt(Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](message))
 
-var again = webpush_encrypt(Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](message))
-assert_false(hex_lower(Span[UInt8](body)) == hex_lower(Span[UInt8](again)))
+    # The header names the record size and carries the sender's public key.
+    var header = aes128gcm_parse_header(Span[UInt8](body))
+    assert_equal(header.rs, RECORD_SIZE)
+    assert_equal(len(header.keyid), PUBLIC_KEY_SIZE)
+    # One record: the message, a one-byte delimiter, a 16-byte tag.
+    assert_equal(len(body), header.records_offset + len(message) + 1 + 16)
 
-var first = webpush_decrypt(Span[UInt8](ua_private), Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](body))
-assert_equal(text_of(first), "build 42 finished")
-var second = webpush_decrypt(Span[UInt8](ua_private), Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](again))
-assert_equal(text_of(second), "build 42 finished")
+    var again = webpush_encrypt(Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](message))
+    assert_false(hex_lower(Span[UInt8](body)) == hex_lower(Span[UInt8](again)))
+
+    var first = webpush_decrypt(Span[UInt8](ua_private), Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](body))
+    assert_equal(text_of(first), "build 42 finished")
+    var second = webpush_decrypt(Span[UInt8](ua_private), Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](again))
+    assert_equal(text_of(second), "build 42 finished")
 ```
 
 The largest message fills the 4096-byte body a push service must accept
 (RFC 8030 section 7.2); one byte more is refused before anything is
 encrypted:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_true
-from crypto import hex_lower, p256_ecdh
 from encoding import base64_url_decode_nopad
-from webpush import AUTH_SECRET_SIZE, MAX_PLAINTEXT_SIZE, PUBLIC_KEY_SIZE, RECORD_SIZE, WebPushRandomness, aes128gcm_decrypt, aes128gcm_encrypt, aes128gcm_keys, aes128gcm_parse_header, p256_public_key, webpush_decrypt, webpush_encrypt, webpush_encrypt_with, webpush_ikm
--->
-```mojo
-var ua_private = base64_url_decode_nopad("q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94")
-var ua_public = p256_public_key(Span[UInt8](ua_private))
-var auth = base64_url_decode_nopad("BTBZMqHH6r4Tts7J_aSIgg")
+from webpush import MAX_PLAINTEXT_SIZE, p256_public_key, webpush_encrypt
 
-var largest = List[UInt8](length=MAX_PLAINTEXT_SIZE, fill=UInt8(0x61))
-var body = webpush_encrypt(Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](largest))
-assert_equal(len(body), 4096)
 
-var too_long = List[UInt8](length=MAX_PLAINTEXT_SIZE + 1, fill=UInt8(0x61))
-var refused = String()
-try:
-    _ = webpush_encrypt(Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](too_long))
-except e:
-    refused = String(e)
-assert_true(refused.startswith("webpush: plaintext is "))
+def main() raises:
+    var ua_private = base64_url_decode_nopad("q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94")
+    var ua_public = p256_public_key(Span[UInt8](ua_private))
+    var auth = base64_url_decode_nopad("BTBZMqHH6r4Tts7J_aSIgg")
+
+    var largest = List[UInt8](length=MAX_PLAINTEXT_SIZE, fill=UInt8(0x61))
+    var body = webpush_encrypt(Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](largest))
+    assert_equal(len(body), 4096)
+
+    var too_long = List[UInt8](length=MAX_PLAINTEXT_SIZE + 1, fill=UInt8(0x61))
+    var refused = String()
+    try:
+        _ = webpush_encrypt(Span[UInt8](ua_public), Span[UInt8](auth), Span[UInt8](too_long))
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith("webpush: plaintext is "))
 ```
 
 With a fixed salt and sender key (a `WebPushRandomness` that replays them;
 only a test may do this), the body is RFC 8291 section 5's example byte for
 byte, and the intermediate values are those of its appendix A:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
 from crypto import hex_lower, p256_ecdh
 from encoding import base64_url_decode_nopad
-from webpush import AUTH_SECRET_SIZE, MAX_PLAINTEXT_SIZE, PUBLIC_KEY_SIZE, RECORD_SIZE, WebPushRandomness, aes128gcm_decrypt, aes128gcm_encrypt, aes128gcm_keys, aes128gcm_parse_header, p256_public_key, webpush_decrypt, webpush_encrypt, webpush_encrypt_with, webpush_ikm
+from webpush import WebPushRandomness, aes128gcm_keys, p256_public_key, webpush_decrypt, webpush_encrypt_with, webpush_ikm
 
 
 def text_of(bytes: List[UInt8]) raises -> String:
     return String(StringSlice(from_utf8=Span[UInt8](bytes)))
 
 
--->
-```mojo module
 struct ReplayRandomness(WebPushRandomness):
     var _salt: List[UInt8]
     var _key: List[UInt8]
@@ -241,39 +242,42 @@ The `aes128gcm` content coding on its own, on RFC 8188's examples: section
 3.1 encrypts byte for byte with an empty key id, and section 3.2's body of two
 25-byte records (key id `a1`) decrypts to the same text:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
-from crypto import hex_lower, p256_ecdh
+from crypto import hex_lower
 from encoding import base64_url_decode_nopad
-from webpush import AUTH_SECRET_SIZE, MAX_PLAINTEXT_SIZE, PUBLIC_KEY_SIZE, RECORD_SIZE, WebPushRandomness, aes128gcm_decrypt, aes128gcm_encrypt, aes128gcm_keys, aes128gcm_parse_header, p256_public_key, webpush_decrypt, webpush_encrypt, webpush_encrypt_with, webpush_ikm
+from webpush import aes128gcm_decrypt, aes128gcm_encrypt, aes128gcm_parse_header
+
 
 def text_of(bytes: List[UInt8]) raises -> String:
     return String(StringSlice(from_utf8=Span[UInt8](bytes)))
 
+
 def hex_of_b64(s: String) raises -> String:
     var bytes = base64_url_decode_nopad(s)
     return hex_lower(Span[UInt8](bytes))
--->
-```mojo
-var ikm = base64_url_decode_nopad("yqdlZ-tYemfogSmv7Ws5PQ")
-var salt = base64_url_decode_nopad("I1BsxtFttlv3u_Oo94xnmw")
-var walrus = List[UInt8](String("I am the walrus").as_bytes())
-var no_keyid = List[UInt8]()
-var body = aes128gcm_encrypt(Span[UInt8](ikm), Span[UInt8](salt), Span[UInt8](no_keyid), 4096, Span[UInt8](walrus))
-assert_equal(
-    hex_lower(Span[UInt8](body)),
-    hex_of_b64("I1BsxtFttlv3u_Oo94xnmwAAEAAA-NAVub2qFgBEuQKRapoZu-IxkIva3MEB1PD-ly8Thjg"),
-)
-assert_equal(text_of(aes128gcm_decrypt(Span[UInt8](ikm), Span[UInt8](body))), "I am the walrus")
 
-var two_records = base64_url_decode_nopad(
-    "uNCkWiNYzKTnBN9ji3-qWAAAABkCYTHOG8chz_gnvgOqdGYovxyjuqRyJFjEDyoF1Fvkj6hQPdPHI51OEUKEpgz3SsLWIqS_uA"
-)
-var header = aes128gcm_parse_header(Span[UInt8](two_records))
-assert_equal(header.rs, 25)
-assert_equal(text_of(header.keyid), "a1")
-var ikm2 = base64_url_decode_nopad("BO3ZVPxUlnLORbVGMpbT1Q")
-assert_equal(text_of(aes128gcm_decrypt(Span[UInt8](ikm2), Span[UInt8](two_records))), "I am the walrus")
+
+def main() raises:
+    var ikm = base64_url_decode_nopad("yqdlZ-tYemfogSmv7Ws5PQ")
+    var salt = base64_url_decode_nopad("I1BsxtFttlv3u_Oo94xnmw")
+    var walrus = List[UInt8](String("I am the walrus").as_bytes())
+    var no_keyid = List[UInt8]()
+    var body = aes128gcm_encrypt(Span[UInt8](ikm), Span[UInt8](salt), Span[UInt8](no_keyid), 4096, Span[UInt8](walrus))
+    assert_equal(
+        hex_lower(Span[UInt8](body)),
+        hex_of_b64("I1BsxtFttlv3u_Oo94xnmwAAEAAA-NAVub2qFgBEuQKRapoZu-IxkIva3MEB1PD-ly8Thjg"),
+    )
+    assert_equal(text_of(aes128gcm_decrypt(Span[UInt8](ikm), Span[UInt8](body))), "I am the walrus")
+
+    var two_records = base64_url_decode_nopad(
+        "uNCkWiNYzKTnBN9ji3-qWAAAABkCYTHOG8chz_gnvgOqdGYovxyjuqRyJFjEDyoF1Fvkj6hQPdPHI51OEUKEpgz3SsLWIqS_uA"
+    )
+    var header = aes128gcm_parse_header(Span[UInt8](two_records))
+    assert_equal(header.rs, 25)
+    assert_equal(text_of(header.keyid), "a1")
+    var ikm2 = base64_url_decode_nopad("BO3ZVPxUlnLORbVGMpbT1Q")
+    assert_equal(text_of(aes128gcm_decrypt(Span[UInt8](ikm2), Span[UInt8](two_records))), "I am the walrus")
 ```
 
 The VAPID header a provider sends: a token for the endpoint's origin, signed
@@ -281,44 +285,46 @@ with the application server's key, and that key as `k`. The same inputs sign
 the same token (RFC 6979). The outcome map, and the checks a subscription
 passes before anything is sent:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from encoding import base64_url_encode_nopad
 from http_client.url import Url
 from push_provider import DeviceCredential, DeviceTransport
 from webpush import VapidKey, WebPushEndpoints, WebPushSubscription, p256_public_key, vapid_audience, webpush_outcome
 
-var key = VapidKey.from_base64url("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw")
-var endpoint = String("https://push.example.net/wpush/v2/gAAAAABk")
-var aud = vapid_audience(Url.parse(endpoint))
-assert_equal(aud, "https://push.example.net")
-var header = key.authorization(aud, 1790043200, "mailto:push-ops@example.com")
-assert_true(header.startswith("vapid t=eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9."))
-assert_true(header.endswith(", k=" + key.public_key_base64url()))
-assert_equal(header, key.authorization(aud, 1790043200, "mailto:push-ops@example.com"))
 
-assert_equal(webpush_outcome(201).name(), "accepted")
-assert_equal(webpush_outcome(410).name(), "dead")
-assert_equal(webpush_outcome(404).name(), "dead")
-assert_equal(webpush_outcome(429).name(), "transient")
+def main() raises:
+    var key = VapidKey.from_base64url("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw")
+    var endpoint = String("https://push.example.net/wpush/v2/gAAAAABk")
+    var aud = vapid_audience(Url.parse(endpoint))
+    assert_equal(aud, "https://push.example.net")
+    var header = key.authorization(aud, 1790043200, "mailto:push-ops@example.com")
+    assert_true(header.startswith("vapid t=eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9."))
+    assert_true(header.endswith(", k=" + key.public_key_base64url()))
+    assert_equal(header, key.authorization(aud, 1790043200, "mailto:push-ops@example.com"))
 
-var ua_private = List[UInt8](length=32, fill=UInt8(7))
-var ua_public = p256_public_key(Span[UInt8](ua_private))
-var good = DeviceCredential(
-    DeviceTransport.webpush(), endpoint.copy(), base64_url_encode_nopad(Span[UInt8](ua_public)), String("BTBZMqHH6r4Tts7J_aSIgg")
-)
-var sub = WebPushSubscription.from_credential(good, WebPushEndpoints.https())
-assert_equal(sub.endpoint, endpoint)
+    assert_equal(webpush_outcome(201).name(), "accepted")
+    assert_equal(webpush_outcome(410).name(), "dead")
+    assert_equal(webpush_outcome(404).name(), "dead")
+    assert_equal(webpush_outcome(429).name(), "transient")
 
-var internal = DeviceCredential(
-    DeviceTransport.webpush(), String("https://192.0.2.10/latest"), base64_url_encode_nopad(Span[UInt8](ua_public)), String("BTBZMqHH6r4Tts7J_aSIgg")
-)
-var refused = String()
-try:
-    _ = WebPushSubscription.from_credential(internal, WebPushEndpoints.https())
-except e:
-    refused = String(e)
-assert_equal(refused, "webpush: the endpoint's host is not a DNS name")
+    var ua_private = List[UInt8](length=32, fill=UInt8(7))
+    var ua_public = p256_public_key(Span[UInt8](ua_private))
+    var good = DeviceCredential(
+        DeviceTransport.webpush(), endpoint.copy(), base64_url_encode_nopad(Span[UInt8](ua_public)), String("BTBZMqHH6r4Tts7J_aSIgg")
+    )
+    var sub = WebPushSubscription.from_credential(good, WebPushEndpoints.https())
+    assert_equal(sub.endpoint, endpoint)
+
+    var internal = DeviceCredential(
+        DeviceTransport.webpush(), String("https://192.0.2.10/latest"), base64_url_encode_nopad(Span[UInt8](ua_public)), String("BTBZMqHH6r4Tts7J_aSIgg")
+    )
+    var refused = String()
+    try:
+        _ = WebPushSubscription.from_credential(internal, WebPushEndpoints.https())
+    except e:
+        refused = String(e)
+    assert_equal(refused, "webpush: the endpoint's host is not a DNS name")
 ```
 
 A provider sends on the reactor of the runtime its program built. A
