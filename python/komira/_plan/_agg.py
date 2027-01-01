@@ -6,7 +6,10 @@ Its arguments fill the child slots in order, except that the regression and
 covariance functions take `(y, x)`, the SQL order, and the engine's slots hold
 x first (`AggExpr`, src/plan_expr/agg_expr.mojo). `count()` fills no slot.
 `quantile_cont(x, q)` fills slot 0 with x and slot 1 with q, a float literal
-in [0, 1].
+in [0, 1]; `quantile_cont(x, q, method)` fills slot 2 too, with the name of an
+interpolation method other than linear ("higher", "lower", "midpoint" or
+"nearest") as a string literal, and the engine picks or blends the values by
+it. With no slot 2 the quantile is linear, SQL's quantile_cont.
 
 The output is the keys' fields, then one field per aggregate, typed by the
 engine's rules (`_infer_agg_field`, src/plan_ir/logical_plan.mojo):
@@ -34,6 +37,7 @@ from komira._ops._expr import (
     Lit,
 )
 from komira._ops._rel import Agg, Aggregate
+from komira._ops._vocab import QUANTILE_METHODS
 
 from ._expr import encode_expr
 from ._field import expr_field
@@ -169,6 +173,14 @@ def _agg_expr(name: str, agg: Agg, schema, udfs) -> pb.WireAggExpr:
                 f"the aggregate {name!r} is quantile_cont, whose second argument is the "
                 f"fraction: a float literal in [0, 1], not {q!r}"
             )
+        if len(args) == 3:
+            # The method fills slot 2 as a string literal, the one shape the engine reads.
+            method = args[2]
+            if not (isinstance(method, Lit) and type(method.value) is str and method.value in QUANTILE_METHODS):
+                raise UnsupportedOperation(
+                    f"the aggregate {name!r} is quantile_cont, whose third argument is the "
+                    f"interpolation method: 'higher', 'lower', 'midpoint' or 'nearest', not {method!r}"
+                )
     if agg.func in _X_FIRST:
         args = (args[1], args[0])
     out = pb.WireAggExpr(func=member("AGG_", agg.func))
