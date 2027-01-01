@@ -609,7 +609,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN with the `azure` scheme.
 
-Engine today: as `scan_s3`: SQL over a bound name reads through the session's `StoreScanFs`, and a Mojo caller can hand over an `AzureScanFs`; the plan entry refuses the scan.
+Engine today: as `scan_s3`: a plan over a bound name reads through the session's `StoreScanFs`, and a Mojo caller can hand over an `AzureScanFs`; the plan entry refuses the scan.
 
 pandas-shaped (`km`):
 
@@ -1006,13 +1006,13 @@ Engine today: not wired.
 
 pandas-shaped (`km`):
 
-- `km.add_sql_binding(name, df)`, then `km.sql(...)` (not built)
-- `km.sql(..., name=df)` (not built)
+- `km.add_sql_binding(name, df)`, then `km.sql(...)` (not built; removed from the package with the SQL calls)
+- `km.sql(..., name=df)` (not built; removed from the package with the SQL calls)
 
 polars-shaped (`kpl`):
 
-- `km.add_sql_binding(name, lf)`, then `km.sql(...)` (not built)
-- `km.sql(..., name=lf)` (not built)
+- `km.add_sql_binding(name, lf)`, then `km.sql(...)` (not built; removed from the package with the SQL calls)
+- `km.sql(..., name=lf)` (not built; removed from the package with the SQL calls)
 
 ### `window`
 

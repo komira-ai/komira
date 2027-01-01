@@ -12,6 +12,11 @@ this document applies the rule and does not make a new one. Counts are from main
 repository at commit 4371842 (`git rev-parse --short origin/main` when this text was last
 changed), and each count names how it was taken. *[est]* marks an estimate.
 
+SQL left the SDKs and the C API in ABI 2.0: the Python and TypeScript packages and the Mojo package run
+frames only, and SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../src/sql_shell/README.md)).
+Where the text below says that the Python package's `sql()` or `register_*` ran SQL, read it as the design
+when it was written; the SQL tree is kept for the SQL shell to run.
+
 It is a separate document, not a section of `documentation_tests.md`. That document's decisions
 are already taken, and a separate page leaves the accepted text alone. `documentation_tests.md`
 lists TypeScript as held: it "needs a contract this doc does not write". This document is that
@@ -142,7 +147,7 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
     a text search.
   - The Node package's `package.json` has no `bin`.
   - The only Mojo programs a package declares (`bins` in a `src/*/mopm.toml`) are a benchmark's.
-  - A reader runs SQL only through the Python SDK's `sql()`, and the owner has ruled that no new
+  - A reader ran SQL only through the Python SDK's `sql()` (removed in ABI 2.0), and the owner has ruled that no new
     program runs a `.sql` file; SQL leaves the TypeScript package ([sql_frontend.md](sql_frontend.md)). The engine parses `COPY ... TO`
     (`src/sql/sql_parser.mojo`), and three Python examples use it to write files.
 - **The one `files` source.** Python has `komira.files(location, ...)` (`python/komira/_sources.py`),
@@ -182,8 +187,9 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
     the typed Mojo SDK; it is the one that links the engine's Mojo libraries. The untyped package is `komira`, which the owner has
     confirmed. The Mojo SDK design
     (komira-ai/komira#2496) works this out.
-  - `sdk_exec` runs SQL over Parquet, CSV and local Iceberg (`run_sql`, `EngineContext`) inside the
-    engine; `komira_direct` would rest on it.
+  - `sdk_exec` ran SQL over Parquet, CSV and local Iceberg (`run_sql`, `EngineContext`) inside the
+    engine; `run_sql` now lives in the test-only library `sql_run`, and `sdk_exec` runs plans (`run_plan_with`),
+    which `komira_direct` would rest on.
   - `src/sdk/table_display.mojo` has
     `def format_table(batch: RecordBatch, max_rows: Int = 20) raises -> String`.
   - `sdk` and `sdk_exec` are unpublished because they depend on unpublished libraries, and so is
@@ -290,7 +296,7 @@ Where each tree sits:
   slice that adds the tree adds its row to [docs/architecture.md](../architecture.md).
 - **The `mojo_plan` tree** (Mojo direct, section 7) is `src/komira_direct/docs/tasks/`, in
   the package `komira_direct` that owns that surface (the Mojo SDK design), with its own tab.
-- **The SQL tree** is `python/docs/sql_tasks/`, beside `run_sql.py`, the Python lines that run it.
+- **The SQL tree** is `python/docs/sql_tasks/`, beside `run_sql.py`, the Python lines that ran it (the file no longer exists).
   Its per-task runs install the wheel, which `//:python_closure` allows only under `python/`, and
   they are declared from a glob of the tree's own folders, which only the tree's own BUCK file can
   read. The Node run reads the same files from another package through a filegroup that holds no
@@ -371,7 +377,7 @@ language would:
 
 | Form | What it prints |
 |---|---|
-| SQL | what `run_sql.py` prints: per statement, a line of column names, then a line per row, tab-separated, a null as `NULL` (section 4) |
+| SQL | what `run_sql.py` printed: per statement, a line of column names, then a line per row, tab-separated, a null as `NULL` (section 4) |
 | Python | as today: `to_pylist()` dict reprs (`{'id': 1, 'name': 'Ana'}`), `None`, `7.0`, dtype names (`int64 float64`). Each of the 7 lines of rank 1's `expected_output.txt` (read by hand) is Python `print` output of a dict, a list or dtype names |
 | TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. Slice 1 fixed the form by running rank 75: a line of column names, then a line per row, tab-separated, each value written with `String(v)` and a null as `NULL` (an Int64 value is a `bigint`, which `String` writes without its `n`), the same lines the SQL form prints; [docs/tasks/README.md](../tasks/README.md#writing-an-example-whose-output-is-stable) holds it |
 | Mojo, and Mojo direct | `print(result)`, as the Mojo SDK design (komira-ai/komira#2496) proposes: how each form's result prints is that design's (its section on `Result` for `komira`, its section 5 for `komira_direct`) |
@@ -449,9 +455,9 @@ pages need the printed table compared too. The compare is part of slice 5. So:
   `expected_output.txt` holds only what a successful print writes. An example also makes its own
   input with `COPY ... TO`, as that design's README example does.
 
-**SQL.** No program of its own runs a `.sql` file: the Python package's `sql()` runs it. So the SQL
-form is run by a few lines of the Python SDK, and the page shows those same lines. The file is kept
-once for the whole SQL tree, `python/docs/sql_tasks/run_sql.py`, which the Python run executes
+**SQL.** No program of its own ran a `.sql` file: the Python package's `sql()` ran it (removed in ABI 2.0). So the SQL
+form was run by a few lines of the Python SDK, and the page showed those same lines. The file was kept
+once for the whole SQL tree, `python/docs/sql_tasks/run_sql.py`, which the Python run executed
 exactly as written:
 
 ```python
@@ -551,7 +557,7 @@ that depends on the first two in their place, as `ci/roots/komira/python/docs/ta
 example binds its input with `files` in every form whose SDK has it for the task's file kind:
 Python's `komira.files` and Mojo's `files`. Both pass on the shared library's binding call, which
 reads Parquet today; a kind it lacks is a gap in the shared library, not in one SDK. For any other kind, the example reads the file in the SQL text,
-`read_csv('<file>')`, which needs no `files`; Python's older examples use `register_csv`. Each batch of slice 4 moves the examples it touches to `files` as each kind lands. TypeScript
+`read_csv('<file>')`, which needs no `files`; Python's older examples used `register_csv`, which the package no longer has. Each batch of slice 4 moves the examples it touches to `files` as each kind lands. TypeScript
 has no `files` yet; its examples read files in the SQL text until it does.
 
 ## 5. The catalogue
