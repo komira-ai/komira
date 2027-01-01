@@ -990,7 +990,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "komira's Mojo SDK has no join yet (docs/design/mojo_sdk.md: join and concat are next)"}
+      "mojo": {"status": "works"}
     }
   },
   {

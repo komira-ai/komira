@@ -302,3 +302,5 @@ Each form prints rows its own way, and every example of a form prints them the s
 - **Mojo** prints a collected result with `print(result)`: the table komira's frames write, between
   `+---+` rules, with a row of column names, a row of type names (`i64`, `f64`, `str`), a line per
   row (at most 20), numbers aligned right, a null written `NULL`, and a last line `<n> rows`.
+  Rank 75's [expected_output.txt](../../src/komira/docs/tasks/75-join-value-falls-two-bounds/expected_output.txt)
+  shows two such tables.

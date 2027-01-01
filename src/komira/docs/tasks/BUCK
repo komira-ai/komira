@@ -10,9 +10,9 @@ load("@komira//tools/build/readme_examples:task_pages.bzl", "task_pages_check")
 # A task joins the tree with two edits and nothing else: its `mojo` record in
 # docs/tasks/catalogue.json becomes `{"status": "works"}` (or `partial`), and
 # its directory gets its three files. `:pages` then requires the directory and
-# `:examples` runs it; no target, root file or list here changes. Rank 75
-# (`75-join-value-falls-two-bounds`) is the first, once komira's Mojo SDK has
-# its join: its record is `not-shown` until then, with that reason.
+# `:examples` runs it; no target, root file or list here changes. Rank 75's,
+# `:75-join-value-falls-two-bounds` (and `:75-join-value-falls-two-bounds_macos_arm64`),
+# is declared by `mojo_task_examples` below from its directory.
 
 # Every file of every task directory, at its path below this package: the
 # directory the checks below read. Not tests/, the fixtures of the refusals
@@ -22,6 +22,13 @@ _FILES = glob(["*/**"], exclude = ["tests/**"])
 filegroup(
     name = "tree",
     srcs = _FILES,
+)
+
+# What rank 75's example prints, which test_join of src/komira/BUCK holds its
+# two joins to.
+export_file(
+    name = "75-join-value-falls-two-bounds/expected_output.txt",
+    visibility = ["komira//src/komira:"],
 )
 
 # The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
