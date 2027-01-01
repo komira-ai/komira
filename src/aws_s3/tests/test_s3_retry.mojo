@@ -1,8 +1,7 @@
 # The send the generated S3 client makes, over seams a test controls: the
 # request built by aws_s3, resolved by S3's ruleset to a local
 # endpoint (path style), and sent by aws_core's
-# `send_sigv4_signed_request_with` (the form that takes a reactor) over
-# http_client and a scripted
+# `send_sigv4_signed_request_with` over http_client and a scripted
 # connector, with a signing clock that moves on each read, a manual
 # monotonic clock and a sleeper that records. A recording transport keeps
 # each attempt's signed request as it reached the HTTP client.
@@ -26,7 +25,9 @@
 # If-None-Match: * (a conditional write) is sent once after a 500, the 500
 # returned, and resent after a throttle.
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_s3.aws_s3 import (
     S3CompleteMultipartUploadRequest,
     S3CopyObjectRequest,
@@ -134,9 +135,9 @@ struct Recording[X: AwsHttpTransport](AwsHttpTransport, Movable, Deinitable):
         self.inner = inner^
         self.sent = List[CredentialHttpRequest]()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
         self.sent.append(req.copy())
-        return self.inner.send(req)
+        return self.inner.send[RT](req, reactor)
 
 
 struct Wire(Movable):

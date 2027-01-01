@@ -1,6 +1,7 @@
-//! `readme_e2e verify`: one package of a staged set, tried as a user of it.
+//! `readme_e2e prepare`: one package of a staged set, installed as its user installs it, and its README
+//! cut into programs; example.zig compiles and runs each program in a step of its own.
 //!
-//! The steps, each with the phase its failure is named by:
+//! The steps of `prepare`, each with the phase its failure is named by:
 //!
 //!   staged    the staged set's plan.json holds the package at the version
 //!             (an `upload` member), names its README, and the README is there
@@ -18,16 +19,16 @@
 //!             platforms locks a package once per subdir; the builds for another
 //!             platform are checked against the plan like the host's, and never
 //!             unpacked or linked, as `mopm sync` installs only the host's
+//!   link      when the closure ships native libraries, `mopm build --print-cmd` names every one
 //!   readme    the README the set holds is cut into one program per example
 //!             (tools/build/readme_examples, as the README gate of
 //!             tools/build/mojo does), with no relative link
-//!   compile   each program is compiled against the prefix and nothing else
-//!   run       each program is run through the gate that runs every welded test; when the
-//!             closure ships a shared native library, the gate is given `--lib-dir <prefix>/lib`,
-//!             where the library was unpacked, so a program that opens it by its bare name finds it
-//!   scenario  each scenario the rule was given (a program and the text it must print) is compiled
-//!             and run exactly as an example is, in an empty working directory, and what it printed
-//!             is held to the expected file byte for byte (tools/build/readme_examples, `output`)
+//!
+//! What `prepare` leaves in its work directory is what each later step reads (example.zig): `prefix/`,
+//! the installed closure; `examples/src/`, the programs; `link.args`, the linker words of the compile,
+//! and `run.args`, the words that give the gate the closure's library directory, one word per line with
+//! the prefix's absolute path written as `@prefix@` (`relocatable`), since a later step finds the
+//! directory at another path. The list of the examples' README lines goes to a file of its own.
 //!
 //! Nothing of the package's source tree is an input: the packages, the README
 //! and the lock all come from the staged set. `mopm sync` installs a lock with
@@ -35,7 +36,7 @@
 //! unpacked here from the files the lock pins (sha256 and size checked first)
 //! into the same `lib/mojo` layout that sync leaves in a prefix.
 //!
-//! The verdict is the last line of the log: `PASS ...` or `FAIL <phase>: ...`.
+//! The verdict is the last line of the log: `PREPARED ...` or `FAIL <phase>: ...`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -43,7 +44,6 @@ const conda = @import("conda.zig");
 const plan_mod = @import("plan.zig");
 const offline = @import("offline.zig");
 const native = @import("native.zig");
-const compare_output = @import("output");
 const builtin = @import("builtin");
 
 /// The conda subdir of the host the e2e runs on, as mopm names it, or null when mopm installs no toolchain there.
@@ -64,15 +64,6 @@ pub fn installsOn(subdir: []const u8, host: []const u8) bool {
     return std.mem.eql(u8, subdir, host) or std.mem.eql(u8, subdir, "noarch");
 }
 
-/// A program of the package's user and the text it must print: both are files.
-pub const Scenario = struct {
-    name: []const u8,
-    /// The Mojo source, compiled as an example is.
-    program: []const u8,
-    /// What the program prints to stdout, byte for byte.
-    expected: []const u8,
-};
-
 pub const Options = struct {
     /// The full name, `<namespace>/<name>`.
     package: []const u8,
@@ -81,39 +72,63 @@ pub const Options = struct {
     mojo: []const u8,
     /// The staged set: a directory with plan.json and `<subdir>/<file>.conda`.
     staged: []const u8,
-    /// Where the project, the prefix and the programs are made.
+    /// Where the project, the prefix and the programs are made: what the later steps read.
     work: []const u8,
+    /// The file the README line of each example is written to, one per line.
+    examples: []const u8,
     /// Each command is its words; the e2e adds the arguments.
     mopm: []const []const u8,
     readme_tool: []const []const u8,
-    compile: []const []const u8,
-    run: []const []const u8,
-    /// The scenarios that follow the README examples.
-    scenarios: []const Scenario = &.{},
 };
 
-const Verdict = error{ Failed, OutOfMemory };
+pub const Verdict = error{ Failed, OutOfMemory };
 
-const Ctx = struct {
+/// A step's log and the package its failures name.
+pub const Ctx = struct {
     a: Allocator,
-    opts: Options,
+    package: []const u8,
     log: *std.ArrayList(u8),
 
-    fn say(self: *Ctx, comptime fmt: []const u8, args: anytype) void {
+    pub fn say(self: *Ctx, comptime fmt: []const u8, args: anytype) void {
         const line = std.fmt.allocPrint(self.a, fmt ++ "\n", args) catch return;
         self.log.appendSlice(self.a, line) catch {};
     }
 
-    fn fail(self: *Ctx, phase: []const u8, comptime fmt: []const u8, args: anytype) Verdict {
+    pub fn fail(self: *Ctx, phase: []const u8, comptime fmt: []const u8, args: anytype) Verdict {
         const why = std.fmt.allocPrint(self.a, fmt, args) catch return error.OutOfMemory;
-        self.say("FAIL {s}: {s}: {s}", .{ phase, self.opts.package, why });
+        self.say("FAIL {s}: {s}: {s}", .{ phase, self.package, why });
         return error.Failed;
     }
 
-    fn path(self: *Ctx, parts: []const []const u8) ![]u8 {
+    pub fn path(self: *Ctx, parts: []const []const u8) ![]u8 {
         return std.fs.path.join(self.a, parts);
     }
 };
+
+/// How the prefix's absolute path is written in `link.args` and `run.args`.
+pub const prefix_token = "@prefix@";
+
+/// `words` one per line, with each occurrence of `prefix` (the prefix's absolute path) written as
+/// `prefix_token`: a later step, which finds the prefix at another path, puts its own back (`rebased`).
+pub fn relocatable(a: Allocator, words: []const []const u8, prefix: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    for (words) |w| {
+        try out.appendSlice(a, try std.mem.replaceOwned(u8, a, w, prefix, prefix_token));
+        try out.append(a, '\n');
+    }
+    return out.items;
+}
+
+/// The words of `text` (`relocatable`'s, one per line) with `prefix_token` replaced by `prefix`.
+pub fn rebased(a: Allocator, text: []const u8, prefix: []const u8) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    // Each word ends in a line feed, so an empty word is an empty line and is kept.
+    const body = if (std.mem.endsWith(u8, text, "\n")) text[0 .. text.len - 1] else text;
+    if (text.len == 0) return out.items;
+    var it = std.mem.splitScalar(u8, body, '\n');
+    while (it.next()) |w| try out.append(a, try std.mem.replaceOwned(u8, a, w, prefix_token, prefix));
+    return out.items;
+}
 
 /// The last `n` lines of `text`, for a failure that prints a program's output.
 pub fn tail(a: Allocator, text: []const u8, n: usize) ![]const u8 {
@@ -131,9 +146,9 @@ pub fn tail(a: Allocator, text: []const u8, n: usize) ![]const u8 {
     return std.fmt.allocPrint(a, "(last {d} lines)\n{s}", .{ n, body });
 }
 
-const Ran = struct { code: ?u8, output: []const u8 };
+pub const Ran = struct { code: ?u8, output: []const u8 };
 
-fn runProcess(c: *Ctx, argv: []const []const u8, cwd: ?[]const u8, env: ?*const std.process.EnvMap) !Ran {
+pub fn runProcess(c: *Ctx, argv: []const []const u8, cwd: ?[]const u8, env: ?*const std.process.EnvMap) !Ran {
     const r = std.process.Child.run(.{
         .allocator = c.a,
         .argv = argv,
@@ -169,7 +184,7 @@ fn absolutize(a: Allocator, words: []const []const u8) ![]const []const u8 {
     return out.items;
 }
 
-fn concatArgs(a: Allocator, head: []const []const u8, tail_words: []const []const u8) ![]const []const u8 {
+pub fn concatArgs(a: Allocator, head: []const []const u8, tail_words: []const []const u8) ![]const []const u8 {
     return std.mem.concat(a, []const u8, &.{ head, tail_words });
 }
 
@@ -190,10 +205,10 @@ pub fn withSourceRoot(a: Allocator, words: []const []const u8, root: []const u8)
 /// `output` with each `readme_<package>_<line>.mojo:<n>` of an example's program
 /// rewritten to the README line (the examples tool's `map`, as the README gate
 /// reports); `output` itself when that cannot be done.
-fn mapped(c: *Ctx, output: []const u8, display: []const u8, report: []const u8) []const u8 {
+pub fn mapped(c: *Ctx, readme_tool: []const []const u8, output: []const u8, display: []const u8, report: []const u8) []const u8 {
     std.fs.cwd().makePath(std.fs.path.dirname(report) orelse ".") catch return output;
     std.fs.cwd().writeFile(.{ .sub_path = report, .data = output }) catch return output;
-    const argv = concatArgs(c.a, c.opts.readme_tool, &.{ "map", "--package", plan_mod.importName(c.opts.package), "--display", display, "--report", report }) catch return output;
+    const argv = concatArgs(c.a, readme_tool, &.{ "map", "--package", plan_mod.importName(c.package), "--display", display, "--report", report }) catch return output;
     const r = runProcess(c, argv, null, null) catch return output;
     if (r.code != 0) return output;
     return r.output;
@@ -203,10 +218,10 @@ fn mapped(c: *Ctx, output: []const u8, display: []const u8, report: []const u8) 
 /// library `natives` says the packages ship. Fails the `link` phase when mopm refuses the environment
 /// (a library the metadata names is not on disk, two packages own one library, ...), prints something
 /// that is not a `mojo build` command, or leaves a shipped library out.
-fn linkPlan(c: *Ctx, natives: []const native.Native, project_abs: []const u8, prefix: []const u8, env: *const std.process.EnvMap) ![]const []const u8 {
+fn linkPlan(c: *Ctx, mopm: []const []const u8, natives: []const native.Native, project_abs: []const u8, prefix: []const u8, env: *const std.process.EnvMap) ![]const []const u8 {
     const prefix_abs = std.fs.cwd().realpathAlloc(c.a, prefix) catch |e|
         return c.fail("link", "cannot resolve {s}: {s}", .{ prefix, @errorName(e) });
-    const ask = try concatArgs(c.a, try absolutize(c.a, c.opts.mopm), &.{ "build", "--print-cmd", "--prefix", prefix_abs, "program.mojo", "-o", "program" });
+    const ask = try concatArgs(c.a, try absolutize(c.a, mopm), &.{ "build", "--print-cmd", "--prefix", prefix_abs, "program.mojo", "-o", "program" });
     const asked = try runProcess(c, ask, project_abs, env);
     if (asked.code != 0) {
         const how: []const u8 = if (asked.code) |x| try std.fmt.allocPrint(c.a, "exited {d}", .{x}) else "did not exit";
@@ -226,54 +241,6 @@ fn linkPlan(c: *Ctx, natives: []const native.Native, project_abs: []const u8, pr
     return native.forZigLinker(c.a, args);
 }
 
-/// One scenario: its program compiled against the prefix like an example (the same compile command,
-/// the same link words), run through the same gate in an empty working directory with its stdout
-/// kept in a file, and that file held byte for byte to the expected one.
-fn runScenario(c: *Ctx, sc: Scenario, include: []const u8, link_words: []const []const u8, lib_words: []const []const u8) !void {
-    const work = c.opts.work;
-    const cwd = std.fs.cwd();
-    const src_dir = try c.path(&.{ work, "scenarios", "src" });
-    try cwd.makePath(src_dir);
-    const program = try c.path(&.{ src_dir, try std.fmt.allocPrint(c.a, "{s}.mojo", .{sc.name}) });
-    cwd.copyFile(sc.program, cwd, program, .{}) catch |e|
-        return c.fail("scenario", "cannot read the program {s} of scenario {s}: {s}", .{ sc.program, sc.name, @errorName(e) });
-    const want = cwd.readFileAlloc(c.a, sc.expected, 1 << 24) catch |e|
-        return c.fail("scenario", "cannot read the expected output {s} of scenario {s}: {s}", .{ sc.expected, sc.name, @errorName(e) });
-    // The test root `gate mojo` runs: bin/<test> and share/, the empty working directory of the test.
-    const test_root = try c.path(&.{ work, "scenarios", "root", sc.name });
-    const root_bin = try c.path(&.{ test_root, "bin" });
-    try cwd.makePath(root_bin);
-    try cwd.makePath(try c.path(&.{ test_root, "share" }));
-    const stem = try std.fmt.allocPrint(c.a, "scenario_{s}", .{sc.name});
-    const staged_exe = try c.path(&.{ root_bin, stem });
-    const build = try concatArgs(c.a, try withSourceRoot(c.a, c.opts.compile, src_dir), try std.mem.concat(c.a, []const u8, &.{ &.{include}, link_words, &.{ program, "-o", staged_exe } }));
-    const built = try runProcess(c, build, null, null);
-    if (built.code != 0) {
-        return c.fail("scenario", "scenario {s} does not compile against the installed package:\n{s}", .{ sc.name, try tail(c.a, built.output, 30) });
-    }
-    const markers = try c.path(&.{ work, "scenarios", "markers" });
-    try cwd.makePath(markers);
-    const stdout_dir = try c.path(&.{ work, "scenarios", "stdout" });
-    try cwd.makePath(stdout_dir);
-    const stdout_file = try c.path(&.{ stdout_dir, sc.name });
-    const label = try std.fmt.allocPrint(c.a, "{s}:scenario:{s}", .{ c.opts.package, sc.name });
-    const ran = try concatArgs(c.a, c.opts.run, try std.mem.concat(c.a, []const u8, &.{
-        &.{ "--label", label, "--test", staged_exe, "--marker", try c.path(&.{ markers, sc.name }), "--stdout", stdout_file },
-        lib_words,
-    }));
-    const result = try runProcess(c, ran, null, null);
-    if (result.code != 0) {
-        return c.fail("scenario", "scenario {s} fails when run:\n{s}", .{ sc.name, try tail(c.a, result.output, 30) });
-    }
-    const got = cwd.readFileAlloc(c.a, stdout_file, 1 << 24) catch |e|
-        return c.fail("scenario", "scenario {s} left no stdout file {s}: {s}", .{ sc.name, stdout_file, @errorName(e) });
-    const display = try std.fmt.allocPrint(c.a, "scenario {s} stdout", .{sc.name});
-    if (try compare_output.compare(c.a, display, want, got)) |refusal| {
-        return c.fail("scenario", "scenario {s} did not print what {s} holds:\n{s}", .{ sc.name, sc.expected, refusal });
-    }
-    c.say("scenario {s}: compiled, ran, and printed the expected {d} byte(s)", .{ sc.name, want.len });
-}
-
 const project_manifest =
     \\[package]
     \\name = "example/readme_e2e_user"
@@ -286,18 +253,17 @@ const project_manifest =
     \\
 ;
 
-/// Runs every phase. True when the package passed; the log holds the verdict.
-pub fn verify(a: Allocator, opts: Options, log: *std.ArrayList(u8)) !bool {
-    var c = Ctx{ .a = a, .opts = opts, .log = log };
-    run(&c) catch |e| switch (e) {
+/// Runs every phase of `prepare`. True when the package passed them; the log holds the verdict.
+pub fn prepare(a: Allocator, opts: Options, log: *std.ArrayList(u8)) !bool {
+    var c = Ctx{ .a = a, .package = opts.package, .log = log };
+    run(&c, opts) catch |e| switch (e) {
         error.Failed => return false,
         else => return e,
     };
     return true;
 }
 
-fn run(c: *Ctx) !void {
-    const opts = c.opts;
+fn run(c: *Ctx, opts: Options) !void {
     var why: []const u8 = "";
 
     // ---- staged -------------------------------------------------------------
@@ -472,13 +438,16 @@ fn run(c: *Ctx) !void {
     // ---- link ---------------------------------------------------------------
     // The libraries the closure ships are linked the way `mopm build` links them: its command, asked
     // for with --print-cmd, names them; the compile below takes those words.
-    const link_words: []const []const u8 = if (natives.items.len == 0) &.{} else try linkPlan(c, natives.items, project_abs, prefix, &env);
+    const link_words: []const []const u8 = if (natives.items.len == 0) &.{} else try linkPlan(c, opts.mopm, natives.items, project_abs, prefix, &env);
     // Where a program finds the shared libraries the closure ships when it is run.
-    const lib_words: []const []const u8 = if (natives.items.len == 0) &.{} else blk: {
-        const prefix_abs = cwd.realpathAlloc(c.a, prefix) catch |e|
-            return c.fail("link", "cannot resolve {s}: {s}", .{ prefix, @errorName(e) });
-        break :blk try native.libDirWords(c.a, natives.items, prefix_abs);
-    };
+    const prefix_abs = cwd.realpathAlloc(c.a, prefix) catch |e|
+        return c.fail("link", "cannot resolve {s}: {s}", .{ prefix, @errorName(e) });
+    const lib_words = try native.libDirWords(c.a, natives.items, prefix_abs);
+    for ([_]struct { []const u8, []const []const u8 }{ .{ "link.args", link_words }, .{ "run.args", lib_words } }) |f| {
+        const args_path = try c.path(&.{ opts.work, f[0] });
+        cwd.writeFile(.{ .sub_path = args_path, .data = try relocatable(c.a, f[1], prefix_abs) }) catch |e|
+            return c.fail("link", "cannot write {s}: {s}", .{ args_path, @errorName(e) });
+    }
 
     // ---- readme -------------------------------------------------------------
     const readme_dir = try c.path(&.{ opts.work, "readme" });
@@ -486,9 +455,9 @@ fn run(c: *Ctx) !void {
     const readme_file = try c.path(&.{ readme_dir, "README.md" });
     cwd.writeFile(.{ .sub_path = readme_file, .data = readme }) catch |e|
         return c.fail("readme", "cannot write {s}: {s}", .{ readme_file, @errorName(e) });
-    try cwd.makePath(try c.path(&.{ opts.work, "examples" }));
     const programs = try c.path(&.{ opts.work, "examples", "src" });
-    const examples_file = try c.path(&.{ opts.work, "examples", "list" });
+    const examples_file = opts.examples;
+    if (std.fs.path.dirname(examples_file)) |d| cwd.makePath(d) catch |e| return c.fail("readme", "cannot make {s}: {s}", .{ d, @errorName(e) });
     // The programs are named by the import name, the README by the full name.
     const import_name = plan_mod.importName(opts.package);
     const display = try std.fmt.allocPrint(c.a, "{s}/README.md", .{opts.package});
@@ -514,49 +483,5 @@ fn run(c: *Ctx) !void {
         return c.fail("readme", "the README holds no ```mojo example, so nothing would be compiled or run", .{});
     }
     c.say("readme: {d} example(s)", .{lines.items.len});
-
-    // ---- compile and run, one example at a time -----------------------------
-    const include = try std.fmt.allocPrint(c.a, "-I{s}/lib/mojo", .{prefix});
-    const bin_dir = try c.path(&.{ opts.work, "bin" });
-    try cwd.makePath(bin_dir);
-    for (lines.items) |line| {
-        const stem = try std.fmt.allocPrint(c.a, "readme_{s}_{s}", .{ import_name, line });
-        const program = try c.path(&.{ programs, try std.fmt.allocPrint(c.a, "{s}.mojo", .{stem}) });
-        const exe = try c.path(&.{ bin_dir, stem });
-        const build = try concatArgs(c.a, try withSourceRoot(c.a, opts.compile, programs), try std.mem.concat(c.a, []const u8, &.{ &.{include}, link_words, &.{ program, "-o", exe } }));
-        const built = try runProcess(c, build, null, null);
-        if (built.code != 0) {
-            const report = try c.path(&.{ opts.work, "reports", try std.fmt.allocPrint(c.a, "{s}.compile.txt", .{line}) });
-            return c.fail("compile", "README.md:{s} does not compile against the installed package:\n{s}", .{ line, try tail(c.a, mapped(c, built.output, display, report), 30) });
-        }
-        // The test root `gate mojo` runs: bin/<test> and share/, the working
-        // directory of the test.
-        const test_root = try c.path(&.{ opts.work, "root", line });
-        const root_bin = try c.path(&.{ test_root, "bin" });
-        try cwd.makePath(root_bin);
-        try cwd.makePath(try c.path(&.{ test_root, "share" }));
-        const staged_exe = try c.path(&.{ root_bin, stem });
-        cwd.copyFile(exe, cwd, staged_exe, .{}) catch |e|
-            return c.fail("run", "cannot stage {s}: {s}", .{ exe, @errorName(e) });
-        const markers = try c.path(&.{ opts.work, "markers" });
-        try cwd.makePath(markers);
-        const marker = try c.path(&.{ markers, line });
-        const label = try std.fmt.allocPrint(c.a, "{s}:README.md:{s}", .{ opts.package, line });
-        const ran = try concatArgs(c.a, opts.run, try std.mem.concat(c.a, []const u8, &.{ &.{ "--label", label, "--test", staged_exe, "--marker", marker }, lib_words }));
-        const result = try runProcess(c, ran, null, null);
-        if (result.code != 0) {
-            const report = try c.path(&.{ opts.work, "reports", try std.fmt.allocPrint(c.a, "{s}.run.txt", .{line}) });
-            return c.fail("run", "README.md:{s} fails when run:\n{s}", .{ line, try tail(c.a, mapped(c, result.output, display, report), 30) });
-        }
-        c.say("example README.md:{s}: compiled and passed", .{line});
-    }
-
-    // ---- scenario -----------------------------------------------------------
-    for (opts.scenarios) |sc| try runScenario(c, sc, include, link_words, lib_words);
-
-    if (opts.scenarios.len == 0) {
-        c.say("PASS {s} {s}: {d} README example(s) compiled and ran against the installed package", .{ opts.package, opts.version, lines.items.len });
-    } else {
-        c.say("PASS {s} {s}: {d} README example(s) compiled and ran against the installed package, and {d} scenario(s) printed what was expected", .{ opts.package, opts.version, lines.items.len, opts.scenarios.len });
-    }
+    c.say("PREPARED {s} {s}: {d} README example(s) to compile and run against the installed package", .{ opts.package, opts.version, lines.items.len });
 }

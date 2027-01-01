@@ -258,7 +258,7 @@ struct AwsWifTokenFetcher[
     ](mut self, now_ms: Int64, mut reactor: Reactor[RT.Sink]) raises -> AccessToken:
         var amz_date = amz_date_from_unix(self._wall.now_unix_seconds())
         var subject = aws1_subject_token(
-            self._creds.credentials(), self._region, self._audience, amz_date
+            self._creds.credentials[RT](reactor), self._region, self._audience, amz_date
         )
         return exchange_at_sts[RT](
             self._client,
