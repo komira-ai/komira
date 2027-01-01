@@ -228,7 +228,9 @@ Today it prints 16 `sql-only` lines (the examples that use no frame API), `60 no
 - **No SQL tab: 3.** Ranks 22, 89 and 90 store rows in a database with Python's `sqlite3`; a `.sql`
   file runs only SQL, and komira's SQL writes to no database.
 - **Not yet in SQL, for a reason other than writing it: 2.** Ranks 31 and 93 read cloud storage with
-  a credential, which komira's SQL cannot name yet.
+  a credential, which a SQL statement never names (`CREATE SECRET` is refused,
+  [credentials_and_writes.md](credentials_and_writes.md)); the process's own identity, which needs
+  no credential in the text, reads no bucket yet (`CREDENTIALS_NOT_FOUND`).
 - **Rank 60** ("convert column to numbers") has no SQL in its Python example, which uses the
   polars-shaped `cast(strict=False)`. That is not shown to be impossible in SQL, so it is counted
   with the tasks whose SQL is written first.
@@ -243,8 +245,8 @@ per language, which have no tab and which are not yet.
 |---|---|---|
 | Python | 80 (47 `works`, 33 `partial`) | 0. The 33 `partial` ones do part of their task |
 | SQL | 0 | no tab: 3 (22, 89, 90). Not yet: 2 (31, 93), and up to 64 to be written first *[est]* |
-| TypeScript | 0 | no tab: none. Not yet: the same 5, and the same 64 to write *[est]*. The package passes credentials to the shared library's binding call (`scanParquet` of a `files` source): rank 31 is shown, and rank 93 is to be written; 22, 89 and 90 with Node's own `node:sqlite` |
-| Mojo | 0 | no tab: none. Not yet: the same 5 and 64 *[est]*. It hands a logical plan to the shared library, never SQL text, so it can express what logical plans express, and reads CSV and JSON through `scan_csv` and `scan_ndjson`. Ranks 31 and 93 come once `files` names a credential (the Mojo SDK design's slice 4); 22, 89 and 90 once a SQLite library is published for Mojo |
+| TypeScript | 0 | no tab: none. Not yet: the same 5 less 31 and 93, and the same 64 to write *[est]*. The package passes credentials to the shared library's binding call (`scanParquet` of a `files` source): ranks 31 and 93 are shown; 22, 89 and 90 with Node's own `node:sqlite` |
+| Mojo | 0 | no tab: none. Not yet: the same 5 less 31 and 93, and 64 *[est]*. It hands a logical plan to the shared library, never SQL text, so it can express what logical plans express, and reads CSV and JSON through `scan_csv` and `scan_ndjson`. `files` names a credential (the Mojo SDK design's slice 4), and ranks 31 and 93 are shown, each read from a stand-in store the runner starts beside the program ([the runs](../tasks/README.md#what-the-pull-requests-check-holds)); 22, 89 and 90 once a SQLite library is published for Mojo |
 | Mojo direct | 0 | all 80 not yet, until `komira_direct` exists (the Mojo SDK design); its no-tab list is set then |
 
 Rank 75 reads two CSV files. Its Mojo example reads them with `read_csv('<file>')` in the
@@ -544,6 +546,9 @@ fixture files from its package's `tests/fixtures/`, as Python's do:
 | Mojo (each form) | `refuses_wrong_expected_output`, `refuses_example_that_raises`, `refuses_example_that_does_not_compile`, `refuses_probe_that_runs`, `refuses_probe_with_another_error`, `refuses_probe_that_does_not_compile` |
 | SQL | `refuses_wrong_expected_output`, `refuses_example_that_fails`, `refuses_probe_that_runs`, `refuses_probe_with_another_error`, in `python/docs/sql_tasks`; `refuses_sql_output_that_differs` (a statement selecting a boolean, which Python and JavaScript print differently) and `refuses_sql_wrong_expected_output`, in `node/docs` |
 
+The `komira` Mojo tree also has `refuses_example_whose_store_does_not_start`: a run whose object
+store stand-in exits before it prints its endpoints.
+
 Each tree's root files name its `:pages`, `:examples` and `:refuses_*` targets, or a target
 that depends on the first two in their place, as `ci/roots/komira/python/docs/tasks:llms` does. Adding a task folder still adds no root file.
 
@@ -749,7 +754,7 @@ would pass the pull request's check and fail for every reader.
    adds its folders, changes the records of the same entries, and moves the examples it touches to
    `files` where `files` reads their input. No batch touches the Python tree except for that move.
 5. **The Mojo tree**, after the Mojo SDK design's slice 2a publishes its four packages: the `mojo`
-   profile's tree, `mojo_task_examples` (the runner both Mojo forms use) and its six `refuses_*`
+   profile's tree, `mojo_task_examples` (the runner both Mojo forms use) and its `refuses_*`
    targets, the compare phase in the release's
    README e2e, the byte-for-byte compare of each output with its `expected_output.txt`, and the
    Mojo examples of the tasks it can show, rank 75 among them. Built: the tree, the runner (each
@@ -783,7 +788,7 @@ Every row has a negative case that must go red and name the line or the entry.
 | Probes per form | a probe rule that reads the wrong status | a Python `partial` folder with probes whose entry is `works` through TypeScript passes; a probe in a `works` form is refused |
 | Mojo tree's library | a Mojo tab for a library a reader cannot install | a `mojo_task_examples` naming a package that is not in `release/readme_e2e/packages.bzl` fails loading |
 | TypeScript run | changed output, a throw, a type error, a probe that passes, fails another way or fails on a syntax error | the six `refuses_*` targets |
-| Mojo run | changed output, a raise, a compile error, a probe that passes, fails another way or does not compile | the six `refuses_*` targets, for each Mojo form |
+| Mojo run | changed output, a raise, a compile error, a probe that passes, fails another way or does not compile, a store that does not start | the `refuses_*` targets, for each Mojo form |
 | SQL run | changed output, a failing statement, a probe that passes or fails another way | the four `refuses_*` targets |
 | SQL in two SDKs | a SQL example whose output depends on the SDK that ran it | `refuses_sql_output_that_differs` |
 
@@ -794,10 +799,10 @@ The owner's rule (the start of this document), counted on main at commit 4371842
 
 | Language | No tab: the language cannot express the task | Not yet: written once something lands |
 |---|---|---|
-| SQL | 22, 89, 90: the task stores rows in a database, and the Python example does it with Python's own `sqlite3`; a `.sql` file runs only SQL, and komira's SQL writes to no database | 31, 93: they read cloud storage with a credential, which komira's SQL cannot name yet; and every task whose SQL is still to be written (up to 64, rank 60 among them) |
+| SQL | 22, 89, 90: the task stores rows in a database, and the Python example does it with Python's own `sqlite3`; a `.sql` file runs only SQL, and komira's SQL writes to no database | 31, 93: they read cloud storage with a credential, which a SQL statement never names, and the process's own identity reads no bucket yet; and every task whose SQL is still to be written (up to 64, rank 60 among them) |
 | Python | none | none: all 80 are shown |
-| TypeScript | none | 22, 89, 90: Node has its own SQLite module, `node:sqlite`, as Python has `sqlite3`, so these can be written (whether it needs a flag on the pinned Node lines is not checked here); 93: its example is to be written, since the package passes credentials (`scanParquet` of a `files` source, which rank 31 shows); and the examples still to be written |
-| Mojo (`komira`) | none | 22, 89, 90: no SQLite library a Mojo user can install yet (`db_sqlite` is unpublished, its native dependency pending, [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md)); 31, 93: `files` names no credential until the Mojo SDK design's slice 4; and the examples still to be written |
+| TypeScript | none | 22, 89, 90: Node has its own SQLite module, `node:sqlite`, as Python has `sqlite3`, so these can be written (whether it needs a flag on the pinned Node lines is not checked here); and the examples still to be written |
+| Mojo (`komira`) | none | 22, 89, 90: no SQLite library a Mojo user can install yet (`db_sqlite` is unpublished, its native dependency pending, [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md)); and the examples still to be written |
 | Mojo direct (`komira_direct`) | not known until the surface exists: its no-tab list is what its first builder cannot express, set when its tree lands | every task, until `komira_direct` exists |
 
 Rank 60 has no SQL in its Python example, but SQL is not shown to be unable to do it, so it is not
