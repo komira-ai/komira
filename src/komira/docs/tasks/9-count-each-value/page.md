@@ -16,4 +16,4 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 - How do I group by a column and sum another column? (rank 4, no Mojo page yet)
 - [How do I sort rows by one or more columns?](../8-sort-rows-by-columns/page.md) (rank 8)
 - [How do I remove duplicate rows?](../13-remove-duplicate-rows/page.md) (rank 13)
-- How do I compute several aggregates at once with named outputs? (rank 25, no Mojo page yet)
+- [How do I compute several aggregates at once with named outputs?](../25-compute-aggregates-once-named-outputs/page.md) (rank 25)
