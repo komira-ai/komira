@@ -114,8 +114,10 @@ more welded test, `[tests][readme]`, so the documentation cannot rot. Nothing
 declares it: the README is declared by existing. The program generator is
 the Zig tool [`//tools/build/readme_examples:tool`](../readme_examples/BUCK)
 (`generate`, `map` for a report's lines, `link` and `link-check` for a
-packaged README's `sh komira-link` block, and `tasks-check` for the
-common-task pages, [docs/tasks/README.md](../../../docs/tasks/README.md); its
+packaged README's `sh komira-link` block, `tasks-check` for the
+common-task pages, [docs/tasks/README.md](../../../docs/tasks/README.md), and
+`run-task-example` for the Mojo ones, which `mojo_task_examples`
+([task_examples.bzl](task_examples.bzl)) runs; its
 unit tests are welded), built
 for the execution platform of the action that runs it (macOS for a
 darwin-arm64 library; analysis refuses a mismatch, `readme.bzl`). It
@@ -1415,6 +1417,7 @@ generated entry file and no `komira_main`; that is `mojo_binary[shared]`.
 - **Consuming one.** A test, or a library, opens the `.so` by its file name when it runs, from a directory named in `lib_dirs`
   (`lib_dirs = ["//src/so:libkomira[mojo_host_dist]"]`; [above](#libraries-built-with-buildrules) and `tests//functional/lib_dirs`).
 - **Not yet:** consuming a `.so` from a `deps` edge at link time (a consumer linking it, or generating its `@extern` declarations).
+  - 2026-12-31, Mojo 1.3.0: nor can a program link a package's code compiled once for Mojo calls. A second program that names a package function compiled into another object fails to link (`ld.lld: error: undefined symbol: sepkg::parts::sep_add(::SIMD[DType.int, 1],::SIMD[DType.int, 1])`). The LLVM IR, read by hand, shows why: a program compiles every package function it reaches into its own object, local to it (`define internal`), and a package module compiled alone is an empty module. Only a hand-written `@export(...) abi("Mojo")` and `@extern(...) abi("Mojo")` pair links, shown for a function of plain values. The compiler refuses it for a generic function (`error: @export can not be applied on parametric functions`) and for a method (`error: '@extern' cannot be applied to a method`), and for a `mut` struct argument the two sides disagree: the declaration passes the struct by value, the definition by pointer (read in the IR, not linked). [`tests//functional/separate_compile`](../tests/functional/separate_compile/BUCK) asserts the link results and the refusals, and gives the IR as sub-targets.
 
 ### The compile threads probe
 

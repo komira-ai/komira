@@ -248,7 +248,7 @@ def test_unpivot_is_a_verb_and_not_in_the_refusal_table():
 
     assert "unpivot" not in _names.TABLES["LazyFrame"]
     assert callable(frame().unpivot)
-    refused(lambda: frame().explode, AttributeError, ".explode() is not supported yet: the plan has no node for it")
+    refused(lambda: frame().with_column, AttributeError, "with_column() is not a polars verb; use with_columns()")
 
 
 # ---- the terminal ------------------------------------------------------------------

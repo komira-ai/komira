@@ -1,0 +1,41 @@
+load("//functional/separate_compile:defs.bzl", "separate_compile_probe")
+
+# The negative cases of separate_compile_probe
+# (tests//functional/separate_compile/defs.bzl). Each target must fail;
+# //tools/build/selftest:red_builds_separate_compile requires the failure
+# written above it. What works is tests//functional/separate_compile:probe.
+
+# RED (`ld.lld: error: undefined symbol: neg_missing`): a program in `links`
+# that does not link fails its action.
+separate_compile_probe(
+    name = "link_fails",
+    compiled_once = "compiled_once.mojo",
+    links = ["calls_missing.mojo"],
+)
+
+# RED (`calls_once.mojo compiled, but it must be refused with ...`): a program
+# in `link_refusals` that links fails its action.
+separate_compile_probe(
+    name = "refusal_links",
+    compiled_once = "compiled_once.mojo",
+    link_refusals = {"calls_once.mojo": "separate_compile negative: a message no link prints"},
+)
+
+# REFUSED at analysis: a dep that is not a Mojo library.
+filegroup(
+    name = "not_mojo_files",
+    srcs = ["not_mojo.txt"],
+)
+
+separate_compile_probe(
+    name = "dep_not_mojo",
+    compiled_once = "compiled_once.mojo",
+    deps = [":not_mojo_files"],
+)
+
+# REFUSED at analysis: a `link_refusals` entry with an empty message.
+separate_compile_probe(
+    name = "empty_message",
+    compiled_once = "compiled_once.mojo",
+    link_refusals = {"calls_once.mojo": ""},
+)

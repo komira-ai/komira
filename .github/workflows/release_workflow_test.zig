@@ -7,8 +7,8 @@
 //! registry `prod` (`prod-stage`, `prod-test`, `prod-commit`, `prod-abort`, `prod-smoke`,
 //! `prod-add`). There is no switch: no line of the file, comment or not, names the variable
 //! `MOPM_PUBLISH_ENABLED` or `MOPM_BETA_PUBLISH_ENABLED`. What the cases catch:
-//!  - beta before prod: `prod-stage` needs `beta-commit` (exactly `release`, `mopm-stage` and
-//!    `beta-commit`), so prod publishes only a set beta committed; the beta jobs, each job's
+//!  - beta before prod: `prod-stage` needs `beta-commit` (exactly `release`, `mopm-stage`, `mopm-try`
+//!    and `beta-commit`), so prod publishes only a set beta committed; the beta jobs, each job's
 //!    registry and the beta environment are release_publish_group.zig's cases;
 //!  - the prod jobs' gate is a push to main alone: a prod job that also runs on a manual run, a
 //!    schedule or another ref, or that gains another condition, is red;
@@ -17,8 +17,11 @@
 //!    is cancelled, so two pushes never publish to prod at once; a manual run is in no such group;
 //!  - the versions: `mopm-stage` (which stages the set prod publishes) gives every member the
 //!    version 0.1.<run number> with the version tool, once, before the stage, from
-//!    `github.run_number`, and the README e2e of `mopm-stage` and `prod-test` is given that same
+//!    `github.run_number`, and the README e2e of `mopm-try` and `prod-test` is given that same
 //!    number, so every release is a new version and prod publishes what the e2e passed on;
+//!  - the try: `mopm-try`, a job of its own after `mopm-stage`, checks the set `mopm-stage` kept against
+//!    its plan, runs the README e2e on it and the dry-run, and `beta-stage` and `prod-stage` need it
+//!    (release_try.zig says what its cases catch);
 //!  - the packages of both platforms: `mopm-stage` builds //release:mopm_release_artifacts exactly once,
 //!    before the version rewrite (which edits the manifests the build reads), with the macOS keys in the
 //!    buckconfig farm-connect writes (`darwin-config-file`) and that this build alone names, so no other
@@ -63,6 +66,7 @@ const std = @import("std");
 const t = std.testing;
 const group = @import("release_publish_group.zig");
 const served = @import("release_served_readmes.zig");
+const try_job = @import("release_try.zig");
 
 const WHEEL_JOBS = [_][]const u8{ "wheel", "wheel-user-test" };
 const WHEEL_WORDS = [_][]const u8{ "setup-python", "//python:komira_wheel", "pypi_smoke" };
@@ -76,7 +80,7 @@ const PROD_REWRITE_RUN = REWRITE_RUN;
 // every beta and prod job runs on a push to main, and on nothing else
 pub const PROD_GATE = "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'";
 const CONCURRENCY_GROUP = "  group: release-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || format('ref-{0}', github.ref_name) }}";
-const PROD_STAGE_NEEDS = "    needs: [release, mopm-stage, beta-commit]";
+const PROD_STAGE_NEEDS = "    needs: [release, mopm-stage, mopm-try, beta-commit]";
 const ABORT_IF = "    if: (failure() || cancelled()) && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.prod-stage.result != 'skipped'";
 pub const PROD_STAGE_RUN = "        run: '\"$RUNNER_TEMP/mopm-publish/mopm\" publish --staged \"$RUNNER_TEMP/mopm-publish/staged\" --registry prod --oidc --no-commit'";
 pub const PROD_COMMIT_RUN = "        run: '\"$RUNNER_TEMP/mopm-publish/mopm\" publish --staged \"$RUNNER_TEMP/mopm-prod/staged\" --registry prod --oidc'";
@@ -85,7 +89,6 @@ pub const PROD_STAGED_ARTIFACT = "          name: mopm-prod-staged-${{ github.sh
 pub const PROD_BUILD_VERIFY = "          args: build //tools/build/ci:release_staged_verify --out ${{ runner.temp }}/prod-test/release_staged_verify";
 pub const PROD_VERIFY_RUN = "        run: '\"$RUNNER_TEMP/prod-test/release_staged_verify\" verify --staged \"$RUNNER_TEMP/prod-test/staged\" --out release/staged_set'";
 pub const PROD_E2E_RUN = "          args: build -c komira_release.staged=stage -c komira_release.beta_version=0.1.${{ github.run_number }} //release/readme_e2e/verify:all";
-const STAGE_E2E_RUN = PROD_E2E_RUN;
 const PROD_REWRITE_NAME = "      - name: every member gets the version of this run";
 const PROD_MOPM_STAGE_RUN = "        run: '\"$RUNNER_TEMP/mopm-publish/mopm\" stage --workspace-root src --artifacts \"$RUNNER_TEMP/mopm-publish/artifacts\" --compiler 1.3.0 --out release/staged_set --registry prod'";
 const PROD_SMOKE_RUN = "        run: '\"$RUNNER_TEMP/mopm-publish/release_staged_verify\" smoke --staged \"$RUNNER_TEMP/prod-smoke/committed\" --config-url https://api.mopm.dev/index/config.json --attempts 5 --delay 30'";
@@ -219,11 +222,10 @@ pub fn check(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     if (lineAt(prod_stage, PACKAGES_BUILD).? > prod_rewrite_at) return "mopm-stage builds the packages after it rewrites their versions: the build would read the rewritten manifests";
     if (lineAt(prod_stage, MAC_CONFIG_INPUT) == null) return "mopm-stage's farm connection writes the macOS keys into the machine buckconfig (no darwin-config-file): every step of the job would configure a macOS platform";
     if (config_lines != 2) return "a step of mopm-stage other than `build the packages` names the macOS keys' buckconfig: only that build configures a macOS platform";
-    const stage_e2e_at = lineAt(prod_stage, STAGE_E2E_RUN) orelse return "mopm-stage does not run the e2e on the staged set at this run's version (staged=stage, beta_version=0.1.<run number>)";
-    if (stage_e2e_at < prod_stage_at) return "mopm-stage runs the e2e before it stages";
 
     if (try checkProd(ar, text, prod_stage)) |why| return why;
     if (try group.checkBeta(ar, text)) |why| return why;
+    if (try try_job.checkTry(ar, text)) |why| return why;
     if (try checkStagedRetention(ar, text)) |why| return why;
     if (try served.checkServed(ar, text)) |why| return why;
 
@@ -529,7 +531,7 @@ test "each defect written into the real release.yml (beta, switch, triggers, ver
     // S is staged against prod, and only the beta jobs name the registry beta: mopm-stage and prod-stage
     // on beta are refused
     try expectRefused(ar, try replaced(ar, text, " --out release/staged_set --registry prod'\n", " --out release/staged_set --registry beta'\n"), "mopm-stage does not stage against prod");
-    try expectRefused(ar, try replaced(ar, text, "        run: '\"$RUNNER_TEMP/mopm-publish/mopm\" publish --staged release/staged_set --registry prod --dry-run'\n", "        run: '\"$RUNNER_TEMP/mopm-publish/mopm\" publish --staged release/staged_set --registry beta --dry-run'\n"), "mopm-stage names a registry other than prod");
+    try expectRefused(ar, try replaced(ar, text, "        run: '\"$RUNNER_TEMP/mopm-publish/mopm\" publish --staged release/staged_set --registry prod --dry-run'\n", "        run: '\"$RUNNER_TEMP/mopm-publish/mopm\" publish --staged release/staged_set --registry beta --dry-run'\n"), "mopm-try names a registry other than prod");
     try expectRefused(ar, try replaced(ar, text, PROD_STAGE_RUN, "        run: '\"$RUNNER_TEMP/mopm-publish/mopm\" publish --staged \"$RUNNER_TEMP/mopm-publish/staged\" --registry beta --oidc --no-commit'"), "prod-stage does not run publish --staged --registry prod --oidc --no-commit");
     // a comment may name the registry beta anywhere; a line names it only in a beta job
     try t.expect((try check(ar, try replaced(ar, text, "name: release\n", "name: release\n# --registry beta and environment: beta are the beta jobs'\n"))) == null);
@@ -546,10 +548,7 @@ test "each defect written into the real release.yml (beta, switch, triggers, ver
     try expectRefused(ar, try replaced(ar, try replaced(ar, text, prod_rewrite_step, ""), PROD_MOPM_STAGE_RUN ++ "\n", PROD_MOPM_STAGE_RUN ++ "\n" ++ prod_rewrite_step), "runs release_beta_version after mopm stage");
     try expectRefused(ar, try replaced(ar, try replaced(ar, text, prod_rewrite_step, ""), "      - name: build the version tool\n", prod_rewrite_step ++ "      - name: build the version tool\n"), "before it builds it");
     try expectRefused(ar, try replaced(ar, text, BUILD_TOOL_LINE ++ "\n", ""), "does not build release_beta_version once");
-    // the e2e of mopm-stage is at that version
-    const stage_e2e_tail = "\n          assert-remote: ${{ steps.assert.outputs.path }}\n      # Reads plan.json";
-    try expectRefused(ar, try replaced(ar, text, STAGE_E2E_RUN ++ stage_e2e_tail, "          args: build -c komira_release.staged=stage //release/readme_e2e/verify:all" ++ stage_e2e_tail), "mopm-stage does not run the e2e on the staged set at this run's version");
-    try expectRefused(ar, try replaced(ar, text, STAGE_E2E_RUN ++ stage_e2e_tail, "          args: build -c komira_release.staged=stage -c komira_release.beta_version=0.1.${{ github.run_attempt }} //release/readme_e2e/verify:all" ++ stage_e2e_tail), "mopm-stage does not run the e2e on the staged set at this run's version");
+    // the e2e of mopm-try at that version: release_try.zig's cases
     // mopm-stage runs on every push and on a manual run: it takes no condition
     try expectRefused(ar, try replaced(ar, text, "  mopm-stage:\n    runs-on: ubuntu-24.04\n", "  mopm-stage:\n    if: github.event_name == 'push'\n    runs-on: ubuntu-24.04\n"), "mopm-stage has a condition");
 
@@ -638,25 +637,27 @@ test "each edit of the prod jobs of the real release.yml that breaks the contrac
         for (wrong) |w| try expectRefused(ar, try replaced(ar, text, head, try swapGate(ar, head, w)), "the if is not the expected gate");
     }
     // the dependencies: the chain, and the abort sees all three jobs that can fail
-    // prod stages only after the release build, the e2e of mopm-stage and the beta commit: exactly those three
+    // prod stages only after the release build, the set mopm-stage kept, the e2e of mopm-try and the beta
+    // commit: exactly those four
     const stage_needs = PROD_STAGE_NEEDS ++ nl;
     // without beta-commit, prod would publish a set beta did not commit (or did not stage at all)
     const stage_needs_no_beta = [_][]const u8{
-        "    needs: [release, mopm-stage]\n",
-        "    needs: [release, mopm-stage, beta-test]\n",
-        "    needs: [release, mopm-stage, beta-stage]\n",
-        "    needs: [release, mopm-stage, beta-abort]\n",
+        "    needs: [release, mopm-stage, mopm-try]\n",
+        "    needs: [release, mopm-stage, mopm-try, beta-test]\n",
+        "    needs: [release, mopm-stage, mopm-try, beta-stage]\n",
+        "    needs: [release, mopm-stage, mopm-try, beta-abort]\n",
         "",
     };
     inline for (stage_needs_no_beta) |w| try expectRefused(ar, try replaced(ar, text, stage_head, w ++ stage_head[stage_needs.len..]), "prod-stage does not need beta-commit: prod would publish a set beta did not commit");
-    // beta-commit, but not exactly the three
+    // beta-commit, but not exactly the four
     const stage_needs_wrong = [_][]const u8{
         "    needs: beta-commit\n",
-        "    needs: [release, beta-commit]\n",
-        "    needs: [mopm-stage, beta-commit]\n",
-        "    needs: [release, mopm-stage, beta-commit, prod-test]\n",
+        "    needs: [release, mopm-try, beta-commit]\n",
+        "    needs: [mopm-stage, mopm-try, beta-commit]\n",
+        "    needs: [release, mopm-stage, beta-commit]\n",
+        "    needs: [release, mopm-stage, mopm-try, beta-commit, prod-test]\n",
     };
-    inline for (stage_needs_wrong) |w| try expectRefused(ar, try replaced(ar, text, stage_head, w ++ stage_head[stage_needs.len..]), "prod-stage: needs is not exactly `needs: [release, mopm-stage, beta-commit]`");
+    inline for (stage_needs_wrong) |w| try expectRefused(ar, try replaced(ar, text, stage_head, w ++ stage_head[stage_needs.len..]), "prod-stage: needs is not exactly `needs: [release, mopm-stage, mopm-try, beta-commit]`");
     try expectRefused(ar, try replaced(ar, text, test_head, "    needs: [prod-stage, release]\n" ++ test_head["    needs: prod-stage\n".len..]), "prod-test: needs");
     try expectRefused(ar, try replaced(ar, text, commit_head, "    needs: prod-stage\n" ++ commit_head["    needs: prod-test\n".len..]), "prod-commit: needs");
     try expectRefused(ar, try replaced(ar, text, smoke_head, "    needs: prod-test\n" ++ smoke_head["    needs: prod-commit\n".len..]), "prod-smoke: needs");
@@ -764,7 +765,7 @@ test "each edit of the prod jobs of the real release.yml that breaks the contrac
     // without the gate the target is incompatible, and the build would build nothing of either platform
     try expectRefused(ar, try replaced(ar, text, PACKAGES_BUILD, "          args: build --config-file ${{ runner.temp }}/darwin.buckconfig //release:mopm_release_artifacts --out ${{ runner.temp }}/mopm-publish/artifacts"), "does not build the packages of both platforms");
     try expectRefused(ar, try replaced(ar, text, MAC_CONFIG_INPUT ++ nl, ""), "no darwin-config-file");
-    try expectRefused(ar, try replaced(ar, text, STAGE_E2E_RUN, "          args: build --config-file ${{ runner.temp }}/darwin.buckconfig -c komira_release.staged=stage -c komira_release.beta_version=0.1.${{ github.run_number }} //release/readme_e2e/verify:all"), "names the macOS keys' buckconfig");
+    try expectRefused(ar, try replaced(ar, text, STAGE_BUILD_VERIFY, "          args: build --config-file ${{ runner.temp }}/darwin.buckconfig //tools/build/ci:release_staged_verify --out ${{ runner.temp }}/mopm-publish/release_staged_verify"), "names the macOS keys' buckconfig");
     const rewrite_step = PROD_REWRITE_NAME ++ "\n        env:\n" ++ REWRITE_ENV ++ "\n" ++ PROD_REWRITE_RUN ++ "\n";
     try expectRefused(ar, try replaced(ar, try replaced(ar, text, rewrite_step, ""), "      - name: build the packages\n", rewrite_step ++ "      - name: build the packages\n"), "the packages after it rewrites");
     try expectRefused(ar, try replaced(ar, text, PROD_ADD_RUN, PROD_ADD_RUN ++ " || true"), "prod-add ignores a failure");
@@ -831,7 +832,7 @@ test "an upload of the staged set kept fewer than 7 or more than 14 days, or wit
     }
     // a second upload of the set, by another ref of the action and with the default retention, is refused
     const second = "      - uses: actions/upload-artifact@v7\n        with:\n          name: mopm-staged-${{ github.sha }}-again\n          path: x\n";
-    try expectRefused(ar, try replaced(ar, text, "      - name: Stop buck2\n        if: always()\n        run: ./buck2 kill || true\n\n  # THE BETA PUBLISH", second ++ "      - name: Stop buck2\n        if: always()\n        run: ./buck2 kill || true\n\n  # THE BETA PUBLISH"), "names no retention-days");
+    try expectRefused(ar, try replaced(ar, text, "      - name: Stop buck2\n        if: always()\n        run: ./buck2 kill || true\n\n  # Try the set", second ++ "      - name: Stop buck2\n        if: always()\n        run: ./buck2 kill || true\n\n  # Try the set"), "names no retention-days");
     // an upload of none of those names is not held to the range: the release set and the committed
     // directories keep 14 days, and each at 1 is accepted
     try t.expect((try check(ar, try replaced(ar, text, "          name: release-${{ github.sha }}\n          path: ${{ runner.temp }}/release\n          if-no-files-found: error\n          retention-days: 14\n", "          name: release-${{ github.sha }}\n          path: ${{ runner.temp }}/release\n          if-no-files-found: error\n          retention-days: 1\n"))) == null);

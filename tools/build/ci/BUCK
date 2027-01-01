@@ -232,8 +232,8 @@ zig_module(
 # release_staged_verify: the five checks of the release that write nothing to a registry
 # (release_staged_verify.zig says what each reads and refuses). release.yml's `mopm-stage` runs
 # `expect` (plan_expect.zig) on the plan `mopm stage` wrote, before anything is staged in beta or prod;
-# `beta-test` and `prod-test` run `verify` on the staged set `beta-stage` and `prod-stage` uploaded, before
-# anything is committed, and
+# `mopm-try` runs `verify` on the set `mopm-stage` kept, before anything is staged, and `beta-test` and
+# `prod-test` on the staged set `beta-stage` and `prod-stage` uploaded, before anything is committed; each
 # writes the directory the README e2e runs on; `prod-smoke` runs `smoke` against the prod channel
 # once the group is visible; `prod-add` then runs `add` (prod_add.zig): a user's `mopm add` and
 # `mopm sync` from prod with the pinned mopm, checked against the plan; `beta-served-readmes` and
