@@ -1,21 +1,23 @@
 # =============================================================================
-# A URL given where a local file path is read: refused by name
+# A URL given where libkomira reads a local file path: refused by name
 # =============================================================================
 #
-# parquet_schema_bytes, parquet_source_bytes, csv_binding_bytes and
-# json_binding_bytes each take a local file path. A path that starts with a
-# scheme is refused first, before the mode or the file is looked at, with STORAGE_URL_REFUSED and a
-# text that says what reads such a location instead.
+# komira_parquet_schema, komira_parquet_source, komira_csv_binding and
+# komira_json_binding each take a local file path. A path that starts with a
+# scheme is refused first, before the mode or the file is looked at, with
+# STORAGE_URL_REFUSED and a text that says what reads such a location instead.
+# Each case runs on a session of the published libkomira (SoSession), and the
+# text compared is komira_last_error's.
 #
-# What each test holds:
+# What each test proves, through libkomira:
 #   * test_a_store_url_is_refused_for_each_parquet_call: an s3:// Parquet
-#     location is refused by parquet_schema_bytes and parquet_source_bytes
+#     location is refused by komira_parquet_schema and komira_parquet_source
 #     with the text that points at bind_source.
-#   * test_a_url_is_refused_before_the_hive_mode: parquet_source_bytes with an
+#   * test_a_url_is_refused_before_the_hive_mode: komira_parquet_source with an
 #     unknown hive mode and a URL is the URL's refusal; a valid mode gives the
 #     same text.
 #   * test_a_store_url_is_refused_for_csv_and_json: an s3:// CSV and a gs://
-#     JSON location are refused by csv_binding_bytes and json_binding_bytes
+#     JSON location are refused by komira_csv_binding and komira_json_binding
 #     with the text that says those objects are not read from a store yet.
 #   * test_another_scheme_is_refused_for_the_store_it_names: an https://
 #     location, and a scheme in upper case, are refused as a scheme no store
@@ -29,17 +31,8 @@
 
 from std.testing import TestSuite, assert_equal, assert_true
 
+from komira_so_session import SoSession
 from runtime_paths import test_tmpdir
-
-from so import (
-    Session,
-    csv_binding_bytes,
-    json_binding_bytes,
-    parquet_schema_bytes,
-    parquet_source_bytes,
-)
-
-comptime COMMA = UInt8(ord(","))
 
 
 def _parquet_text(url: String) -> String:
@@ -67,48 +60,32 @@ def _no_store_text(url: String, scheme: String) -> String:
     )
 
 
-def _schema(path: String) -> String:
-    try:
-        _ = parquet_schema_bytes(path)
-    except e:
-        return String(e)
-    return String("<answered>")
+def _schema(mut s: SoSession, path: String) raises -> String:
+    return s.parquet_schema_refusal(path).message.copy()
 
 
-def _source(s: Session, path: String, mode: Int32) -> String:
-    try:
-        _ = parquet_source_bytes(s, path, mode)
-    except e:
-        return String(e)
-    return String("<answered>")
+def _source(mut s: SoSession, path: String, mode: Int32) raises -> String:
+    return s.door.parquet_source_refusal(path, mode).message.copy()
 
 
-def _csv_binding(path: String) -> String:
-    try:
-        _ = csv_binding_bytes(path, COMMA, True, False)
-    except e:
-        return String(e)
-    return String("<answered>")
+def _csv_binding(mut s: SoSession, path: String) raises -> String:
+    return s.csv_binding_refusal(path).message.copy()
 
 
-def _json_binding(path: String) -> String:
-    try:
-        _ = json_binding_bytes(path)
-    except e:
-        return String(e)
-    return String("<answered>")
+def _json_binding(mut s: SoSession, path: String) raises -> String:
+    return s.json_binding_refusal(path).message.copy()
 
 
 def test_a_store_url_is_refused_for_each_parquet_call() raises:
-    var s = Session()
+    var s = SoSession.open()
     var url = String("s3://b/k.parquet")
     var want = _parquet_text(url)
-    assert_equal(_schema(url), want)
+    assert_equal(_schema(s, url), want)
     assert_equal(_source(s, url, 0), want)
 
 
 def test_a_url_is_refused_before_the_hive_mode() raises:
-    var s = Session()
+    var s = SoSession.open()
     var url = String("s3://b/k.parquet")
     # An unknown mode would be refused for itself on a local path.
     assert_equal(_source(s, url, 7), _parquet_text(url))
@@ -116,30 +93,30 @@ def test_a_url_is_refused_before_the_hive_mode() raises:
 
 
 def test_a_store_url_is_refused_for_csv_and_json() raises:
-    var s = Session()
+    var s = SoSession.open()
     var csv = String("s3://b/k.csv")
     var json = String("gs://b/k.jsonl")
-    assert_equal(_csv_binding(csv), _not_read_text(csv, "CSV"))
-    assert_equal(_json_binding(json), _not_read_text(json, "JSON"))
+    assert_equal(_csv_binding(s, csv), _not_read_text(csv, "CSV"))
+    assert_equal(_json_binding(s, json), _not_read_text(json, "JSON"))
 
 
 def test_another_scheme_is_refused_for_the_store_it_names() raises:
-    var s = Session()
+    var s = SoSession.open()
     var url = String("https://example.com/k.parquet")
     var want = _no_store_text(url, "https")
-    assert_equal(_schema(url), want)
+    assert_equal(_schema(s, url), want)
     assert_equal(_source(s, url, 0), want)
     # The scheme is named in lower case, the URL as it was given.
     var upper = String("HTTPS://example.com/k.csv")
-    assert_equal(_csv_binding(upper), _no_store_text(upper, "https"))
+    assert_equal(_csv_binding(s, upper), _no_store_text(upper, "https"))
     var json = String("hdfs://nn/k.json")
-    assert_equal(_json_binding(json), _no_store_text(json, "hdfs"))
+    assert_equal(_json_binding(s, json), _no_store_text(json, "hdfs"))
 
 
 def test_a_path_with_a_scheme_after_a_slash_is_a_path() raises:
-    var s = Session()
+    var s = SoSession.open()
     var odd = test_tmpdir() + "/dir/a://b.parquet"
-    var refused = _schema(odd)
+    var refused = _schema(s, odd)
     assert_true(refused.find("STORAGE_URL_REFUSED").or_else(-1) < 0, refused)
     assert_true(_source(s, odd, 0).find("STORAGE_URL_REFUSED").or_else(-1) < 0)
 

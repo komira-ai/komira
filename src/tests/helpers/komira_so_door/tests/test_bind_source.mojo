@@ -1,11 +1,19 @@
-# A plan of a source bound on the session, run by the plan door.
+# A plan of a source bound on the session, run by the plan door of libkomira.
 #
-# A source is bound by name (`bind_source_with`, what `komira_bind_source`
-# does) on the fake S3 and Azure stores of test_bind_source_stores; the plan
-# is a scan of the bound source carrying that name (`ParquetSource.bound_source`), serialized with `plan_to_bytes` and run
-# with `plan_result_with` over the same fakes.
+# The file loads the built libkomira and links no engine: a session is opened
+# on it (`SoSession`), a source is bound by name (`bind_source`, the call
+# `komira_bind_source`) on a fake S3 or Azure store, and the plan is a
+# scan of the bound source carrying that name (`WireParquetSource.bound_source`),
+# run with komira_plan_stream. The stores are komira_test_fake_s3's and
+# komira_test_fake_azure's in-memory fakes served on a loopback port
+# (`LoopbackStore`); a source names the endpoint of its store, and libkomira
+# dials it with its own connector. Requests are signed with the wall clock; the
+# fakes check the key id and the account, not the time. The plan is built in
+# this process: the keys and the schema of the bound source are the bytes
+# komira_bound_source answers, spliced into the scan of a template plan
+# (`plan_to_bytes`, as a frontend that bound the source writes it).
 #
-# What each test proves:
+# What each test proves (each through libkomira, over the fakes on loopback):
 #   * test_a_plan_reads_a_bound_s3_source_with_its_credential: a plan of an
 #     S3 glob bound under `trips` with AwsKeys `s3-etl` answers both objects'
 #     rows through the plan door.
@@ -22,7 +30,7 @@
 #     that bound nothing are refused at `decode` with `BIND_NAME_UNBOUND`,
 #     word for word, recorded with its code and step; once that session binds
 #     the name the same bytes answer.
-#   * test_a_bound_plan_renders_with_its_store: `plan_render_text` with the
+#   * test_a_bound_plan_renders_with_its_store: komira_plan_render with the
 #     session's bindings prints the bound bucket.
 #   * test_a_plan_reads_hive_parquet_from_komira_parquet_source_facts: a local
 #     Hive directory resolved as `komira_parquet_source` resolves it (the same
@@ -35,9 +43,14 @@ from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatch, RecordBatchBuilder, Schema, SchemaBuilder
-from aws_core import FixedClock
+from arrow.table import Table
+from komira_so_session import KOMIRA_BIND_SESSION, SoSession
+from komira_so_stores import LoopbackStore
 from file_binding.read_options import HIVE_PARTITIONING_ON
+from komira_test_fake_azure import FakeAzureConnector
+from komira_test_fake_s3 import FakeS3Connector
 from parquet_footers.parquet_files import resolve_parquet_source
+from parquet_footers.parquet_footers import ParquetFooters
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
@@ -54,44 +67,24 @@ from proto_codec import decode_proto, encode_proto
 from runtime_paths import test_tmpdir
 from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
-from sdk_exec.arrow_result import ArrowResult
 
-from komira_test_fake_azure import FakeAzureConnector
-from komira_test_fake_s3 import FakeS3Connector
-from objectstore_gcs import FakeGcsStorageBackend
-from so import (
-    KOMIRA_BIND_SESSION,
-    KOMIRA_CRED_AWS_KEYS,
-    KOMIRA_CRED_AZURE_KEY,
-    KOMIRA_FIELD_ACCOUNT,
-    KOMIRA_FIELD_KEY,
-    KOMIRA_FIELD_KEY_ID,
-    KOMIRA_FIELD_SECRET,
-    KOMIRA_HIVE_ON,
-    KOMIRA_STEP_EXECUTE,
-    KOMIRA_STEP_NONE,
-    GcsAccess,
-    Session,
-    StoreConnectors,
-    bind_source_with,
-    parquet_source_bytes,
-    plan_bound_sources,
-    plan_render_text,
-    plan_result,
-    plan_result_with,
-)
-
-comptime _Connectors = StoreConnectors[
-    FakeS3Connector, FakeAzureConnector, FakeGcsStorageBackend, FixedClock
-]
+# The constants of komira.h (src/so/abi/komira.tsv): the credential kinds and
+# fields, the Hive mode and the steps a refusal is recorded at.
+comptime KOMIRA_CRED_AWS_KEYS = Int32(1)
+comptime KOMIRA_CRED_AZURE_KEY = Int32(5)
+comptime KOMIRA_FIELD_KEY_ID = Int32(1)
+comptime KOMIRA_FIELD_SECRET = Int32(2)
+comptime KOMIRA_FIELD_ACCOUNT = Int32(7)
+comptime KOMIRA_FIELD_KEY = Int32(8)
+comptime KOMIRA_HIVE_ON = Int32(1)
+comptime KOMIRA_STEP_NONE = 0
+comptime KOMIRA_STEP_EXECUTE = 5
 
 comptime _RIGHT_KEY = "AKIDRIGHT"
 comptime _WRONG_KEY = "AKIDWRONG"
 comptime _SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
 comptime _ACCOUNT = "devstoreaccount1"
 comptime _AZURE_KEY = "VGhpcyBpcyBhIGZha2Uga2V5IGZvciB0ZXN0aW5nIDEyMzQ1Njc4OTAxMjMK"
-comptime _S3_ENDPOINT = "http://127.0.0.1:9000"
-comptime _AZURE_ENDPOINT = "http://127.0.0.1:10000"
 
 
 # ---- the data ----------------------------------------------------------------
@@ -152,38 +145,35 @@ def _mk_azure() raises -> FakeAzureConnector:
     return c^
 
 
-def _mk_gcs(access: GcsAccess) raises -> FakeGcsStorageBackend:
-    """An empty bucket: no test here reads gs://."""
-    return FakeGcsStorageBackend()
+def _s3_store() raises -> LoopbackStore[FakeS3Connector]:
+    return LoopbackStore[FakeS3Connector](_mk_s3())
 
 
-def _connectors() -> _Connectors:
-    return _Connectors(
-        _mk_s3, _mk_s3, _mk_azure, _mk_azure, _mk_gcs, FixedClock(1790000000)
-    )
+def _azure_store() raises -> LoopbackStore[FakeAzureConnector]:
+    return LoopbackStore[FakeAzureConnector](_mk_azure())
 
 
 # ---- the session -------------------------------------------------------------
 
 
-def _seal_aws(mut s: Session, name: String, key_id: String) raises:
-    var id = s.credentials.add(KOMIRA_CRED_AWS_KEYS, name)
-    s.credentials.set(id, KOMIRA_FIELD_KEY_ID, key_id.as_bytes())
-    s.credentials.set(id, KOMIRA_FIELD_SECRET, String(_SECRET).as_bytes())
-    s.credentials.seal(id, KOMIRA_BIND_SESSION)
+def _seal_aws(mut s: SoSession, name: String, key_id: String) raises:
+    var id = s.credential_add(KOMIRA_CRED_AWS_KEYS, name)
+    s.credential_set(id, KOMIRA_FIELD_KEY_ID, key_id)
+    s.credential_set(id, KOMIRA_FIELD_SECRET, String(_SECRET))
+    s.credential_seal(id, KOMIRA_BIND_SESSION)
 
 
-def _seal_azure_key(mut s: Session, name: String) raises:
-    var id = s.credentials.add(KOMIRA_CRED_AZURE_KEY, name)
-    s.credentials.set(id, KOMIRA_FIELD_ACCOUNT, String(_ACCOUNT).as_bytes())
-    s.credentials.set(id, KOMIRA_FIELD_KEY, String(_AZURE_KEY).as_bytes())
-    s.credentials.seal(id, KOMIRA_BIND_SESSION)
+def _seal_azure_key(mut s: SoSession, name: String) raises:
+    var id = s.credential_add(KOMIRA_CRED_AZURE_KEY, name)
+    s.credential_set(id, KOMIRA_FIELD_ACCOUNT, String(_ACCOUNT))
+    s.credential_set(id, KOMIRA_FIELD_KEY, String(_AZURE_KEY))
+    s.credential_seal(id, KOMIRA_BIND_SESSION)
 
 
-def _session() raises -> Session:
+def _session() raises -> SoSession:
     """A session with AwsKeys `s3-etl` (the right key) and AzureKey
     `az-key`."""
-    var s = Session()
+    var s = SoSession.open()
     _seal_aws(s, "s3-etl", _RIGHT_KEY)
     _seal_azure_key(s, "az-key")
     return s^
@@ -202,29 +192,31 @@ def _source(
     return encode_proto(WireBoundSource(1, Optional[WireFileSource](files^)))
 
 
-def _bind_s3(mut s: Session) raises:
+def _bind_s3(mut s: SoSession, endpoint: String) raises:
     """`trips`: the glob s3://lake/t/*.parquet, read with `s3-etl`."""
-    bind_source_with(
-        s,
+    s.bind_source(
         "trips",
-        _source("s3://lake/t/*.parquet", "s3-etl", _S3_ENDPOINT, "us-east-1"),
+        _source("s3://lake/t/*.parquet", "s3-etl", endpoint, "us-east-1"),
         KOMIRA_BIND_SESSION,
-        _connectors(),
     )
 
 
-def _bind_azure(mut s: Session) raises:
+def _bind_azure(mut s: SoSession, endpoint: String) raises:
     """`boxed`: the blob az://box/t/a.parquet, read with `az-key`."""
-    bind_source_with(
-        s,
+    s.bind_source(
         "boxed",
-        _source("az://box/t/a.parquet", "az-key", _AZURE_ENDPOINT, ""),
+        _source("az://box/t/a.parquet", "az-key", endpoint, ""),
         KOMIRA_BIND_SESSION,
-        _connectors(),
     )
 
 
 # ---- the plan ----------------------------------------------------------------
+
+
+def _schema() raises -> Schema:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, False))
+    return sb.build()
 
 
 def _scan_schema(source: ParquetSource) -> Schema:
@@ -239,33 +231,31 @@ def _scan_schema(source: ParquetSource) -> Schema:
     return sb.build()
 
 
-def _bound_plan_bytes(s: Session, name: String) raises -> List[UInt8]:
-    """The bytes of a scan of the source bound as `name`, carrying the name:
-    the session's source (its keys, schema and store) with `bound_source`
-    set, as a frontend that bound the source writes it."""
-    var source = s.bound_sources.source_of(name)
-    source.bound_source = name
-    var schema = _scan_schema(source)
-    var plan = LogicalPlan.scan_from_source(SourceVariant(source^), schema^)
-    return plan_to_bytes(plan)
+def _bound_plan_bytes(mut s: SoSession, name: String) raises -> List[UInt8]:
+    """The bytes of a scan of the source bound as `name`, carrying the name: the
+    source komira_bound_source answers (its keys and schema, `bound_source`
+    set, `fs_is_local` false) in place of the source of the scan of a template
+    plan written here, as a frontend that bound the source writes it."""
+    var wire = decode_proto[WireParquetSource](s.bound_source(name))
+    var template = LogicalPlan.scan_from_source(
+        SourceVariant(ParquetSource(String("template.parquet"), _schema())),
+        _schema(),
+    )
+    var env = decode_proto[WirePlanEnvelope](plan_to_bytes(template))
+    var plan = env.plan.take()
+    var scan = plan.scan[0].copy()
+    var source = scan.source.take()
+    source.parquet = Optional(wire^)
+    scan.source = Optional(source^)
+    plan.scan[0] = scan^
+    env.plan = Optional(plan^)
+    return encode_proto[WirePlanEnvelope](env)
 
 
-def _run(mut s: Session, var bytes: List[UInt8]) raises -> ArrowResult:
-    return plan_result_with(s, bytes^, _connectors())
-
-
-def _run_refusal(mut s: Session, var bytes: List[UInt8]) -> String:
-    try:
-        _ = plan_result_with(s, bytes^, _connectors())
-    except e:
-        return String(e)
-    return String("<answered>")
-
-
-def _ints(result: ArrowResult, column: Int) raises -> List[Int]:
+def _ints(result: Table, column: Int) raises -> List[Int]:
     var out = List[Int]()
-    for b in range(len(result.batches)):
-        ref batch = result.batches[b]
+    for b in range(result.num_chunks()):
+        ref batch = result.chunk(b)
         var a = batch.column_at(column).as_primitive[DType.int64]()
         for i in range(batch.num_rows()):
             out.append(Int(a.get(i)))
@@ -313,27 +303,35 @@ def _has(bytes: List[UInt8], text: String) -> Bool:
 
 
 def test_a_plan_reads_a_bound_s3_source_with_its_credential() raises:
+    var store = _s3_store()
     var s = _session()
-    _bind_s3(s)
+    _bind_s3(s, store.endpoint())
     var want = _range(0, 40) + _range(100, 9)
-    var got = _sorted(_ints(_run(s, _bound_plan_bytes(s, "trips")), 0))
+    var plan = _bound_plan_bytes(s, "trips")
+    var got = _sorted(_ints(s.door.run(plan), 0))
     _same(got, want, "the plan of trips")
+    _ = store^.stop()
 
 
 def test_a_plan_reads_a_bound_azure_source() raises:
+    var store = _azure_store()
     var s = _session()
-    _bind_azure(s)
+    _bind_azure(s, store.endpoint())
+    var plan = _bound_plan_bytes(s, "boxed")
     _same(
-        _sorted(_ints(_run(s, _bound_plan_bytes(s, "boxed")), 0)),
+        _sorted(_ints(s.door.run(plan), 0)),
         _range(0, 40),
         "the plan of boxed",
     )
+    _ = store^.stop()
 
 
 def test_the_plan_bytes_hold_no_credential_value() raises:
+    var s3 = _s3_store()
+    var azure = _azure_store()
     var s = _session()
-    _bind_s3(s)
-    _bind_azure(s)
+    _bind_s3(s, s3.endpoint())
+    _bind_azure(s, azure.endpoint())
     var plans: List[List[UInt8]] = [
         _bound_plan_bytes(s, "trips"),
         _bound_plan_bytes(s, "boxed"),
@@ -346,8 +344,8 @@ def test_the_plan_bytes_hold_no_credential_value() raises:
         String(_AZURE_KEY),
         String("s3-etl"),
         String("az-key"),
-        String(_S3_ENDPOINT),
-        String(_AZURE_ENDPOINT),
+        s3.endpoint(),
+        azure.endpoint(),
     ]
     for p in range(len(plans)):
         assert_true(_has(plans[p], names[p]), names[p] + ": the bytes name the source")
@@ -356,48 +354,57 @@ def test_the_plan_bytes_hold_no_credential_value() raises:
                 _has(plans[p], secrets[i]),
                 names[p] + ": the plan bytes hold '" + secrets[i] + "'",
             )
+    _ = s3^.stop()
+    _ = azure^.stop()
 
 
 def test_a_plan_reads_the_value_sealed_when_it_runs() raises:
+    var store = _s3_store()
     var s = _session()
-    _bind_s3(s)
+    _bind_s3(s, store.endpoint())
     var bytes = _bound_plan_bytes(s, "trips")
     _seal_aws(s, "s3-etl", _WRONG_KEY)
-    var refused = _run_refusal(s, bytes.copy())
-    assert_true(refused.startswith("execute: "), refused)
-    assert_true("StoreError[PERMISSION_DENIED]" in refused, refused)
-    assert_false(_WRONG_KEY in refused, refused)
-    assert_false(_SECRET in refused, refused)
-    assert_equal(s.last_error_step(), KOMIRA_STEP_EXECUTE)
+    var refused = s.door.refusal(bytes)
+    assert_true(refused.message.startswith("execute: "), refused.message)
+    assert_true("StoreError[PERMISSION_DENIED]" in refused.message, refused.message)
+    assert_false(_WRONG_KEY in refused.message, refused.message)
+    assert_false(_SECRET in refused.message, refused.message)
+    assert_equal(refused.step, KOMIRA_STEP_EXECUTE)
     _seal_aws(s, "s3-etl", _RIGHT_KEY)
-    assert_equal(len(_ints(_run(s, bytes^), 0)), 49)
+    assert_equal(len(_ints(s.door.run(bytes), 0)), 49)
+    _ = store^.stop()
 
 
 def test_an_unbound_name_is_refused_at_decode() raises:
+    var store = _s3_store()
     var authoring = _session()
-    _bind_s3(authoring)
+    _bind_s3(authoring, store.endpoint())
     var bytes = _bound_plan_bytes(authoring, "trips")
     var fresh = _session()
-    var refused = _run_refusal(fresh, bytes.copy())
+    var refused = fresh.door.refusal(bytes)
     var want = (
         String("decode: ")
         + BIND_NAME_UNBOUND
         + ": no source is bound to 'trips'; no name is bound; bind the name"
         + " first"
     )
-    assert_equal(refused, want)
-    assert_equal(fresh.last_error(), want)
-    assert_equal(fresh.last_error_code(), String(BIND_NAME_UNBOUND))
-    assert_equal(fresh.last_error_step(), KOMIRA_STEP_NONE)
-    _bind_s3(fresh)
-    assert_equal(len(_ints(_run(fresh, bytes^), 0)), 49)
+    assert_equal(refused.message, want)
+    assert_equal(fresh.last_error().message, want)
+    assert_equal(fresh.last_error().code, String(BIND_NAME_UNBOUND))
+    assert_equal(fresh.last_error().step, KOMIRA_STEP_NONE)
+    _bind_s3(fresh, store.endpoint())
+    assert_equal(len(_ints(fresh.door.run(bytes), 0)), 49)
+    _ = store^.stop()
 
 
 def test_a_bound_plan_renders_with_its_store() raises:
+    var store = _s3_store()
     var s = _session()
-    _bind_s3(s)
-    var text = plan_render_text(_bound_plan_bytes(s, "trips"), plan_bound_sources(s))
+    _bind_s3(s, store.endpoint())
+    var plan = _bound_plan_bytes(s, "trips")
+    var text = s.plan_render(plan)
     assert_true("fs=s3://lake" in text, text)
+    _ = store^.stop()
 
 
 # ---- Hive Parquet from komira_parquet_source's facts -------------------------
@@ -407,12 +414,12 @@ def test_a_plan_reads_hive_parquet_from_komira_parquet_source_facts() raises:
     var dir = test_tmpdir() + "/bind_source_hive"
     _ = _write(dir + "/year=2027", "a.parquet", _bytes_c())
     _ = _write(dir + "/year=2028", "b.parquet", _bytes_b())
-    var authoring = Session()
+    var authoring = SoSession.open()
     var facts = decode_proto[WireParquetSource](
-        parquet_source_bytes(authoring, dir, KOMIRA_HIVE_ON)
+        authoring.door.parquet_source(dir, KOMIRA_HIVE_ON)
     )
     var source = resolve_parquet_source(
-        authoring.engine.footers, dir, HIVE_PARTITIONING_ON, True
+        ParquetFooters(), dir, HIVE_PARTITIONING_ON, True
     )
     var schema = _scan_schema(source)
     var plan = LogicalPlan.scan_from_source(SourceVariant(source^), schema^)
@@ -429,8 +436,8 @@ def test_a_plan_reads_hive_parquet_from_komira_parquet_source_facts() raises:
         )
     assert_equal(wire.partition_cols[0].name, facts.partition_cols[0].name)
 
-    var fresh = Session()
-    var result = plan_result(fresh, bytes^)
+    var fresh = SoSession.open()
+    var result = fresh.door.run(bytes)
     _same(
         _sorted(_ints(result, 0)),
         _range(100, 9) + _range(500, 3),
