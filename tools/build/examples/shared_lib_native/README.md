@@ -1,7 +1,7 @@
 # shared_lib_native: a C-ABI library linking an owner's shared library
 
 `spike_native` is a `mojo_shared_lib` whose Mojo closure reaches `libc`,
-a library that owns C (`komira_openat_creat`, `komira_write_bytes`,
+a library that owns C (`komira_openat_creat`, `komira_libc_write`,
 `komira_lseek_end`) and ships it as its own shared library,
 `libkomira_libc_native.so.1` on Linux and `libkomira_libc_native.1.dylib` on
 macOS arm64 (`//src/libc:komira_libc_native`, see
@@ -19,7 +19,7 @@ its size through `RawWriteFd`, so all three owner functions run.
 [`call_driver.mojo`](call_driver.mojo) `dlopen`s `./spike_native.so`
 (`./spike_native.dylib` on macOS, `RTLD_NOW`), calls the export, and then checks
 that the owner's C is the owner's copy. First, the library leaves
-`komira_openat_creat`, `komira_write_bytes` and `komira_lseek_end` undefined.
+`komira_openat_creat`, `komira_libc_write` and `komira_lseek_end` undefined.
 Then, opening `libkomira_libc_native.so.1` (on macOS
 `libkomira_libc_native.1.dylib`) by name finds the copy the gate staged in `lib/`,
 which is the one the loader mapped for the NEEDED edge. On Linux the driver
