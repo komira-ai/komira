@@ -26,6 +26,11 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+
 from aws_core import (
     AwsCredential,
     AwsCredentialParams,
@@ -39,6 +44,14 @@ from aws_core import (
     resolve_aws_credentials,
     resolve_aws_region,
 )
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+"""The runtime of each test: a synchronous caller's."""
+
+
+def _runtime() raises -> _RT:
+    return _RT.new(NoopSink(_placeholder=UInt8(0)))
 
 
 comptime _FIX = "src/aws_core/tests/fixtures/"
@@ -71,9 +84,12 @@ struct Scripted(CredentialTransport, Movable):
         self.container = _read("container.response.json")
         self.imds_creds = _read("imds_credentials.response.json")
 
-    def send(
-        mut self, req: CredentialHttpRequest
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
+        _ = reactor
         self.sent.append(req.copy())
         if req.host.startswith("sts."):
             if req.body_text().find("Action=AssumeRoleWithWebIdentity&").or_else(-1) >= 0:
@@ -196,7 +212,10 @@ def _run(
     params: AwsCredentialParams, mut env: MapEnv, mut files: MapFiles, mut t: Scripted
 ) raises -> ResolvedAwsCredential:
     var clock = FixedClock(1789473600)
-    var r = resolve_aws_credentials(params, env, files, t, clock)
+    var rt = _runtime()
+    var r = resolve_aws_credentials[_RT](
+        params, env, files, t, clock, rt.reactor()
+    )
     _only_standard_reads(env)
     return r^
 

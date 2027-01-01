@@ -28,6 +28,11 @@ from std.ffi import external_call
 from std.memory import ArcPointer, Pointer
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+
 from aws_core import (
     AWS_CREDENTIAL_ADVISORY_REFRESH_SECONDS,
     AWS_CREDENTIAL_MANDATORY_REFRESH_SECONDS,
@@ -46,6 +51,14 @@ from aws_core import (
     StaticCredsSource,
 )
 from fork_join import ForkJoinBody, fork_join
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+"""The runtime of each test: a synchronous caller's."""
+
+
+def _runtime() raises -> _RT:
+    return _RT.new(NoopSink(_placeholder=UInt8(0)))
 
 
 # 2026-09-19T12:00:00Z
@@ -105,9 +118,12 @@ struct _Endpoint(CredentialTransport, Copyable, Movable, Deinitable):
     def __init__(out self, script: ArcPointer[_Script]):
         self._script = script
 
-    def send(
-        mut self, req: CredentialHttpRequest
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
+        _ = reactor
         if req.host != "169.254.170.2":
             raise Error("unexpected host " + req.host)
         ref s = self._script[]
@@ -154,6 +170,13 @@ struct _Rig(Movable):
         )
 
 
+def _cred[S: AwsCredsSource](mut src: S) raises -> AwsCredential:
+    """`src.credentials[_RT]` on the reactor of a runtime this call builds:
+    the chain refreshes only on a caller's reactor."""
+    var rt = _runtime()
+    return src.credentials[_RT](rt.reactor())
+
+
 def _expiries() -> List[String]:
     return [_ONE_HOUR, _TWO_HOURS]
 
@@ -161,28 +184,28 @@ def _expiries() -> List[String]:
 def test_rotation_after_the_window_uses_the_new_credential() raises:
     var rig = _Rig(_expiries())
     var other = rig.src.copy()
-    assert_equal(rig.src.credentials().access_key_id, "ASIAROTATING1")
+    assert_equal(_cred(rig.src).access_key_id, "ASIAROTATING1")
     # A clone made BEFORE the rotation reads the rotated credential.
     rig.now[].seconds = _ADVISORY_NOW
-    var rotated = other.credentials()
+    var rotated = _cred(other)
     assert_equal(rotated.access_key_id, "ASIAROTATING2")
     assert_equal(rotated.secret_access_key, "CANARY-SECRET-2")
     assert_equal(rotated.session_token, "CANARY-TOKEN-2")
-    assert_equal(rig.src.credentials().access_key_id, "ASIAROTATING2")
+    assert_equal(_cred(rig.src).access_key_id, "ASIAROTATING2")
 
 
 def test_clones_share_one_refresh() raises:
     var rig = _Rig(_expiries())
     var a = rig.src.copy()
     var b = rig.src.copy()
-    _ = rig.src.credentials()
-    _ = a.credentials()
-    _ = b.credentials()
+    _ = _cred(rig.src)
+    _ = _cred(a)
+    _ = _cred(b)
     assert_equal(rig.script[].calls, 1, "each clone resolved the chain itself")
     rig.now[].seconds = _ADVISORY_NOW
-    _ = b.credentials()
-    _ = a.credentials()
-    _ = rig.src.credentials()
+    _ = _cred(b)
+    _ = _cred(a)
+    _ = _cred(rig.src)
     assert_equal(rig.script[].calls, 2, "each clone refreshed on its own")
 
 
@@ -198,13 +221,13 @@ struct _Hammer[o: MutOrigin](ForkJoinBody):
 
     def run(self, tid: Int) raises:
         var mine = self.src.copy()
-        self.keys[][tid] = mine.credentials().access_key_id
+        self.keys[][tid] = _cred(mine).access_key_id
 
 
 def test_concurrent_callers_share_one_refresh() raises:
     # The endpoint is slow, so threads that are not serialized all reach it.
     var rig = _Rig(_expiries(), delay_us=30_000)
-    _ = rig.src.credentials()
+    _ = _cred(rig.src)
     assert_equal(rig.script[].calls, 1)
     rig.now[].seconds = _ADVISORY_NOW
     var n = 8
@@ -221,21 +244,21 @@ def test_concurrent_callers_share_one_refresh() raises:
 def test_failed_refresh_keeps_serving_the_cached_credential() raises:
     var rig = _Rig(_expiries())
     var other = rig.src.copy()
-    assert_equal(rig.src.credentials().access_key_id, "ASIAROTATING1")
+    assert_equal(_cred(rig.src).access_key_id, "ASIAROTATING1")
     rig.script[].down = True
     rig.now[].seconds = _ADVISORY_NOW
-    assert_equal(other.credentials().access_key_id, "ASIAROTATING1")
+    assert_equal(_cred(other).access_key_id, "ASIAROTATING1")
     assert_equal(rig.script[].calls, 2, "the refresh was not attempted")
     # The next call tries again: the endpoint back, the new credential.
     rig.script[].down = False
-    assert_equal(rig.src.credentials().access_key_id, "ASIAROTATING3")
+    assert_equal(_cred(rig.src).access_key_id, "ASIAROTATING3")
     assert_equal(rig.script[].calls, 3)
 
 
 def _assert_named_error_without_canary(mut src: _Shared, expect: String) raises:
     var raised = False
     try:
-        _ = src.credentials()
+        _ = _cred(src)
     except e:
         raised = True
         var m = String(e)
@@ -248,7 +271,7 @@ def _assert_named_error_without_canary(mut src: _Shared, expect: String) raises:
 
 def test_expired_and_unrefreshable_is_the_named_error() raises:
     var rig = _Rig(_expiries())
-    _ = rig.src.credentials()
+    _ = _cred(rig.src)
     rig.script[].down = True
     rig.now[].seconds = _MANDATORY_NOW
     _assert_named_error_without_canary(rig.src, "did not answer")
@@ -258,14 +281,14 @@ def test_expired_and_unrefreshable_is_the_named_error() raises:
     # The lock was released on the error path: with the endpoint back the very
     # next call (a deadlock would hang the test) gets the new credential.
     rig.script[].down = False
-    assert_equal(clone.credentials().access_key_id, "ASIAROTATING4")
+    assert_equal(_cred(clone).access_key_id, "ASIAROTATING4")
 
 
 def test_an_expired_answer_names_no_credential_material() raises:
     # The endpoint answers, but with a credential that has already expired: a
     # failed refresh, and the refused credential's canaries stay out of it.
     var rig = _Rig([_ONE_HOUR, _ALREADY_EXPIRED])
-    _ = rig.src.credentials()
+    _ = _cred(rig.src)
     rig.now[].seconds = _MANDATORY_NOW
     _assert_named_error_without_canary(rig.src, "already expired")
 
@@ -280,8 +303,8 @@ def test_a_credential_with_no_expiry_is_never_refreshed() raises:
     )
     var other = fixed.copy()
     for _ in range(3):
-        assert_equal(fixed.credentials().access_key_id, "AKIDSTATIC")
-        assert_equal(other.credentials().secret_access_key, "CANARY-STATIC")
+        assert_equal(_cred(fixed).access_key_id, "AKIDSTATIC")
+        assert_equal(_cred(other).secret_access_key, "CANARY-STATIC")
 
     # The chain with the keys stated in its parameters: no provider is called,
     # whatever the clock says.
@@ -303,10 +326,10 @@ def test_a_credential_with_no_expiry_is_never_refreshed() raises:
             _SharedClock(now),
         )
     )
-    assert_equal(chain.credentials().access_key_id, "AKIDFIXED")
+    assert_equal(_cred(chain).access_key_id, "AKIDFIXED")
     now[].seconds = _NOW + 100 * 86400
     var again = chain.copy()
-    assert_equal(again.credentials().access_key_id, "AKIDFIXED")
+    assert_equal(_cred(again).access_key_id, "AKIDFIXED")
     assert_equal(script[].calls, 0, "a stated credential called a provider")
 
 

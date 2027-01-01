@@ -14,14 +14,11 @@
 # exact HTTP/1.1 bytes the transport should send and exists for the transport
 # and for the byte-exact tests. Never log it.
 #
-# `CredentialTransport.send[RT]` sends on the caller's reactor; its default is
-# `send` without one, for a scripted transport that opens no connection.
-# `_CredentialsOnReactor` binds a transport to the caller's reactor, so the
-# chain (credential_chain.mojo), which sends through `send`, runs every
-# request on that reactor.
+# `CredentialTransport` has one method, `send[RT]`, which sends on the
+# caller's reactor; a scripted transport that opens no connection leaves the
+# reactor untouched. The chain (credential_chain.mojo) sends every request
+# through it on the reactor its caller passes.
 # =============================================================================
-
-from std.memory import Pointer
 
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.runtime_trait import Runtime
@@ -119,56 +116,16 @@ trait CredentialTransport:
     and any other raise as a failure of a configured provider.
     """
 
-    def send(
-        mut self, req: CredentialHttpRequest
-    ) raises -> CredentialHttpResponse:
-        ...
-
     def send[
         RT: Runtime
     ](
         mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
-        """`send` on `reactor`, the reactor of the caller's runtime `RT`,
-        borrowed for the call. The default is `send` without the reactor,
-        for a transport that opens no connection (a test double); a
-        transport that sends over a connection does the I/O on `reactor`."""
-        _ = reactor
-        return self.send(req)
-
-
-struct _CredentialsOnReactor[
-    X: CredentialTransport,
-    Rt: Runtime,
-    xo: Origin[mut=True],
-    ro: Origin[mut=True],
-](CredentialTransport, Movable, Deinitable):
-    """A credential transport and the caller's reactor, as one
-    `CredentialTransport` whose `send` is the transport's `send[RT]` on
-    that reactor: what the chain sends through when a source is asked for a
-    credential on the caller's reactor."""
-
-    # SAFETY: both pointers are taken from `ref` arguments of `__init__`
-    # whose origins `xo` and `ro` are this struct's parameters, so the
-    # borrow checker keeps the transport and the reactor alive, and not
-    # used elsewhere, for as long as this value lives. Each is built and
-    # dropped inside one call of a source's `credentials[RT]`, whose
-    # `origin_of(self.transport)` and `origin_of(reactor)` are `xo` and `ro`.
-    var _transport: Pointer[Self.X, Self.xo]
-    var _reactor: Pointer[Reactor[Self.Rt.Sink], Self.ro]
-
-    def __init__(
-        out self,
-        ref [Self.xo] transport: Self.X,
-        ref [Self.ro] reactor: Reactor[Self.Rt.Sink],
-    ):
-        self._transport = Pointer(to=transport)
-        self._reactor = Pointer(to=reactor)
-
-    def send(
-        mut self, req: CredentialHttpRequest
-    ) raises -> CredentialHttpResponse:
-        return self._transport[].send[Self.Rt](req, self._reactor[])
+        """Send `req` on `reactor`, the reactor of the caller's runtime
+        `RT`, borrowed for the call. A transport that sends over a
+        connection does the I/O on `reactor`; one that opens no connection
+        (a test double) leaves it untouched."""
+        ...
 
 
 def host_header(host: String, port: Int, scheme: String) -> String:
