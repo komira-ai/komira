@@ -161,8 +161,18 @@ def _retired_names_impl(ctx):
         fail("retired_names {}: names is empty, so it would check nothing".format(ctx.label))
     staged, copy = _stage(ctx, ctx.attrs.srcs)
     tree = ctx.attrs.tree[DefaultInfo].default_outputs[0]
-    if ctx.attrs.unchecked:
+    if ctx.attrs.checked or ctx.attrs.unchecked:
         files = dict(ctx.attrs.tree[DocTreeInfo].files)
+        if ctx.attrs.checked:
+            kept = {}
+            for entry in ctx.attrs.checked:
+                hits = [p for p in files if p == entry or (entry.endswith("/") and p.startswith(entry) and p.endswith(".md"))]
+                if not hits:
+                    # A check must not outlive the files it was written for.
+                    fail("retired_names {}: checked names {}, which names no file of the tree; delete the entry".format(ctx.label, entry))
+                for p in hits:
+                    kept[p] = files[p]
+            files = kept
         for path in ctx.attrs.unchecked:
             if path not in files:
                 # An exemption must not outlive the file it was written for.
@@ -174,8 +184,9 @@ def _retired_names_impl(ctx):
 
 retired_names_rule = rule(
     impl = _retired_names_impl,
-    doc = "No file of `tree` (a doc_tree target: the root one holds every file of the cell) and no file in `srcs` (the dotfiles a glob skips) holds one of `names`, fixed strings, on a line without a YYYY-MM-DD date: a renamed package or type survives only in a dated history note. Spell each name in parts (`\"kci\" + \"_old\"`) so the BUCK file naming it does not hold it. `unchecked` names files of `tree` (paths in the cell) left out: a fixture that must hold a retired name and cannot carry a date (JSON); an entry naming no file of `tree` is refused.",
+    doc = "No file of `tree` (a doc_tree target: the root one holds every file of the cell) and no file in `srcs` (the dotfiles a glob skips) holds one of `names`, fixed strings, on a line without a YYYY-MM-DD date: a renamed package or type survives only in a dated history note. Spell each name in parts (`\"kci\" + \"_old\"`) so the BUCK file naming it does not hold it. `checked`, when given, narrows `tree` to the files it names (paths in the cell; an entry ending in `/` names every `.md` file under that directory): a set of documents in which a name is retired while the rest of the cell may still hold it. `unchecked` names files of `tree` (paths in the cell) left out: a fixture that must hold a retired name and cannot carry a date (JSON). An entry of either that names no file of `tree` is refused.",
     attrs = _COMMON | {
+        "checked": attrs.list(attrs.string(), default = []),
         "names": attrs.list(attrs.string()),
         "srcs": attrs.list(attrs.source(), default = []),
         "tree": attrs.dep(providers = [DocTreeInfo]),
