@@ -14,7 +14,7 @@ readme_e2e_staged(
         NAMESPACE + "/" + name: (
             version,
             "//src/{}:conda".format(name),
-            ":komira_readme_broken.md" if name == "komira" else "//src/{}:{}[tests][readme][file]".format(name, name),
+            "//src/{}:{}[tests][readme][file]".format(name, name),
         )
         for name, version in PACKAGES.items()
     },
@@ -24,6 +24,3 @@ readme_e2e_staged(
 
 # The pins, for //:release_workflow_cases: the mopm release.yml builds is this MOPM.
 export_file(name = "packages.bzl", visibility = ["//:", "//release:"])
-
-# The README of komira with an example that does not compile: the e2e must fail naming it.
-export_file(name = "komira_readme_broken.md")
