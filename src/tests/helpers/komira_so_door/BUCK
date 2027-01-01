@@ -298,9 +298,9 @@ mojo_library(
 # _csv, _json and _arrow_stream, komira_sql_stream and komira_sql_stream_run,
 # komira_csv_binding (with a skip too), komira_json_binding, komira_plan_render,
 # komira_credential_add, _set and _seal, komira_add_sql_binding,
-# komira_bind_source and komira_bound_source, and komira_udf_runtime_set. Its
-# C calls are komira_so_session/session_ffi.mojo, the only code of it that
-# holds a foreign pointer. It imports no engine code, so a test over it
+# komira_bound_source and komira_udf_runtime_set. Its C calls are
+# komira_plan_harness/door_ffi.mojo's, beside the DoorSession whose context
+# they use; it holds no foreign pointer of its own. It imports no engine code, so a test over it
 # compiles in about the time its own file takes.
 #
 # libkomira's directory reaches every run of the welded tests through

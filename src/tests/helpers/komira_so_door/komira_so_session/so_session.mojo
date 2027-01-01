@@ -7,9 +7,9 @@
 # and the rest of libkomira's calls on the same context: registering a
 # Parquet, CSV, JSON or Arrow table by name, SQL through komira_sql_stream
 # (under a run handle too), the CSV binding of a file, a plan rendered as
-# text, credentials added, set and sealed, a source bound or added as a SQL
-# binding and its bytes read back, and the UDF runtime set. Everything takes
-# and returns values; the C calls are session_ffi.mojo's.
+# text, credentials added, set and sealed, a source added as a SQL binding and
+# its bytes read back, and the UDF runtime set. Everything takes
+# and returns values; the C calls are komira_plan_harness/door_ffi.mojo's.
 #
 # Every call is looked up when it is made: a library without it is
 # SO_DOOR_MISSING_CALL there. A call libkomira refuses raises SO_DOOR_REFUSED
@@ -20,10 +20,11 @@
 # =============================================================================
 
 from arrow.table import Table
-from komira_plan_harness.door_ffi import DOOR_OK, DoorRun, PathAnswer, PlanAnswer
-from komira_so_door import SoDoor, SoRefusal
-
-from .session_ffi import (
+from komira_plan_harness.door_ffi import (
+    DOOR_OK,
+    DoorRun,
+    PathAnswer,
+    PlanAnswer,
     credential_add,
     credential_seal,
     credential_set,
@@ -38,6 +39,8 @@ from .session_ffi import (
     two_texts,
     udf_runtime_set,
 )
+from komira_so_door import SoDoor, SoRefusal
+
 
 comptime KOMIRA_BIND_SESSION: Int32 = 1
 """The one scope libkomira binds a credential or a source in (komira.tsv)."""
@@ -253,19 +256,6 @@ struct SoSession(Movable):
         `skip` lines are skipped before the header."""
         return self._bytes(self._csv_binding_with_skip(path, skip, separator, has_header, all_varchar))
 
-    def csv_binding_with_skip_refusal(
-        mut self,
-        path: String,
-        skip: Int,
-        separator: UInt8 = COMMA,
-        has_header: Bool = True,
-        all_varchar: Bool = False,
-    ) raises -> SoRefusal:
-        return self._bytes_refused(
-            self._csv_binding_with_skip(path, skip, separator, has_header, all_varchar),
-            String("csv_binding_with_skip ") + path,
-        )
-
     def _path[symbol: StaticString](mut self, path: String) raises -> PathAnswer:
         self._need(String(symbol))
         return self.door._s.path_bytes[symbol](path)
@@ -306,9 +296,6 @@ struct SoSession(Movable):
         self._ok(answer[0])
         return answer[1]
 
-    def credential_add_refusal(mut self, kind: Int32, name: String) raises -> SoRefusal:
-        return self._refused(self._credential_add(kind, name)[0], String("credential_add ") + name)
-
     def _credential_set(mut self, id: Int32, field: Int32, value: String) raises -> Int32:
         self._need("komira_credential_set")
         return credential_set(self.door._s, id, field, _utf8(value))
@@ -318,15 +305,6 @@ struct SoSession(Movable):
         credential `id` set to the bytes of `value`."""
         self._ok(self._credential_set(id, field, value))
 
-    def credential_set_refusal(mut self, id: Int32, field: Int32, value: String) raises -> SoRefusal:
-        return self._refused(self._credential_set(id, field, value), String("credential_set"))
-
-    def credential_set_bytes(mut self, id: Int32, field: Int32, value: List[UInt8]) raises -> Int32:
-        """komira_credential_set of `value` as given (a value that is not
-        UTF-8, say): its status, the refusal left for `last_error`."""
-        self._need("komira_credential_set")
-        return credential_set(self.door._s, id, field, value)
-
     def _credential_seal(mut self, id: Int32, scope: Int32) raises -> Int32:
         self._need("komira_credential_seal")
         return credential_seal(self.door._s, id, scope)
@@ -334,9 +312,6 @@ struct SoSession(Movable):
     def credential_seal(mut self, id: Int32, scope: Int32 = KOMIRA_BIND_SESSION) raises:
         """komira_credential_seal: credential `id` sealed in `scope`."""
         self._ok(self._credential_seal(id, scope))
-
-    def credential_seal_refusal(mut self, id: Int32, scope: Int32 = KOMIRA_BIND_SESSION) raises -> SoRefusal:
-        return self._refused(self._credential_seal(id, scope), String("credential_seal"))
 
     # --- sources --------------------------------------------------------------
 
@@ -355,16 +330,6 @@ struct SoSession(Movable):
         return self._refused(
             self._source["komira_add_sql_binding"](name, source, scope), String("add_sql_binding ") + name
         )
-
-    def bind_source(mut self, name: String, source: List[UInt8], scope: Int32 = KOMIRA_BIND_SESSION) raises:
-        """komira_bind_source: `name` bound to the `WireBoundSource` bytes
-        `source`."""
-        self._ok(self._source["komira_bind_source"](name, source, scope))
-
-    def bind_source_refusal(
-        mut self, name: String, source: List[UInt8], scope: Int32 = KOMIRA_BIND_SESSION
-    ) raises -> SoRefusal:
-        return self._refused(self._source["komira_bind_source"](name, source, scope), String("bind_source ") + name)
 
     def bound_source(mut self, name: String) raises -> List[UInt8]:
         """komira_bound_source: the `WireParquetSource` bytes of the table the

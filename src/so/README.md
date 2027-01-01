@@ -1100,7 +1100,8 @@ more, one per line in name order:
   length) -2, an `options_len` of 64 MiB plus one -5 with the options unread,
   and a library that is not there, a negative deadline and options that are
   not UTF-8 are -3 at step `bind`, each with its named last error. That a set
-  runtime runs a plan's UDFs is the welded test `test_plan_result_udfs`.
+  runtime runs a plan's UDFs is `komira_so_session`'s welded test
+  `test_plan_result_udfs` (src/tests/helpers/komira_so_door), on the built library.
 
 `exports_exact` makes the names above the whole dynamic symbol table.
 The C owners in the library's closure (async, async_api, compression, crypto,

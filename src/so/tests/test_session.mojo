@@ -26,10 +26,11 @@
 # parses no SQL statement and registers no table, refused at decode (SQL text,
 # garbage), written, or refused at lower; a Parquet table replaced by an
 # in-memory one (register_arrow) leaves only the other Parquet table in the
-# engine's list; an empty name, refused by register_arrow, register_csv or
-# register_json, registers nothing; a LIST, sparse-union or dense-union column
-# of a table of no chunk is refused as TABLE_TYPE_UNSUPPORTED word for word
-# and registers nothing.
+# engine's list; an empty name, refused by register_arrow, register_csv,
+# register_json and check_table_name (which takes a name that is not empty),
+# registers nothing; a LIST, sparse-union or dense-union column of a table of
+# no chunk is refused as TABLE_TYPE_UNSUPPORTED word for word, registers
+# nothing, and leaves the table the name already had.
 from std.os import remove
 from std.testing import assert_equal, assert_false, assert_true
 
@@ -58,6 +59,7 @@ from so import (
     STEP_DECODE,
     Session,
     TABLE_TYPE_UNSUPPORTED,
+    check_table_name,
     error_code,
     plan_result,
     register_arrow,
@@ -372,11 +374,19 @@ def test_a_refused_empty_name_registers_nothing() raises:
         _message_of_arrow(s, String(""), _ids_table()),
         String("TABLE_NAME_EMPTY: a table name must not be empty"),
     )
+    var checked = String()
+    try:
+        check_table_name(String(""))
+    except e:
+        checked = String(e)
+    assert_equal(checked, String("TABLE_NAME_EMPTY: a table name must not be empty"))
+    check_table_name(String("t"))
     assert_false(s.engine.catalog.has(""))
 
 
 def test_a_nested_or_union_table_of_no_chunk_is_refused_by_its_type() raises:
     var s = Session()
+    register_arrow(s, String("orders"), _ids_table())
     var sb = SchemaBuilder()
     sb.add_field(Field(String("pid"), ArrowType.INT64, False))
     sb.add_field(Field.list_of("l", ArrowType.INT64, nullable=True))
@@ -401,7 +411,8 @@ def test_a_nested_or_union_table_of_no_chunk_is_refused_by_its_type() raises:
             + "; only flat columns are registered",
         )
     assert_false(s.engine.catalog.has("u"))
-    assert_false(s.engine.catalog.has("orders"))
+    # The refused table of a taken name leaves the table it had.
+    assert_true(s.engine.catalog.has("orders"))
 
 
 def test_an_empty_name_registers_no_csv_or_json_table() raises:

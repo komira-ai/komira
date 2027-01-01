@@ -233,7 +233,7 @@ def _s3_config() raises -> S3Config:
 
 
 def _az_config() -> AzureFsConfig:
-    return AzureFsConfig(String(_ACCOUNT), String("http://127.0.0.1:10000", ""), True)
+    return AzureFsConfig(String(_ACCOUNT), String("http://127.0.0.1:10000"), True)
 
 
 def _az_credential() raises -> AzureCredential:
@@ -531,7 +531,7 @@ def test_a_refused_add_serves_nothing() raises:
     with assert_raises(contains="the shared key is for account"):
         o.add_azure(
             "box",
-            AzureFsConfig(String("otheraccount"), String("http://127.0.0.1:10000", ""), True),
+            AzureFsConfig(String("otheraccount"), String("http://127.0.0.1:10000"), True),
             _az_credential(),
         )
     assert_false(o.serves(FS_SCHEME_AZURE, "box"))
@@ -597,7 +597,6 @@ def test_the_production_connectors_open_file_systems_without_dialing() raises:
     assert_equal(o.open_scan_fs(FS_SCHEME_S3, "lake").key_prefix(), "s3://lake/")
     assert_equal(o.open_scan_fs(FS_SCHEME_S3, "local").key_prefix(), "s3://local/")
     assert_equal(o.open_scan_fs(FS_SCHEME_AZURE, "box").key_prefix(), "az://box/")
-
 
 
 # ---- bound sources ----------------------------------------------------------
@@ -685,6 +684,7 @@ def test_bound_source_bytes_are_the_catalogs_scan_source() raises:
             ),
             names[i] + ": the plan's scan is the answered source",
         )
+
 
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
