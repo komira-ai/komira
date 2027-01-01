@@ -48,6 +48,7 @@ mojo_conda(
     members = {
         "../atomic_alias": "//src/atomic_alias:mopm.toml",
         "../byte_buffer": "//src/byte_buffer:mopm.toml",
+        "../cgroup": "//src/cgroup:mopm.toml",
         "../compression": "//src/compression:mopm.toml",
         "../containers": "//src/containers:mopm.toml",
         "../counters": "//src/counters:mopm.toml",

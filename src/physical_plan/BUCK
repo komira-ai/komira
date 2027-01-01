@@ -1,6 +1,6 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
-# The PhysicalPlan IR (segment descriptors: a source, a chain of morsel operators and a sink, as inert data), its IR version door, and the purity gate that refuses a physical plan still holding a LogicalPlan. A package of its own so that a package outside the closure of this target (optimizer) cannot import it: the import does not resolve.
+# The PhysicalPlan IR (segment descriptors: a source, a chain of morsel operators and a sink, as inert data), its IR version door, the purity gate that refuses a physical plan still holding a LogicalPlan, the table of the sinks the executor serves, and the check that a plan's result is its only root. A package of its own so that a package outside the closure of this target (optimizer) cannot import it: the import does not resolve.
 mojo_library(
     name = "physical_plan",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -21,12 +21,15 @@ mojo_library(
         "tests/test_physical_plan_jsonl_spec.mojo",
         "tests/test_physical_plan_orc_spec.mojo",
         "tests/test_physical_plan_series_spec.mojo",
+        "tests/test_result_root.mojo",
+        "tests/test_sink_capability.mojo",
         "tests/test_physical_plan_purity_gate.mojo",
         "tests/test_source_spec_csv.mojo",
         "tests/test_source_spec_iceberg.mojo",
         "tests/test_source_spec_parquet_files.mojo",
         "tests/test_source_spec_parquet_fs.mojo",
         "tests/test_udf_call_spec.mojo",
+        "tests/test_unnest_op_spec.mojo",
     ],
     visibility = ["PUBLIC"],
 )

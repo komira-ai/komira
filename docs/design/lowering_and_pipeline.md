@@ -16,7 +16,7 @@ on [the optimized plan](optimized_plan.md) (§5.3, the closed list of host-local
 them. It does not describe streaming, which [plan models](plan_models.md) §4.3 covers over the same physical plan.
 
 **Where the code and the docs disagree today.**
-[Plan models](plan_models.md) §4.1 describes the physical IR as version 13 in `plan_ir`; the code is version 25
+[Plan models](plan_models.md) §4.1 describes the physical IR as version 13 in `plan_ir`; the code is version 26
 in `physical_plan`. That section is stale on this point and is corrected in the same change as this document's
 slice 1. The same section declares `lower(segment, host_profile, resolved_inputs)`; §2.1 below says how this document's
 entry relates to it. [The architecture](../architecture.md) names the lowering layer `komira_compiler`; no such
@@ -45,7 +45,7 @@ Parquet files, so they cannot run until the middle exists.
 | Parse | `sql`: `tokenize`, `parse_sql`, `SqlCatalog` | none |
 | Bind | open draft, komira#1216: `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` holding a `LogicalPlan`; footers come from a caller-supplied `ParquetFooterReader` | the caller (§6.2) |
 | Optimize | `optimizer.optimizer_driver.optimize` | called, not changed (§6.1) |
-| **Lower** | `physical_plan` holds the IR (`SegmentDescPod`, version 25); `lowering_rules` holds one rule (`derive_payload_narrow`); `engine_runtime.record_segment_morsel_rows` sizes morsels; **no function produces segments from a plan** | §2, new `lowering` |
+| **Lower** | `physical_plan` holds the IR (`SegmentDescPod`, version 26); `lowering_rules` holds one rule (`derive_payload_narrow`); `engine_runtime.record_segment_morsel_rows` sizes morsels; **no function produces segments from a plan** | §2, new `lowering` |
 | **Drive** | `morsel` holds the source, operator and sink traits and `PipelineExecution`; `engine_runtime` holds the segment execution context; `async_api.ParallelDispatch` holds the fork-join surface; **no function runs a segment** | §3, new `pipeline_exec` |
 | **Sinks a SQL plan can pick at run time** | `op_agg_hash` holds the table kernels (`FlatHashAggregator`, `AggCommitPlan`); the typed stage tables of the open operator pull requests are compile-time typed | §4 |
 | **Session state** | `sdk_exec` holds twelve leaf modules; its README says the context is not there | §5 |
@@ -129,7 +129,7 @@ here. The cutter's output is complete or `lower` raises.
 
 ### 2.2 The target IR (D1)
 
-**Recommended: the first slices lower to the IR that exists, `physical_plan` version 25**, behind the `lower`
+**Recommended: the first slices lower to the IR that exists, `physical_plan` version 26**, behind the `lower`
 signature above, and the self-contained IR of [plan models](plan_models.md) §4.2 becomes its own later design and
 slice. This is the alternative that [plan models](plan_models.md) D7 rejected ("port as is and fix later", because side
 tables in the IR block the wire form). It is recommended here only with a stated exit (below) and because the
@@ -288,7 +288,7 @@ A host that has to re-optimize to lower is a bug in the optimizer, not a thing f
 | `cut_walk` | the three-role walk of §2.3: the dispatch on the node's tag, one branch per arm |
 | `cut_state` | what the arms share: the open pipeline, the cutter's segments and `ParamTable`, the close of a pipeline in a sink and the reopen over an `E3` edge |
 | `cut_scan`, `cut_filter`, `cut_project`, `cut_limit`, `cut_aggregate`, `cut_sort`, `cut_window`, `cut_join`, `cut_asof` | one arm each: the checks that refuse the node, run before its child is walked, and the fuse or close onto the child's pipeline |
-| `sink_capability` | the table of sink triples a host serves (§4.2): data, no operator |
+| `sink_capability` | admission of each segment against the table of sink triples a host serves (§4.2); the table itself is `physical_plan.sink_capability`, data, no operator, which the executor's `check_plan` runs too |
 | `render` | the deterministic text render of a `LoweredPlan` the corpus compares |
 
 Each file stays under 1000 lines. **Dependencies:** `plan_ir`, `plan_expr`, `physical_plan`,
@@ -567,10 +567,12 @@ encodes the keys, commits, and merges per-worker tables at the end.
 **Recommended: a closed registry of untyped sinks, selected by the triple the IR already carries:**
 `(sink_kind, sink_key_dtype, sink_orientation)`, with no erased box and no function pointer.
 
-- **The capability table** (`lowering.sink_capability`) is data: the list of triples a host serves, such as
+- **The capability table** (`physical_plan.sink_capability`; it was `lowering.sink_capability` until the Mojo SDK
+  design's slice 8 moved it) is data: the list of triples a host serves, such as
   `(SINK_AGG, KEY_DTYPE_NONE, COLUMNAR)`, `(SINK_AGG, KEY_DTYPE_I64, COLUMNAR)`, `(SINK_AGG, KEY_DTYPE_STRING,
-  DICT_ENCODED)` and `(SINK_COLLECT, KEY_DTYPE_NONE, COLUMNAR)`. Lowering reads it for admission (§2.4). It names no
-  sink type, so lowering stays pure.
+  DICT_ENCODED)` and `(SINK_COLLECT, KEY_DTYPE_NONE, COLUMNAR)`. Lowering reads it for admission (§2.4), and the
+  executor's `check_plan` refuses a segment of a plan it is handed whose triple has no row
+  (`PHYSICAL_PLAN_SINK_UNSERVED`). It names no sink type, so lowering stays pure.
 - **The constructor ladder** (`pipeline_exec.sink_rows`) maps a triple to a constructor with an `if` ladder on
   the three tags, each arm in its own module, returning a `PipelineSink` (§3.5). One translation unit never names every
   sink: the ladder calls one small constructor function per row, and each row's module is imported by the ladder only.
@@ -1092,7 +1094,7 @@ that no test reaches is a defect of the tests.
 |---|---|---|
 | Plan IR, expressions, wire | `plan_ir`, `plan_expr`, `plan_wire` | none |
 | Optimizer | `optimizer` and its driver | the shared-subplan and scan-dedup passes, in the optimizer (D5) |
-| Physical IR | `physical_plan`, version 25, with driver-table indices | the self-contained IR (§2.2) |
+| Physical IR | `physical_plan`, version 26, with driver-table indices | the self-contained IR (§2.2) |
 | Host rules, morsel sizing | `derive_payload_narrow`; `record_segment_morsel_rows` and `HostProfile` in `engine_runtime` | the other host-local rules; `host_profile` and `host_detect` (D9, §2.5) |
 | **Lowering** | none | `lowering` (§2) |
 | **Driver** | traits, `PipelineExecution`, segment execution context, `ParallelDispatch` | `pipeline_exec` (§3) |
@@ -1108,7 +1110,7 @@ recommendation each.
 
 | # | Question | Recommended | Alternative | Why |
 |---|---|---|---|---|
-| D1 | Which IR do the first slices lower to | The existing `physical_plan` version 25, with a `ParamTable` owned by the `LoweredPlan`, behind the final `lower(plan, host_profile, inputs)` signature; the self-contained IR is a later, separate design and slice (§2.2) | Build the self-contained IR first, so no query runs until it exists | The six changes the self-contained IR needs do not change the cut, the driver or the signature, so they can follow; the refusal gates (a non-total Parquet arm, an uncuttable node) keep the interim IR honest. This is the alternative [plan models](plan_models.md) D7 rejected ("port as is and fix later"), taken with an exit condition (no consumer outside `pipeline_exec` and no serialization until the self-contained IR lands, §2.2) and with the `ParamTable` as the single place the side tables live; a deviation in time, not in direction. The cost: a `ParamTable` wire form is one more item of the later slice. |
+| D1 | Which IR do the first slices lower to | The existing `physical_plan` version 26, with a `ParamTable` owned by the `LoweredPlan`, behind the final `lower(plan, host_profile, inputs)` signature; the self-contained IR is a later, separate design and slice (§2.2) | Build the self-contained IR first, so no query runs until it exists | The six changes the self-contained IR needs do not change the cut, the driver or the signature, so they can follow; the refusal gates (a non-total Parquet arm, an uncuttable node) keep the interim IR honest. This is the alternative [plan models](plan_models.md) D7 rejected ("port as is and fix later"), taken with an exit condition (no consumer outside `pipeline_exec` and no serialization until the self-contained IR lands, §2.2) and with the `ParamTable` as the single place the side tables live; a deviation in time, not in direction. The cost: a `ParamTable` wire form is one more item of the later slice. |
 | D2 | Which packages | New `lowering` (pure, no operator, no I/O) and new `pipeline_exec`; the context stays in `sdk_exec`; the `komira_compiler` row of [the architecture](../architecture.md) points here | One `komira_engine` for lowering, driver and context; or reuse the name `komira_compiler` | Purity is a property of a dependency list, and a package that also drives execution cannot show it; the name `komira_compiler` names nothing on `main`, and what it once covered is in `batch_eval` and `optimizer`. The costs: two packages to review, and `sdk_exec` gains a heavier dependency closure, which splitting its leaves from the context can undo if it matters. |
 | D3 | How a runtime plan selects a sink | A closed registry of untyped sinks selected by `(sink_kind, sink_key_dtype, sink_orientation)`, an `if` ladder with one module per row returning a closed variant, no erased box, no function pointer (§4.2) | Port the erased state box and thunk table, with a rule exception for `MutExternalOrigin`; or enumerate typed `HashAggTable` combinations | A closed variant keeps every pointer rule. The enumeration is unbounded for runtime key and aggregate types, and one module naming every sink is a very large translation unit, which the file-size rule exists to avoid. |
 | D4 | Who owns the untyped aggregation sinks, and at what size | Slices 3 to 6 here, over `op_agg_hash`, behind a farm spike for the dictionary route; if the sinks pass about 8,000 lines, they move to their own package; and tell the owners of the operator pull requests that those do not cover SQL aggregation | Port the earlier engine's untyped aggregation family (several times the size of the kernels it wraps) | The kernels are the runtime-spec layer already on `main`; what is missing is a thin driver, and measuring before writing the dictionary path is cheaper than rewriting it. |

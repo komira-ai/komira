@@ -23,16 +23,13 @@
 #       NoHeartbeatAuth's name; a bearer file path that is empty; a bearer
 #       credential from a variable names itself bearer-env; a bearer conformer
 #       holding no credential refuses to produce headers.
-#   test_the_credential_transport_dials_only_http_and_https
-#       S3CredentialTransport refuses any scheme but http and https, naming
-#       it; an http and an https request are each dialled (a closed loopback
-#       port: the error is the dial's, not the scheme refusal). Which
-#       transport each takes is read from the wire in
-#       test_s3_transport_first_byte.
 #   test_the_credential_transport_on_the_callers_reactor_dials_only_http_and_https
-#       The same through `S3CredentialTransport.send[RT]` on a reactor the
-#       test's `BlockingRuntime` holds: any other scheme refused with the
-#       exact message, http and https each dialled.
+#       `S3CredentialTransport.send[RT]` on a reactor the test's
+#       `BlockingRuntime` holds: any other scheme refused with the exact
+#       message (naming it); an http and an https request are each dialled (a
+#       closed loopback port: the error is the dial's, not the scheme
+#       refusal). Which transport each takes is read from the wire in
+#       test_s3_transport_first_byte.
 # =============================================================================
 
 from std.ffi import external_call
@@ -241,21 +238,9 @@ def test_the_auth_conformers_edges() raises:
     print("  test_the_auth_conformers_edges: PASS")
 
 
-def _dial_error(scheme: String) -> String:
-    var t = S3CredentialTransport()
-    var req = CredentialHttpRequest(
-        String("GET"), scheme, String("127.0.0.1"), 1, String("/credentials")
-    )
-    try:
-        _ = t.send(req)
-    except e:
-        return String(e)
-    return String("<answered>")
-
-
 def _dial_error_on_reactor(scheme: String) -> String:
-    """`_dial_error` through `send[RT]`, on the reactor of a
-    `BlockingRuntime` this caller builds."""
+    """The error `send[RT]` raises for `scheme` (or `<answered>`), on the
+    reactor of a `BlockingRuntime` this caller builds."""
     var t = S3CredentialTransport()
     var req = CredentialHttpRequest(
         String("GET"), scheme, String("127.0.0.1"), 1, String("/credentials")
@@ -266,23 +251,6 @@ def _dial_error_on_reactor(scheme: String) -> String:
     except e:
         return String(e)
     return String("<answered>")
-
-
-def test_the_credential_transport_dials_only_http_and_https() raises:
-    var ftp = _dial_error(String("ftp"))
-    assert_true(
-        ftp.find(String("a provider asked for scheme ftp, not http or https")).or_else(-1) >= 0,
-        ftp,
-    )
-    var http = _dial_error(String("http"))
-    assert_false(http.find(String("not http or https")).or_else(-1) >= 0, "http is dialled: " + http)
-    assert_false(http == String("<answered>"), "the closed port answers nothing")
-    var https = _dial_error(String("https"))
-    assert_false(
-        https.find(String("not http or https")).or_else(-1) >= 0, "https is dialled: " + https
-    )
-    assert_false(https == String("<answered>"))
-    print("  test_the_credential_transport_dials_only_http_and_https: PASS")
 
 
 def test_the_credential_transport_on_the_callers_reactor_dials_only_http_and_https() raises:
@@ -310,6 +278,5 @@ def main() raises:
     test_the_plaintext_refusal_is_repeated_before_every_beat()
     test_a_beat_with_no_file_descriptor_left_fails_softly()
     test_the_auth_conformers_edges()
-    test_the_credential_transport_dials_only_http_and_https()
     test_the_credential_transport_on_the_callers_reactor_dials_only_http_and_https()
     print("test_heartbeat_delivery_edges: ALL PASS")

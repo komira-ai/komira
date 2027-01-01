@@ -41,6 +41,7 @@
 #                                 index made from the rows the build segment
 #                                 it names published
 #            OP_UDF_APPLY         `UdfApplyOp` (`op_udf_apply`), on `set_udfs`'s UDFs
+#            OP_UNNEST            `UnnestOp`  (`op_unnest`)
 #   sink     SINK_COLLECT         `CollectSink` (`sink_collect`)
 #            SINK_AGG, key NONE   `AggSink` (`sink_agg`), from the `AggSinkData`
 #                                 the descriptor's `sink_param_id` names; it
@@ -166,6 +167,7 @@ from physical_plan.physical_plan import (
     OP_FILTER,
     OP_JOIN_PROBE,
     OP_LIMIT,
+    OP_UNNEST,
     OP_PROJECT,
     OP_UDF_APPLY,
     ORDER_ROW_RANGE,
@@ -208,6 +210,7 @@ from .op_hash_probe import HashProbeOp, HashProbeShared
 from .op_limit import LimitOp, LimitShared
 from .op_project import ProjectShared
 from .op_udf_apply import UdfApplyOp, UdfApplyShared
+from .op_unnest import UnnestOp, UnnestShared
 from .op_variant import OpVariant
 from .pipeline_sink import PipelineSink
 from .published_outputs import PublishedOutputs
@@ -243,7 +246,7 @@ from .source_parquet import (
 )
 from .source_sink_output import SinkOutputSource
 from .source_variant import SourceVariant
-from .unused_members import NoOperator, NoSource
+from .unused_members import NoSource
 
 
 def _nullable_union(ref batches: Slab[RecordBatch]) raises -> Schema:
@@ -284,6 +287,7 @@ struct _OpParts(Movable):
     var limit: Optional[LimitShared]
     var probe: Optional[HashProbeShared]
     var udf: Optional[UdfApplyShared]
+    var unnest: Optional[UnnestShared]
 
     def __init__(out self, seg_id: Int, op_index: Int):
         self.seg_id = seg_id
@@ -293,6 +297,7 @@ struct _OpParts(Movable):
         self.limit = None
         self.probe = None
         self.udf = None
+        self.unnest = None
 
 
 struct RealBuilder[
@@ -322,9 +327,10 @@ struct RealBuilder[
         BatchSource,
         Self.OutputArm,
     ]
-    comptime ProbeOrUdf = OpVariant[HashProbeOp, UdfApplyOp, NoOperator]
-    """A join probe (first) or a UDF apply (second): `Op`'s fourth slot."""
-    comptime Op = OpVariant[FilterOp, MapOp, LimitOp, Self.ProbeOrUdf]
+    comptime ProbeUdfOrUnnest = OpVariant[HashProbeOp, UdfApplyOp, UnnestOp]
+    """A join probe (first), a UDF apply (second) or an unnest (third):
+    `Op`'s fourth slot."""
+    comptime Op = OpVariant[FilterOp, MapOp, LimitOp, Self.ProbeUdfOrUnnest]
     comptime Sink = PipelineSink[
         CollectSink,
         AnyAggSink,
@@ -521,14 +527,16 @@ struct RealBuilder[
             parts.limit = Optional(LimitShared(spec))
         elif spec.tag == OP_UDF_APPLY:
             parts.udf = Optional(UdfApplyShared(spec, self._udfs))
+        elif spec.tag == OP_UNNEST:
+            parts.unnest = Optional(UnnestShared(spec))
         else:
             raise Error(
                 "pipeline_exec: operator tag "
                 + String(Int(spec.tag))
                 + " of segment "
                 + String(desc.seg_id)
-                + " is not served (OP_FILTER, OP_PROJECT, OP_LIMIT and OP_UDF_APPLY"
-                " are, and OP_JOIN_PROBE once its segment's source is built)"
+                + " is not served (OP_FILTER, OP_PROJECT, OP_LIMIT, OP_UDF_APPLY and"
+                " OP_UNNEST are, and OP_JOIN_PROBE once its segment's source is built)"
             )
         self._parts.append(parts^)
         return len(self._parts) - 1
@@ -723,9 +731,11 @@ struct RealBuilder[
         if parts.project:
             return Self.Op.second(parts.project.value().make())
         if parts.probe:
-            return Self.Op.fourth(Self.ProbeOrUdf.first(parts.probe.value().make()))
+            return Self.Op.fourth(Self.ProbeUdfOrUnnest.first(parts.probe.value().make()))
         if parts.udf:
-            return Self.Op.fourth(Self.ProbeOrUdf.second(parts.udf.value().make(worker_id)))
+            return Self.Op.fourth(Self.ProbeUdfOrUnnest.second(parts.udf.value().make(worker_id)))
+        if parts.unnest:
+            return Self.Op.fourth(Self.ProbeUdfOrUnnest.third(parts.unnest.value().make()))
         return Self.Op.third(parts.limit.value().make())
 
     def build_sink(
@@ -963,8 +973,8 @@ struct RealBuilder[
     ) raises -> Schema:
         """The schema of the rows that reach operator `upto` of the chain (the
         segment's output for `upto` = the operator count): the source's, as
-        each projection (run over a batch of no rows), join probe and UDF
-        apply (their output schemas) before it reshapes it."""
+        each projection (run over a batch of no rows), join probe, UDF apply
+        and unnest (their output schemas) before it reshapes it."""
         var schema = source_schema.copy()
         for i in range(upto):
             if desc.ops[i].tag == OP_JOIN_PROBE:
@@ -974,6 +984,10 @@ struct RealBuilder[
             if desc.ops[i].tag == OP_UDF_APPLY:
                 var at = self._parts_index(desc, i)
                 schema = self._parts[at].udf.value().output_schema(schema)
+                continue
+            if desc.ops[i].tag == OP_UNNEST:
+                var at = self._parts_index(desc, i)
+                schema = self._parts[at].unnest.value().output_schema(schema)
                 continue
             if desc.ops[i].tag != OP_PROJECT:
                 continue

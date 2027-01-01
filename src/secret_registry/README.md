@@ -25,8 +25,8 @@ The package ships no store and no connector: both arrive through the traits.
 Register a node, reveal its secret into a consumer, rotate it, and see an
 unbound node refused:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_raises, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_false, assert_raises, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from secret_registry import CredentialConsumer, SecretRegistry
@@ -79,24 +79,26 @@ def main() raises:
 A plan carries store-less `SecretBindings`; two plans merge, and the engine
 lifts the result into a registry over its store:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from secret_registry import SecretBindings, SecretRegistry
 from secret_store import StaticSecretStore
 
-var left = SecretBindings()
-left.bind(1, "warehouse", "ref-1")
-var right = SecretBindings()
-right.bind(2, "bucket", "ref-2")
-left.merge_from(right^)
 
-assert_equal(left.num_entries(), 2)
-assert_equal(left.name_handle_for(2), "bucket")
-assert_equal(left.secret_ref_for(1), "ref-1")
-assert_equal(left.secret_ref_for(3), "")  # unbound: empty
+def main() raises:
+    var left = SecretBindings()
+    left.bind(1, "warehouse", "ref-1")
+    var right = SecretBindings()
+    right.bind(2, "bucket", "ref-2")
+    left.merge_from(right^)
 
-var reg = SecretRegistry[StaticSecretStore].from_bindings(StaticSecretStore(), left)
-assert_equal(reg.num_entries(), 2)
-assert_true(reg.has_binding(1))
-assert_false(reg.has_binding(3))
+    assert_equal(left.num_entries(), 2)
+    assert_equal(left.name_handle_for(2), "bucket")
+    assert_equal(left.secret_ref_for(1), "ref-1")
+    assert_equal(left.secret_ref_for(3), "")  # unbound: empty
+
+    var reg = SecretRegistry[StaticSecretStore].from_bindings(StaticSecretStore(), left)
+    assert_equal(reg.num_entries(), 2)
+    assert_true(reg.has_binding(1))
+    assert_false(reg.has_binding(3))
 ```

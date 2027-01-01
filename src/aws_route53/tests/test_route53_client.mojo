@@ -25,7 +25,9 @@
 # the zone is still being applied) is resent after a backoff, as botocore's
 # standard mode resends it, and its answer parsed.
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_route53.aws_route53 import (
     ROUTE53_CHANGE_ACTION_UPSERT,
     ROUTE53_RRTYPE_CNAME,
@@ -306,7 +308,8 @@ struct Answering(AwsHttpTransport, Movable, Deinitable):
         self.statuses.append(status)
         self.bodies.append(body)
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
+        _ = reactor
         var n = len(self.sent)
         self.sent.append(req.copy())
         if n >= len(self.statuses):

@@ -1,7 +1,7 @@
 # lowering
 
 Lowering: a bound `LogicalPlan`, a `HostProfile` and the resolved inputs go in;
-the physical plan (`physical_plan`, IR version 25) and the `ParamTable`
+the physical plan (`physical_plan`, IR version 26) and the `ParamTable`
 its segments index come out. It is pure. `lower` opens no file, reads no clock
 and no environment variable and touches no global, so equal arguments give a
 `LoweredPlan` that renders byte-equal.
@@ -111,8 +111,10 @@ and no environment variable and touches no global, so equal arguments give a
 - `sum_fuse`: SUM(CAST(e AS DECIMAL(38, 0))) over a signed integer `e`, the
   SQL integer sum, is put into a sink's data as SUM(e); the node's declared
   output stays DECIMAL(38, 0) and the sink writes its 128-bit total there.
-- `sink_capability`: the table of `(sink_kind, key_dtype, orientation)` rows a
-  host serves, and admission. A group key picks its row from its column type
+- `sink_capability`: admission of each segment against the table of
+  `(sink_kind, key_dtype, orientation)` rows a host serves, which is
+  `physical_plan.sink_capability` (the executor checks a plan it is handed
+  against the same table). A group key picks its row from its column type
   (INT64, INT32, FLOAT64, FLOAT32, DATE32, BOOL, DECIMAL128 or STRING);
   a string key is `DICT_ENCODED` only when the scan's footers say every row
   group stores it dictionary encoded and no projection or join stands between

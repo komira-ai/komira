@@ -8,7 +8,7 @@
 # =============================================================================
 
 from lowering.lowered_plan import LoweredPlan
-from lowering.sink_capability import triple_name
+from physical_plan.sink_capability import triple_name
 from physical_plan.iceberg_scan_spec import IcebergScanSpec
 from physical_plan.udf_call_spec import UdfCallSpec
 from plan_expr.null_order_policy import derived_nulls_first
@@ -37,6 +37,7 @@ from physical_plan.physical_plan import (
     OP_JOIN_PROBE,
     OP_UDF_APPLY,
     OP_UDF_FRAME,
+    OP_UNNEST,
     EDGE_E1_MORSEL_STREAM,
     EDGE_E2_INGEST_STREAM,
     EDGE_E3_PUBLISH_WAIT,
@@ -220,6 +221,15 @@ def _op_line(op: MorselOp) -> String:
         return "UDF_APPLY " + _call_text(op.udf.value())
     if op.tag == OP_UDF_FRAME:
         return "UDF_FRAME " + _call_text(op.udf.value())
+    if op.tag == OP_UNNEST:
+        return (
+            "UNNEST "
+            + op.unnest_column
+            + " keep_empty="
+            + ("true" if op.unnest_keep_empty else "false")
+            + " keep_null="
+            + ("true" if op.unnest_keep_null else "false")
+        )
     return "OP_" + String(Int(op.tag))
 
 
