@@ -46,8 +46,8 @@ superseded" are read from the code by hand, and no library has either today. In 
 
 | Library | Reason | Detail |
 |---|---|---|
-| [`agg`](../src/agg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`agg_api`](../src/agg_api/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`agg`](../src/agg/) | depends on an unpublished library | imports `udf` |
+| [`agg_api`](../src/agg_api/) | depends on an unpublished library | imports `column_kernels`, `plan_ir`, `udf` |
 | [`apns`](../src/apns/) | depends on an unpublished library | imports `http_client` |
 | [`app_entry`](../src/app_entry/) | depends on an unpublished library | imports `aws_lambda_http`, `http_server` |
 | [`app_framework`](../src/app_framework/) | depends on an unpublished library | imports `authz_live`, `http_auth` |
@@ -81,21 +81,21 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`aws_sqs`](../src/aws_sqs/) | depends on an unpublished library | imports `aws_core`, `http_client`; its client is generated at build time by the AWS client generator |
 | [`azure_blob`](../src/azure_blob/) | depends on an unpublished library | imports `azure_core`, `fs`, `http_client`, `objectstore`, `plan_expr` |
 | [`azure_core`](../src/azure_core/) | depends on an unpublished library | imports `http_client` |
-| [`batch_eval`](../src/batch_eval/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`batch_eval`](../src/batch_eval/) | depends on an unpublished library | imports `column_kernels`, `json_index`, `kernels`, `plan_expr`, `plan_ir` |
 | [`bench_corpus`](../src/bench_corpus/) | none | every library it imports is published, and its README.md holds 1 example |
 | [`bench_data`](../src/bench_data/) | test-only | the datasets of komira's own benchmarks: their manifests, a verifier and a table generator |
 | [`bench_duckdb`](../src/bench_duckdb/) | test-only | the DuckDB comparison arm of komira's own benchmarks |
 | [`broker`](../src/broker/) | depends on an unpublished library | imports `column_kernels`, `objectstore`, `plan_expr`, `scan_resolver`, `scan_source` |
-| [`broker_compaction`](../src/broker_compaction/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`broker_compaction`](../src/broker_compaction/) | depends on an unpublished library | imports `broker`, `column_kernels`, `engine_runtime`, `objectstore`, `op_sources`, `parquet`, `parquet_writer`, `plan_expr` |
 | [`broker_coordinator`](../src/broker_coordinator/) | depends on an unpublished library | imports `broker`, `http_server`, `objectstore` |
 | [`calendar_store`](../src/calendar_store/) | none | every library it imports is published, and its README.md holds 1 example |
 | [`cdc_ingest`](../src/cdc_ingest/) | depends on an unpublished library | imports `iceberg`, `objectstore` |
 | [`chat_store`](../src/chat_store/) | none | every library it imports is published, and its README.md holds 4 examples |
-| [`chunk`](../src/chunk/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`chunk`](../src/chunk/) | none | every library it imports is published, and its README.md holds 1 example |
 | [`cli_flags`](../src/cli_flags/) | none | it imports no library, and its README.md holds 3 examples |
 | [`column_format`](../src/column_format/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`column_kernels`](../src/column_kernels/) | depends on an unpublished library | imports `plan_expr` |
-| [`comms_index`](../src/comms_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`comms_index`](../src/comms_index/) | depends on an unpublished library | imports `objectstore` |
 | [`connect`](../src/connect/) | depends on an unpublished library | imports `http_server` |
 | [`contacts`](../src/contacts/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`crm`](../src/crm/) | none | every library it imports is published, and its README.md holds 2 examples |
@@ -105,19 +105,19 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`db_source_mysql`](../src/db_source_mysql/) | depends on an unpublished library | imports `db_source`, `morsel`, `mysql_wire`, `net`, `plan_expr`, `scan_source` |
 | [`db_source_postgres`](../src/db_source_postgres/) | depends on an unpublished library | imports `db_postgres`, `db_source`, `morsel`, `scan_source` |
 | [`db_source_sqlite`](../src/db_source_sqlite/) | depends on an unpublished library | imports `db_source`, `morsel`, `scan_source` |
-| [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`decimal_literal`](../src/decimal_literal/) | depends on an unpublished library | imports `plan_expr` |
 | [`device_login`](../src/device_login/) | depends on an unpublished library | imports `oauth` |
-| [`dispatch_agg_exec`](../src/dispatch_agg_exec/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`dispatch_agg_folds`](../src/dispatch_agg_folds/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`dispatch_join_kernels`](../src/dispatch_join_kernels/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`dispatch_project`](../src/dispatch_project/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`dispatch_scan`](../src/dispatch_scan/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`dispatch_sources`](../src/dispatch_sources/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`dispatch_agg_exec`](../src/dispatch_agg_exec/) | depends on an unpublished library | imports `plan_expr`, `plan_ir`, `plan_stats` |
+| [`dispatch_agg_folds`](../src/dispatch_agg_folds/) | depends on an unpublished library | imports `agg_api`, `column_kernels`, `physical_plan`, `plan_expr`, `plan_ir`, `udf` |
+| [`dispatch_join_kernels`](../src/dispatch_join_kernels/) | depends on an unpublished library | imports `column_kernels`, `plan_expr` |
+| [`dispatch_project`](../src/dispatch_project/) | depends on an unpublished library | imports `batch_eval`, `column_kernels`, `eval`, `kernels`, `plan_expr`, `plan_ir` |
+| [`dispatch_scan`](../src/dispatch_scan/) | depends on an unpublished library | imports `column_kernels`, `csv`, `exec_types`, `parquet_codec`, `plan_expr`, `plan_ir`, `scan_source` |
+| [`dispatch_sources`](../src/dispatch_sources/) | depends on an unpublished library | imports `column_format`, `column_kernels`, `engine_runtime`, `fs`, `host_profile`, `morsel`, `op_agg_row_api`, `op_typed_source_api`, `parquet`, `physical_plan`, `plan_expr`, `plan_ir`, `scan_source` |
 | [`email_code`](../src/email_code/) | none | every library it imports is published, and its README.md holds 1 example |
-| [`engine_runtime`](../src/engine_runtime/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`eval`](../src/eval/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`exec_types`](../src/exec_types/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`expr`](../src/expr/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`engine_runtime`](../src/engine_runtime/) | depends on an unpublished library | imports `batch_eval`, `column_kernels`, `fs`, `host_profile`, `morsel`, `objectstore`, `plan_expr`, `shuffle` |
+| [`eval`](../src/eval/) | depends on an unpublished library | imports `agg`, `column_kernels`, `expr`, `kernels`, `plan_expr`, `row_format`, `udf` |
+| [`exec_types`](../src/exec_types/) | none | every library it imports is published, and its README.md holds 2 examples |
+| [`expr`](../src/expr/) | depends on an unpublished library | imports `kernels`, `plan_expr`, `udf` |
 | [`file_binding`](../src/file_binding/) | depends on an unpublished library | imports `csv`, `fs`, `jsonl`, `orc`, `parquet_codec`, `scan_source` |
 | [`flight`](../src/flight/) | depends on an unpublished library | imports `op_sources` |
 | [`flight_server`](../src/flight_server/) | depends on an unpublished library | imports `broker`, `connect`, `flight`, `objectstore`, `op_sources` |
@@ -150,13 +150,13 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`http_auth`](../src/http_auth/) | depends on an unpublished library | imports `http_client`, `http_server` |
 | [`http_client`](../src/http_client/) | depends on an unpublished library | imports `net` |
 | [`http_server`](../src/http_server/) | build option pending | its tests bind Unix sockets, so its `mojo_library` takes `access = ["loopback"]` for macOS, which `mojo_package` does not take yet |
-| [`iceberg`](../src/iceberg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`iceberg`](../src/iceberg/) | depends on an unpublished library | imports `avro`, `objectstore`, `parquet`, `parquet_writer` |
 | [`iceberg_catalog`](../src/iceberg_catalog/) | depends on an unpublished library | imports `fs`, `http_client`, `iceberg`, `objectstore` |
 | [`iceberg_scan`](../src/iceberg_scan/) | depends on an unpublished library | imports `avro`, `column_kernels`, `fs`, `parquet`, `physical_plan`, `plan_expr`, `scan_source` |
 | [`imap_server`](../src/imap_server/) | depends on an unpublished library | imports `comms_index`, `mail_store`, `mail_tls`, `objectstore`, `smtp_server` |
 | [`job_supervisor`](../src/job_supervisor/) | depends on an unpublished library | imports `aws_core`, `gcp_core`, `http_client`, `objectstore`, `objectstore_gcs`, `objectstore_s3`, `secret_env`, `supervisor` |
 | [`join_assembly`](../src/join_assembly/) | depends on an unpublished library | imports `column_kernels`, `plan_ir` |
-| [`json_index`](../src/json_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`json_index`](../src/json_index/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`jsonl`](../src/jsonl/) | depends on an unpublished library | imports `json_index`, `row_format` |
 | [`kafka_broker`](../src/kafka_broker/) | depends on an unpublished library | imports `objectstore` |
 | [`kernels`](../src/kernels/) | depends on an unpublished library | imports `column_kernels`, `plan_expr`, `udf` |
@@ -167,13 +167,13 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`kg_format`](../src/kg_format/) | depends on an unpublished library | imports `objectstore`, `parquet`, `parquet_writer` |
 | [`kg_llm`](../src/kg_llm/) | depends on an unpublished library | imports `http_client`, `kg`, `kg_format` |
 | [`kg_sources`](../src/kg_sources/) | depends on an unpublished library | imports `kg`, `kg_format`, `objectstore` |
-| [`log_index`](../src/log_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`log_index`](../src/log_index/) | depends on an unpublished library | imports `log_query`, `objectstore`, `search`, `search_catalog`, `telemetry_store` |
 | [`log_query`](../src/log_query/) | none | every library it imports is published, and its README.md holds 2 examples |
-| [`lowering`](../src/lowering/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`lowering`](../src/lowering/) | depends on an unpublished library | imports `host_profile`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_source` |
 | [`lowering_rules`](../src/lowering_rules/) | depends on an unpublished library | imports `plan_expr`, `plan_ir`, `plan_stats` |
 | [`macos_sys`](../src/macos_sys/) | native dependency pending | owns C (_macos_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`mail_store`](../src/mail_store/) | depends on an unpublished library | imports `objectstore` |
-| [`mail_tls`](../src/mail_tls/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`mail_tls`](../src/mail_tls/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`metrics_reader`](../src/metrics_reader/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`morsel`](../src/morsel/) | depends on an unpublished library | imports `column_kernels`, `exec_types`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_source` |
 | [`mysql_wire`](../src/mysql_wire/) | none | every library it imports is published, and its README.md holds 2 examples |
@@ -186,34 +186,34 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`objectstore_gcs`](../src/objectstore_gcs/) | depends on an unpublished library | imports `fs`, `gcp_core`, `gcp_storage`, `grpc`, `http_client`, `objectstore`, `plan_expr` |
 | [`objectstore_s3`](../src/objectstore_s3/) | depends on an unpublished library | imports `aws_core`, `aws_s3`, `fs`, `http_client`, `objectstore`, `plan_expr` |
 | [`oci`](../src/oci/) | depends on an unpublished library | imports `http_client` |
-| [`op_agg_distinct`](../src/op_agg_distinct/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`op_agg_hash`](../src/op_agg_hash/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`op_agg_distinct`](../src/op_agg_distinct/) | depends on an unpublished library | imports `agg`, `agg_api`, `batch_eval`, `column_format`, `column_kernels`, `engine_runtime`, `expr`, `op_agg_state`, `op_join_build`, `op_sort`, `operator_api`, `physical_plan`, `plan_expr`, `udf` |
+| [`op_agg_hash`](../src/op_agg_hash/) | depends on an unpublished library | imports `agg_api`, `column_kernels`, `op_agg_state`, `physical_plan`, `plan_expr`, `udf` |
 | [`op_agg_row_api`](../src/op_agg_row_api/) | depends on an unpublished library | imports `column_format` |
-| [`op_agg_slab`](../src/op_agg_slab/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`op_agg_stage`](../src/op_agg_stage/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`op_agg_slab`](../src/op_agg_slab/) | depends on an unpublished library | imports `morsel`, `op_agg_hash`, `op_agg_state`, `operator_api`, `physical_plan` |
+| [`op_agg_stage`](../src/op_agg_stage/) | depends on an unpublished library | imports `agg`, `engine_runtime`, `expr`, `op_agg_distinct`, `op_agg_state`, `operator_api`, `udf` |
 | [`op_agg_state`](../src/op_agg_state/) | depends on an unpublished library | imports `agg`, `agg_api`, `expr`, `kernels`, `plan_expr`, `udf` |
 | [`op_asof`](../src/op_asof/) | depends on an unpublished library | imports `engine_runtime`, `expr`, `join_assembly`, `op_sort`, `operator_api`, `physical_plan`, `plan_ir` |
 | [`op_fused_kernels`](../src/op_fused_kernels/) | depends on an unpublished library | imports `column_kernels`, `engine_runtime`, `join_assembly`, `op_agg_hash`, `op_join_build`, `plan_expr`, `plan_ir` |
 | [`op_join_build`](../src/op_join_build/) | depends on an unpublished library | imports `column_format`, `engine_runtime`, `join_assembly`, `udf` |
 | [`op_join_probe`](../src/op_join_probe/) | depends on an unpublished library | imports `batch_eval`, `column_kernels`, `engine_runtime`, `exec_types`, `join_assembly`, `morsel`, `op_fused_kernels`, `op_join_build`, `op_sort`, `operator_api`, `physical_plan`, `plan_expr`, `plan_ir`, `udf` |
-| [`op_join_sinks`](../src/op_join_sinks/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`op_join_sinks`](../src/op_join_sinks/) | depends on an unpublished library | imports `exec_types`, `morsel`, `op_join_build`, `op_join_probe`, `plan_ir` |
 | [`op_join_stage`](../src/op_join_stage/) | depends on an unpublished library | imports `engine_runtime`, `expr`, `operator_api`, `udf` |
 | [`op_sort`](../src/op_sort/) | depends on an unpublished library | imports `column_format`, `column_kernels`, `engine_runtime`, `exec_types`, `expr`, `operator_api`, `physical_plan`, `udf` |
-| [`op_sources`](../src/op_sources/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`op_sources`](../src/op_sources/) | depends on an unpublished library | imports `column_kernels`, `morsel`, `plan_stats`, `scan_source` |
 | [`op_spill_rows`](../src/op_spill_rows/) | depends on an unpublished library | imports `engine_runtime`, `op_sort`, `row_format` |
 | [`op_typed_source_api`](../src/op_typed_source_api/) | depends on an unpublished library | imports `avro`, `column_format`, `csv`, `fs`, `host_profile`, `jsonl`, `morsel`, `op_agg_row_api`, `parquet`, `parquet_codec`, `physical_plan`, `plan_expr`, `plan_ir`, `scan_source` |
-| [`op_window`](../src/op_window/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`operator_api`](../src/operator_api/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`op_window`](../src/op_window/) | depends on an unpublished library | imports `column_kernels`, `engine_runtime`, `exec_types`, `expr`, `op_sort`, `operator_api`, `physical_plan`, `plan_expr`, `udf` |
+| [`operator_api`](../src/operator_api/) | depends on an unpublished library | imports `batch_eval`, `column_kernels`, `exec_types`, `expr`, `kernels`, `morsel`, `plan_expr`, `scan_source`, `udf` |
 | [`optimized_plan`](../src/optimized_plan/) | depends on an unpublished library | imports `optimized_plan_header`, `plan_ir`, `plan_wire` |
 | [`optimized_plan_header`](../src/optimized_plan_header/) | none | every library it imports is published, and its README.md holds 1 example |
-| [`optimizer`](../src/optimizer/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`optimizer`](../src/optimizer/) | depends on an unpublished library | imports `agg_api`, `decimal_literal`, `exec_types`, `kernels`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_planning`, `scan_source` |
 | [`orc`](../src/orc/) | depends on an unpublished library | imports `column_kernels`, `fs`, `plan_expr` |
 | [`parquet`](../src/parquet/) | depends on an unpublished library | imports `fs`, `parquet_codec`, `plan_expr`, `plan_stats` |
 | [`parquet_codec`](../src/parquet_codec/) | native dependency pending | links the Brotli decoder and other codecs from third_party through a native shared library; it is not yet the static archive a mopm package declares |
 | [`parquet_footers`](../src/parquet_footers/) | depends on an unpublished library | imports `file_binding`, `fs`, `iceberg_scan`, `lowering`, `parquet`, `plan_expr`, `plan_stats`, `scan_source` |
 | [`parquet_scan`](../src/parquet_scan/) | depends on an unpublished library | imports `batch_eval`, `column_kernels`, `engine_runtime`, `exec_types`, `fs`, `host_profile`, `morsel`, `parquet`, `phase_timers`, `plan_expr`, `plan_stats`, `scan_planning`, `scan_source` |
 | [`parquet_writer`](../src/parquet_writer/) | depends on an unpublished library | imports `column_kernels`, `parquet_codec` |
-| [`phase_timers`](../src/phase_timers/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`phase_timers`](../src/phase_timers/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`physical_plan`](../src/physical_plan/) | depends on an unpublished library | imports `plan_expr`, `plan_ir` |
 | [`pipeline_exec`](../src/pipeline_exec/) | depends on an unpublished library | imports `batch_eval`, `column_kernels`, `csv`, `engine_runtime`, `exec_types`, `fs`, `iceberg_scan`, `join_assembly`, `jsonl`, `morsel`, `op_join_probe`, `op_sort`, `op_sources`, `op_spill_rows`, `op_window`, `operator_api`, `parquet`, `parquet_codec`, `parquet_scan`, `phase_timers`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_planning` |
 | [`plan_expr`](../src/plan_expr/) | none | every library it imports is published, and its README.md holds 3 examples |
@@ -238,7 +238,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`search`](../src/search/) | depends on an unpublished library | imports `plan_expr`, `scan_source` |
 | [`search_catalog`](../src/search_catalog/) | depends on an unpublished library | imports `objectstore` |
 | [`search_compaction`](../src/search_compaction/) | depends on an unpublished library | imports `objectstore`, `search`, `search_catalog` |
-| [`search_http`](../src/search_http/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`search_http`](../src/search_http/) | depends on an unpublished library | imports `http_server`, `log_index`, `objectstore`, `plan_expr`, `search`, `search_catalog` |
 | [`search_scan`](../src/search_scan/) | depends on an unpublished library | imports `plan_expr`, `scan_resolver`, `scan_source`, `search` |
 | [`secret_env`](../src/secret_env/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`secret_registry`](../src/secret_registry/) | none | every library it imports is published, and its README.md holds 2 examples |
@@ -247,9 +247,9 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`secrets_conjur`](../src/secrets_conjur/) | depends on an unpublished library | imports `http_client` |
 | [`secrets_keychain`](../src/secrets_keychain/) | depends on an unpublished library | imports `supervisor` |
 | [`shuffle`](../src/shuffle/) | depends on an unpublished library | imports `objectstore` |
-| [`shuffle_streaming`](../src/shuffle_streaming/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`shuffle_streaming`](../src/shuffle_streaming/) | depends on an unpublished library | imports `morsel`, `objectstore`, `shuffle` |
 | [`smtp_client`](../src/smtp_client/) | depends on an unpublished library | imports `http_client`, `net` |
-| [`smtp_server`](../src/smtp_server/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`smtp_server`](../src/smtp_server/) | depends on an unpublished library | imports `mail_store`, `mail_tls`, `objectstore` |
 | [`so`](../src/so/) | depends on an unpublished library | imports `csv`, `gcp_core`, `objectstore_gcs`, `plan_ir`, `plan_wire`, `scan_source`, `sdk`, `sdk_exec`, `secret_registry`, `sql` |
 | [`source_url`](../src/source_url/) | depends on an unpublished library | imports `plan_expr` |
 | [`sql`](../src/sql/) | depends on an unpublished library | imports `avro`, `column_kernels`, `csv`, `decimal_literal`, `file_binding`, `jsonl`, `plan_expr`, `plan_ir`, `scan_source` |
@@ -257,13 +257,13 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`sql_shell`](../src/sql_shell/) | depends on an unpublished library | imports `csv`, `parquet_footers`, `plan_wire`, `sql` |
 | [`ssh_client`](../src/ssh_client/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`supervisor`](../src/supervisor/) | native dependency pending | owns C (the `_proc*.c` shims of its folder) linked through a native shared library; it is not yet the static archive a mopm package declares |
-| [`table_store`](../src/table_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`table_store`](../src/table_store/) | depends on an unpublished library | imports `objectstore` |
 | [`tar`](../src/tar/) | none | it imports no library, and its README.md holds examples |
-| [`telemetry_read`](../src/telemetry_read/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`telemetry_store`](../src/telemetry_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`telemetry_read`](../src/telemetry_read/) | depends on an unpublished library | imports `log_query`, `objectstore`, `parquet`, `plan_expr`, `telemetry_store` |
+| [`telemetry_store`](../src/telemetry_store/) | depends on an unpublished library | imports `column_kernels`, `objectstore`, `parquet_writer` |
 | [`tpch_answers`](../src/tpch_answers/) | test-only | the reference answers komira's benchmark queries are checked against |
 | [`tstree_codec`](../src/tstree_codec/) | none | every library it imports is published, and its README.md holds 6 examples |
-| [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`udf`](../src/udf/) | depends on an unpublished library | imports `plan_expr` |
 | [`udf_host`](../src/udf_host/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |
 | [`webpush`](../src/webpush/) | depends on an unpublished library | imports `http_client` |
