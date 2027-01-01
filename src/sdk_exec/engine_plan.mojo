@@ -343,7 +343,12 @@ def run_plan_write[
     `target.partition_by` is not empty, a Hive-partitioned directory of
     Parquet or CSV files as `COPY ... (PARTITION_BY (...))` writes it
     (`engine_write_partitioned`), answering one batch of one row: the NOT NULL
-    BIGINT column `Count` holding the rows written.
+    BIGINT column `Count` holding the rows written. A CSV file, or each CSV
+    file of a tree, is written in the dialect `target.csv` (DuckDB's CSV
+    options: delimiter, quote, escape, NULL text, header, date and timestamp
+    formats), as `run_sql` writes it for the same COPY; a DATEFORMAT or
+    TIMESTAMPFORMAT a column uses and DuckDB refuses is refused at `execute`
+    (`CSV_DIALECT_INVALID`), writing nothing.
 
     The call is a query of its own (`run_plan_with`). The destination and its
     compression are checked first, at step `bind`, so a refused write runs
@@ -402,11 +407,11 @@ def run_plan_write[
         if partitioned:
             rows = write_partitioned_result(
                 batch^, target.path, target.fmt, target.codec,
-                target.partition_by,
+                target.partition_by, target.csv,
             )
         else:
             rows = write_copy_result(
-                batch^, target.path, target.fmt, target.codec
+                batch^, target.path, target.fmt, target.codec, target.csv
             )
         var outcome = SqlOutcome()
         outcome.batches.append(count_result(rows))

@@ -11,8 +11,15 @@
 #     copy is a separate list (changing it leaves the original as it was).
 #   * test_an_empty_partition_list_describes_as_one_file: an empty list is the
 #     one-file target, described without a PARTITION_BY clause.
+#   * test_a_target_with_csv_options: the three- and four-argument forms
+#     carry DuckDB's default CSV dialect; the five-argument form keeps the
+#     dialect it is given, `describe` names its options after COMPRESSION and
+#     before PARTITION_BY, and a copy keeps them. Catches a copy that drops the
+#     options and a refusal that names a target without them.
 
-from std.testing import TestSuite, assert_equal
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
+
+from arrow.csv_write_dialect import make_csv_write_dialect
 
 from arrow.write_target import (
     WCOMP_GZIP,
@@ -55,6 +62,36 @@ def test_a_target_with_partition_columns() raises:
 def test_an_empty_partition_list_describes_as_one_file() raises:
     var t = WriteTarget("out.csv", WFMT_CSV, WCOMP_GZIP, List[String]())
     assert_equal(t.describe(), "'out.csv' (FORMAT 'csv', COMPRESSION 'gzip')")
+
+
+def test_a_target_with_csv_options() raises:
+    assert_true(WriteTarget("o.csv", WFMT_CSV, WCOMP_GZIP).csv.is_default())
+    assert_true(
+        WriteTarget("o", WFMT_CSV, WCOMP_GZIP, [String("k")]).csv.is_default()
+    )
+    var d = make_csv_write_dialect(
+        Optional[String](";"), Optional[String](), Optional[String](),
+        Optional[String](), False, Optional[String](), Optional[String](),
+    )
+    var t = WriteTarget("out", WFMT_CSV, WCOMP_GZIP, [String("k")], d^)
+    assert_false(t.csv.is_default())
+    assert_equal(Int(t.csv.delimiter), 0x3B)
+    assert_equal(
+        t.describe(),
+        "'out' (FORMAT 'csv', COMPRESSION 'gzip', DELIMITER ';', HEADER false,"
+        " PARTITION_BY (k))",
+    )
+    var c = t.copy()
+    assert_false(c.csv.header)
+    assert_equal(c.describe(), t.describe())
+    var one = WriteTarget(
+        "o.csv", WFMT_CSV, WCOMP_UNCOMPRESSED, List[String](), c.csv.copy()
+    )
+    assert_equal(
+        one.describe(),
+        "'o.csv' (FORMAT 'csv', COMPRESSION 'uncompressed', DELIMITER ';',"
+        " HEADER false)",
+    )
 
 
 def main() raises:
