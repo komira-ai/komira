@@ -26,7 +26,9 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import (
     AwsConnectorTransport,
     AwsCredential,
@@ -81,7 +83,8 @@ struct ScriptedTransport(AwsHttpTransport, Movable, Deinitable):
     def __init__(out self, p: ArcPointer[_Script]):
         self._p = p
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
+        _ = reactor
         self._p[].sent.append(req.copy())
         if len(self._p[].answers) == 0:
             raise Error("ScriptedTransport: no answer scripted")
