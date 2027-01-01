@@ -1,4 +1,7 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+load(":closure_facts.bzl", "mojo_closure_facts")
 
 # The engine-execution layer of the SDK: the engine context and its plan door,
 # the plan gate modules and the leaves they use (see README.md). Each module's
@@ -15,8 +18,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 mojo_library(
     name = "sdk_exec",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
-    # The full transitive closure of the Mojo libraries this package builds on.
-    # A later slice that pulls in a new library adds it here in the same change.
+    # The full transitive closure of the Mojo libraries this package builds on;
+    # :sdk_exec_closure_test below fails, naming each library, when a library
+    # of the closure is missing here. runtime_paths is imported by the tests
+    # only.
     deps = [
         "//src/agg:agg",
         "//src/agg_api:agg_api",
@@ -29,6 +34,7 @@ mojo_library(
         "//src/awslc:awslc",
         "//src/batch_eval:batch_eval",
         "//src/byte_buffer:byte_buffer",
+        "//src/cgroup:cgroup",
         "//src/clock:clock",
         "//src/column_format:column_format",
         "//src/containers:containers",
@@ -37,6 +43,7 @@ mojo_library(
         "//src/counters:counters",
         "//src/crypto:crypto",
         "//src/csv:csv",
+        "//src/decimal_literal:decimal_literal",
         "//src/dynamic_filter:dynamic_filter",
         "//src/encoding:encoding",
         "//src/engine_runtime:engine_runtime",
@@ -48,8 +55,6 @@ mojo_library(
         "//src/hashing:hashing",
         "//src/host_probe:host_probe",
         "//src/host_profile:host_profile",
-        "//src/http_client:http_client",
-        "//src/http_core:http_core",
         "//src/iceberg_scan:iceberg_scan",
         "//src/join_assembly:join_assembly",
         "//src/json:json",
@@ -63,10 +68,12 @@ mojo_library(
         "//src/metrics:metrics",
         "//src/morsel:morsel",
         "//src/name_registry:name_registry",
-        "//src/net:net",
         "//src/objectstore:objectstore",
+        "//src/op_agg_hash:op_agg_hash",
         "//src/op_agg_state:op_agg_state",
         "//src/op_asof:op_asof",
+        "//src/op_fused_kernels:op_fused_kernels",
+        "//src/op_join_build:op_join_build",
         "//src/op_join_probe:op_join_probe",
         "//src/op_sort:op_sort",
         "//src/op_sources:op_sources",
@@ -74,6 +81,7 @@ mojo_library(
         "//src/op_window:op_window",
         "//src/operator_api:operator_api",
         "//src/optimizer:optimizer",
+        "//src/orc:orc",
         "//src/parquet:parquet",
         "//src/parquet_api:parquet_api",
         "//src/parquet_codec:parquet_codec",
@@ -90,6 +98,7 @@ mojo_library(
         "//src/plan_wire:plan_wire",
         "//src/proto_codec:proto_codec",
         "//src/protobuf:protobuf",
+        "//src/retry:retry",
         "//src/row_format:row_format",
         "//src/scalar_arithmetic:scalar_arithmetic",
         "//src/scan_planning:scan_planning",
@@ -104,7 +113,6 @@ mojo_library(
         "//src/trace:trace",
         "//src/udf:udf",
         "//src/udf_host:udf_host",
-        "//src/uuid:uuid",
         "//src/zlib:zlib",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
@@ -114,6 +122,7 @@ mojo_library(
         "//src/azure_blob:azure_blob",
         "//src/azure_core:azure_core",
         "//src/bench_corpus:bench_corpus",
+        "//src/http_client:http_client",
         "//src/objectstore_gcs:objectstore_gcs",
         "//src/objectstore_s3:objectstore_s3",
         "//src/source_url:source_url",
@@ -125,4 +134,25 @@ mojo_library(
         "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
     ],
     visibility = ["PUBLIC"],
+)
+
+# sdk_exec's deps are its full closure: the libraries its deps list and the
+# closure the build computes of them, by import name (closure_facts.bzl), read
+# at analysis with nothing compiled. The test, a build action, fails naming each
+# library of the closure that deps lack; closure_test.zig says what each case
+# catches.
+mojo_closure_facts(
+    name = "sdk_exec_closure_facts",
+    lib = ":sdk_exec",
+)
+
+zig_test(
+    name = "sdk_exec_closure_test",
+    exec_compatible_with = LINUX_X86_64,
+    src = "closure_test.zig",
+    data = {
+        "closure_facts.txt": ":sdk_exec_closure_facts",
+    },
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
 )

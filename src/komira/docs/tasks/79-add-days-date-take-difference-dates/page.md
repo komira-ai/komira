@@ -16,6 +16,7 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 ## Related
 
 - [How do I parse strings into dates?](../23-parse-strings-dates/page.md) (rank 23, partial)
+- [How do I extract year, month and weekday from a date column?](../39-extract-year-month-weekday-date-column/page.md) (rank 39, partial)
 - [How do I compute a rolling average?](../76-compute-rolling-average/page.md) (rank 76, partial)
 - [How do I compare each row with the previous row (lag, lead, change)?](../77-compare-row-previous-row/page.md) (rank 77, partial)
 - How do I filter rows by a date range? (rank 83, no Mojo page yet)

@@ -27,10 +27,11 @@ other reason is kept as it is.
 from std.memory import ArcPointer
 
 from plan_ir.udf_ref import UdfRef
+from sdk_exec.error_code import error_code
 from udf_host.runtime import UdfBinding, UdfRuntime, UdfRuntimeConfig
 from udf_host.status import OPTIMIZED_ENV_RUNTIME_MISSING
 
-from .session import Session, error_code
+from .session import Session
 
 
 def runtime_options(text: String) -> List[String]:

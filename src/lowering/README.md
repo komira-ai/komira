@@ -93,7 +93,7 @@ and no environment variable and touches no global, so equal arguments give a
 - `cut_shared`: shared subplans. A plan may hold a subtree once, its canonical
   occurrence, and every later occurrence as a `PLAN_CSE_REF` leaf carrying the
   canonical subtree's `structural_hash()` (`optimizer.plan_cse`, which the
-  producer runs: `sdk_exec.engine_plan.optimize_for_run` for `run_sql` and `run_plan`). The
+  producer runs: `sdk_exec.engine_plan.optimize_for_run` for `run_plan`, which sql_run's `run_sql` runs the plan with). The
   canonical subtree is the first node of that hash the walk reaches (a node
   before its children, a union's branches in order, and in a plan that holds
   a reference a join's or an as-of join's right child before its left, the

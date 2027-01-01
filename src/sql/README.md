@@ -412,7 +412,7 @@ call and returns the `BoundStatement` (a query, a COPY or a CREATE TABLE AS).
 `output_schema` is the result's schema (names, Arrow types and nullability, as
 the binder derives them), and refuses a COPY or CREATE TABLE AS with an
 `Error` starting `STATEMENT_NOT_A_QUERY`; `query_plan(bound)` is that refusal
-over a statement already bound (`sdk_exec`'s `run_sql` runs a COPY itself). Every
+over a statement already bound (`sql_run`'s `run_sql`, test-only, runs a COPY itself). Every
 other failure is the tokenizer's, parser's or binder's own `Error`, unchanged.
 Nothing is optimized, lowered or run.
 

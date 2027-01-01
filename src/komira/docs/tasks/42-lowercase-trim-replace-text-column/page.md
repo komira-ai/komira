@@ -15,7 +15,7 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 
 ## Related
 
-- How do I filter rows where a text column contains a substring? (rank 41, no Mojo page yet)
+- [How do I filter rows where a text column contains a substring?](../41-filter-rows-text-column-contains-substring/page.md) (rank 41)
 - [How do I concatenate string columns?](../43-concatenate-string-columns/page.md) (rank 43)
 - How do I split a string column into several columns? (rank 44, no Mojo page yet)
 - [How do I apply a function to every value in a column?](../17-apply-function-value-column/page.md) (rank 17, partial)

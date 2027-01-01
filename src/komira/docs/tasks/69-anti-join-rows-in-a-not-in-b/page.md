@@ -17,6 +17,6 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 ## Related
 
 - [How do I join two tables on a key?](../10-join-two-tables-on-key/page.md) (rank 10)
-- How do I left join and keep unmatched rows? (rank 36, no Mojo page yet)
+- [How do I left join and keep unmatched rows?](../36-left-join-keep-unmatched-rows/page.md) (rank 36)
 - [How do I compare two datasets and show the differences?](../70-compare-two-datasets-show-differences/page.md) (rank 70)
 - [How do I join on multiple columns?](../73-join-multiple-columns/page.md) (rank 73)
