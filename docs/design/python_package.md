@@ -3,30 +3,27 @@
 Status: design, partly built. The allowlist entry that admits the package (`python` in `PYTHON_SURFACE`,
 [tests/python_closure_allowlist.bzl](../../tests/python_closure_allowlist.bzl)) landed with this document.
 Release 1's surface is built ([python/README.md](../../python/README.md)): the loader, `Session` with
-`register_parquet` and `close`, `abi_version()`, `__version__`, `KomiraError`, `LibraryLoadError`
+`register_parquet` (removed 2026-12-29) and `close`, `abi_version()`, `__version__`, `KomiraError`, `LibraryLoadError`
 and `UnsupportedCpuError`, and their tests. The linux-x86_64 wheel is built and carries `libkomira` (its native
 owners are linked into it, one file like macOS) and the Mojo runtime libraries in one directory (decision 6), so `pip install komira` needs no package of
-Modular's. `Session.sql` and `Result` are built, with `to_arrow`, `to_reader`, `to_pandas`, `to_polars` and
+Modular's. `Session.sql` and `Result` were built (`Session.sql` removed 2026-12-29), with `to_arrow`, `to_reader`, `to_pandas`, `to_polars` and
 `__arrow_c_stream__` (a result still reads after its session is closed), and the wheel requires pyarrow;
 the wheel declares no `pandas` or `polars` extra yet (its rule writes no `Provides-Extra`), so the
 `ImportError` of a missing one names the distribution (`pip install pandas`) until it does.
-`Session.register_csv(name, path, *, delimiter=",", header=True, all_varchar=False)` and
-`Session.register_json(name, path)` are built (`komira_register_csv` and `komira_register_json`,
-ABI 1.5): decision 4's CSV and NDJSON registration, from the engine's own schema.
-`Session.register(name, obj)` is built (`komira_register_arrow_stream`, ABI 1.9): a komira frame, whose
+`Session.register_csv(name, path, *, delimiter=",", header=True, all_varchar=False)` (removed 2026-12-29) and
+`Session.register_json(name, path)` were built (removed from the Python package 2026-12-29), over
+`komira_register_csv` and `komira_register_json` (ABI 1.5; removed in ABI 2.0, 2027-01-01): decision 4's CSV and NDJSON registration, from the engine's own schema.
+`Session.register(name, obj)` was built (removed from the Python package 2026-12-29), over `komira_register_arrow_stream` (ABI 1.9; removed in ABI 2.0, 2027-01-01): a komira frame, whose
 plan runs first, or any object with the Arrow PyCapsule stream interface, its rows copied into a table the
 session holds, as DuckDB's `register` names it; DuckDB's replacement scan, which finds a frame by its
 Python variable name, is not built. The default session,
 the per-session lock and the fork hook are not built. The error table of decision 9 is built:
-`KomiraError` carries `status`, `code` and `step` from `libkomira` ABI 1.7, and `ParseError`,
-`BindError`, `UnsupportedOperation`, `CredentialsError` and `StorageError` are public;
+`KomiraError` carries `status`, `code` and `step` from `libkomira` ABI 1.7, and `ParseError` (removed 2026-12-29),
+`BindError` (removed 2026-12-29), `UnsupportedOperation`, `CredentialsError` and `StorageError` are public;
 the linux-arm64 and macos-arm64 wheels are not built.
 
-SQL left the package after that status was written ([sql_frontend.md](sql_frontend.md)): `Session.sql`,
-`Session.register_parquet`, `register_csv`, `register_json`, `register`, `add_sql_binding`, the module-level
-`sql`, `ParseError` and `BindError` are gone, and ABI 2.0 removed the calls under them
-(`komira_sql_stream`, `komira_sql_stream_run`, `komira_add_sql_binding` and `komira_register_parquet`,
-`_csv`, `_json` and `_arrow_stream`). The sentences above and the API below that name them are the
+SQL left the package after that status was written ([sql_frontend.md](sql_frontend.md)); on 2026-12-29 (komira-ai/komira#2938) these were removed: `Session.sql`, `Session.register_parquet`, `register_csv`, `register_json`, `register`, `add_sql_binding`, the module-level `sql`, `ParseError` and `BindError`. ABI 2.0 removed the calls under them on 2027-01-01 (komira-ai/komira#3005):
+`komira_sql_stream`, `komira_sql_stream_run`, `komira_add_sql_binding`, `komira_register_parquet`, `_csv`, `_json` and `_arrow_stream` (2027-01-01). The sentences above and the API below that name them are the
 design as written; the package is frames and plans over libkomira 2.x.
 
 ## Release 1
@@ -37,12 +34,12 @@ library's run call does not exist yet.
 
 - Its public names are `__version__`, `abi_version()` (the library's `komira_abi_version()`, loading the
   library if needed), `KomiraError`, `LibraryLoadError`, `UnsupportedCpuError`
-  and `Session`. `Session()` takes no argument and has `register_parquet(name, path)`, `close()`, `closed` and the context-manager methods. `Session.sql`, `Result`,
-  the module-level `sql` and `register_parquet`, and `UnsupportedOperation` arrive with the run call.
+  and `Session`. `Session()` took no argument and had `register_parquet(name, path)` (removed 2026-12-29), `close()`, `closed` and the context-manager methods. `Session.sql` (removed 2026-12-29), `Result`,
+  the module-level `sql` and `register_parquet` (removed 2026-12-29), and `UnsupportedOperation` arrive with the run call.
 - The per-session lock and the `os.register_at_fork` hook of decision 3's behaviour list are not built
-  yet; they come with `Session.sql`, the first call that runs long enough to need them.
-- It has no dependency on pyarrow: no call returns Arrow data until `Session.sql`. pyarrow becomes a
-  dependency with the Arrow terminals, as decision 7 lists.
+  yet; they come with `Session.sql` (removed 2026-12-29), the first call that runs long enough to need them.
+- It has no dependency on pyarrow: no call returns Arrow data until `Session.sql` (removed 2026-12-29).
+  pyarrow becomes a dependency with the Arrow terminals, as decision 7 lists.
 - It has no dependency on any other distribution: the Mojo runtime libraries are in the wheel (decision 6).
 - The calls of ABI 1.1 that return protobuf bytes or plan text (`komira_parquet_schema`,
   `komira_csv_binding`, `komira_json_binding`, `komira_plan_render`), `komira_arrow_binding` (1.13) and `komira_bound_source` (1.15), are bound only as private methods of
@@ -86,7 +83,7 @@ release on PyPI comes before it, with no query call and no pyarrow: [Release 1](
 and is a port of the earlier one: two DataFrame surfaces, one shaped like pandas and one shaped like polars,
 each only building a logical plan and submitting it through the plan entry of `libkomira`
 (`komira_plan_stream`), never rendering it to SQL text; SQL text was a different entry
-(`komira_sql_stream`, removed in ABI 2.0), where the library converted it to a logical plan;
+(`komira_sql_stream`, removed in ABI 2.0, 2027-01-01), where the library converted it to a logical plan;
 Python UDFs run in zygote worker processes ([udf_runtime_interface.md](udf_runtime_interface.md)).
 
 ## The decisions
@@ -163,8 +160,7 @@ python/
 
 ### 3. The first release's public API
 
-The rows and behaviours below that name `Session.sql`, `register_parquet`, `register_csv`, `register_json`,
-`register`, `add_sql_binding`, the module-level `sql`, `ParseError` and `BindError` are the design as
+The rows and behaviours below that name calls removed on 2026-12-29 (`Session.sql`, `register_parquet`, `register_csv`, `register_json`, `register`, `add_sql_binding`, the module-level `sql`, `ParseError` and `BindError`) are the design as
 first written: those calls were removed, and the package runs frames only (see the note at the top).
 
 The whole public surface of the first release is these names in `komira.__all__`:
@@ -172,14 +168,14 @@ The whole public surface of the first release is these names in `komira.__all__`
 | name | what it is |
 |---|---|
 | `Session(*, threads=None, memory_limit=None)` | one engine context (`komira_ctx_new`) and its registered tables. `threads` is the worker count and `memory_limit` the engine's memory budget in bytes; `None` takes the engine's default. Options are arguments, never environment variables (rule S2). A later keyword, `ca_file=None`, adds trusted roots for `https://` reads ([credentials_and_writes.md](credentials_and_writes.md) decision 9). A context manager: `with komira.Session() as s:`; `close()` frees the context and is idempotent |
-| `Session.register_parquet(name, path)` | registers a local Parquet file as the table `name` (`komira_register_parquet`). `path` is a `str` or `os.PathLike`; a relative path is resolved against the working directory when the call is made, `~` is expanded. Registering a name again replaces it |
-| `Session.sql(query) -> Result` | runs one SQL statement over the session's tables through the SQL entry of the library (`komira_sql_stream`), which parses and binds the text to a logical plan. **This is the official door of the first release**, not an escape hatch |
+| `Session.register_parquet(name, path)` (removed 2026-12-29) | registers a local Parquet file as the table `name` (`komira_register_parquet`). `path` is a `str` or `os.PathLike`; a relative path is resolved against the working directory when the call is made, `~` is expanded. Registering a name again replaces it (`komira_register_parquet` removed in ABI 2.0, 2027-01-01) |
+| `Session.sql(query) -> Result` (removed 2026-12-29) | runs one SQL statement over the session's tables through the SQL entry of the library (`komira_sql_stream`), which parses and binds the text to a logical plan. **This is the official door of the first release**, not an escape hatch (`komira_sql_stream` removed in ABI 2.0, 2027-01-01) |
 | `Result` | the answer of one `sql` call: `to_arrow() -> pyarrow.Table`, `to_reader() -> pyarrow.RecordBatchReader`, `to_pandas()`, `to_polars()`, and `__arrow_c_stream__(requested_schema=None)` (the Arrow PyCapsule interface, so `pyarrow.table(r)`, `polars.from_arrow(r)` and DuckDB take the stream itself; no batch is converted in Python) |
-| `sql(query) -> Result`, `register_parquet(name, path)` | the same two calls on the process's default session (decision 5). `add_sql_binding(name, source)` joins them with the sources and credentials of [credentials_and_writes.md](credentials_and_writes.md), which also gives `sql` its later forms `sql(query, /, **sources)` and `sql(source, query, /, **sources)`; the first release takes the query alone |
+| `sql(query) -> Result`, `register_parquet(name, path)` (removed 2026-12-29) | the same two calls on the process's default session (decision 5). `add_sql_binding(name, source)` joins them with the sources and credentials of [credentials_and_writes.md](credentials_and_writes.md), which also gives `sql` its later forms `sql(query, /, **sources)` and `sql(source, query, /, **sources)`; the first release takes the query alone |
 | `KomiraError` | the base class of every error the package raises on purpose (decision 9) |
 | `UnsupportedOperation` | a `KomiraError`: komira refused a construct by name (an SQL feature the engine does not run yet, an option it does not take) |
-| `ParseError` | a `KomiraError`: the SQL text does not parse (`SQL_SYNTAX_ERROR`) |
-| `BindError` | a `KomiraError`: a name in the statement does not resolve, or the statement binds wrongly (`SQL_BIND_ERROR`, `BIND_*`) |
+| `ParseError` (removed 2026-12-29) | a `KomiraError`: the SQL text does not parse (`SQL_SYNTAX_ERROR`) |
+| `BindError` (removed 2026-12-29) | a `KomiraError`: a name in the statement does not resolve, or the statement binds wrongly (`SQL_BIND_ERROR`, `BIND_*`) |
 | `CredentialsError` | a `KomiraError`: a credential is unbound, in conflict, of the wrong kind, not found or invalid (`CREDENTIAL_*`, `CREDENTIALS_*`) |
 | `StorageError` | a `KomiraError`: an object store or a local write failed (`STORAGE_NOT_FOUND`, `STORAGE_ACCESS_DENIED`, `STORAGE_IO` and their kin) |
 | `LibraryLoadError` | a `KomiraError`: `libkomira` or a library it needs could not be loaded, or its ABI major version is not the one this package was written for. That includes a file missing from the package (the message is the loader's and names the file) and a Mojo runtime of another build already loaded in the process (decision 6) |
@@ -211,15 +207,15 @@ Behaviour each later pull request implements, fixed here so they agree:
   holds up a call on its session. A call made on the thread that holds the lock (from a signal handler or
   a finalizer) raises `KomiraError` rather than waiting for itself. With call bindings
   ([credentials_and_writes.md](credentials_and_writes.md) decision 8), the lock is held from the first
-  staged call binding through the `komira_sql_stream` that consumes it. Sessions are independent of one another. The lock goes when the ABI design states
+  staged call binding through the `komira_sql_stream` (removed in ABI 2.0, 2027-01-01) that consumes it. Sessions are independent of one another. The lock goes when the ABI design states
   that a context is safe to share.
 - **Fork.** A child process made by `os.fork` must not use a session of its parent: the package
   registers an `os.register_at_fork` hook that marks every session of the parent closed in the child, so
   a call there raises `KomiraError` instead of running on a copied context. The package never forks;
   UDF workers are the engine's, not this package's.
 - **Ctrl-C during a query** cancels it. A ctypes call keeps its thread in the library, and Python runs a
-  signal's handler only on the main thread between bytecodes, so `Session.sql` makes
-  `komira_sql_stream_run` on a helper thread under a run handle of its own (src/so/README.md, "Cancel
+  signal's handler only on the main thread between bytecodes, so `Session.sql` (removed 2026-12-29) makes
+  `komira_sql_stream_run` (removed in ABI 2.0, 2027-01-01) on a helper thread under a run handle of its own (src/so/README.md, "Cancel
   and progress") and the calling thread waits for it, waking every 50 ms. Whatever is raised on the
   calling thread while it waits (the `KeyboardInterrupt`, or the exception of a `progress` callback)
   cancels the handle; the thread then waits for the call to return, drops a stream the call made,
@@ -233,7 +229,7 @@ Behaviour each later pull request implements, fixed here so they agree:
 
 ### 4. What is carried from the earlier SDK, and what is not
 
-Rows below that name `Session.sql`, the module-level calls or table registration are the design as first
+Rows below that name `Session.sql`, the module-level calls or table registration (removed 2026-12-29) are the design as first
 written; the package has none of them now (see the note at the top).
 
 The earlier SDK (`komira` 0.0.1, never published) was a ctypes wrapper over one Mojo shared library with
@@ -243,9 +239,9 @@ a pandas-shaped and a polars-shaped DataFrame surface. What happens to each part
 |---|---|---|---|
 | ctypes loader (`_native.py`): load by path, ABI version check, status codes and last error to exceptions | yes, as `_native.py`, against `libkomira`'s ABI | | its lookup by environment variable and the walk up the working directory to a build output: see decision 6 |
 | `Session`: context manager, `close`, one context per session | yes | | the `plan_wire` argument (below) |
-| `Session.sql` | yes, as the official door returning a `Result` | | its status as "escape hatch, goes away with the scaffolding": SQL is now the first release's whole query surface |
-| default session and module-level calls | yes, for `sql` and `register_parquet` (and `add_sql_binding` when it lands) | the DataFrame readers | the public `session()` accessor: a second way to reach the same object |
-| table registration | `register_parquet(name, path)`, with the name required; CSV and NDJSON registration, from the engine's own schema (`register_csv(name, path, *, delimiter, header, all_varchar)`, `register_json(name, path)`); rows in memory, `register(name, obj)` of a frame or an Arrow C stream | | automatic names (`t1`, `t2`, ...): SQL needs the name the user wrote |
+| `Session.sql` (removed 2026-12-29) | yes, as the official door returning a `Result` | | its status as "escape hatch, goes away with the scaffolding": SQL is now the first release's whole query surface |
+| default session and module-level calls (`sql`, `register_parquet` and `add_sql_binding` removed 2026-12-29) | yes, for `sql` and `register_parquet` (and `add_sql_binding` when it lands) | the DataFrame readers | the public `session()` accessor: a second way to reach the same object |
+| table registration (the `register` calls removed 2026-12-29) | `register_parquet(name, path)`, with the name required; CSV and NDJSON registration, from the engine's own schema (`register_csv(name, path, *, delimiter, header, all_varchar)`, `register_json(name, path)`); rows in memory, `register(name, obj)` of a frame or an Arrow C stream | | automatic names (`t1`, `t2`, ...): SQL needs the name the user wrote |
 | `KomiraError` with the engine's status and message | yes, with the fields of decision 9 | | the `PLAN_ENDPOINT_<NAME>(<code>):` message prefix and its generated code table: libkomira's status codes and error text replace them |
 | `UnsupportedOperation` | yes, now a `KomiraError` (it was a `TypeError`) | | |
 | pandas-shaped `DataFrame`, `Column`, `Expr`, `GroupBy`, `MaterializedFrame`; the shared plan builder `Query`; the protobuf plan encoder | | with the DataFrame surface, through the plan door (`komira_plan_stream`) | |
@@ -262,7 +258,7 @@ The DataFrame surfaces are carried, not redesigned. Each frame holds a logical p
 builder grows one verb at a time; a terminal encodes the plan as `komira.plan.v1` protobuf bytes and
 submits them to `komira_plan_stream`, which answers an Arrow stream, so a `Result` (decision 3) is what a
 terminal returns. The pandas-shaped and the polars-shaped surface differ in spelling only; neither has
-a path of its own to the engine. `Session.sql` was the separate entry for SQL the user wrote, and is removed. The port
+a path of its own to the engine. `Session.sql` was the separate entry for SQL the user wrote, and was removed on 2026-12-29. The port
 differs from the earlier SDK in these points, each for the reason given:
 
 - **No SQL-text route and no switch between routes.** The earlier SDK could render a frame to SQL and
@@ -275,7 +271,7 @@ differs from the earlier SDK in these points, each for the reason given:
 - **Libraries' status codes, not `PLAN_ENDPOINT_*` prefixes.** A refusal of the plan door raises the
   `KomiraError` of decision 9, with the library's `status`, `code` and `step`.
 - **Tables are registered by name.** A frame's plan scans tables the session has under a name the user
-  gave (`register_parquet`); the earlier automatic `t1`, `t2` names are dropped (decision 4's table).
+  gave (`register_parquet`, removed 2026-12-29); the earlier automatic `t1`, `t2` names are dropped (decision 4's table).
 - **Errors and reads follow the first release's rules.** `UnsupportedOperation` is a `KomiraError`;
   a terminal reads once, as a `Result` does; a frame is bound to its session's lock and fork rules
   (decision 3).
@@ -286,7 +282,7 @@ differs from the earlier SDK in these points, each for the reason given:
 
 ### 5. The default session
 
-As first designed, `komira.sql` and `komira.register_parquet` (and later `komira.add_sql_binding`), all removed in ABI 2.0, used one `Session` per process, created with default options on
+As first designed, `komira.sql` and `komira.register_parquet` (and later `komira.add_sql_binding`), all removed 2026-12-29, used one `Session` per process, created with default options on
 the first call. The package does not close it; the operating system reclaims it at exit, as it does the
 library, which is never unloaded (decision 6). A user who wants options or a second set of tables
 creates a `Session`. There is one default per process, not per thread: a table registered on it is
@@ -407,7 +403,7 @@ classifiers = [
 ]
 dependencies = [
   # none for the Mojo runtime (decision 6)
-  "pyarrow>=25.0.1",   # with Session.sql's Result; the lower bound is the pyarrow the tests run on
+  "pyarrow>=25.0.1",   # with Session.sql's Result (Session.sql removed 2026-12-29); the lower bound is the pyarrow the tests run on
   "protobuf>=5.29.1,<8",   # with the DataFrame: loads the generated plan modules (python/dependencies.bzl)
 ]
 
@@ -459,7 +455,7 @@ Changelog = "https://github.com/komira-ai/komira/blob/main/python/CHANGELOG.md"
   rule stages the files, so `python/` holds no copy that could drift. The wheel rule's read-back check
   refuses a wheel without them: an absent licence file must not build a wheel with no licence in it.
 - **Two `Requires-Dist` lines, `pyarrow>=25.0.1` and `protobuf>=5.29.1,<8`.** Release 1 listed none;
-  the release with `Session.sql` requires pyarrow, which a `Result` is read as, and the release with
+  the release with `Session.sql` (removed 2026-12-29) requires pyarrow, which a `Result` is read as, and the release with
   the DataFrame requires protobuf, which loads the generated plan modules a frame's plan is encoded
   with (python/dependencies.bzl says why each range is what it is). None is on `mojo-compiler`: the
   runtime libraries are in the wheel (decision 6).
@@ -519,8 +515,8 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
 - **The table is built** (`python/komira/_errors.py`). A status other than -3 (the engine refused the
   call) raises `KomiraError`. For -3 the subclass is chosen by `code` first, then by `step`, then by
   the call's own default, then `KomiraError`:
-  - `ParseError`: `SQL_SYNTAX_ERROR`; step `parse`.
-  - `BindError`: `SQL_BIND_ERROR` and the `BIND_*` codes; step `bind`.
+  - `ParseError` (removed 2026-12-29): `SQL_SYNTAX_ERROR`; step `parse`.
+  - `BindError` (removed 2026-12-29): `SQL_BIND_ERROR` and the `BIND_*` codes; step `bind`.
   - `UnsupportedOperation`: `SQL_NOT_SUPPORTED`, `STATEMENT_NOT_A_QUERY`,
     `OPTIMIZE_UNRESOLVED_SCALAR`, `LOWERING_UNCUTTABLE_NODE`, `LOWERING_SCAN_NOT_TOTAL`,
     `LOWERING_SINK_UNSERVED`, `LOWERING_JOIN_UNSERVED`,
@@ -530,7 +526,7 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
     `DATABASE_LOCATION_REFUSED`, `DATABASE_PARTITION_UNSUPPORTED`, `DATABASE_SNAPSHOT_UNAVAILABLE`,
     `DATABASE_TYPE_UNSUPPORTED`.
   - `KomiraError` itself, by explicit rows, so that a `DATABASE_*` code raised at step `bind` is not
-    made a `BindError`: `DATABASE_BUSY`, `DATABASE_FILE_NOT_A_DATABASE`,
+    made a `BindError` (removed 2026-12-29): `DATABASE_BUSY`, `DATABASE_FILE_NOT_A_DATABASE`,
     `DATABASE_PROTOCOL_UNSUPPORTED`, `DATABASE_QUERY_NOT_ONE_RESULT`, `DATABASE_SCHEMA_CHANGED`, `DATABASE_SERVER_ERROR`,
     `DATABASE_TABLE_AMBIGUOUS`,
     `DATABASE_TABLE_NOT_FOUND`, `DATABASE_VALUE_TYPE_MISMATCH` and
@@ -566,7 +562,7 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
 | the wheel tags of linux-arm64 and macos-arm64, the supported CPython range, `Requires-Dist` ranges, sdist, release member, PyPI stages | the wheel and release design |
 | the verbs of the two DataFrame surfaces, the refusal policy for verbs | the DataFrame surface design |
 | Python UDFs in worker processes | [udf_runtime_interface.md](udf_runtime_interface.md) and its Python design |
-| sources, credentials and binding them (`Session.add_sql_binding` and `sql(query, **sources)` for one statement, both removed in ABI 2.0; a `komira.files` source binds through `komira_bind_source`), `https://` reads, `COPY ... TO` and its result | [credentials_and_writes.md](credentials_and_writes.md) |
+| sources, credentials and binding them (`Session.add_sql_binding` and `sql(query, **sources)` for one statement, both removed from the Python package 2026-12-29; a `komira.files` source binds through `komira_bind_source`), `https://` reads, `COPY ... TO` and its result | [credentials_and_writes.md](credentials_and_writes.md) |
 
 ## What must always hold?
 

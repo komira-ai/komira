@@ -5,10 +5,10 @@ requests. **EXISTS** names code on `main`; **PROPOSED** is new; in the format ta
 slice that builds a cell and **NOT PLANNED** gives the reason none does. Statements the author deduced rather
 than read are marked *(inferred)*.
 
-ABI 2.0 removed `komira_add_sql_binding` (`komira_bind_source` is the call that binds a source to a name),
-`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream`, `komira_sql_stream` and
-`komira_sql_stream_run`, and the SDKs have no `sql` and no `register_*`. Where this design names one of
-them, or `Session.add_sql_binding`, it is the design as written; a plan reads a bound source through
+ABI 2.0 (2027-01-01) removed `komira_add_sql_binding` (`komira_bind_source` is the call that binds a source to a name),
+`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream` (ABI 2.0, 2027-01-01), `komira_sql_stream` and
+`komira_sql_stream_run` (ABI 2.0, 2027-01-01), and the SDKs have no `sql` and no `register_*`. Where this design names one of
+them, or `Session.add_sql_binding` (removed from the Python package 2026-12-29), it is the design as written; a plan reads a bound source through
 `komira_plan_stream`.
 
 The binding, credential, plan and error model is already designed in
@@ -44,11 +44,11 @@ df = komira.read_parquet("s3://sales/2026/east.parquet",
 lf = komira.pl.scan_parquet("s3://sales/2026/*.parquet",
                             storage_options={"aws_access_key_id": key_id,
                                              "aws_secret_access_key": secret, "aws_region": "eu-west-1"})
-s.register_csv("returns", "s3://sales/2026/returns.csv", delimiter=";")
+s.register_csv("returns", "s3://sales/2026/returns.csv", delimiter=";")  # removed from the Python package 2026-12-29
 
 # An explicit credential, for SQL: a scope (a location ending in "/") gives every URL under it its
 # credential and store settings.
-s.add_sql_binding("sales_bucket", komira.files(
+s.add_sql_binding("sales_bucket", komira.files(  # removed from the Python package 2026-12-29
     "s3://sales/", credential=komira.AwsKeys("sales-etl", key_id=key_id, secret=secret),
     region="eu-west-1",
 ))
@@ -69,8 +69,8 @@ komira.read_parquet(komira.files("az://reports/2026/q1.parquet", credential=komi
 ```
 
 What does not change: the SQL text is DuckDB's; a local path reads as it does today; the
-`Session.add_sql_binding(name, komira.files(...))` spelling kept the same credential classes until
-ABI 2.0 removed it; `komira.files` binds through `komira_bind_source` now.
+`Session.add_sql_binding(name, komira.files(...))` spelling kept the same credential classes until 2026-12-29,
+when the Python package removed it, and ABI 2.0 removed the library call (2027-01-01); `komira.files` binds through `komira_bind_source` now.
 
 ## How each format is read, and how a file gets a SQL name
 
@@ -80,14 +80,14 @@ the library a spelling copies.
 
 | format | pandas-shaped reader | polars-shaped reader (`komira.pl`, lazy only) | SQL table function | SQL name |
 |---|---|---|---|---|
-| Parquet | `komira.read_parquet(path)` **EXISTS**, and so does `komira.read_parquet(komira.files(...))`, local or of an object store; bare URLs **PLANNED** in 4, with `storage_options=` in 4b. Mirrors pandas `read_parquet` | `komira.pl.scan_parquet(path)` **EXISTS**, and so does `scan_parquet(komira.files(...))`; bare URLs in 4 and 4b. Mirrors polars `scan_parquet` | `read_parquet('...')`, `FROM '....parquet'` **EXISTS**; URLs **PLANNED** in 3. Mirrors DuckDB | `s.register_parquet(name, path)` **EXISTS**; URL shapes (Q3) in 3 and 4b |
-| CSV | `komira.read_csv(path, sep=, header=)` **EXISTS**; URLs **PLANNED** in 5a | `komira.pl.scan_csv(path, separator=, has_header=)` **EXISTS**; URLs in 5a | `read_csv`, `read_csv_auto`, `FROM '....csv'` **EXISTS**; URLs in 5a | `s.register_csv(name, path, delimiter=, header=, all_varchar=)` **EXISTS**; URL shapes in 5a |
-| JSON Lines | `komira.read_json(path, lines=True)` **EXISTS**; URLs **PLANNED** in 5b | `komira.pl.scan_ndjson(path)` **EXISTS**; URLs in 5b | `read_json`, `read_ndjson`, `read_json_auto`, `FROM '....jsonl'` (and `.json`, `.ndjson`) **EXISTS**; URLs in 5b | `s.register_json(name, path)` **EXISTS**; URL shapes in 5b |
-| JSON, one array of records | `komira.read_json(path)` (`lines=False`, the default) **EXISTS** for a local file, one level of nested objects as struct columns; a URL is refused as for JSON Lines, and reading one from an object store is **NOT PLANNED**: none of the four ranks asks for it, and adding it is additive | **NOT PLANNED**: polars reads one JSON document only eagerly (`read_json`, no `scan_json`), and `komira.pl` has no eager frame | `read_json(..., format='array')`, and `read_json(path)` on a file that starts with `[`, **EXISTS** for a local file; URLs **NOT PLANNED**, as on the left | `s.register_json(name, path)` reads an array file too; URLs **NOT PLANNED** |
+| Parquet | `komira.read_parquet(path)` **EXISTS**, and so does `komira.read_parquet(komira.files(...))`, local or of an object store; bare URLs **PLANNED** in 4, with `storage_options=` in 4b. Mirrors pandas `read_parquet` | `komira.pl.scan_parquet(path)` **EXISTS**, and so does `scan_parquet(komira.files(...))`; bare URLs in 4 and 4b. Mirrors polars `scan_parquet` | `read_parquet('...')`, `FROM '....parquet'` **EXISTS**; URLs **PLANNED** in 3. Mirrors DuckDB | `s.register_parquet(name, path)` **REMOVED** from the Python package (2026-12-29); URL shapes (Q3) were in 3 and 4b |
+| CSV | `komira.read_csv(path, sep=, header=)` **EXISTS**; URLs **PLANNED** in 5a | `komira.pl.scan_csv(path, separator=, has_header=)` **EXISTS**; URLs in 5a | `read_csv`, `read_csv_auto`, `FROM '....csv'` **EXISTS**; URLs in 5a | `s.register_csv(name, path, delimiter=, header=, all_varchar=)` **REMOVED** from the Python package (2026-12-29); URL shapes were in 5a |
+| JSON Lines | `komira.read_json(path, lines=True)` **EXISTS**; URLs **PLANNED** in 5b | `komira.pl.scan_ndjson(path)` **EXISTS**; URLs in 5b | `read_json`, `read_ndjson`, `read_json_auto`, `FROM '....jsonl'` (and `.json`, `.ndjson`) **EXISTS**; URLs in 5b | `s.register_json(name, path)` **REMOVED** from the Python package (2026-12-29); URL shapes were in 5b |
+| JSON, one array of records | `komira.read_json(path)` (`lines=False`, the default) **EXISTS** for a local file, one level of nested objects as struct columns; a URL is refused as for JSON Lines, and reading one from an object store is **NOT PLANNED**: none of the four ranks asks for it, and adding it is additive | **NOT PLANNED**: polars reads one JSON document only eagerly (`read_json`, no `scan_json`), and `komira.pl` has no eager frame | `read_json(..., format='array')`, and `read_json(path)` on a file that starts with `[`, **EXISTS** for a local file; URLs **NOT PLANNED**, as on the left | `s.register_json(name, path)` (removed 2026-12-29) read an array file too; URLs **NOT PLANNED** |
 | Avro | **NOT PLANNED**: pandas has no Avro reader, so there is nothing to mirror | **NOT PLANNED**: polars reads Avro only eagerly (`read_avro`, no `scan_avro`), and `komira.pl` has no eager frame. `komira.pl.read_avro` is refused with a message that says komira does not read Avro files (slice 1) | `read_avro('...')` parses and binds its schema from the container header, then lowering refuses the scan (`LOWERING_UNCUTTABLE_NODE`, which `test_lower_refusals.mojo` asserts); no SQL-level test runs it. **NOT PLANNED** here: it needs an Avro arm in lowering, and no rank asks for it. Mirrors DuckDB's avro extension | none |
 | ORC | `komira.read_orc(path, columns=)` **EXISTS** for a local file and mirrors pandas; a URL is refused (`STORAGE_URL_REFUSED`, ORC objects are not read from a store yet). URLs **NOT PLANNED**: no rank asks for them | **NOT PLANNED**: polars has no ORC reader | **NOT PLANNED**: DuckDB has no ORC reader, so SQL has no name to mirror | none |
-| Arrow IPC (Feather) | **NOT PLANNED**: pandas has `read_feather`, but the engine has no IPC file scan, only IPC codecs (`src/arrow_ipc`) | **NOT PLANNED**: polars has `scan_ipc`; `komira.pl.read_ipc` is refused with a message that says komira does not read Arrow IPC files and points at `Session.register` of a table pyarrow reads (slice 1) | **NOT PLANNED**: DuckDB's core has no `read_arrow` | none |
-| Iceberg | **NOT PLANNED here**: pandas has `read_iceberg`, marked experimental. komira's DataFrame door is `komira.read_table(catalog, "ns.table")`, which belongs to the Iceberg design and the credentials design | **NOT PLANNED here**: polars has `scan_iceberg` | `iceberg_scan('<metadata path>')` **EXISTS** for local tables (`sdk_exec/engine_iceberg.mojo`); object-store tables belong to the Iceberg design | `s.add_sql_binding(name, komira.iceberg(...))`, the credentials design's, **PLANNED** there |
+| Arrow IPC (Feather) | **NOT PLANNED**: pandas has `read_feather`, but the engine has no IPC file scan, only IPC codecs (`src/arrow_ipc`) | **NOT PLANNED**: polars has `scan_ipc`; `komira.pl.read_ipc` is refused with a message that says komira does not read Arrow IPC files and points at `Session.register` (removed 2026-12-29) of a table pyarrow reads (slice 1) | **NOT PLANNED**: DuckDB's core has no `read_arrow` | none |
+| Iceberg | **NOT PLANNED here**: pandas has `read_iceberg`, marked experimental. komira's DataFrame door is `komira.read_table(catalog, "ns.table")`, which belongs to the Iceberg design and the credentials design | **NOT PLANNED here**: polars has `scan_iceberg` | `iceberg_scan('<metadata path>')` **EXISTS** for local tables (`sdk_exec/engine_iceberg.mojo`); object-store tables belong to the Iceberg design | `s.add_sql_binding(name, komira.iceberg(...))` (removed 2026-12-29), the credentials design's, was **PLANNED** there |
 
 Sources: [pandas IO](https://pandas.pydata.org/docs/reference/io.html),
 [polars IO](https://docs.pola.rs/api/python/stable/reference/io.html),
@@ -99,13 +99,13 @@ list no ORC. On `main` the readers are those of `python/komira/_frame.py`, `pl/_
 
 **Naming a file for SQL takes no verb per format.**
 
-- **The general way.** `Session.register(name, frame)` composes with any reader:
+- **The general way.** `Session.register(name, frame)` (removed 2026-12-29) composed with any reader:
   `s.register("returns", komira.read_csv("s3://...", sep=";", storage_options={...}))`. It is
   komira-ai/komira#2467, in review, which mirrors DuckDB's `register`.
-- **The short forms.** `register_parquet`, `register_csv` and `register_json` are short forms of it
-  for the three released verbs. From slice 4c, `s.register_csv(name, url, delimiter=";",
+- **The short forms.** `register_parquet`, `register_csv` and `register_json` (removed 2026-12-29) were short forms of it
+  for the three released verbs. From slice 4c (dropped 2026-12-29), `s.register_csv(name, url, delimiter=";",
   storage_options=...)` and `s.register(name, komira.read_csv(url, sep=";", storage_options=...))`
-  bind byte-equal plans.
+  would have bound byte-equal plans.
 - **#2467 as it stands is not lazy.** It runs the frame and copies its rows into the session at the
   call (`_komira_rows` is `materialize()` or `collect()`), and every later query reads that copy. So
   the file is read once, at `register`, under the credential, and what the session keeps is rows,
@@ -113,7 +113,7 @@ list no ORC. On `main` the readers are those of `python/komira/_frame.py`, `pl/_
   not lazy. The short forms are as lazy as the readers: the footer or schema is read when the name
   is registered, and the rows at each query.
 - **What keeps it lazy, if Q8 is answered as recommended (slice 4c).** `register` of a komira frame binds the frame's plan as a
-  view, through `komira_add_sql_binding`'s view arm (`WireBoundSource.view = 3`, held in
+  view, through `komira_add_sql_binding`'s view arm (ABI 2.0 removed the call, 2027-01-01; `WireBoundSource.view = 3`, held in
   `bound_source.proto` for the credentials design's decision 4 and not built). The binder inlines
   the plan. The read stays as lazy as the reader left it: the footer or schema at creation, the rows
   at each query. The plan carries the credential by name only: the reader's `storage-options-<n>`,
@@ -124,11 +124,11 @@ list no ORC. On `main` the readers are those of `python/komira/_frame.py`, `pl/_
   - `register` sends the stand-in no request beyond the reader's footer reads;
   - each query sends its object reads, which the stand-in records;
   - the bound plan's bytes carry `storage-options-1` and none of the key bytes;
-  - `s.register_csv(name, url, ...)` and `s.register(name, komira.read_csv(url, ...))` bind
+  - `s.register_csv(name, url, ...)` (removed 2026-12-29) and `s.register(name, komira.read_csv(url, ...))` bind
     byte-equal plans.
 
-**How `add_sql_binding` and scopes relate.** They stay as the credentials design has them. `register`
-and its short forms name a file you read. `add_sql_binding(name, komira.files(...))` binds what SQL
+**How `add_sql_binding` (removed 2026-12-29) and scopes relate.** They stay as the credentials design has them. `register`
+and its short forms name a file you read. `add_sql_binding(name, komira.files(...))` (removed 2026-12-29) bound what SQL
 text itself consults: a scope, which gives a URL written inside SQL its credential, or a source under
 a credential name that a job manager's secret store knows. So the rule is: to read a file into a
 name, register it; for URLs in the SQL text, bind a scope.
@@ -143,12 +143,12 @@ part of a slice that depends on it starts before it is answered, and only slice 
 |---|---|---|---|---|
 | Q1 | How a DataFrame reader gets an explicit credential | pandas: `read_parquet(url, storage_options={...})`, a dict of keys forwarded to the fsspec backend; polars: `scan_parquet(url, storage_options={...}, credential_provider=...)`, a dict of object_store keys | **decided: both spellings.** (1) `storage_options=` on every pandas-shaped and polars-shaped reader, each shape taking its own library's keys ([decision 8](#8-storage_options-a-second-spelling-of-a-source)). The SDK splits the dict into a credential, sealed under a generated name, and the source's settings, so it builds exactly the plan a `komira.files` source builds, and no secret rides in the plan. (2) A `komira.files(...)` source in place of the path, as the credentials design's decision 3 already says, for what a dict cannot say. The credentials design's "Options considered" rejects storage options *per session, matched by prefix* (`Session(storage=[...])`), which is a different thing from a keyword on one call | 4 (the source), 4b (`storage_options=`) |
 | Q2 | How a write terminal gets an explicit credential | pandas: `df.to_parquet(url, storage_options={...})`; polars: `write_parquet(url, storage_options=...)`, `sink_parquet(url, storage_options=...)` | **decided: both spellings, as Q1.** `storage_options=` on `to_parquet`, `to_csv` and `to_json` (and on `komira.pl`'s sink and write verbs once they are built) lands with the write terminals in slice 6b. A `komira.files(...)` destination has no counterpart in any reference library. With `storage_options=` covering explicit credentials, it is not needed in the first slices and waits for a later, additive pull request | 6b (`storage_options=`); later (the source destination) |
-| Q3 | What `register_parquet`, `register_csv` and `register_json` take for a remote file | these verbs are komira's own; DuckDB's counterpart is `read_csv('s3://...', delim=';')` in SQL | **decided: exactly two remote shapes.** A bare URL, read with the chain: `s.register_csv(name, 's3://...', delimiter=';')`. A URL with `storage_options=`, an explicit credential split as decision 8 splits it: `s.register_csv(name, 's3://...', delimiter=';', storage_options={...})`. The same two shapes hold for `register_parquet` and `register_json`, beside the local path they take today. They take no `komira.files` source | 3, 4b, 5a, 5b |
+| Q3 | What `register_parquet`, `register_csv` and `register_json` (removed 2026-12-29) take for a remote file | these verbs are komira's own; DuckDB's counterpart is `read_csv('s3://...', delim=';')` in SQL | **decided: exactly two remote shapes.** A bare URL, read with the chain: `s.register_csv(name, 's3://...', delimiter=';')`. A URL with `storage_options=`, an explicit credential split as decision 8 splits it: `s.register_csv(name, 's3://...', delimiter=';', storage_options={...})`. The same two shapes hold for `register_parquet` and `register_json`, beside the local path they take today. They take no `komira.files` source | 3, 4b, 5a, 5b |
 | Q4 | A listing verb in the SDK | DuckDB: SQL `glob(pattern)`. pandas and polars have none | **decided: add one.** `komira.glob(pattern)`, and `Session.glob(pattern)`, build the plan node SQL `glob(pattern)` builds and return a frame with the one column `file`. A source or `storage_options=` gives the credential. There is one listing path, in the library ([decision 7](#7-listing)) | 7 |
 | Q5 | Which protocol reads `gs://` | DuckDB reads `gs://` through Google's S3-compatible XML API with HMAC keys | **decided: the gRPC backend that exists, and no other.** The SDK only builds a plan; the library underneath calls GCS. What that backend still needs, and how `gs://` is tested without a second backend, are in [decision 2](#2-the-library-and-wire-protocol-for-each-store) | 8a, 8b |
 | Q6 | When a glob lists | Spark lists when the DataFrame is created and holds that listing for it ([decision 9](#9-when-a-glob-lists-sparks-rule)) | **decided: as Spark does.** A read's glob and `glob()` list when the source, frame or statement is created, and hold that listing; a run reads what was listed, an object that changed or went away since then is refused by name, and the caller refreshes by creating it again | 3, 4, 7 |
 | Q7 | A public bucket read with no configuration | DuckDB's examples read public buckets with no secret set | **decided: fall back to unsigned.** When the provider chain finds no credentials, a read under `komira.AMBIENT` is sent unsigned. A private bucket then fails with a message naming both causes. `komira.ANONYMOUS` still forces unsigned. The same rule holds for `gs://` and `az://` where the store answers unsigned reads ([decision 3](#3-credentials)) | 2b |
-| Q8 | Whether `Session.register(name, frame)` binds a komira frame as a view of its plan or as a copy of its rows | DuckDB's `register(view_name, python_object)` binds a view, read at each query. komira-ai/komira#2467, in review, copies the rows at the call | **open.** Recommendation: a komira frame (`komira.DataFrame`, `komira.pl.LazyFrame`) binds as a view of its plan, as DuckDB's does, so the read stays lazy and the plan carries the credential by name ([the naming rule](#how-each-format-is-read-and-how-a-file-gets-a-sql-name)). An Arrow object keeps #2467's copy, since it has no plan. The alternative keeps the copy for frames too, and then `register` and the `register_*` short forms differ: the short forms read at each query, `register` once | 4c |
+| Q8 | Whether `Session.register(name, frame)` (removed 2026-12-29) binds a komira frame as a view of its plan or as a copy of its rows | DuckDB's `register(view_name, python_object)` binds a view, read at each query. komira-ai/komira#2467, in review, copies the rows at the call | **open.** Recommendation: a komira frame (`komira.DataFrame`, `komira.pl.LazyFrame`) binds as a view of its plan, as DuckDB's does, so the read stays lazy and the plan carries the credential by name ([the naming rule](#how-each-format-is-read-and-how-a-file-gets-a-sql-name)). An Arrow object keeps #2467's copy, since it has no plan. The alternative keeps the copy for frames too, and then `register` and the `register_*` short forms differ: the short forms read at each query, `register` once | 4c |
 
 Rows that are not questions, because an existing design settles them: a bare URL in SQL and in the
 DataFrame readers uses the provider chain (`komira.AMBIENT`); plaintext `http://` is reached only
@@ -158,7 +158,7 @@ store, never guessed.
 
 ## What exists today
 
-**EXISTS** in the engine, by store. "Wired" means libkomira's `komira_bind_source` (`komira_add_sql_binding` until ABI 2.0)
+**EXISTS** in the engine, by store. "Wired" means libkomira's `komira_bind_source` (`komira_add_sql_binding` until ABI 2.0, 2027-01-01)
 ([src/so/bindings.mojo](../../src/so/bindings.mojo)) reaches it, so Python can.
 
 | | S3 (`s3://`, `s3a://`) | Azure Blob (`az://`, `abfs://`, `abfss://`) | GCS (`gs://`, `gcs://`) |
@@ -177,7 +177,7 @@ one request with the whole blob in memory, exists below it.
 
 What a user met before ABI 2.0 removed the SQL and register calls:
 
-- **`komira.files` with `add_sql_binding`** reads Parquet from `s3://` and `az://`. That is the form
+- **`komira.files` with `add_sql_binding`** (removed 2026-12-29) read Parquet from `s3://` and `az://`. That is the form
   the pages of ranks 31 and 93 show, each against a stand-in server in the example itself.
 - **Refused by name at bind** (`bindings.mojo`): `gs://` and every other scheme
   (`STORAGE_URL_REFUSED`); `komira.AMBIENT`, the default (`CREDENTIALS_NOT_FOUND`); `anonymous` and
@@ -186,7 +186,7 @@ What a user met before ABI 2.0 removed the SQL and register calls:
 - **Refused by name, with `STORAGE_URL_REFUSED`** (`file_binding/url_path.mojo`): a URL in the SQL text
   (`FROM 's3://...'`, `read_parquet('s3://...')`, `read_csv('s3://...')`; the SQL shell now reads
   SQL text), and a URL given to
-  `register_parquet`, `register_csv`, `register_json`, `komira.read_parquet`, `read_csv`,
+  `register_parquet`, `register_csv`, `register_json` (removed 2026-12-29), `komira.read_parquet`, `read_csv`,
   `read_json` or `komira.pl.scan_*`. `_local_path`
   ([python/komira/_session.py](../../python/komira/_session.py)) passes the URL to the library
   unchanged, which refuses it.
@@ -374,7 +374,7 @@ behaviour checks it against the pinned version.
 | the same, with a credential | `komira.read_parquet(url, storage_options={...})` with pandas' keys and `komira.pl.scan_parquet(url, storage_options={...})` with polars' keys (decision 8); or `komira.read_parquet(komira.files(url, credential=komira.AwsKeys(...), region=...))` (Q1) | `storage_options={"key": ..., "secret": ...}`, passed to `fsspec.open` | `storage_options={"aws_access_key_id": ..., "aws_region": ...}` | 4, 4b |
 | polars-shaped lazy read | `komira.pl.scan_parquet(url or source)`, `scan_csv`, `scan_ndjson` | | `pl.scan_parquet`, `pl.scan_csv`, `pl.scan_ndjson` | 4, 5a, 5b |
 | read CSV or JSON from a URL | `komira.read_csv(url or source, sep=..., header=...)`, `komira.read_json(...)` | `pd.read_csv("s3://...")` *(inferred: the read_parquet page documents the URL schemes; the read_csv page was not read)* | `pl.scan_csv("s3://...")`; polars reads Parquet, CSV, IPC and NDJSON from cloud storage ([polars: cloud storage](https://docs.pola.rs/user-guide/io/cloud-storage/)) | 5a, 5b |
-| bind a SQL name to a URL | `s.register_parquet(name, url)`, `register_csv(name, url, delimiter=..., header=...)`, `register_json(name, url)`, each also with `storage_options=` (Q3); `s.register(name, frame)` with any reader ([the naming rule](#how-each-format-is-read-and-how-a-file-gets-a-sql-name)); **EXISTS**: `s.add_sql_binding(name, komira.files(url, ...))` for Parquet | | | 3, 4b, 4c, 5a, 5b |
+| bind a SQL name to a URL | `s.register_parquet(name, url)`, `register_csv(name, url, delimiter=..., header=...)`, `register_json(name, url)`, each also with `storage_options=` (Q3); `s.register(name, frame)` with any reader ([the naming rule](#how-each-format-is-read-and-how-a-file-gets-a-sql-name)); **EXISTED** until the Python package removed it (2026-12-29): `s.add_sql_binding(name, komira.files(url, ...))` for Parquet | | | 3, 4b, 4c, 5a, 5b |
 | write a frame to a URL | `df.to_parquet("s3://b/k.parquet")`, `to_csv`, `to_json`, chain; with a credential, `storage_options=` (decision 8), and later perhaps a `komira.files` destination (Q2) | `df.to_parquet("s3://...", storage_options={...})` ([pandas: to_parquet](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.to_parquet.html)) | `df.write_parquet("s3://...")`; the [cloud-storage guide](https://docs.pola.rs/user-guide/io/cloud-storage/) says a frame is written by passing a cloud URL | 6b |
 | list a prefix | `komira.glob("s3://b/p/*")`, `s.glob(...)`, a frame with one column `file`; or `s.sql("SELECT file FROM glob('s3://b/p/*')")` (Q4) | none | none | 7 |
 
@@ -504,9 +504,9 @@ the same plan node (Q4).
 write terminals `to_parquet`, `to_csv` and `to_json`. `komira.pl`'s sink and write verbs take it when
 they are built. A scheme's rows apply once that scheme is read: the `gs://` rows of the tables below
 are refused with `STORAGE_URL_REFUSED`, as a `gs://` URL is, until slice 8b. It is taken beside a URL, never beside a local path or a `komira.files`
-source (`TypeError`). `register_parquet`, `register_csv` and `register_json` take it too, beside a
-URL (Q3): slice 4b for `register_parquet`, 5a for `register_csv`, 5b for `register_json`. It is not
-added to `add_sql_binding`, which takes a source.
+source (`TypeError`). `register_parquet`, `register_csv` and `register_json` (removed 2026-12-29) take it too, beside a
+URL (Q3; removed 2026-12-29): slice 4b for `register_parquet`, 5a for `register_csv`, 5b for `register_json`. It is not
+added to `add_sql_binding` (removed 2026-12-29), which takes a source.
 
 **What the SDK builds.** The credentials design's decision 4 stands: the plan carries a location,
 the settings needed to reach it, and a credential *name*, never a value. So the SDK splits the dict
@@ -529,7 +529,7 @@ before the library is called:
 **The generated name.**
 
 - **Scope: the session**, `KOMIRA_BIND_SESSION`. The credentials design's decision 8 defines the call scope
-  (`KOMIRA_BIND_CALL`) only for the next `komira_sql_stream`. The readers and write terminals run
+  (`KOMIRA_BIND_CALL`) only for the next `komira_sql_stream` (removed in ABI 2.0, 2027-01-01). The readers and write terminals run
   through `komira_plan_stream`, and decision 2 already seals a DataFrame reader's source on the
   session. Because every distinct value gets its own name, sealing one never changes the value of
   another name, which is the hazard the call scope exists to avoid. The value stays in the
@@ -646,7 +646,7 @@ spelling each documents):
 
 - **A URL written inside SQL.** SQL text has no keyword to hang a dict on. A URL in the SQL text
   takes its credential from a scope, a `komira.files` location ending in `/` bound with
-  `add_sql_binding` (decision 5).
+  `add_sql_binding` (decision 5; removed 2026-12-29).
 - **Two identities in one statement.** A SQL statement over two buckets read under two credentials
   names two bound sources, one per identity.
 - **Catalogs.** `komira.iceberg(...)` carries a catalog credential and, for its table files, a
@@ -687,7 +687,7 @@ spelling each documents):
 **What komira does: the same** (Q6), for a read's glob and for `glob()`:
 
 - **When it lists.** When the source, frame or statement is created:
-  - a `komira.files` source bound with `add_sql_binding`, when it is added (as today: the footers are
+  - a `komira.files` source bound with `add_sql_binding` (removed 2026-12-29), when it is added (as today: the footers are
     read then too);
   - a DataFrame reader or `komira.glob`, when it is called;
   - a URL or `glob(...)` in the SQL text, when the statement is bound. A SQL statement is komira's
@@ -706,7 +706,7 @@ spelling each documents):
   - Spark notices only a missing file *(inferred: `FileScanRDD` checks for a missing file, not a
     changed one)*. komira also refuses a rewritten one, because the footer it holds would misread the
     new bytes. komira adds no `ignoreMissingFiles`.
-- **How a caller refreshes.** By creating the thing again: `add_sql_binding` of the same name again,
+- **How a caller refreshes.** By creating the thing again: `add_sql_binding` (removed 2026-12-29) of the same name again,
   which replaces it; the reader or `komira.glob` called again; the statement run again. komira adds no
   `refreshByPath` verb; one would be additive later.
 - **Not copied: the parallel listing.** Spark lists many directory paths, so it spreads them over
@@ -722,7 +722,7 @@ read `MapEnv` and `MapFiles`, nothing reaches a cloud, and no test asserts timin
 | layer | what exists | what the slices add |
 |---|---|---|
 | Mojo, the store libraries | `FakeS3Connector` (`src/tests/helpers/komira_test_fake_s3`): GET, ranges, HEAD, ListObjectsV2, PutObject, every multipart verb, injected faults. `FakeAzureConnector`: HEAD and GET only. `FakeGcsStorageBackend`, in memory | Azure: List Blobs, Put Block and Put Block List in the fake (slices 7, 9). GCS: the unsigned mode and the trusted-root endpoint over the scripted connector, and the loopback gRPC stand-in binary (slice 8a) |
-| Mojo, `so` and `sdk_exec` | `test_add_sql_binding.mojo`, `test_store_fs.mojo` and `test_credentials.mojo` over those fakes | one test file per slice over the same fakes; the chain under `MapEnv` and `MapFiles` with a fake credential transport, so the instance metadata step never dials |
+| Mojo, `so` and `sdk_exec` | `test_add_sql_binding.mojo` (removed 2027-01-01 with ABI 2.0), `test_store_fs.mojo` and `test_credentials.mojo` over those fakes | one test file per slice over the same fakes; the chain under `MapEnv` and `MapFiles` with a fake credential transport, so the instance metadata step never dials |
 | Python | `FakeS3` (checks SigV4) and `FakeAzure` (checks Shared Key and SAS) on `127.0.0.1:0`, in `objectstore_fakes.py`, used by `sql_binding_test` and `objectstore_installed_test`. Both answer any write with 405 | PUT, `?uploads`, `?partNumber=&uploadId=`, complete and abort in `FakeS3` (slice 6a); a public-bucket mode in `FakeS3` and `FakeAzure` that answers unsigned requests (slice 2b); the Buck2-built gRPC stand-in for `gs://`, started by the test (slice 8b); Azure blocks (slice 9) |
 | task pages | ranks 31 and 93 each run a stdlib stand-in inside `example.py`, in the hermetic CPython | the pages of ranks 32 and 96, each with its own stand-in; probes for the forms that are not built yet; `gs://` fences marked `not-tested` with their reason (decision 2) |
 
@@ -803,8 +803,8 @@ and under [python/docs/tasks/](../../python/docs/tasks/). Each updates `src/so/R
 except where the table at the end says so.
 
 - **Slice 1: URLs refused by name where they are mistaken for paths today.** The Python package stops
-  turning a URL into a path (`_local_path`; decision 4). `register_parquet`, `register_csv`,
-  `register_json`, the DataFrame readers and a URL in the SQL text are refused with
+  turning a URL into a path (`_local_path`; decision 4). `register_parquet`, `register_csv` (removed 2026-12-29),
+  `register_json` (removed 2026-12-29), the DataFrame readers and a URL in the SQL text are refused with
   `STORAGE_URL_REFUSED`, naming the spelling that works. A `komira.files` object location whose last
   segment, after one compression suffix, ends in an extension other than `.parquet` (`.csv`, `.json`,
   `.jsonl`, `.ndjson`) is refused with `BIND_SOURCE_UNSUPPORTED` instead of failing in the Parquet
@@ -842,7 +842,7 @@ except where the table at the end says so.
   Moves: page 31's notes. No status change.
 - **Slice 3: Scopes, the default scopes, and URLs in the SQL text, for Parquet reads.**
   `komira.files("s3://b/")` binds a scope (decision 5). `FROM '<url>'` and `read_parquet('<url>')`
-  read through the longest covering scope. `register_parquet(name, url)` binds a bare URL with the chain (Q3).
+  read through the longest covering scope. `register_parquet(name, url)` (removed 2026-12-29) binds a bare URL with the chain (Q3).
   Tests: the longest scope wins; `s3://b/` does not cover `s3://b-two/`; an `az://` URL with no bound scope
   reads a public container unsigned under the default scope; the default `s3://` scope reads with the chain; a scope bound twice
   replaces the first; an `az://` URL under no bound scope is no longer refused, and the slice amends
@@ -874,10 +874,10 @@ except where the table at the end says so.
   no secret appears in the plan, the render or a message; anonymous beside a credential key, and
   `account_key` beside `sas_token`, are refused; an S3 dict with no region reads in the region `HeadBucket`
   reports, and on an `endpoint=` store gives `STORAGE_REGION_UNKNOWN`; `credential_provider=` is refused by name; a user credential named
-  `storage-options-1` raises `ValueError`; `register_parquet(name, url, storage_options=...)` binds the
-  plan `read_parquet` builds with the same dict; `register_parquet(name, komira.files(...))` raises
+  `storage-options-1` raises `ValueError`; `register_parquet(name, url, storage_options=...)` (removed 2026-12-29) binds the
+  plan `read_parquet` builds with the same dict; `register_parquet(name, komira.files(...))` (removed 2026-12-29) raises
   `TypeError` (Q3). Moves: page 31's notes. No status change.
-- **Slice 4c: `Session.register` of a komira frame as a view** (Q8, after komira-ai/komira#2467
+- **Slice 4c: `Session.register` of a komira frame as a view** (removed 2026-12-29; Q8, after komira-ai/komira#2467
   merges). The `WireBoundSource.view` arm (number 3) is built: the SDK sends the frame's plan
   envelope, and the binder inlines it. A view whose plan carries a write target or UDFs is refused with
   `BIND_VIEW_NOT_A_QUERY`, the credentials design's code. An Arrow object keeps #2467's copy. #2467's
@@ -893,7 +893,7 @@ except where the table at the end says so.
   Parquet's does. The scan reads the object's body through it with `read_at` and parses it with
   `read_csv_bytes_to_batch`, decompressing with `decompress_text_bytes_to_buffer`. The binder takes
   the format from the extension, so slice 1's refusal of `.csv` goes. `read_csv('<url>')` and
-  `FROM '<url>.csv'` read through the scope. `register_csv` takes a URL, bare or with `storage_options=` (Q3).
+  `FROM '<url>.csv'` read through the scope. `register_csv` (removed 2026-12-29) takes a URL, bare or with `storage_options=` (Q3).
   `komira.read_csv` and `komira.pl.scan_csv` take a URL or a `komira.files` source, over
   `WireScanBinding.access`, with `storage_options=` as in slice 4b. Tests: each CSV option
   over a stand-in equals the same file read locally; `.csv.gz` and `.csv.zst`; a missing object gives
@@ -902,7 +902,7 @@ except where the table at the end says so.
   the chain or explicit keys, through SQL and the DataFrame readers. Its page shows CSV, and page
   93's notes change.
 - **Slice 5b: JSON objects on `s3://` and `az://`.** The same as 5a for the JSONL scan: `read_json`,
-  `register_json`, `komira.read_json` and `komira.pl.scan_ndjson`, with `storage_options=`. Tests mirror 5a's, with
+  `register_json` (removed 2026-12-29), `komira.read_json` and `komira.pl.scan_ndjson`, with `storage_options=`. Tests mirror 5a's, with
   `.jsonl.zst`. No status change.
 - **Slice 6a: `COPY ... TO 's3://...'`.** The SQL door's write through the run's file system (decision 6),
   with PUT and the multipart verbs added to `FakeS3`. Tests: one PutObject for a small file and a

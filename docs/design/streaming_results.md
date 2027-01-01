@@ -3,17 +3,17 @@
 Status: design, not built. **EXISTS** names code on `main`; **PROPOSED** is new. Statements the author
 deduced rather than read are marked *(inferred)*.
 
-ABI 2.0 removed `komira_sql_stream` and `komira_sql_stream_run` (with `komira_add_sql_binding` and the
+ABI 2.0 (2027-01-01) removed `komira_sql_stream` and `komira_sql_stream_run` (with `komira_add_sql_binding` and the
 `komira_register_*` calls): `libkomira` runs plans only, and SQL runs in the SQL shell, which sends a plan
 ([sql_frontend.md](sql_frontend.md)). This design was written while those calls existed. What it says of
-`komira_sql_stream`, `komira_sql_stream_run`, `komira_sql_open` (the stream call designed beside
-`komira_plan_open`) and `komira_register_arrow_stream` is the design as written and the record of what the
+`komira_sql_stream`, `komira_sql_stream_run` (removed 2027-01-01), `komira_sql_open` (the stream call designed beside
+`komira_plan_open`) and `komira_register_arrow_stream` (removed 2027-01-01) is the design as written and the record of what the
 engine did then; the plan calls (`komira_plan_stream`, `komira_plan_stream_run`, `komira_plan_open`)
 stand, and the SQL shell takes streams through the plan door. The same holds for what it says of the
 SDKs' `sql()` and `register` calls, of `run_sql_with` and of `sdk_exec`'s `engine_sql.mojo`: they
 describe the code before ABI 2.0, and the SDKs now run frames only.
 
-Today a query's answer leaves libkomira as an Arrow C stream (`komira_sql_stream`, `komira_plan_stream`),
+Today a query's answer leaves libkomira as an Arrow C stream (`komira_sql_stream` until 2027-01-01, `komira_plan_stream`),
 but the stream is a cursor over an answer that was computed whole before the call returned. The first
 row reaches the caller only after the last row was computed, and the whole answer is in memory at once.
 This document designs real streaming: a reader that asks for the next batch gets it while the rest of
@@ -51,7 +51,7 @@ requests and then later ones, all listed in §10.
 | a late error | an error while producing a claim is returned by the `get_next` that would have returned that claim's batch, after every batch before it, when each claim yields one batch. The code and step are read from the run handle, not from the text (§5.7, §6.3) |
 | cancel | `komira_run_cancel(run)` from any thread, as today; a waiting `get_next` returns `ECANCELED`. Releasing the stream before its end ends the run and frees everything it holds (§5.8) |
 | the C interface | the Arrow C stream stays the one result shape. `komira_sql_open` and `komira_plan_open` return it before the run, with the run handle that cancels it; `komira_run_error_code` and `komira_run_error_step` give a late error's code and step. The stream's schema is the first batch's, as today, with every field nullable (§6) |
-| the existing calls | `komira_sql_stream`, `komira_sql_stream_run` and `komira_plan_stream` keep their contract: the answer computed before the call returns, every engine error a status (§6.5) |
+| the existing calls | `komira_sql_stream` and `komira_sql_stream_run` (removed in ABI 2.0, 2027-01-01) and `komira_plan_stream` keep their contract: the answer computed before the call returns, every engine error a status (§6.5) |
 | ABI version | the next minor for each call, as it lands (§6.6) |
 | SDKs | `sql()` keeps today's behaviour and returns the whole answer. A caller who wants batches asks for them: `Session.stream(query)` in Python, `session.stream(query)` in Node, `collect_batches` in `komira.pl`. A stream pulls the first batch so an error before it still raises there; every terminal reads on the helper thread, so Ctrl-C cancels (§12, decisions 5 and 29). `read_csv(chunksize=n)` waits for a CSV source that streams, and its chunk is a `pyarrow.Table` of up to `n` rows (§11). The Mojo SDK is left to its own design (§7.3) |
 | writes | `COPY ... TO` and the SDK writers do not stream today. They move onto the same streamed run, with a writer appending to a temporary file renamed at the end (§8) |
@@ -108,8 +108,8 @@ Each is described below, with what this design takes from it.
 - **The later Mojo engine.** Its result sink said in its header: the Arrow C stream is a pull interface,
   a sink is push, so the sink buffers every batch and exports them after the run; "true incremental
   streaming-export ... is the ... streaming follow-up". Its C entry points (`komira_plan_stream`,
-  `komira_sql_stream`) ran the plan to one batch or one chunked table, then built the stream over it. Its
-  Python `Session` documented that `komira_sql_stream` "executes the query — it does not merely open a
+  `komira_sql_stream`, removed 2027-01-01) ran the plan to one batch or one chunked table, then built the stream over it. Its
+  Python `Session` documented that `komira_sql_stream` (removed 2027-01-01) "executes the query — it does not merely open a
   stream". Its `to_reader()` docstring said "a real stream: nothing is materialised". That was true of
   the pyarrow reader and not of the engine.
 
@@ -149,7 +149,7 @@ Each is described below, with what this design takes from it.
 
 ## 3. Where komira materialises the answer today
 
-**EXISTS.** The call chain of `komira_sql_stream`. Every step is done before the call returns and before
+**EXISTED until ABI 2.0 (2027-01-01).** The call chain of `komira_sql_stream`. Every step is done before the call returns and before
 `*out` is written:
 
 | step | where | what it does |
@@ -176,8 +176,8 @@ So the answer is materialised by `CollectSink.take_output` at the end of the roo
   then. The order the result has today (file order, whatever the schedule) is bought by holding
   everything.
 - **The run call is synchronous and its errors are statuses.** "The answer is computed before the call
-  returns" is the documented contract of `komira_sql_stream` (`_c_abi.mojo:714-715`), which
-  `komira_sql_stream_run` and `komira_plan_stream` take over by reference. The rule "a query is never
+  returns" was the documented contract of `komira_sql_stream` (removed 2027-01-01; `_c_abi.mojo:714-715`), which
+  `komira_sql_stream_run` (also removed 2027-01-01) and `komira_plan_stream` take over by reference. The rule "a query is never
   answered from a part of its input" ([lowering_and_pipeline.md](lowering_and_pipeline.md), failure
   table) holds because nothing is handed out before the end.
 
@@ -295,7 +295,7 @@ What they agree on, and what this design takes:
    Rust scan's. In komira it holds the context's one dispatch for as long as the reader takes, so a
    reader that pauses stops every other query on the context. A worker waiting inside `consume` waits on
    something outside the engine. If that reader is itself the engine, the engine waits on itself. That
-   happens when `komira_register_arrow_stream` is fed a komira stream, or Python's `register` is given a
+   happened, until ABI 2.0 (2027-01-01), when `komira_register_arrow_stream` was fed a komira stream, or, until 2026-12-29, Python's `register` was given a
    `Result` of the same session. The runtime forbids exactly this for its own primitives ("a worker
    thread must not block on its own runtime").
 3. **Dispatches pulled by the reader** (chosen).
@@ -1271,8 +1271,8 @@ Consequences:
     differ fails the stream by name, `STREAM_SOURCE_CHANGED: <path>`, at the first `get_next`, before any
     batch. A file that changed but kept its columns is read as it is at the build, and the checks above
     hold from then on.
-- **A stream fed back into the engine** (`komira_register_arrow_stream` given a komira stream, or
-  Python's `register(name, result)`) is drained whole by the registering call into the registered table,
+- **A stream fed back into the engine** (`komira_register_arrow_stream`, removed 2027-01-01, given a komira stream, or
+  Python's `register(name, result)`, removed 2026-12-29) is drained whole by the registering call into the registered table,
   as any registered stream is (`src/so/sources.mojo`). Its `get_next` calls ask its thread for
   dispatches, and the stream's own thread takes the dispatch lock per dispatch. The registering call
   holds the session (Python takes its session lock), but not the dispatch lock while it reads, so the two
@@ -1442,7 +1442,7 @@ statement is one of three kinds.
 
 **A statement with effects runs to completion inside open.** That is `COPY ... TO`, and through the plan
 door a plan with a write target (the pandas `to_*` and polars `sink_*` writers). For these, open does
-exactly what `komira_sql_stream_run` does today, on the caller's thread:
+exactly what `komira_sql_stream_run` did until 2027-01-01, on the caller's thread:
 
 - It runs the statement, writing the file all or nothing, before the call returns.
 - Its errors are the call's status, with the code and step in the context's last error and on the run
@@ -1587,8 +1587,8 @@ Coalescing is added if that measurement shows the per-batch cost matters.
 
 **The importer.** The Arrow importer refuses every array with a non-zero offset (`_import_column`,
 `c_data_stream.mojo:1821-1825`), and the batch import calls it for every top-level column (`:2860`). A
-komira stream registered back into komira (`komira_register_arrow_stream`, Python's
-`register(name, result)`) would meet that refusal for every zero-copy fixed-width morsel, and so would a
+komira stream registered back into komira (`komira_register_arrow_stream`, removed 2027-01-01, or Python's
+`register(name, result)`, removed 2026-12-29) would meet that refusal for every zero-copy fixed-width morsel, and so would a
 foreign stream such as a pyarrow slice.
 
 The importer copies by design: it "copies all buffer bytes" (`c_data_stream.mojo:1794-1795`), taking
@@ -1642,7 +1642,7 @@ come from a C shim, as today (platform constants come from a C shim, never from 
 **Why new calls, and not new behaviour behind the old ones.** Each of these reasons alone would break a
 binding that is already shipped:
 
-1. **The status contract.** A binding of `komira_sql_stream` today learns of an execution error from the
+1. **The status contract.** A binding of `komira_sql_stream` (removed 2027-01-01) learned of an execution error from the
    call's status, with the code and step in `komira_last_error_code` and `komira_last_error_step`. A
    stream that returns `KOMIRA_OK` and fails later would turn every such error into an errno from
    `get_next`, which the shipped Python and Node packages do not expect. Python would raise a pyarrow
@@ -1662,7 +1662,7 @@ second way to read a result, and no consumer could import it.
 
 ### 6.2 What `komira_*_open` does
 
-The order of checks is `komira_sql_stream_run`'s:
+The order of checks is that of `komira_sql_stream_run` (removed 2027-01-01):
 
 1. A NULL `ctx` returns -1.
 2. The context's last error is cleared.
@@ -1672,7 +1672,7 @@ The order of checks is `komira_sql_stream_run`'s:
 5. Parse, bind, optimise and lower. A refusal returns -3 (or -6 if `run` was already cancelled), with the
    code, step and text in the context's last error, exactly as today. `*out` is untouched.
 6. A statement with effects (`COPY ... TO`, a plan with a write target) runs to completion here, as
-   `komira_sql_stream_run` runs it today (§5.11). Its refusal or failure is the call's status, and `*out`
+   `komira_sql_stream_run` ran it until 2027-01-01 (§5.11). Its refusal or failure is the call's status, and `*out`
    is untouched. On success `*out` is a stream of its one `Count` row.
 7. Any other statement is marked streamed or materialised (§5.11). A streamed one takes a place under the
    cap of §5.10 and has its thread started; with eight streams already running, the call returns
@@ -1877,7 +1877,7 @@ array.
 
 ### 6.5 The existing calls
 
-`komira_sql_stream`, `komira_sql_stream_run` and `komira_plan_stream` keep their contract:
+`komira_sql_stream` and `komira_sql_stream_run` (removed 2027-01-01) and `komira_plan_stream` keep their contract:
 
 - the answer is computed before the call returns;
 - every execution error, an export refusal included, is a status;
@@ -1887,7 +1887,7 @@ array.
 - the schema is today's: the first batch's, in position order (`concat_record_batches_nway` takes
   `batches[0].schema`; `arrow_result.mojo:73`).
 
-They stay as they are, and no pull request rebuilds them. `sql()` runs `komira_sql_stream_run`
+They stay as they are, and no pull request rebuilds them. `sql()` ran `komira_sql_stream_run` (until 2026-12-29 in Python)
 (§7.1), so `sql()`'s answer, its batches, their order and its schema stay byte for byte today's. That
 holds because no pull request changes what these calls compute: `run_sql_with`, `run_lowered_plan_with`,
 `run_plan` with the root run by `run_segment` as one dispatch, `CollectSink`'s concatenation, and
@@ -1918,7 +1918,7 @@ well as its rows.
   `since` is that minor. The change raises `ABI_MINOR`, the `gate_version` pin and the export list
   (`gate_no_extra_exports.mojo`), adds the `abi_driver.c` cases, and regenerates `komira.h`.
 - **Older library, newer binding.** A binding that finds no `komira_sql_open` falls back to
-  `komira_sql_stream_run`, so the user gets the answer, materialised, as before. The binding checks each
+  `komira_sql_stream_run` (removed 2027-01-01), so the user gets the answer, materialised, as before. The binding checks each
   symbol at its first use ([libkomira_run_abi.md](libkomira_run_abi.md) §11).
 - **Newer library, older binding.** An older binding never calls the new symbols, and the old calls keep
   their contract (§6.5).
@@ -1933,8 +1933,8 @@ them (§12, decision 29).
 
 ### 7.1 Python
 
-- **`Session.sql(query)` is unchanged.** It runs the query whole before it returns, through
-  `komira_sql_stream_run`, and its `Result` holds the whole answer, as today. Its schema is today's.
+- **`Session.sql(query)` (removed 2026-12-29) was unchanged.** It ran the query whole before it returned, through
+  `komira_sql_stream_run` (removed 2027-01-01), and its `Result` held the whole answer, as today. Its schema is today's.
 - **`Session.stream(query)`** asks for a stream. It is a new public method, and the Python and Node pull
   request marks it as an interface change. It calls `komira_sql_open` when the library has it, and then
   **pulls the first batch before it returns** (§12, decision 5).
@@ -1949,7 +1949,7 @@ them (§12, decision 29).
   - On a library without `komira_sql_open`, `stream()` runs the query whole, as `sql()` does.
   - It returns a `Result`, with the reads below.
 - **Every read happens on the helper thread.** The pull, and every later read by every terminal, runs on
-  the helper thread that runs `komira_sql_stream_run` today (`python/komira/_run.py`). The calling
+  the helper thread that ran `komira_sql_stream_run` until 2026-12-29 (`python/komira/_run.py`). The calling
   thread waits as it does today, so Ctrl-C cancels through the run handle. The terminals are
   `to_reader()`'s batches, `to_arrow()`, `to_pandas()`, `to_polars()` and `_repr_html_`.
 - **The run handle lives as long as the streamed `Result`.** Today `_Call.finish` frees it before the
@@ -2046,9 +2046,8 @@ draining it.
 ### 7.3 Mojo
 
 This document leaves the Mojo SDK out. Its design is pull request komira-ai/komira#2496, which is open:
-there the `komira` package goes over the C interface (its `session.sql` ran `komira_sql_stream` and
-read
-the stream into a table, before ABI 2.0 removed both), and the in-process engine is a separate package, `komira_direct`, which links
+there the `komira` package goes over the C interface (its `session.sql`, removed 2026-12-08, ran `komira_sql_stream` and read
+the stream into a table; ABI 2.0, 2027-01-01, removed the call), and the in-process engine is a separate package, `komira_direct`, which links
 `sdk_exec`. A streamed form there would call `komira_sql_open` and need a reader that takes one batch at
 a
 time, which its whole-stream drain (`c_stream_table`) is not. That is for its own design, once the fifth
@@ -2348,7 +2347,7 @@ stream in the fifth pull request, where `get_schema` and `get_next` exist):
   runs materialised, as decided when the last pipeline is built, before any claim, and each answer equals
   today's.
 - `an_empty_nested_result_agrees_with_the_old_path`: a query that answers zero rows with a list and a
-  struct column, through `komira_sql_stream` and through `komira_sql_open`. Both give the same schema, or
+  struct column, through `komira_sql_stream` (removed 2027-01-01) and through `komira_sql_open`. Both give the same schema, or
   both refuse with the same error.
 - `the_conformance_corpus_streams_with_todays_answers`: the Mojo runner of §6.3 reads every case of the
   SQL conformance corpus, registers its tables from Parquet and again as resident tables, and runs every
@@ -2383,19 +2382,19 @@ stream in the fifth pull request, where `get_schema` and `get_next` exist):
 through the C stream; the C-interface tests are the fifth pull request's alone):
 
 - `an_integer_keyed_sorted_stream_registered_into_its_own_context` and
-  `a_string_keyed_sorted_stream_registered_into_its_own_context`: `komira_register_arrow_stream` given a
+  `a_string_keyed_sorted_stream_registered_into_its_own_context`: `komira_register_arrow_stream` (removed 2027-01-01) given a
   sorted stream from `komira_sql_open` on the same context, once with only fixed-width columns and once
   with a string key. Both complete, and the registered table equals the answer.
 - `releasing_one_stream_leaves_the_handle_and_its_other_streams_alive`: two streams opened with one run
   handle. The first is released after one batch. The second reads to its end, and a later
-  `komira_sql_stream_run` given the same handle succeeds. The handle's own token is not cancelled.
+  `komira_sql_stream_run` (removed 2027-01-01) given the same handle succeeds. The handle's own token is not cancelled.
 - `release_waits_for_the_streams_thread_to_end` and `an_idle_open_stream_holds_one_parked_thread`: the
   process's thread count rises by one at open, stays so between dispatches, and falls back when release
   returns.
 - `a_get_next_waiting_for_the_dispatch_lock_is_cancellable`: stream 1's dispatch is held at an event,
   stream 2's `get_next` waits for the lock, a cancel of stream 2's run makes it return `ECANCELED`, and
   stream 1 then reads to its end.
-- `a_materialised_query_and_a_dispatch_share_one_context`: a `komira_sql_stream` query on one thread
+- `a_materialised_query_and_a_dispatch_share_one_context`: a `komira_sql_stream` (removed 2027-01-01) query on one thread
   while a stream's dispatch runs on another. Both answers equal their materialised answers.
 - `two_streams_and_a_query_share_one_context`: two open streams read alternately, and a third query runs
   between their dispatches. Each answer equals its materialised answer.
@@ -2441,7 +2440,7 @@ through the C stream; the C-interface tests are the fifth pull request's alone):
 - `a_ninth_running_stream_is_refused_by_name`: eight streams opened on one context and each read once, so
   none has finished. A ninth `komira_sql_open` returns -3 with exactly the `STREAM_LIMIT_REACHED` text of
   §5.10, `*out` untouched; the process's thread count rose by eight and not nine; a join probe opened
-  then is not refused; `komira_sql_stream_run` of the same query answers as today; and once one of the
+  then is not refused; `komira_sql_stream_run` (removed 2027-01-01) of the same query answers as today; and once one of the
   eight is released the next open streams.
 - `a_cancelled_idle_stream_ends_its_run`: a stream read once, then cancelled through the run handle with
   no `get_next` after it. The test waits on the end flag of the stream's thread (an event, not a time);
@@ -2530,7 +2529,7 @@ through the C stream; the C-interface tests are the fifth pull request's alone):
 
 - `the_old_calls_answer_as_before`: the corpus's goldens hold column names and rows only
   (`cases/*/*.tsv`), and its runner is the TypeScript package's. So the first pull request adds a Mojo
-  runner in `src/sdk_exec/tests` that runs every case through `komira_sql_stream_run`'s engine call and
+  runner in `src/sdk_exec/tests` that runs every case through the engine call of `komira_sql_stream_run` (removed 2027-01-01) and
   records, per case, the status, the Arrow schema with its nullability, the number of batches, and a hash
   of the rows: in order for the corpus's `-- order: query` cases, and of the rows sorted for its
   `-- order: rows` cases (4,110 of the 6,393 results, the corpus README), whose row order depends on the
@@ -2928,9 +2927,9 @@ Each is decided here so the pull requests can start, with its reason.
    decision 29.
 6. **The plan door's streamed cancel is `komira_plan_open`** (the plan pull request).
    `komira_plan_stream_run` (ABI 1.12) gives the materialised plan door the run handle
-   `komira_sql_stream_run` gives SQL, so frames have cancel and progress before a stream does;
+   `komira_sql_stream_run` (removed 2027-01-01) gave SQL, so frames have cancel and progress before a stream does;
    `komira_plan_open` is the streamed call beside it, as `komira_sql_open` is beside
-   `komira_sql_stream_run`.
+   `komira_sql_stream_run` (removed 2027-01-01).
 7. **A shape that cannot stream yet runs materialised inside the stream, and a statement with effects
    runs to completion inside open** (§5.11). Neither is refused, so the bindings need no fallback of
    their own, and a stream breaks no statement that works today except in the named cases §6.3 lists (a

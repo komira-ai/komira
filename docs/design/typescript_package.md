@@ -98,9 +98,8 @@ Fixed before this design, and not reopened here:
   JavaScript](#arrow-from-the-c-stream-to-javascript)). Its Promise resolves with the drained result
   the Arrow import's calls read, which needs no context, so it reads after `freeSession`.
 - **Calls it does not bind.** `komira_arrow_binding` has no function in the addon, nor has
-  `komira_orc_binding`; the run handle serves `planStreamRun` only. (`komira_register_csv`,
-  `komira_register_json`, `komira_register_arrow_stream` and `komira_sql_stream_run` were removed from
-  the library in ABI 2.0.)
+  `komira_orc_binding`; the run handle serves `planStreamRun` only. (ABI 2.0 removed
+  `komira_register_csv`, `komira_register_json`, `komira_register_arrow_stream` and `komira_sql_stream_run` from the library (2027-01-01).)
 - **EXISTS** The Arrow import of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript), steps 1 to 3, over the stream
   `komira_plan_stream` fills (drained on the session thread) and over a stream handed to
@@ -205,8 +204,8 @@ Fixed before this design, and not reopened here:
 
 - **EXISTS** `libkomira` is at ABI 2.0, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)); a new major is a new baseline, so every call
-  below is in 2.0. ABI 2.0 removed `komira_sql_stream`, `komira_sql_stream_run`, `komira_add_sql_binding`
-  and `komira_register_parquet`, `_csv`, `_json` and `_arrow_stream`.
+  below is in 2.0. ABI 2.0 removed
+  `komira_sql_stream`, `komira_sql_stream_run`, `komira_add_sql_binding` and `komira_register_parquet`, `_csv`, `_json` and `_arrow_stream` (2027-01-01).
   - `komira_plan_stream` runs a serialized logical plan and answers an Arrow C stream.
     `komira_plan_stream_run` runs it under a run handle that another thread cancels
     (`komira_run_cancel`, status -6) and reads the progress of (`komira_run_progress`).
@@ -393,7 +392,7 @@ every buffer, and it would put an IPC writer in C beside the engine's own.
 ### Cancellation
 
 The first release has no cancel, and its README says so. libkomira has one: a run
-handle passed to `komira_plan_stream_run` (it was passed to `komira_sql_stream_run` too until ABI 2.0 removed that call), cancelled by
+handle passed to `komira_plan_stream_run` (it was passed to `komira_sql_stream_run` too until ABI 2.0, 2027-01-01, removed that call), cancelled by
 `komira_run_cancel` from any thread, and a cancelled run returns `KOMIRA_ERR_CANCELLED` (-6)
 ([libkomira_run_abi.md](libkomira_run_abi.md) §10). The addon binds it for plans: its
 `planStreamRun` cancels the run when an `AbortSignal` aborts and gives a callback the run's
