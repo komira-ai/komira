@@ -40,6 +40,22 @@
 # The filter needs the kernel's seccomp user notification (Linux 5.5 or
 # later for the continue flag): a refusal fails the case and names it; it
 # is never skipped. Linux only (the target in src/async_rt/BUCK).
+#
+# FFI-BOUNDARY: this file calls libc's `syscall` (`futex`, `seccomp`,
+# `write`), `ioctl` (the listener's SECCOMP_IOCTL_NOTIF_RECV and _SEND),
+# `prctl`, `uname`, `memset`, `gettid`, `sched_yield` and `_exit`. Each
+# address passed, as a pointer or as an integer, is of memory this file
+# owns and keeps alive until the call returns: the supervisor's notification
+# and reply buffers (`notif`, `_Replies.resp`) and its refusal text
+# (`_Refusal`), made before the filter exists and freed when the supervisor
+# ends with the program; the filter program and its `sock_fprog` and the
+# `utsname` buffer, locals held past their call; and the 64 KiB block of
+# `_fill_then_join`'s frame. The kernel reads or fills each one during the
+# call and keeps none: `seccomp` copies the program before it returns. The
+# one address a call takes from another thread is the futex word in a held
+# call's arguments, which `_futex_as` passes back to `futex` by value while
+# that thread is stopped in the call, so the word is still allocated. The
+# listener fd is the kernel's; the program's end closes it.
 # =============================================================================
 
 from std.ffi import external_call, get_errno
