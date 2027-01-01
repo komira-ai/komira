@@ -18,6 +18,8 @@
 #   * A morsel with no rows is FILTERED_EMPTY.
 #   * A predicate whose NULL scope the evaluator cannot derive is refused by
 #     name, on the first morsel, and not guessed at.
+#   * `strptime(d, fmt) < TIMESTAMP` is served: a NULL `d` is UNKNOWN (dropped,
+#     also under NOT) and a NULL in a column it does not read drops nothing.
 #   * The workers' filters share one predicate: two instances made from one
 #     `FilterShared` give the same answer.
 
@@ -29,7 +31,11 @@ from std.testing import (
     assert_true,
 )
 
-from arrow.schema import RecordBatch
+from arrow.arrow_types import ArrowType
+from arrow.column import Column
+from arrow.primitive_array import PrimitiveArray
+from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
+from arrow.string_array import StringArray
 from exec_types.exec_result import ExecResult
 from morsel.morsel import Morsel
 from morsel.morsel_operator import MorselOperatorImpl
@@ -50,6 +56,7 @@ from plan_expr.expr import (
     BIN_SUB,
     Expr,
     MATH_SQRT,
+    STRFNN_STRPTIME,
     UN_IS_NULL,
     UN_NOT,
 )
@@ -179,6 +186,61 @@ def test_a_predicate_with_no_null_scope_is_refused_by_name() raises:
     var m = Morsel(sample_batch(0, 10), 0, 0)
     with assert_raises(contains="OP_FILTER refuses its predicate"):
         _ = op.execute(m)
+
+
+def _dates_batch() raises -> RecordBatch:
+    """a = 0..4; d = '01/15/2027', NULL, '03/10/2027', '12/31/2026',
+    '02/01/2027'; u, read by nothing, is NULL at rows 0 and 2."""
+    var a = PrimitiveArray[DType.int64].allocate(5)
+    var u = PrimitiveArray[DType.int64].allocate_nullable(5)
+    for i in range(5):
+        a.set(i, Int64(i))
+        u.set(i, Int64(1))
+    u.validity.value().clear(0)
+    u.validity.value().clear(2)
+    u.null_count = 2
+    var d = StringArray.from_strings_with_validity(
+        [
+            String("01/15/2027"),
+            String("01/01/2027"),
+            String("03/10/2027"),
+            String("12/31/2026"),
+            String("02/01/2027"),
+        ],
+        [True, False, True, True, True],
+    )
+    var sb = SchemaBuilder()
+    var builder = RecordBatchBuilder()
+    sb.add_field(Field("a", ArrowType.INT64, False))
+    builder.add_column(Column.from_primitive[DType.int64](a^))
+    sb.add_field(Field("d", ArrowType.STRING, True))
+    builder.add_column(Column.from_string(d^))
+    sb.add_field(Field("u", ArrowType.INT64, True))
+    builder.add_column(Column.from_primitive[DType.int64](u^))
+    return builder.build(sb.build())
+
+
+def _parsed_before_feb_2027() -> Expr:
+    var args = List[Expr]()
+    args.append(_col("d"))
+    args.append(Expr.literal(ScalarValue.from_string("%m/%d/%Y")))
+    # 2027-02-01 00:00:00 UTC, day 20850 since the epoch, in microseconds.
+    return Expr.binary(
+        BIN_LT,
+        Expr.string_fn_n(STRFNN_STRPTIME, args^),
+        Expr.literal(ScalarValue.timestamp_micros(Int64(20850) * 86400 * 1000000)),
+    )
+
+
+def test_a_strptime_predicate_is_served_and_drops_its_unknown_rows() raises:
+    var op = _filter(_parsed_before_feb_2027()).make()
+    var m = Morsel(_dates_batch(), 0, 0)
+    assert_true(op.execute(m).is_need_more_input())
+    _expect(_selected_a(m.batch), [0, 3])
+    var negated = _filter(Expr.unary(UN_NOT, _parsed_before_feb_2027())).make()
+    var n = Morsel(_dates_batch(), 0, 0)
+    assert_true(negated.execute(n).is_need_more_input())
+    _expect(_selected_a(n.batch), [2, 4])
 
 
 def _min_over_a_minus_one_is_negative() -> Expr:
