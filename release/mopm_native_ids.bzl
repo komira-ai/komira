@@ -47,7 +47,9 @@ load("//src/host_probe:buildrules.mojo.lock.bzl", host_probe = "GRAPH")
 load("//src/job_report_proto:buildrules.mojo.lock.bzl", job_report_proto = "GRAPH")
 load("//src/json:buildrules.mojo.lock.bzl", json = "GRAPH")
 load("//src/kafka_server:buildrules.mojo.lock.bzl", kafka_server = "GRAPH")
+load("//src/kg_code:buildrules.mojo.lock.bzl", kg_code = "GRAPH")
 load("//src/kg_mode:buildrules.mojo.lock.bzl", kg_mode = "GRAPH")
+load("//src/kg_scip:buildrules.mojo.lock.bzl", kg_scip = "GRAPH")
 load("//src/kg_spec:buildrules.mojo.lock.bzl", kg_spec = "GRAPH")
 load("//src/komira:buildrules.mojo.lock.bzl", komira = "GRAPH")
 load("//src/komira_error:buildrules.mojo.lock.bzl", komira_error = "GRAPH")
@@ -69,6 +71,8 @@ load("//src/retry:buildrules.mojo.lock.bzl", retry = "GRAPH")
 load("//src/rowcell:buildrules.mojo.lock.bzl", rowcell = "GRAPH")
 load("//src/runtime_paths:buildrules.mojo.lock.bzl", runtime_paths = "GRAPH")
 load("//src/scalar_arithmetic:buildrules.mojo.lock.bzl", scalar_arithmetic = "GRAPH")
+load("//src/scip_markdown:buildrules.mojo.lock.bzl", scip_markdown = "GRAPH")
+load("//src/scip_mojo:buildrules.mojo.lock.bzl", scip_mojo = "GRAPH")
 load("//src/simd_ops:buildrules.mojo.lock.bzl", simd_ops = "GRAPH")
 load("//src/snapshotter:buildrules.mojo.lock.bzl", snapshotter = "GRAPH")
 load("//src/spsc_ring:buildrules.mojo.lock.bzl", spsc_ring = "GRAPH")
@@ -144,7 +148,9 @@ _GRAPHS = {
     "job_report_proto": job_report_proto,
     "json": json,
     "kafka_server": kafka_server,
+    "kg_code": kg_code,
     "kg_mode": kg_mode,
+    "kg_scip": kg_scip,
     "kg_spec": kg_spec,
     "komira": komira,
     "komira_error": komira_error,
@@ -166,6 +172,8 @@ _GRAPHS = {
     "rowcell": rowcell,
     "runtime_paths": runtime_paths,
     "scalar_arithmetic": scalar_arithmetic,
+    "scip_markdown": scip_markdown,
+    "scip_mojo": scip_mojo,
     "simd_ops": simd_ops,
     "snapshotter": snapshotter,
     "spsc_ring": spsc_ring,
