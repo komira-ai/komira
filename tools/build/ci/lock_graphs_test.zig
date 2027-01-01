@@ -148,6 +148,20 @@ test "declaresLoad reads dotted keys and inline-table spellings" {
     try t.expect(!L.declaresLoad("native-dependencies.lz4.version = \"load\"\n"));
 }
 
+test "providesLoad reads only the package's own native table and only mode load" {
+    try t.expect(L.providesLoad("[package]\nname = \"komira\"\n\n[native.komira]\nkind = \"shared\"\nmode = \"load\"\nprovided = true\n"));
+    try t.expect(L.providesLoad("[native]\nkomira = { kind = \"shared\", mode = 'load' }\n"));
+    try t.expect(L.providesLoad("native.komira.mode = \"load\"\n[package]\nname = \"x\"\n"));
+    try t.expect(L.providesLoad("[ \"native\" . komira ]  # c\nmode = \"load\"\n"));
+    try t.expect(!L.providesLoad("[native.komira_mojo_run]\nkind = \"static\"\nsrcs = [\"native/komira_mojo_run.c\"]\n"));
+    try t.expect(!L.providesLoad("[native.komira]\nmode = \"link\"\n"));
+    try t.expect(!L.providesLoad("[native.komira]\n# mode = \"load\"\n"));
+    try t.expect(!L.providesLoad("[native-dependencies]\nlz4 = { mode = \"load\" }\n"));
+    try t.expect(!L.providesLoad("[native-dependencies.lz4]\nmode = \"load\"\n"));
+    try t.expect(!L.providesLoad("[native.komira]\nkind = \"shared\"\n[package]\nmode = \"load\"\n"));
+    try t.expect(!L.providesLoad("[package]\nname = \"x\"\n"));
+}
+
 test "opensLibrary sees a call and ignores a comment that names one" {
     try t.expect(L.opensLibrary("var h = OwnedDLHandle(\"libsnappy.so.1\")\n"));
     try t.expect(L.opensLibrary("    var h = DLHandle(path)\n"));
@@ -251,15 +265,44 @@ test "scanPackage reads the manifest, a path dependency's manifest and the sourc
         \\{"packages": [{"name": "dep", "version": "0.1.0", "source": "path", "path": "../dep"}]}
     ;
     var declared = false;
+    var provides = false;
     var opens = false;
-    try L.scanPackage(a, dir, "{\"packages\": []}", &declared, &opens);
-    try t.expect(!declared and !opens);
+    try L.scanPackage(a, dir, "{\"packages\": []}", &declared, &provides, &opens);
+    try t.expect(!declared and !provides and !opens);
     // the dependency's manifest counts when the lock records it as a path package
-    try L.scanPackage(a, dir, lock_dep, &declared, &opens);
-    try t.expect(declared and !opens);
+    try L.scanPackage(a, dir, lock_dep, &declared, &provides, &opens);
+    try t.expect(declared and !provides and !opens);
     // a source that calls it counts
     try tmp.dir.writeFile(.{ .sub_path = "pkg/src/pkg/b.mojo", .data = "var h = OwnedDLHandle(\"libsnappy.so.1\")\n" });
     declared = false;
-    try L.scanPackage(a, dir, "{\"packages\": []}", &declared, &opens);
-    try t.expect(!declared and opens);
+    try L.scanPackage(a, dir, "{\"packages\": []}", &declared, &provides, &opens);
+    try t.expect(!declared and !provides and opens);
+}
+
+test "scanPackage: a package's own native it loads is read from its own manifest, never a path dependency's" {
+    var ar = std.heap.ArenaAllocator.init(t.allocator);
+    defer ar.deinit();
+    const a = ar.allocator();
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.makePath("pkg/src/pkg");
+    try tmp.dir.makePath("dep");
+    try tmp.dir.writeFile(.{ .sub_path = "pkg/mopm.toml", .data = "[package]\nname = \"pkg\"\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "pkg/src/pkg/a.mojo", .data = "var h = OwnedDLHandle(path)\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "dep/mopm.toml", .data = "[native.dep]\nkind = \"shared\"\nmode = \"load\"\nprovided = true\n" });
+    const root = try tmp.dir.realpathAlloc(a, ".");
+    const dir = try std.fmt.allocPrint(a, "{s}/pkg", .{root});
+    const lock_dep =
+        \\{"packages": [{"name": "dep", "version": "0.1.0", "source": "path", "path": "../dep"}]}
+    ;
+    var declared = false;
+    var provides = false;
+    var opens = false;
+    // a dependency's own native is the dependency's library, not this package's
+    try L.scanPackage(a, dir, lock_dep, &declared, &provides, &opens);
+    try t.expect(!declared and !provides and opens);
+    try tmp.dir.writeFile(.{ .sub_path = "pkg/mopm.toml", .data = "[package]\nname = \"pkg\"\n\n[native.pkg]\nkind = \"shared\"\nmode = \"load\"\nprovided = true\n" });
+    opens = false;
+    try L.scanPackage(a, dir, "{\"packages\": []}", &declared, &provides, &opens);
+    try t.expect(!declared and provides and opens);
 }

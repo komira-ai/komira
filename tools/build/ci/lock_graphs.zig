@@ -27,6 +27,9 @@
 //! directory (its `mopm.toml`, its `src/`, and the directories of its path
 //! dependencies relative to it). A finding is a declared load with no pins, a
 //! subdir with none, and a library opened in the sources that no manifest declares.
+//! A package whose own manifest declares a native of its own with `mode = "load"`
+//! (`[native.<name>]`, a library it provides) opens that library from its own
+//! install, not from the machine, so its opens need no declared system library.
 
 const std = @import("std");
 const Alloc = std.mem.Allocator;
@@ -129,14 +132,28 @@ const Cur = struct {
     }
 };
 
-/// A dotted key: how many parts, and whether the first is `native-dependencies` and the last is `mode`.
+/// The manifest table a load is read in: `[native-dependencies]`, the libraries a package takes from elsewhere, or `[native]`, the
+/// package's own natives.
+const Table = enum {
+    dependencies,
+    own,
+
+    fn name(self: Table) []const u8 {
+        return switch (self) {
+            .dependencies => "native-dependencies",
+            .own => "native",
+        };
+    }
+};
+
+/// A dotted key: how many parts, whether the first is the name of the table `want` and whether the last is `mode`.
 const KeyPath = struct { n: i32 = 0, first_native: bool = false, last_mode: bool = false };
 
 fn isBare(ch: u8) bool {
     return std.ascii.isAlphanumeric(ch) or ch == '_' or ch == '-';
 }
 
-fn keyPath(c: *Cur) ?KeyPath {
+fn keyPath(c: *Cur, want: Table) ?KeyPath {
     var kp = KeyPath{};
     while (true) {
         c.ws();
@@ -150,7 +167,7 @@ fn keyPath(c: *Cur) ?KeyPath {
                 break :blk if (c.i - start > buf.len) "" else c.s[start..c.i];
             },
         };
-        if (kp.n == 0) kp.first_native = std.mem.eql(u8, part, "native-dependencies");
+        if (kp.n == 0) kp.first_native = std.mem.eql(u8, part, want.name());
         kp.last_mode = std.mem.eql(u8, part, "mode");
         kp.n += 1;
         c.ws();
@@ -163,10 +180,10 @@ fn keyPath(c: *Cur) ?KeyPath {
 }
 
 /// Reads `key = value` at the cursor. `level` is the depth of the table the key is written in: -1 for the document root, 0 for the
-/// `native-dependencies` table, 1 for one dependency's table. True when the entry, or an inline table in its value, is `mode = "load"` in a
-/// dependency's table. Null when the text is not in the subset (the rest of the line is not read).
-fn entry(c: *Cur, level: i32, root: bool) ?bool {
-    const kp = keyPath(c) orelse return null;
+/// `want` table, 1 for one library's table in it. True when the entry, or an inline table in its value, is `mode = "load"` in a
+/// library's table. Null when the text is not in the subset (the rest of the line is not read).
+fn entry(c: *Cur, level: i32, root: bool, want: Table) ?bool {
+    const kp = keyPath(c, want) orelse return null;
     c.ws();
     if (c.peek() != '=') return null;
     c.i += 1;
@@ -175,7 +192,7 @@ fn entry(c: *Cur, level: i32, root: bool) ?bool {
     switch (c.peek() orelse return null) {
         '{' => {
             c.i += 1;
-            return inlineTable(c, level + kp.n);
+            return inlineTable(c, level + kp.n, want);
         },
         '"', '\'' => {
             var buf: [16]u8 = undefined;
@@ -190,14 +207,14 @@ fn entry(c: *Cur, level: i32, root: bool) ?bool {
 }
 
 /// Reads the entries of an inline table whose `{` is consumed; `level` is the depth of the table it makes.
-fn inlineTable(c: *Cur, level: i32) ?bool {
+fn inlineTable(c: *Cur, level: i32, want: Table) ?bool {
     while (true) {
         c.ws();
         if (c.peek() == '}') {
             c.i += 1;
             return false;
         }
-        if (entry(c, level, false) orelse return null) return true;
+        if (entry(c, level, false, want) orelse return null) return true;
         c.ws();
         switch (c.peek() orelse return null) {
             ',' => c.i += 1,
@@ -215,6 +232,17 @@ fn inlineTable(c: *Cur, level: i32) ?bool {
 /// (`[native-dependencies.lz4]`), a dotted key (`lz4.mode = "load"`, or `native-dependencies.lz4.mode = ...` before the first header), a quoted
 /// key or header part, a literal string (`'load'`) and escapes in the string. The word in any other table, a comment or a value does not count.
 pub fn declaresLoad(text: []const u8) bool {
+    return loadsIn(text, .dependencies);
+}
+
+/// True when a mopm.toml text declares a native of the package itself with `mode = "load"` (`[native.komira]` with `mode = "load"`): a
+/// library the package provides, which its sources open at run time from the package's own install, not from the machine, so its lock has
+/// no system library to pin for it. Read with the spellings of `declaresLoad`, in the `[native]` table.
+pub fn providesLoad(text: []const u8) bool {
+    return loadsIn(text, .own);
+}
+
+fn loadsIn(text: []const u8, want: Table) bool {
     var table: ?i32 = null; // the depth of the current table when it is one of ours; null in any other
     var root = true;
     var lines = std.mem.splitScalar(u8, text, '\n');
@@ -227,14 +255,14 @@ pub fn declaresLoad(text: []const u8) bool {
             table = null;
             if (line.len > 1 and line[1] == '[') continue;
             c.i = 1;
-            const kp = keyPath(&c) orelse continue;
+            const kp = keyPath(&c, want) orelse continue;
             c.ws();
             if (c.peek() != ']') continue;
             if (kp.first_native and kp.n <= 2) table = kp.n - 1;
             continue;
         }
         const level: i32 = if (root) -1 else (table orelse continue);
-        if (entry(&c, level, root) orelse false) return true;
+        if (entry(&c, level, root, want) orelse false) return true;
     }
     return false;
 }
@@ -331,11 +359,13 @@ fn pathDeps(a: Alloc, lock_text: []const u8) ![]const []const u8 {
     return try out.toOwnedSlice(a);
 }
 
-/// Reads the package directory `dir`: whether its manifest or a path dependency's declares a load, and whether a source opens a library.
-pub fn scanPackage(a: Alloc, dir: []const u8, lock_text: []const u8, declared: *bool, opens: *bool) !void {
+/// Reads the package directory `dir`: whether its manifest or a path dependency's declares a load, whether its own manifest provides a
+/// native it loads (`providesLoad`), and whether a source opens a library.
+pub fn scanPackage(a: Alloc, dir: []const u8, lock_text: []const u8, declared: *bool, provides: *bool, opens: *bool) !void {
     const own = try std.fmt.allocPrint(a, "{s}/mopm.toml", .{dir});
     const own_text = try std.fs.cwd().readFileAlloc(a, own, 1 << 22);
     if (declaresLoad(own_text)) declared.* = true;
+    if (providesLoad(own_text)) provides.* = true;
     for (try pathDeps(a, lock_text)) |rel| {
         const dep = try std.fmt.allocPrint(a, "{s}/{s}/mopm.toml", .{ dir, rel });
         const text = std.fs.cwd().readFileAlloc(a, dep, 1 << 22) catch continue;
@@ -442,9 +472,11 @@ pub fn main() !void {
             try report.append(a, '\n');
         }
         var declared = false;
+        var provides = false;
         var opens = false;
-        scanPackage(a, p.dir, text, &declared, &opens) catch |e| die("{s}: cannot read the package directory {s}: {s}", .{ p.label, p.dir, @errorName(e) });
-        for (try checkSystemLibs(a, p.label, p.mojo, text, declared, opens)) |f| {
+        scanPackage(a, p.dir, text, &declared, &provides, &opens) catch |e| die("{s}: cannot read the package directory {s}: {s}", .{ p.label, p.dir, @errorName(e) });
+        // A package that provides a native it loads opens that library from its own install: its open needs no declared system library.
+        for (try checkSystemLibs(a, p.label, p.mojo, text, declared, opens and !provides)) |f| {
             try report.appendSlice(a, f);
             try report.append(a, '\n');
         }
