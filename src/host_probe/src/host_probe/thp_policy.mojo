@@ -111,6 +111,8 @@ from std.memory import OwnedPointer, Pointer
 from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 
+from host_probe._probe_count import PROBE_THP, _probe_count_add
+
 
 # =============================================================================
 # The ADVICE vocabulary
@@ -463,27 +465,8 @@ def _probe_thp_policy_uncached() -> _ThpSnapshot:
         return _ThpSnapshot.unknown()
 
 
-def _init_thp_probe_counter() -> OwnedPointer[Int]:
-    var raw = unsafe_alloc[Int](1)
-    # SAFETY: FFI carve-out — fresh uninitialized storage handed straight to
-    # the `_Global` OwnedPointer, which owns it for process lifetime. Exactly
-    # one `init_pointee_move` into it, no aliasing.
-    raw.unsafe_write(0)
-    return OwnedPointer[Int](unsafe_from_raw_pointer=raw)
-
-
-comptime _THP_PROBE_COUNTER = _Global[
-    "komira_host_runtime_thp_probe_count",
-    _init_thp_probe_counter,
-]
-
-
 def _bump_thp_probe_count():
-    try:
-        var gp = _THP_PROBE_COUNTER.get_or_create_ptr()
-        gp[][] += 1
-    except:
-        pass
+    _ = _probe_count_add(PROBE_THP, 1)
 
 
 def thp_probe_count() -> Int:
@@ -496,11 +479,7 @@ def thp_probe_count() -> Int:
 
     Returns 0 if `auto` has never been resolved.
     """
-    try:
-        var gp = _THP_PROBE_COUNTER.get_or_create_ptr()
-        return gp[][]
-    except:
-        return 0  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
+    return _probe_count_add(PROBE_THP, 0)
 
 
 def _init_thp_snapshot() -> OwnedPointer[_ThpSnapshot]:
@@ -534,7 +513,10 @@ def _frozen_thp_snapshot() -> _ThpSnapshot:
     snapshot if the global is unavailable — never to a live re-probe, because
     a repeated re-probe is exactly what the freeze prevents."""
     try:
-        var gp = _THP_SNAPSHOT.get_or_create_ptr()
+        # SAFETY: FFI carve-out — `get_or_create_ptr` points at the
+        # process-lifetime `_Global` slot, never freed; the snapshot is copied
+        # out and the pointer is neither stored nor returned.
+        var gp = _THP_SNAPSHOT.get_or_create_ptr()  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
         return gp[][].copy()
     except:
         return _ThpSnapshot.unknown()  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
@@ -656,7 +638,12 @@ def thp_policy_report() -> String:
     unattributable — a flat result and one where `auto` chose OFF look
     identical. Emit this once per benchmark process.
     """
-    var s = _frozen_thp_snapshot()
+    return _thp_policy_report_of(_frozen_thp_snapshot())
+
+
+def _thp_policy_report_of(s: _ThpSnapshot) -> String:
+    """The report line of one snapshot: the pure half of `thp_policy_report`,
+    so a snapshot this host does not have can be reported."""
     var out = String("thp_policy: enabled=[")
     out += _enabled_name(s.enabled)
     out += "] defrag=["

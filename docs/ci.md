@@ -599,7 +599,8 @@ held to the graph by `cases.bxl` in the check ([below](#the-macos-build-of-every
   nothing is staged in prod for either platform, and `main_red.yml` sees a failed release. This
   workflow is unchanged and still reported, not blocking: it builds the Python harness tests too,
   and its own red run says which step failed. The cost is the one the separate workflow avoided: a
-  stalled Mac build now holds the release, bounded by `mopm-stage`'s `timeout-minutes: 120`.
+  stalled Mac build now holds the release, bounded by `mopm-stage`'s `timeout-minutes: 180`
+  ([the limits of the two jobs](#the-limits-of-mopm-stage-and-mopm-try)).
 
 ### The macOS build of every `//src` library
 
@@ -863,18 +864,19 @@ for darwin-arm64; and `//release:mopm_release_artifacts` merges the two into one
 configures the macOS half for darwin-arm64 through a transition, so one build of it, for Linux,
 builds both). That is the layout mopm reads, which requires the namespace directory: `mopm stage`
 packs one `.conda` per subdir that holds a member's library, and refuses a member that declares a
-native with no archive for one of them. Thirteen jobs of `release.yml` carry the
+native with no archive for one of them. These jobs of `release.yml` carry the
 steps (a documentation-only push does not start the workflow, so it publishes nothing):
 
 | job | when | what it does |
 |---|---|---|
-| `mopm-stage` | every push to `main`, and a manual run (which sends nothing either) | on the farm (environment `build`, the farm's tailnet token only; it reads no registry token). **Build:** the one mopm the README e2e installs with (`toolchains//:mopm_0_0_173`, `MOPM` of `packages.bzl`) and `//release:mopm_release_artifacts`, the packages of both platforms: its osx-arm64 half compiles and runs its welded tests on the farm's macOS workers. The job's farm connection writes the macOS keys to a buckconfig of their own (`darwin-config-file`), which this build alone names with `--config-file`, so no other step of the job configures a macOS platform; it also passes `-c komira_release.mac_tree=true`, without which the target is incompatible (release/BUCK, limit `release-mac-tree`), so that a Linux graph query of `//...` skips it; a red macOS build fails the step, and nothing is staged. **Version:** `release_beta_version --workspace-root src --version 0.1.<run number>` gives every member the version of this run (below, "The version of every release"). **Stage:** `mopm stage --workspace-root src --artifacts <built> --compiler 1.3.0 --out release/staged_set --registry prod` packs every member from its built `.mojoc`, asks the registry (a read, no token) which versions it holds and writes the staged set S (`plan.json`, each `.conda`, each README: mopm's `spec/staged-set.md`). A version the registry holds with other bytes, or has yanked, fails the step. **Whole:** `release_staged_verify expect` holds the plan of S to every package on every platform the release builds (below). **Try:** `./buck2 build -c komira_release.staged=stage -c komira_release.beta_version=0.1.<run number> //release/readme_e2e/verify:all` on the farm: every package's README examples are compiled and run as a user of the `.conda` files of S (see the e2e's [README](../tools/build/readme_e2e/README.md)); every locked file of both platforms is checked against the plan, and the linux-64 ones, the farm's, are installed and run. Then `mopm publish --staged S --registry prod --dry-run`: the plan is validated and every file hashed against it, nothing is sent and no token is read. It uploads S and that mopm as the workflow artifact `mopm-staged-<sha>`, kept 7 days, for the beta and prod jobs: a rerun of a failed beta or prod job on a later day still downloads it. |
-| `beta-stage` | after `release` and `mopm-stage`, **only on a push to `main`** (a manual run skips all five beta jobs and all seven prod jobs before they start; there is no other switch) | in the environment `beta`, with `contents: read` and `id-token: write`, no farm and no secret. It downloads the set `mopm-stage` kept and runs `mopm publish --staged S --registry beta --oidc --no-commit`: the beta registry opens a group, holds every file in quarantine, and nothing is visible. It keeps the directory, now with `state.json` (the beta group), as the artifact `mopm-beta-staged-<sha>`, kept 7 days, even when the step failed. |
+| `mopm-stage` | every push to `main`, and a manual run (which sends nothing either) | on the farm (environment `build`, the farm's tailnet token only; it reads no registry token). **Build:** the one mopm the README e2e installs with (`toolchains//:mopm_0_0_173`, `MOPM` of `packages.bzl`) and `//release:mopm_release_artifacts`, the packages of both platforms: its osx-arm64 half compiles and runs its welded tests on the farm's macOS workers. The job's farm connection writes the macOS keys to a buckconfig of their own (`darwin-config-file`), which this build alone names with `--config-file`, so no other step of the job configures a macOS platform; it also passes `-c komira_release.mac_tree=true`, without which the target is incompatible (release/BUCK, limit `release-mac-tree`), so that a Linux graph query of `//...` skips it; a red macOS build fails the step, and nothing is staged. **Version:** `release_beta_version --workspace-root src --version 0.1.<run number>` gives every member the version of this run (below, "The version of every release"). **Stage:** `mopm stage --workspace-root src --artifacts <built> --compiler 1.3.0 --out release/staged_set --registry prod` packs every member from its built `.mojoc`, asks the registry (a read, no token) which versions it holds and writes the staged set S (`plan.json`, each `.conda`, each README: mopm's `spec/staged-set.md`). A version the registry holds with other bytes, or has yanked, fails the step. **Whole:** `release_staged_verify expect` holds the plan of S to every package on every platform the release builds (below). It uploads S, that mopm and the verify tool as the workflow artifact `mopm-staged-<sha>`, kept 7 days, for `mopm-try` and the beta and prod jobs: a rerun of a failed job on a later day still downloads it. `timeout-minutes: 180` ([below](#the-limits-of-mopm-stage-and-mopm-try)). |
+| `mopm-try` | after `mopm-stage`, on every run it ran on (no condition of its own) | on the farm (environment `build`, the farm's tailnet token only; it reads no registry token). It downloads `mopm-staged-<sha>`, checks every file of S against `plan.json` (`release_staged_verify verify`: sha256 and size) and writes `release/staged_set` from the files that matched and from nothing else. **Try:** `./buck2 build -c komira_release.staged=stage -c komira_release.beta_version=0.1.<run number> //release/readme_e2e/verify:all` on the farm: every package's README examples are compiled and run as a user of the `.conda` files of S (see the e2e's [README](../tools/build/readme_e2e/README.md)); every locked file of both platforms is checked against the plan, and the linux-64 ones, the farm's, are installed and run. Then `mopm publish --staged S --registry prod --dry-run`: the plan is validated and every file hashed against it, nothing is sent and no token is read. `timeout-minutes: 60` ([below](#the-limits-of-mopm-stage-and-mopm-try)). |
+| `beta-stage` | after `release`, `mopm-stage` and `mopm-try`, **only on a push to `main`** (a manual run skips all five beta jobs and all seven prod jobs before they start; there is no other switch) | in the environment `beta`, with `contents: read` and `id-token: write`, no farm and no secret. It downloads the set `mopm-stage` kept and runs `mopm publish --staged S --registry beta --oidc --no-commit`: the beta registry opens a group, holds every file in quarantine, and nothing is visible. It keeps the directory, now with `state.json` (the beta group), as the artifact `mopm-beta-staged-<sha>`, kept 7 days, even when the step failed. |
 | `beta-test` | after `beta-stage`, on a push to `main` | as `prod-test` below, on the directory `beta-stage` kept: environment `build`, **no registry identity and no secret**, `release_staged_verify verify` of every file against `plan.json`, then the README e2e on the farm on the files that matched. |
 | `beta-commit` | after `beta-test`, on a push to `main` | in the environment `beta`: `mopm publish --staged S --registry beta --oidc` on the directory with its `state.json`, after a fresh OIDC exchange: the beta group is committed and the job waits until it is visible. It keeps `plan.json`, `state.json` and `report.json` as `mopm-beta-committed-<sha>`. |
 | `beta-abort` | after `beta-stage`, `beta-test` and `beta-commit`, when one of them failed or the run was cancelled, on a push to `main` and with a `beta-stage` that was not skipped | in the environment `beta`: `mopm publish --staged S --registry beta --oidc --abort` ends the open beta group. |
 | `beta-served-readmes` | after `beta-commit`, on a push to `main` | as `prod-served-readmes` below, on what the beta registry serves (`--stage beta`). `prod-stage` does not wait for it. |
-| `prod-stage` | after `release`, `mopm-stage` and `beta-commit`, **only on a push to `main`** (a manual run skips all seven prod jobs before they start; there is no other switch) | in the environment `prod`, with `contents: read` and `id-token: write`, no farm and no secret. It downloads the set `mopm-stage` kept and runs `mopm publish --staged S --registry prod --oidc --no-commit`: the registry opens a group, holds every file in quarantine, and nothing is visible. It keeps the directory, now with `state.json` (the group), as the artifact `mopm-prod-staged-<sha>`, kept 7 days, even when the step failed. |
+| `prod-stage` | after `release`, `mopm-stage`, `mopm-try` and `beta-commit`, **only on a push to `main`** (a manual run skips all seven prod jobs before they start; there is no other switch) | in the environment `prod`, with `contents: read` and `id-token: write`, no farm and no secret. It downloads the set `mopm-stage` kept and runs `mopm publish --staged S --registry prod --oidc --no-commit`: the registry opens a group, holds every file in quarantine, and nothing is visible. It keeps the directory, now with `state.json` (the group), as the artifact `mopm-prod-staged-<sha>`, kept 7 days, even when the step failed. |
 | `prod-test` | after `prod-stage`, on a push to `main` | in the environment `build` (the farm's; `id-token: write` for the tailnet join only), with **no registry identity and no secret**. It downloads the directory `prod-stage` kept, checks every file against `plan.json` (`release_staged_verify verify`: sha256 and size), writes `release/staged_set` from the files that matched and from nothing else, and runs `-c komira_release.staged=stage -c komira_release.beta_version=0.1.<run number> //release/readme_e2e/verify:all` on the farm. |
 | `prod-commit` | after `prod-test`, on a push to `main` | in the environment `prod`, with `contents: read` and `id-token: write`. The same command without `--no-commit`, on the same directory with its `state.json`, after a fresh OIDC exchange: the same group is committed and the job waits until it is visible. It keeps `plan.json`, `state.json` and `report.json` as `mopm-prod-committed-<sha>`. |
 | `prod-abort` | after `prod-stage`, `prod-test` and `prod-commit`, when one of them failed or the run was cancelled, on a push to `main` and with a `prod-stage` that was not skipped | in the environment `prod`, same permissions: `mopm publish --staged S --registry prod --oidc --abort` ends the open group and gives its place back. |
@@ -893,8 +895,8 @@ lacks a file for a subdir it must have or has one for a subdir it may not have (
 the two lists the release builds and from no other: every package of `PACKAGES`
 ([`packages.bzl`](../release/readme_e2e/packages.bzl)) on linux-64, and every package of `DARWIN_PACKAGES`
 ([`darwin_libs.bzl`](../release/darwin_libs.bzl): the packages not in `DARWIN_EXCLUDED`) on osx-arm64 as
-well. It runs before the README e2e and before `beta-stage` or `prod-stage` asks a registry for a group, so a
-short set never reaches either registry. It reads `plan.json` only. **It cannot see the natives:** a package's
+well. It runs before the set is kept, so before the README e2e of `mopm-try` and before `beta-stage` or
+`prod-stage` asks a registry for a group, and a short set never reaches either registry. It reads `plan.json` only. **It cannot see the natives:** a package's
 `[native.<id>]` archive is inside its `.conda`, not a file of the plan, so a `.conda` that lacks one passes
 this step (`mopm stage` refuses a member that declares a native with no archive, and the README e2e links
 the linux-64 ones).
@@ -917,19 +919,40 @@ repository holds to is the e2e's own cases
 ([`tools/build/readme_e2e`](../tools/build/readme_e2e/README.md)) and the
 completeness of the list.
 
+#### The limits of `mopm-stage` and `mopm-try`
+
+The README e2e of the staged set is a job of its own so
+that each job's `timeout-minutes` is set from its own measured worst case, and neither hides a hang in
+the other's margin. `mopm-stage` is bounded by its package build: a push that changes the closure of
+`libkomira` rebuilds it and runs the welded tests of both platforms again (`//src/so:libkomira` alone
+compiles on one thread, about 27 minutes), and the slowest such run measured took 113 minutes from the
+job's start to its end; 1.5 times that, rounded up to the next half hour, is `timeout-minutes: 180`.
+`mopm-try` is bounded by the README e2e: the slowest one measured ran 23 minutes and was then cut off by
+the old limit of the combined job, still running, so the worst case is above that; twice it, with the
+job's setup, rounded up to the hour, is `timeout-minutes: 60`. The welded tests inside the build keep
+their own hang limit (`test_hang_limit_s`, 1800 seconds by default:
+[`test_limit.bzl`](../tools/build/mojo/test_limit.bzl)), so a hung welded test fails the build by name;
+a job's limit is for a stall outside them, such as a worker that stops answering. The cost is the hold:
+the whole workflow is one concurrency group, so a stalled Mac build in `mopm-stage` holds the next run
+and the prod publish for up to 180 minutes, an hour more than before, and a stalled README e2e in
+`mopm-try` for up to 60 minutes after that. A `mopm-try` that failed or ran out reruns with "Re-run
+failed jobs" on the same S without the package build: `mopm-staged-<sha>` is already uploaded.
+
 #### The prod publish
 
-Five of the seven `prod-*` jobs publish the set `mopm-stage` tried to the prod registry as one group (`prod-add`
+Five of the seven `prod-*` jobs publish the set `mopm-try` tried to the prod registry as one group (`prod-add`
 installs from it after the commit, and `prod-served-readmes` runs the README e2e on what it serves), on every push to
 `main` and with no switch, in three steps that the registry keeps apart: **stage** (upload, nothing visible), **test** (on the bytes the registry holds),
-**commit** (visible all at once). `prod-stage` needs `release` and `mopm-stage`: the set it stages is the one
-the README e2e of `mopm-stage` passed on, at the version of this run (below), and it needs `beta-commit`: a
+**commit** (visible all at once). `prod-stage` needs `release`, `mopm-stage` and `mopm-try`: the set it stages is
+the one `mopm-stage` kept and the README e2e of `mopm-try` passed on, at the version of this run (below), and it
+needs `beta-commit`: a
 release build or an e2e that failed stops the run before anything is staged in prod, and so does any failure of
 the beta publish ([below](#the-beta-publish)). `//:release_workflow_cases` holds the job graph of both
 publishes, the gates, the environments, the permissions, the commands and the order of each test job's steps,
 that a beta job names only the registry `beta` and every other job only `prod`, that every upload of
 `mopm-staged-<sha>`, `mopm-beta-staged-<sha>` and `mopm-prod-staged-<sha>` is kept 7 to 14 days, and that no
-schedule exists; `//:release_plan_expect_cases` holds that `mopm-stage` checks the staged plan against the
+schedule exists, and that `mopm-try` checks the kept set against its plan, tries it and dry-runs it before
+`beta-stage` and `prod-stage`, which need it; `//:release_plan_expect_cases` holds that `mopm-stage` checks the staged plan against the
 expectation as the step right after `mopm stage`, with no condition and no ignored failure, and that `beta-stage`
 and `prod-stage` need `mopm-stage`.
 
@@ -984,7 +1007,7 @@ would be handed two files for one name.
    sha256, a file below 64 MiB), compares every file with the plan and names every one that differs
    (missing, another size, another hash), and only then writes `release/staged_set` from the bytes it
    hashed: `state.json`, `report.json` and any file the plan does not name never reach the e2e. Then the
-   README e2e of every package runs on the farm against that directory, as `mopm-stage` ran it on the set
+   README e2e of every package runs on the farm against that directory, as `mopm-try` ran it on the set
    before the upload.
 3. **`prod-commit`** runs the same command without `--no-commit`. The directory is the artifact of
    `prod-stage`, `state.json` is in it, so mopm asks for the same group (the group is a function of the
@@ -1127,7 +1150,7 @@ directory against `plan.json`, then the README e2e on the files that matched, wi
 **`beta-commit`** (the same command without `--no-commit`, after a fresh exchange; `plan.json`, `state.json`
 and `report.json` kept as `mopm-beta-committed-<sha>`, for whoever has to yank the beta group) and
 **`beta-abort`** (`--abort`, when one of the three failed or the run was cancelled and `beta-stage` was not
-skipped). `beta-stage` needs `release` and `mopm-stage`, as `prod-stage` did; `prod-stage` needs
+skipped). `beta-stage` needs `release`, `mopm-stage` and `mopm-try`, as `prod-stage` did; `prod-stage` needs
 `beta-commit`.
 
 **One set, one version, two registries.** `mopm stage` plans S against prod, and `plan.json` names no
@@ -1201,7 +1224,7 @@ bytes refuses the set (`mopm stage` fails, and the README e2e refuses a plan mem
 has exactly those versions. The number stays inside the
 `>=0.1,<0.2` the packages ask of each other, sorts above `0.1.0`, and the newest push is the newest
 version. A run that was replaced while pending (above) used a number that is never published, so the
-published versions can skip numbers. The README e2e of `mopm-stage`, `beta-test` and `prod-test` is told the number with
+published versions can skip numbers. The README e2e of `mopm-try`, `beta-test` and `prod-test` is told the number with
 `-c komira_release.beta_version=0.1.<run number>` (the name is from an earlier beta publish that took it; it is
 optional with `staged=stage`, and the tool and the option keep their names so the labels and action keys do
 not move). Nothing is committed or pushed back: the
@@ -1228,7 +1251,7 @@ bare name nor a quoted bare or `"<namespace>/<name>"` name (mopm's grammar), or 
 multi-line string or a dependency line it cannot read. Running it again with the same version changes
 nothing. Its cases (`//tools/build/ci:release_beta_version_unit`) run on scratch workspaces, and
 `//:release_workflow_cases` holds the placement: the rewrite is in `mopm-stage`,
-before the stage, with the run number, and the e2e of `mopm-stage`, `beta-test` and `prod-test` is given the same number.
+before the stage, with the run number, and the e2e of `mopm-try`, `beta-test` and `prod-test` is given the same number.
 
 #### The plan reader and the registry client
 

@@ -14,6 +14,10 @@
 //!     test_runtime.bzl deleted;
 //!   - assert level, defines and memory cap refusals: catches the
 //!     define-twice `fail()` deleted;
+//!   - a Mojo task tree whose examples import a package the release does
+//!     not publish, and a task run naming both a task and a probe
+//!     (task_examples.bzl): catches package_deps or the one-program check
+//!     deleted;
 //!   - an optimization level `mojo build` does not accept (opt_level.bzl):
 //!     catches the level check of opt_level_args deleted;
 //!   - the build setting's refusals (runs_on.bzl): each refused input of
@@ -113,6 +117,17 @@ const ROWS = [_]lib.Row{
         .name = "hang_limit_zero",
         .target = "tests//negative/mojo_hang:bad_limit",
         .text = "tests//negative/mojo_hang:bad_limit: test_hang_limit_s = 0 must be a positive number of seconds",
+    },
+    .{
+        .name = "mojo_task_examples_not_a_package",
+        .target = "tests//negative/mojo_task_examples/not_a_package:examples",
+        .text = "mojo_task_examples: `no_such_package` is not a package of release/readme_e2e/packages.bzl, so a reader cannot install what its examples import",
+        .cfg = &.{ "mojo_task_examples.case=not_a_package" },
+    },
+    .{
+        .name = "mojo_task_examples_task_and_probe",
+        .target = "tests//negative/mojo_task_examples/task_and_probe:both",
+        .text = "tests//negative/mojo_task_examples/task_and_probe:both: name exactly one of task and probe",
     },
     .{
         .name = "opt_bad_level",
