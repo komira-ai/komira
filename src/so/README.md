@@ -388,7 +388,7 @@ registration it refuses leaves that table as it was. `register_csv` and
 `register_json` are the calls on values. The example registers both and binds
 a query over each, as `sql_result` binds it, without running it; the queries
 are run through libkomira by the C driver's `text_source_cases`
-([`tests/c/abi_driver.c`](tests/c/abi_driver.c)): a `|`-delimited file with a
+(`src/so/tests/c/abi_driver.c`): a `|`-delimited file with a
 header read by its column names, a CSV file filtered on a string column, a JSON
 Lines file filtered and counted, and `TABLE_ALREADY_REGISTERED` for a name
 taken in another case.
@@ -506,7 +506,7 @@ stream), or a raise with the `<step>: <reason>` text (with its position for `par
 The example binds a statement as `sql_result` does before its plan runs, and
 records a bind refusal on the session as `sql_result` records it, without
 running anything. Statements are run through libkomira by the C driver's
-`sql_stream_cases` ([`tests/c/abi_driver.c`](tests/c/abi_driver.c)): `SELECT 1
+`sql_stream_cases` (`src/so/tests/c/abi_driver.c`): `SELECT 1
 AS n` answers one row, `count(*) AS n` a column named `n`, and `SELECT * FROM
 nosuch` the last error `bind: SQL bind error: unknown table 'nosuch'` at
 `KOMIRA_STEP_BIND`.
@@ -616,8 +616,8 @@ runs. The example decodes them with `plan_render_text`, which decodes as
 `plan_result` does and runs nothing, and records the refusal as `plan_result`
 records it. `plan_result` itself is run through libkomira on such bytes by
 `test_refusals_name_their_step`
-([`komira_so_door`'s `test_plan_result`](../tests/helpers/komira_so_door/tests/test_plan_result.mojo))
-and the C driver's `plan_stream_cases` ([`tests/c/plan_cases.h`](tests/c/plan_cases.h)):
+(`komira_so_door`'s `test_plan_result`, `src/tests/helpers/komira_so_door/tests/test_plan_result.mojo`)
+and the C driver's `plan_stream_cases` (`src/so/tests/c/plan_cases.h`):
 the last error starts `decode: `, at `KOMIRA_STEP_NONE`.
 
 ```mojo
@@ -695,7 +695,7 @@ On values a run handle is a `RunControl` (`sdk_exec.run_control`):
 tells its cancelled error from every other. The example makes a control and
 cancels it through a share, as another thread does, without running a
 statement. Statements are run under a handle through libkomira by the C
-driver's `run_cases` ([`tests/c/abi_driver.c`](tests/c/abi_driver.c)): the
+driver's `run_cases` (`src/so/tests/c/abi_driver.c`): the
 progress of a run nobody cancels, then -6 and the last error
 `QUERY_CANCELLED: execute: ...` once it is cancelled.
 
@@ -719,7 +719,7 @@ plan over no table holds its rows in memory, which the wire refuses). The
 example builds the bytes `plan_result(session, bytes, control)` runs and
 decodes them with `plan_render_text`, without running them; they are run under
 a control through libkomira by
-[`test_run_plan_control`](../tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_control.mojo)
+`test_run_plan_control` (`src/tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_control.mojo`)
 (`test_a_plan_under_a_fresh_control_counts_every_segment`,
 `test_a_cancelled_control_refuses_the_plan_at_execute`: refused at
 `KOMIRA_STEP_EXECUTE`):
@@ -866,7 +866,7 @@ On values, the call is `register_arrow` over the table the drain built. The
 example registers a table and binds a query over it, the name found without
 regard to case, without running it; queries over a registered stream are run
 through libkomira by the C driver's `arrow_stream_cases`
-([`tests/c/abi_driver.c`](tests/c/abi_driver.c)): `ROWS` for `rows`, a filter,
+(`src/so/tests/c/abi_driver.c`): `ROWS` for `rows`, a filter,
 and `count(*)`.
 
 ```mojo

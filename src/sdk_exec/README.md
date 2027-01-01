@@ -206,9 +206,9 @@ A COPY is a statement `run_sql` binds before its plan runs: the binding
 holds the destination, the format and the codec, and the destination is
 checked then, so a refused COPY runs nothing. The example binds three and
 checks them as `run_sql` does, without running their plans. The writes are
-run through libkomira by [`test_run_sql_copy_parquet`](../sql_shell/tests/test_run_sql_copy_parquet.mojo)
+run through libkomira by `test_run_sql_copy_parquet` (`src/sql_shell/tests/test_run_sql_copy_parquet.mojo`)
 (`test_a_copy_replaces_the_file_it_reads`: the `Count` answer and the rows
-read back) and [`test_run_sql_copy_text`](../sql_shell/tests/test_run_sql_copy_text.mojo)
+read back) and `test_run_sql_copy_text` (`src/sql_shell/tests/test_run_sql_copy_text.mojo`)
 (`test_a_table_as_csv_and_json`: a cell holding a comma is quoted;
 `test_a_query_with_no_from_as_csv`: `n,s\n1,"a,b"\n`, and
 `at\n2015-09-04 12:30:45.12\n` for `TIMESTAMP '2015-09-04 12:30:45.120'`):
@@ -269,10 +269,10 @@ partition columns writes a directory per value. The example builds the plan
 and the targets `run_plan_write` takes and makes the checks it makes at `bind`
 (a URL, a partitioned target that already holds a file) without running the
 plan. The writes are run through libkomira by
-[`test_run_plan_write`](../tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_write.mojo)
+`test_run_plan_write` (`src/tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_write.mojo`)
 (`test_csv_and_json_bytes`, `test_a_write_replaces_the_file_already_there`,
 `test_refusals_at_bind_touch_no_file`) and
-[`test_run_plan_write_partitioned`](../tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_write_partitioned.mojo)
+`test_run_plan_write_partitioned` (`src/tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_write_partitioned.mojo`)
 (`test_a_plan_writes_the_year_and_month_tree`):
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
@@ -319,7 +319,7 @@ Under a `RunControl` a plan is cancelled and counted as `run_sql`'s form is
 counts the plan's segments into its progress. The example makes a control and
 a plan and cancels the control through a share, without running the plan. The
 runs are made through libkomira by
-[`test_run_plan_control`](../tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_control.mojo)
+`test_run_plan_control` (`src/tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_control.mojo`)
 (`test_a_plan_under_a_fresh_control_counts_every_segment`,
 `test_a_cancelled_control_refuses_the_plan_at_execute`,
 `test_a_refused_destination_is_not_hidden_by_a_cancel`):
