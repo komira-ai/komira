@@ -3,5 +3,4 @@
   sorted order of their paths, and a folder reads its `.parquet` files with its `key=value` folders as
   columns. `scan_parquet` takes polars' `hive_partitioning`
   (None, the default, reads the keys of a folder and not of a glob). A pattern that matches nothing raises
-  `KomiraError` naming it. One file reads as before. Needs libkomira ABI 1.11, which adds
-  `komira_parquet_source`.
+  `KomiraError` naming it. One file reads as before.

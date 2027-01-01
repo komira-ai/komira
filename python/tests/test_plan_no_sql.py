@@ -137,7 +137,7 @@ def test_no_name_in_the_encoder_contains_sql():
 
 
 def test_the_name_check_catches_a_call_a_definition_and_an_import():
-    assert sql_names("lib.komira_sql_stream(ctx, text)") == ["komira_sql_stream"]
+    assert sql_names("lib.run_sql(ctx, text)") == ["run_sql"]
     assert sql_names("def to_sql(plan):\n    return plan") == ["to_sql"]
     assert sql_names("def render(sql_text):\n    return sql_text") == ["sql_text", "sql_text"]
     assert sql_names("from komira._ops import ToSql") == ["ToSql"]
@@ -153,7 +153,7 @@ def test_no_string_in_the_encoder_holds_sql():
 def test_the_string_check_catches_sql_text_and_a_sql_entry_name():
     assert sql_strings('q = "SELECT a FROM t"') == ["SELECT a FROM t"]
     assert sql_strings('q = f"SELECT {a}"') == ["SELECT "]
-    assert sql_strings('getattr(lib, "komira_sql_stream")') == ["komira_sql_stream"]
+    assert sql_strings('getattr(lib, "run_sql")') == ["run_sql"]
     for word in ("WHERE", "GROUP BY", "ORDER BY", "CASE WHEN", "LIMIT", "JOIN", "UNION", "OVER"):
         assert sql_strings(f'x = "a {word} b"') == [f"a {word} b"], word
 

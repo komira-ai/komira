@@ -58,6 +58,13 @@ def loopback_key_refusal(who, mode, value):
             "gives a macOS job Unix sockets below its directory, beside `[komira_re] darwin_arm64_properties` " +
             "(tools/build/mojo/access.bzl)").format(who, DARWIN_LOOPBACK_KEY)
 
+def macos_loopback(who):
+    """For an action of a macOS target that binds sockets on loopback, outside a mojo_library: the
+    execution constraints that place it on `darwin-arm64-loopback`, and the refusal its rule raises
+    when the farm cannot be asked (`loopback_key_refusal`), in which case the constraints are none."""
+    refusal = loopback_key_refusal(who, execution_mode(), read_root_config("komira_re", DARWIN_LOOPBACK_KEY, ""))
+    return struct(constraints = [] if refusal else [_LOOPBACK_CONSTRAINT], refusal = refusal)
+
 def access_kwargs(kwargs):
     """Takes `access` out of a mojo_library's kwargs: refuses a wrong one, and for `loopback` sets the
     macOS execution constraint and the refusal the rule raises when the farm cannot be asked."""

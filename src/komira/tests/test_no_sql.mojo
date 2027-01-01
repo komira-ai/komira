@@ -2,14 +2,14 @@
 
 What it holds:
 - no call the package makes, and none it requires of a library before using
-  it (`calls()`, and `run_calls()` on ABI 1.12 or later), is a SQL call: the
+  it (`calls()`), is a SQL call: the
   package neither runs SQL text nor binds a table name, so a library is never
   refused for lacking `komira_sql_stream` or `komira_add_sql_binding`.
 """
 
 from std.testing import TestSuite, assert_equal
 
-from komira._lib import calls, run_calls
+from komira._lib import calls
 
 
 def _sql_calls(names: List[String]) -> List[String]:
@@ -22,7 +22,6 @@ def _sql_calls(names: List[String]) -> List[String]:
 
 def test_the_package_makes_no_sql_call() raises:
     assert_equal(", ".join(_sql_calls(calls())), "")
-    assert_equal(", ".join(_sql_calls(run_calls())), "")
 
 
 def test_the_check_finds_a_sql_call() raises:

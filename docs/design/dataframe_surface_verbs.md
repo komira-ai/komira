@@ -637,7 +637,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN with the `gcs` scheme.
 
-Engine today: cut, and read through `GcsScanFs` only when a Mojo caller hands `run_sql_with` or `run_plan_with` the opener; not wired from libkomira: its plan entry refuses the scan as for `scan_s3`, and `komira_add_sql_binding` refuses a `gs://` location (`STORAGE_URL_REFUSED`).
+Engine today: cut, and read through `GcsScanFs` only when a Mojo caller hands `run_plan_with` the opener; not wired from libkomira: its plan entry refuses the scan as for `scan_s3`, and `komira_bind_source` (`komira_add_sql_binding` until ABI 2.0) refuses a `gs://` location (`STORAGE_URL_REFUSED`).
 
 pandas-shaped (`km`):
 
@@ -651,7 +651,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN of a table the session registered from the Arrow C stream (rules section 4).
 
-Engine today: not wired from a skin: the plan wire has no in-memory source, and its encoder refuses one (`PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY`). A table registered with libkomira's `komira_register_arrow_stream` is read by SQL, cut as `SOURCE_BATCH`.
+Engine today: not wired from a skin: the plan wire has no in-memory source, and its encoder refuses one (`PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY`). (libkomira's `komira_register_arrow_stream`, which registered such a table for SQL, was removed in ABI 2.0.)
 
 pandas-shaped (`km`):
 
@@ -717,7 +717,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN with the `s3` scheme.
 
-Engine today: cut. The skins' plan entry (`komira_plan_stream`) reads through `LocalOnlyScanFs`, which refuses the scan at step `execute` (`SCAN_FS_UNSERVED`). SQL reads Parquet objects of a name bound with `Session.add_sql_binding` and `komira.files` (`komira_add_sql_binding`) through the session's `StoreScanFs`, and a Mojo caller of `run_sql_with` or `run_plan_with` can hand over an `S3ScanFs`.
+Engine today: cut. The skins' plan entry (`komira_plan_stream`) reads through `LocalOnlyScanFs`, which refuses the scan at step `execute` (`SCAN_FS_UNSERVED`). A plan reads Parquet objects of a name bound with `komira.files` (`komira_bind_source`; `komira_add_sql_binding` and SQL text over the name were removed in ABI 2.0) through the session's `StoreScanFs`, and a Mojo caller of `run_plan_with` can hand over an `S3ScanFs`.
 
 pandas-shaped (`km`):
 
@@ -1141,7 +1141,14 @@ the same name:
 - `uint8`, `uint16`, `uint32`, `uint64`
 - `float32`, `float64`
 - `string`, `binary`
-- `date32`
+
+The Arrow date is pandas' spelling, `"date32[pyarrow]"` (or `"date32[day][pyarrow]"`, or
+`pd.ArrowDtype(pa.date32())`). On a string column it reads text as pandas does, which casts through pyarrow:
+exactly `YYYY-MM-DD`, a missing value stays missing, and any other text fails the query. A bare `"date32"` and
+`pa.date32()` are `TypeError`s, as they are in pandas 3.0.6. The plan carries that grammar with the engine's own
+operators: text that is not ten characters of `YYYY-MM-DD` is prefixed with words the date cast cannot read, so the
+query fails naming it, and text of that shape takes the date cast, where DuckDB's grammar and pyarrow's agree. Text
+in any other format is read by `to_datetime(s, format=...)`.
 
 The pandas-shaped skin also takes pandas' spellings of those: `"Int64"` and the other capitalised
 integer and float names (`"UInt8"`, `"Float64"`, ...), `"boolean"`, and `"str"`, and Python's types `bool`, `int` (int64), `float` (float64) and

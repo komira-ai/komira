@@ -9,4 +9,4 @@
   argument are refused by `Series.map`, and a call inside a larger expression or a filter is
   refused by the engine with `LOWERING_UDF_UNSERVED`. A `row` function whose reads fall outside
   its `columns=` is refused when it is decorated, with `UDF_FIELD_NOT_DECLARED`. It needs a
-  libkomira that has the UDF runtime entry (ABI 1.18).
+  libkomira that has the UDF runtime entry (ABI 2.0).

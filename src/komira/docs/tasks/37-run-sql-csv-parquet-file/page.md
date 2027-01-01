@@ -18,5 +18,5 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 - [How do I read a CSV file?](../1-read-csv-file/page.md) (rank 1)
 - [How do I group by a column and sum another column?](../4-group-by-column-and-sum/page.md) (rank 4)
 - [How do I join two tables on a key?](../10-join-two-tables-on-key/page.md) (rank 10)
-- How do I read a Parquet file? (rank 15, no Mojo page yet)
-- How do I write a table to Parquet? (rank 27, no Mojo page yet)
+- [How do I read a Parquet file?](../15-read-parquet-file/page.md) (rank 15)
+- [How do I write a table to Parquet?](../27-write-table-parquet/page.md) (rank 27)

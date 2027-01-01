@@ -1,6 +1,6 @@
-"""The exception table (komira/_errors.py) on the stand-ins of fake_libkomira.c:
+"""The exception table (komira/_errors.py) on the stand-in of fake_libkomira.c:
 
-- on an ABI 1.12 stand-in, whose komira_plan_stream answers a plan holding
+- whose komira_plan_stream answers a plan holding
   `@@refuse <status> <step> [<code>]@@` with that status, step number and code
   (the stand-in reads the command between the `@@` of the plan's bytes, as
   fake_threads.c does; the bytes are no plan, which the stand-in does not
@@ -23,10 +23,9 @@
     UnsupportedOperation;
   - a credential refusal is a CredentialsError with its code and the bind step;
   - the last error's code and step read as None when there is no error;
-- on an ABI 1.3 stand-in, which has neither call: a refusal of the library's
-  schema call (the stand-in's mode `capacity`, status -3, and `null_arg`,
-  status -2) has `code` and `step` None and is a plain KomiraError, and a
-  credential refusal a CredentialsError;
+- a refusal of the library's schema call (the stand-in's mode `capacity`,
+  status -3, and `null_arg`, status -2), whose last error has no code and no
+  step, has `code` and `step` None and is a plain KomiraError;
 - every class is a KomiraError and a name of `komira.__all__`.
 
 The codes of the SQL front end (SQL_CODES) name no class: the package takes no
@@ -36,10 +35,8 @@ check_sql_refusals).
 
     test_errors.py --lib-dir <dir> --runtime-dir <dir>
 
-`<dir>/fake_v1_12/libkomira.so` and `<dir>/fake_v1_3/libkomira.so` are the
-stand-ins (`--runtime-dir`, which the rule passes, is not read). A process
-holds one library, so the test clears the loader's record of the first before
-it loads the second.
+`<dir>/fake_modes/libkomira.so` is the stand-in (`--runtime-dir`, which the
+rule passes, is not read).
 """
 
 import ctypes
@@ -217,8 +214,8 @@ def check_stream_failures():
         assert (e.status, e.code, e.step) == (None, None, None), (e.status, e.code, e.step)
 
 
-def check_v1_12(native):
-    assert native.abi_version == 1012, native.abi_version
+def check_table(native):
+    assert native.abi_version == 2000, native.abi_version
     ctx = native.ctx_new()
 
     # No error held: no code, no step.
@@ -321,13 +318,12 @@ def check_sql_refusals(native, ctx):
     assert type(e) is komira.KomiraError and (e.code, e.step) == ("SQL_SYNTAX_ERROR", None), repr(e)
 
 
-def check_v1_3(native):
-    assert native.abi_version == 1003, native.abi_version
+def check_schema_refusals(native):
     ctx = native.ctx_new()
     assert native.last_error_code(ctx) is None
     assert native.last_error_step(ctx) is None
-    # An engine refusal of the schema call, which a 1.3 library answers with
-    # no code and no step; a status of -2 is a plain KomiraError too.
+    # An engine refusal of the schema call, whose last error here has no code
+    # and no step; a status of -2 is a plain KomiraError too.
     for mode, status, message in (("capacity", -3, "capacity 00000000000000000029"), ("null_arg", -2, "name is NULL")):
         set_mode(native, mode)
         try:
@@ -344,7 +340,7 @@ def check_v1_3(native):
     except komira.KomiraError as e:
         assert type(e) is komira.CredentialsError, repr(e)
         assert str(e) == "CREDENTIALS_INVALID: add: the stand-in refuses kind 1", str(e)
-        assert (e.status, e.code, e.step) == (-3, None, None), (e.status, e.code, e.step)
+        assert (e.status, e.code, e.step) == (-3, "CREDENTIALS_INVALID", "bind"), (e.status, e.code, e.step)
     else:
         raise AssertionError("the stand-in did not refuse the credential")
     native.ctx_free(ctx)
@@ -353,11 +349,10 @@ def check_v1_3(native):
 def main(args):
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     check_classes()
-    for fake, check in (("fake_v1_12", check_v1_12), ("fake_v1_3", check_v1_3)):
-        _native._loaded = None
-        _native._loaded_dir = None
-        check(_native.load(os.path.join(lib_dir, fake)))
-    print("errors: the exception table maps each code and step, and a 1.3 library gives neither")
+    native = _native.load(os.path.join(lib_dir, "fake_modes"))
+    check_table(native)
+    check_schema_refusals(native)
+    print("errors: the exception table maps each code and step, and a refusal with none gives neither")
 
 
 if __name__ == "__main__":

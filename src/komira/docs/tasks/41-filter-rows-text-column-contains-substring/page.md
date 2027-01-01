@@ -17,4 +17,4 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 
 - [How do I select columns and filter rows?](../2-select-columns-filter-rows/page.md) (rank 2)
 - How do I extract part of a string with a regex? (rank 40, no Mojo page yet)
-- How do I lowercase, trim and replace text in a column? (rank 42, no Mojo page yet)
+- [How do I lowercase, trim and replace text in a column?](../42-lowercase-trim-replace-text-column/page.md) (rank 42)

@@ -17,5 +17,5 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 
 - How do I rename columns? (rank 16, no Mojo page yet)
 - How do I apply a function to every value in a column? (rank 17, no Mojo page yet)
-- How do I parse strings into dates? (rank 23, no Mojo page yet)
+- [How do I parse strings into dates?](../23-parse-strings-dates/page.md) (rank 23)
 - [How do I select or drop columns?](../34-select-drop-columns/page.md) (rank 34)
