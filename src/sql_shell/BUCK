@@ -1988,8 +1988,9 @@ mojo_library(
 # (`[coverage][linked][<test>]`, tools/build/mojo/coverage_linked.bzl), which
 # counts the engine lines it runs inside libkomira's coverage build. The
 # library has no code of its own, so each test's coverage binary is compiled
-# at the tests' level, as its plain build is, not at -O0
-# (`coverage_at_test_level`, tools/build/mojo/coverage.bzl).
+# at the tests' level, as its plain build is (`coverage_at_test_level`,
+# tools/build/mojo/coverage.bzl); at the tests' default level, -O0, that is
+# the coverage default too.
 mojo_library(
     name = "sql_linked_tests",
     srcs = glob(["sql_linked_tests/*.mojo"]),

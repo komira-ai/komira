@@ -616,8 +616,7 @@ the overrides.
 Why `-O0`: a `.mojoc` holds no machine code, so each test program generates
 the machine code of every function it reaches in its closure, and a test that
 runs a plan compiles most of the engine. At `-O0` the compiler does that in
-less wall time than at `-O1`, spread over more threads, with more CPU time and
-more memory. Each test below compiled at both levels on the build farm, from
+less wall time than at `-O1`, with more CPU time and more memory. Each test below compiled at both levels on the build farm, from
 one commit, with every other action a cache hit (wall: the worker's execute
 time from the build's event log; peak: the compile's largest process, as the
 toolchain's `busybox time -v` printed it):
@@ -633,8 +632,9 @@ toolchain's `busybox time -v` printed it):
 | `unicode_norm` `test_nfkc_edges` | 20 s | 14 s | 1.1 | 1.4 |
 | `unicode_norm` `test_password_forms` | 18 s | 13 s | 1.1 | 1.3 |
 
-The runs of these tests took longer at `-O0` (the longest, 20 s against 4 s),
-far inside their time limits.
+The runs of these tests (`mojo_gated_test`, from the same builds' event logs)
+took longer at `-O0`, the longest 20 s against 4 s at `-O1`, far inside their
+time limits.
 
 ## Assert level, defines and memory cap
 
