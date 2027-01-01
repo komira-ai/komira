@@ -672,9 +672,8 @@ def main() raises:
 
 A runtime is never started on a thread that drives one. A thread that drives
 a runtime marks itself with `mark_thread_drives_runtime()` (the workers of
-`WorkStealingRuntime` do; `PerCoreAsyncRuntime`'s do not yet, because an engine
-scan of S3 objects still builds a `BlockingRuntime` on a worker); on a marked
-thread, building a `BlockingRuntime` or calling `block_on` raises
+`WorkStealingRuntime` and of `PerCoreAsyncRuntime` do, when they start); on a
+marked thread, building a `BlockingRuntime` or calling `block_on` raises
 `NestedRuntimeError` instead of blocking the worker and every task queued behind
 it.
 `refuse_nested_runtime(call)` is the check itself. A program's thread starts
@@ -706,7 +705,7 @@ def attempt(call: String) -> String:
 def main() raises:
     assert_false(thread_drives_runtime())
     assert_equal(attempt("BlockingRuntime"), "returned")  # no runtime here
-    mark_thread_drives_runtime()  # the mark a worker is meant to set
+    mark_thread_drives_runtime()  # the mark a worker sets when it starts
     assert_true(thread_drives_runtime())
     var expected = String("NestedRuntimeError: block_on: ")
     expected += "cannot start a runtime on a thread that drives one"

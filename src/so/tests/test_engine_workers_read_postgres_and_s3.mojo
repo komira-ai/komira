@@ -230,7 +230,7 @@ def _postgres_plan_bytes(port: UInt16) raises -> List[UInt8]:
     """A scan of `public.t` authored with no columns: the engine's probe
     learns them."""
     var binding = postgres_table_binding(
-        "127.0.0.1", Int(port), "crm", "require", "public", "t",
+        "127.0.0.1", Int64(port), "crm", "require", "public", "t",
         String(_PG_CRED), Schema(),
     )
     return plan_to_bytes(

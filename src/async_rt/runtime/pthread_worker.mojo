@@ -6,9 +6,11 @@
 # Cross-platform pthread launch:
 #   * `_PthreadArg[S]` — heap-boxed arg consumed + freed by the pthread.
 #     Carries the laundered Worker address (Int) + worker_id.
-#   * `_worker_pthread_entry[S]` — pthread start_routine. Recovers Worker
-#     pointer via `unsafe_from_address=Int(arg.worker_addr)` (the ONE
-#     allowed FFI-BOUNDARY site, the pthread-launch exception). Calls
+#   * `_worker_pthread_entry[S]` — pthread start_routine. Marks the thread
+#     as one that drives a runtime (`mark_thread_drives_runtime`, so a
+#     `BlockingRuntime` started on it raises `NestedRuntimeError`), recovers
+#     the Worker pointer via `unsafe_from_address=Int(arg.worker_addr)` (the
+#     ONE allowed FFI-BOUNDARY site, the pthread-launch exception) and calls
 #     `worker.run_until_shutdown()`.
 #   * `launch_worker_pthread[S]` — public helper: heap-alloc the arg,
 #     pthread_create with worker_addr and a stack of `_WORKER_STACK_BYTES`,
@@ -61,6 +63,7 @@ from host_probe.engine_placement import EnginePlacement
 from log.engine.worker_id_tls import set_worker_id
 
 from async_rt.ops.waker_sink import WakerSink
+from async_rt.runtime.nested_runtime import mark_thread_drives_runtime
 from async_rt.runtime.worker import Worker
 
 
@@ -133,8 +136,15 @@ def _worker_pthread_entry[
 ](arg: Pointer[NoneType, MutUntrackedOrigin]) -> Pointer[
     NoneType, MutUntrackedOrigin
 ]:
-    """pthread start_routine. Recovers the Worker pointer + runs
-    run_until_shutdown.
+    """pthread start_routine. Marks the thread as one that drives a runtime,
+    recovers the Worker pointer + runs run_until_shutdown.
+
+    The mark comes first, before the thread runs anything of the runtime's:
+    every task this worker runs finds its thread marked, so a library that
+    starts a `BlockingRuntime` (or calls `block_on`) inside a task raises
+    `NestedRuntimeError` instead of holding the worker and every task queued
+    behind it (docs/design/work_stealing_runtime.md, "A library never picks
+    or starts a runtime"). The mark is the thread's and ends with it.
 
     SAFETY (FFI-BOUNDARY):
       - `arg` is a heap-alloc'd `_PthreadArg[S]` whose ownership transfers
@@ -152,6 +162,7 @@ def _worker_pthread_entry[
         `unsafe_from_address=Int` site (the pthread-launch exception).
         Documented exception.
     """
+    mark_thread_drives_runtime()
     var typed_arg = arg.unsafe_bitcast[_PthreadArg[S]]()
     var worker_id = typed_arg[].worker_id
     var worker_addr = typed_arg[].worker_addr
