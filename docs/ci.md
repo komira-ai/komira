@@ -14,6 +14,7 @@ Nothing is compiled on the runner.
 |---|---|
 | push to `main` | [`release.yml`](#releaseyml-the-release): builds the release set and publishes the mopm packages to the prod registry, on every push (no schedule, no switch); when that run ends, [`main_red.yml`](#main_redyml-the-main-red-alert). And, when the push changes more than documentation, the TestPyPI half of [`pypi.yml`](#pypiyml-publishing-the-python-package): builds the `komira` wheel on the farm, installs the wheel file on a fresh runner per supported Python, uploads it to TestPyPI, installs it from there per supported Python and runs the quickstart, and records the version when all of that passed. And, on the same pushes, [the macOS arm64 wheel in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel of the same version, in jobs of the same run. And, on the same pushes, [`npm.yml`](#npmyml-publishing-the-npm-packages): builds the npm packages on the farm and runs their install test on each pinned Node.js, the macOS arm64 package's on the farm's macOS workers ([the macOS package in `npm.yml`](#the-macos-package-in-npmyml)); it publishes them while `release/npm_publish.txt` says `publish: on`, which it does |
 | push to `main` that changes more than documentation, and manual (`workflow_dispatch`) | [`release-macos.yml`](#the-macos-build-of-the-release): builds the macOS set with its welded tests, the macOS Python harness tests and every `//src` library for darwin-arm64 on the farm's Macs, then configures and analyses the release's macOS set; the only macOS check of the code, after the merge |
+| push to `main` | [`corpus.yml`](#corpusyml-the-build-files-as-the-engine-reads-them-not-a-gate): buildrules' build engine reads every `BUCK` file of the merged commit, and its targets are compared with Buck2's uquery of the same commit; informational |
 | push to `main` | [`coverage.yml`](#coverageyml-the-coverage-of-each-merge-not-a-gate): the coverage of the Mojo packages the push touches, as the check run `coverage` on the merged commit; informational |
 | pull request from a branch of this repository | `pr / check`, which builds nothing for macOS |
 | merge group of the [merge queue](#the-merge-queue) (`merge_group`) | `pr / check` on the group's head commit, which is what `main` becomes, and in the same run the job `group_watch`, which cancels the run once the queue drops the group ([A dropped group's run stops](#a-dropped-groups-run-stops)) |
@@ -2245,6 +2246,21 @@ The job holds `actions: write` (the cancel, and the job's status), `pull-request
 (the entry), `contents: read` and the farm connection's `id-token: write`. The
 tool's cases are `//tools/build/ci:group_watch_unit` and
 `//tools/build/ci:group_watch_cli_cases`.
+
+## corpus.yml: the build files as the engine reads them (not a gate)
+
+[`.github/workflows/corpus.yml`](../.github/workflows/corpus.yml) runs on each push to `main`, never on a pull request or a
+merge group. It runs `buildrules check-corpus`, from the buildrules release this repository pins
+([tools/build/side_by_side/buildrules_pins.bzl](../tools/build/side_by_side/buildrules_pins.bzl)), over the checkout: the
+build engine evaluates every `BUCK` file of the root cell as [RULES.toml](../RULES.toml) describes the cells, and its targets
+are compared with those `./buck2 uquery --output-all-attributes --json '//...'` prints for the same commit. The query runs on
+the runner before the farm connection, so it reads `.buckconfig` alone; the farm builds the command line and the trees of the
+external cells RULES.toml pins ([tools/build/check_corpus](../tools/build/check_corpus/README.md)).
+
+The run prints one line per difference and the counts, and fails on a difference
+[docs/corpus-differences.md](corpus-differences.md) does not list, on a row of that page no difference matches, and on a run
+that compares no node. It is **informational**: it runs after the merge and blocks nothing, and `main_red.yml` does not watch
+it. A change that adds or removes a difference updates the page in the same pull request, or a later one when the run shows it.
 
 ## coverage.yml: the coverage of each merge (not a gate)
 

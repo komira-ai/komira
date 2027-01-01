@@ -1,0 +1,63 @@
+# corpus: after each merge, buildrules' build engine reads every BUCK file of this checkout and its targets are compared with Buck2's
+# uquery of the same commit (docs/corpus-differences.md, docs/ci.md "corpus.yml"). It is not a gate: it runs on a push to main only.
+#
+# Buck2's targets come first, before the farm connection writes .buckconfig.local, so the query reads .buckconfig alone. The engine
+# reads no .buckconfig, so the step that compares passes, with `--config`, the values of .buckconfig the build files read that change
+# their targets: `[parser] target_platform_detector_spec` and `[cells] tests`; a change of either there shows here as differences. The farm then
+# builds the pinned buildrules command line (tools/build/side_by_side/buildrules_pins.bzl) and the trees of the external cells
+# RULES.toml pins (tools/build/check_corpus), which the runner downloads; the comparison runs on the runner. It fails on a difference the
+# page does not list, on a row of the page no difference matches, and on a run that compares no node.
+#
+# It reaches the farm as pr.yml's job does, through the local action .github/actions/farm-connect, and holds `id-token: write` for that
+# alone. `main_red.yml` does not watch it: a difference is listed or fixed in the engine, and breaks no build of this repository.
+name: corpus
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  # A run in progress is left to finish; a newer push replaces a run that has not started, and compares a later commit.
+  group: corpus
+  cancel-in-progress: false
+
+jobs:
+  corpus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # for farm-connect only: the token Tailscale trusts
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Buck2's targets of this checkout
+        run: ./buck2 uquery --output-all-attributes --json '//...' > "$RUNNER_TEMP/corpus_komira.json"
+      - uses: ./.github/actions/farm-connect
+        with:
+          ts-client-id: ${{ vars.TS_CLIENT_ID }}
+          ts-audience: ${{ vars.TS_AUDIENCE }}
+          farm-address: ${{ vars.FARM_ADDRESS }}
+          farm-instance: ${{ vars.FARM_INSTANCE }}
+          farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
+          tls: ${{ vars.FARM_TLS || 'false' }}
+      - name: the pinned buildrules command line
+        run: ./buck2 build --out "$RUNNER_TEMP/buildrules" //tools/build/side_by_side:buildrules
+      - name: the tree of Buck2's source at the commit RULES.toml pins for the prelude
+        run: ./buck2 build --out "$RUNNER_TEMP/buck2-source" //tools/build/check_corpus:buck2
+      - name: the tree of buildrules at the commit RULES.toml pins
+        run: ./buck2 build --out "$RUNNER_TEMP/buildrules-cell" //tools/build/check_corpus:buildrules
+      - name: the engine's targets of this checkout against Buck2's
+        run: >-
+          "$RUNNER_TEMP/buildrules" check-corpus --repo . --against "$RUNNER_TEMP/corpus_komira.json" --listed docs/corpus-differences.md
+          --config "parser.target_platform_detector_spec=target:komira//...->komira//tools/build/platforms:host target:toolchains//...->komira//tools/build/platforms:host target:tests//...->komira//tools/build/platforms:host target:buildrules//...->buildrules//platforms:linux_x86_64"
+          --config cells.tests=tools/build/tests
+          --cell-dir prelude="$RUNNER_TEMP/buck2-source/prelude"
+          --cell-dir buildrules="$RUNNER_TEMP/buildrules-cell"
+      - name: Stop buck2
+        if: always()
+        run: ./buck2 kill || true
