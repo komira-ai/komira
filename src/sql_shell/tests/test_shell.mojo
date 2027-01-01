@@ -184,7 +184,7 @@ def test_refusals_are_libkomiras_text() raises:
     ]
     var steps = ["parse", "bind", "bind", "bind", "bind", "execute"]
     var texts: List[String] = [
-        "parse: SQL syntax error: unexpected trailing tokens after query at line 2, column 5",
+        "parse: SQL syntax error: expected keyword 'from' at line 2, column 5",
         "bind: SQL bind error: unknown column 'nope'",
         "bind: STATEMENT_NOT_A_QUERY: CREATE TABLE AS writes into a catalog"
         " table, and no catalog is bound; write COPY (<query>) TO"
