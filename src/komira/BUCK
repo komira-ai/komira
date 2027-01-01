@@ -102,6 +102,10 @@ load(":buildrules.mojo.bzl", "mojo_package")
 #   (//src/tests/helpers/komira_test_oracle:frame_stats).
 # - test_statistics_plan: the plans of those statistics, and each of their
 #   refusals, with no library.
+# - test_variants: the CPU-level variant of libkomira chosen from a VARIANTS
+#   manifest, on the fixtures and table of choices the Python and Node
+#   selectors are held to and the manifest the build writes from the
+#   linux-x86_64 row, and the open of the chosen file, against a stand-in.
 # - test_windows_plan: the plans of over, broadcast aggregates and rank, the
 #   sort kept through them, and each of their refusals, with no library.
 # - test_working_directory: a relative location with no working directory.
@@ -160,6 +164,24 @@ mojo_package(
         "tests/test_statistics.mojo": {
             "frame_stats/answers.parquet": "//src/tests/helpers/komira_test_oracle:frame_stats[answers.parquet]",
             "frame_stats/stats.parquet": "//src/tests/helpers/komira_test_oracle:frame_stats[stats.parquet]",
+        },
+        # The selector's fixtures, shared with the Python and Node loaders
+        # (python/tests/fixtures/isa_variants), the CPU test's x86-64-v3
+        # cpuinfo, the manifest the build writes from the linux-x86_64 row, and
+        # the stand-in the open of a chosen variant loads.
+        "tests/test_variants.mojo": {
+            "isa_variants/VARIANTS_aarch64": "//python/tests:fixtures/isa_variants/VARIANTS_aarch64",
+            "isa_variants/VARIANTS_macos": "//python/tests:fixtures/isa_variants/VARIANTS_macos",
+            "isa_variants/VARIANTS_shipped": "//tools/build/package/libkomira:libkomira_variants_manifest",
+            "isa_variants/VARIANTS_x86_64_v4": "//python/tests:fixtures/isa_variants/VARIANTS_x86_64_v4",
+            "isa_variants/choices.tsv": "//python/tests:fixtures/isa_variants/choices.tsv",
+            "isa_variants/cpuinfo_aarch64_cortex_a72.txt": "//python/tests:fixtures/isa_variants/cpuinfo_aarch64_cortex_a72.txt",
+            "isa_variants/cpuinfo_aarch64_neoverse_n1.txt": "//python/tests:fixtures/isa_variants/cpuinfo_aarch64_neoverse_n1.txt",
+            "isa_variants/cpuinfo_x86_64_core2.txt": "//python/tests:fixtures/isa_variants/cpuinfo_x86_64_core2.txt",
+            "isa_variants/cpuinfo_x86_64_skylake_sp.txt": "//python/tests:fixtures/isa_variants/cpuinfo_x86_64_skylake_sp.txt",
+            "isa_variants/cpuinfo_x86_64_v3.txt": "//python/tests:fixtures/cpuinfo_x86_64_v3.txt",
+            "isa_variants/cpuinfo_x86_64_westmere.txt": "//python/tests:fixtures/isa_variants/cpuinfo_x86_64_westmere.txt",
+            "standin/modes.lib": ":standin_modes",
         },
     },
 )

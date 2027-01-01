@@ -141,7 +141,7 @@ def _fits(scheme: String, label: String) -> Bool:
     """Whether a credential of the kind `label` reads `scheme` locations; a
     scheme of no store listed here is left to the library."""
     if scheme == "s3" or scheme == "s3a":
-        return label == "AwsKeys"
+        return label == "AwsKeys" or label == "AwsProfile"
     if scheme == "gs" or scheme == "gcs":
         return label == "GcpToken"
     if scheme == "az" or scheme == "abfs" or scheme == "abfss":
@@ -165,7 +165,8 @@ def files(
     that holds a NUL byte, and a `~` path with no HOME are refused
     (ARGUMENT_INVALID).
 
-    `credential` reads the files: `aws_keys` for `s3://` and `s3a://`,
+    `credential` reads the files: `aws_keys` (or `aws_profile`, which the
+    library refuses when the source is bound) for `s3://` and `s3a://`,
     `gcp_token` for `gs://` and `gcs://`, `azure_key` or `azure_sas` for
     `az://`, `abfs://` and `abfss://`, `anonymous()` for an unsigned read, and
     `ambient()`, the default, for the process's own identity. `endpoint` is the

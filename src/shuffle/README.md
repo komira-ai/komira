@@ -37,13 +37,14 @@ Two producers write 6 rows into 4 partitions of an in-memory store; the step
 is sealed and every partition is read back, and each row comes back exactly
 once:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from objectstore.shared_in_memory_conditional_store import SharedInMemoryConditionalStore
 from shuffle.partitioner import HashPartitioner
 from shuffle.seal_driver import seal_step
 from shuffle.sink import ShuffleRow, sink_shuffle_write
 from shuffle.source import decode_partition_payloads, read_shuffle_partition
+
 
 def as_bytes(s: String) -> List[UInt8]:
     var out = List[UInt8]()
@@ -51,50 +52,53 @@ def as_bytes(s: String) -> List[UInt8]:
         out.append(b)
     return out^
 
+
 def as_string(b: List[UInt8]) -> String:
     var out = String()
     for i in range(len(b)):
         out += chr(Int(b[i]))  # the payloads here are ASCII
     return out^
 
-var store = SharedInMemoryConditionalStore()
-var shuffle_id = Int64(1)
-var step_id = Int64(0)
-var partitions = Int64(4)
-var producers = List[Int64]()
-producers.append(0)
-producers.append(1)
 
-for p in range(2):
-    var rows = List[ShuffleRow]()
-    for j in range(3):
-        var name = "p" + String(p) + "-row" + String(j)
-        rows.append(ShuffleRow(as_bytes("key-" + name), as_bytes(name)))
-    _ = sink_shuffle_write(store, shuffle_id, step_id, Int64(p), partitions, rows)
+def main() raises:
+    var store = SharedInMemoryConditionalStore()
+    var shuffle_id = Int64(1)
+    var step_id = Int64(0)
+    var partitions = Int64(4)
+    var producers = List[Int64]()
+    producers.append(0)
+    producers.append(1)
 
-var seal = seal_step(store, shuffle_id, step_id, partitions, producers)
-assert_equal(len(seal.committed_producers), 2)
+    for p in range(2):
+        var rows = List[ShuffleRow]()
+        for j in range(3):
+            var name = "p" + String(p) + "-row" + String(j)
+            rows.append(ShuffleRow(as_bytes("key-" + name), as_bytes(name)))
+        _ = sink_shuffle_write(store, shuffle_id, step_id, Int64(p), partitions, rows)
 
-var seen = List[String]()
-for part in range(Int(partitions)):
-    var body = read_shuffle_partition(store, shuffle_id, step_id, Int64(part), producers)
-    var payloads = decode_partition_payloads(body)
-    for i in range(len(payloads)):
-        seen.append(as_string(payloads[i]))
-        # Each row is in the partition its key hashes to.
-        var key = as_bytes("key-" + as_string(payloads[i]))
-        assert_equal(HashPartitioner(partitions).partition_for(key), part)
-assert_equal(len(seen), 6)
-for p in range(2):
-    for j in range(3):
-        assert_true(("p" + String(p) + "-row" + String(j)) in seen)
+    var seal = seal_step(store, shuffle_id, step_id, partitions, producers)
+    assert_equal(len(seal.committed_producers), 2)
+
+    var seen = List[String]()
+    for part in range(Int(partitions)):
+        var body = read_shuffle_partition(store, shuffle_id, step_id, Int64(part), producers)
+        var payloads = decode_partition_payloads(body)
+        for i in range(len(payloads)):
+            seen.append(as_string(payloads[i]))
+            # Each row is in the partition its key hashes to.
+            var key = as_bytes("key-" + as_string(payloads[i]))
+            assert_equal(HashPartitioner(partitions).partition_for(key), part)
+    assert_equal(len(seen), 6)
+    for p in range(2):
+        for j in range(3):
+            assert_true(("p" + String(p) + "-row" + String(j)) in seen)
 ```
 
 A step is not readable until every expected producer has committed and the
 step is sealed:
 
-<!-- mojo-hidden from std.testing import assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_true
 from objectstore.shared_in_memory_conditional_store import SharedInMemoryConditionalStore
 from shuffle.claim import claim_partition
 from shuffle.retention import reclaim_floor
@@ -102,38 +106,40 @@ from shuffle.seal_driver import seal_step
 from shuffle.sink import ShuffleRow, sink_shuffle_write
 from shuffle.source import read_shuffle_partition
 
-var store = SharedInMemoryConditionalStore()
-var expected = List[Int64]()
-expected.append(0)
-expected.append(1)
-var rows = List[ShuffleRow]()
-rows.append(ShuffleRow(List[UInt8](length=1, fill=7), List[UInt8](length=2, fill=9)))
-_ = sink_shuffle_write(store, Int64(2), Int64(0), Int64(0), Int64(2), rows)
 
-# Not sealed: the read gives up after its retries instead of reading a partial set.
-var unsealed = False
-try:
-    _ = read_shuffle_partition(store, Int64(2), Int64(0), Int64(0), expected, max_park_iters=2)
-except:
-    unsealed = True
-assert_true(unsealed)
+def main() raises:
+    var store = SharedInMemoryConditionalStore()
+    var expected = List[Int64]()
+    expected.append(0)
+    expected.append(1)
+    var rows = List[ShuffleRow]()
+    rows.append(ShuffleRow(List[UInt8](length=1, fill=7), List[UInt8](length=2, fill=9)))
+    _ = sink_shuffle_write(store, Int64(2), Int64(0), Int64(0), Int64(2), rows)
 
-# Producer 1 never committed: the seal is refused.
-var torn = False
-try:
-    _ = seal_step(store, Int64(2), Int64(0), Int64(2), expected)
-except e:
-    torn = "missing producer" in String(e)
-assert_true(torn)
+    # Not sealed: the read gives up after its retries instead of reading a partial set.
+    var unsealed = False
+    try:
+        _ = read_shuffle_partition(store, Int64(2), Int64(0), Int64(0), expected, max_park_iters=2)
+    except:
+        unsealed = True
+    assert_true(unsealed)
 
-# Of two reducers claiming partition 0, only the first wins.
-assert_true(claim_partition(store, Int64(2), Int64(0), Int64(0)))
-assert_true(not claim_partition(store, Int64(2), Int64(0), Int64(0)))
+    # Producer 1 never committed: the seal is refused.
+    var torn = False
+    try:
+        _ = seal_step(store, Int64(2), Int64(0), Int64(2), expected)
+    except e:
+        torn = "missing producer" in String(e)
+    assert_true(torn)
 
-# The slowest consumer decides what may be reclaimed.
-var cursors = List[Int64]()
-cursors.append(5)
-cursors.append(3)
-cursors.append(9)
-assert_true(reclaim_floor(cursors) == 3)
+    # Of two reducers claiming partition 0, only the first wins.
+    assert_true(claim_partition(store, Int64(2), Int64(0), Int64(0)))
+    assert_true(not claim_partition(store, Int64(2), Int64(0), Int64(0)))
+
+    # The slowest consumer decides what may be reclaimed.
+    var cursors = List[Int64]()
+    cursors.append(5)
+    cursors.append(3)
+    cursors.append(9)
+    assert_true(reclaim_floor(cursors) == 3)
 ```
