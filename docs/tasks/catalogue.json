@@ -519,7 +519,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3088", "komira-ai/komira#3089"]}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3088"]}
     }
   },
   {
