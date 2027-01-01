@@ -13,7 +13,10 @@
  * that binds nothing. No check depends on how long anything
  * takes: a reading taken while a run is in flight is held only to what every
  * reading must satisfy, and a cancel racing a run may land before or after its
- * last check, so either outcome is accepted and each is checked whole. */
+ * last check, so either outcome is accepted and each is checked whole. The NULL
+ * arguments of the handle's calls are held too: komira_run_cancel(NULL), and
+ * komira_run_progress with a NULL run, done or total, are KOMIRA_ERR_NULL_ARG
+ * and write nothing, and komira_run_free(NULL) is ignored. */
 #ifndef KOMIRA_ABI_DRIVER_PLAN_RUN_CASES_H
 #define KOMIRA_ABI_DRIVER_PLAN_RUN_CASES_H
 
@@ -208,6 +211,8 @@ static void plan_run_cases(void) {
     CHECK(read_answer(&out, &a) == 0 && same_answer(&a, &by_plan));
     p_komira_run_free(fresh);
     p_komira_run_free(run);
+    /* A NULL handle is ignored: komira_run_free(NULL) does nothing. */
+    p_komira_run_free(NULL);
 
     /* Progress read from this thread while the plan runs on another: every
        reading has done at most total, and none is below the one before. */

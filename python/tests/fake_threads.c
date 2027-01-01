@@ -6,9 +6,10 @@
 // test opens it, so the tests see which calls run while another is held, with
 // no clock.
 //
-// The calls take a command: the credential name of komira_credential_add, and
-// for komira_plan_stream and komira_plan_stream_run the text between the first
-// two `@@` in the plan's bytes (`ok` when there is none; a frame's scan path
+// The calls take a command: the credential name of komira_credential_add, the
+// name of komira_bind_source (journaled as `bind_source`), and for
+// komira_plan_stream and komira_plan_stream_run the text between the first two
+// `@@` in the plan's bytes (`ok` when there is none; a frame's scan path
 // carries it):
 //   gate:<k>           enter gate k (0 <= k < 64), wait until it is opened,
 //                      then succeed
@@ -18,8 +19,9 @@
 //   signal             raise SIGUSR1 in the calling thread, then succeed
 //   anything else      succeed
 // komira_credential_set and komira_credential_seal always succeed. The output
-// calls (schema, bindings, plan render) and the bind and runtime calls, which
-// the loader requires and these tests never make, answer nothing.
+// calls (schema, bindings, plan render) and komira_bound_source answer nothing,
+// and komira_udf_runtime_set succeeds; the loader requires them and these tests
+// never make them.
 //
 // Each run handle has a number, in the order made, and its making, cancel and
 // free are journaled (`r<n> new`, `r<n> cancel`, `r<n> free`); a call on a

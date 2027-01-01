@@ -5,6 +5,9 @@
  * of the header's prototype (`__typeof__`), so the calls below are compiled
  * against the header and run against the binary. A header whose version, status
  * codes or argument types differ from the library's fails here.
+ * It binds komira_udf_runtime_set with the others but calls it nowhere: a
+ * UDF runtime on a context is driven by the welded test test_plan_result_udfs
+ * (src/so/tests). Every other call it binds, it drives below.
  *
  * It runs plans through komira_plan_stream and reads each answer through the
  * struct ArrowArrayStream the header defines, as an Arrow consumer would: the
