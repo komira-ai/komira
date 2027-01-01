@@ -228,7 +228,9 @@ def _parsed_before_feb_2027() -> Expr:
     return Expr.binary(
         BIN_LT,
         Expr.string_fn_n(STRFNN_STRPTIME, args^),
-        Expr.literal(ScalarValue.timestamp_micros(Int64(20850) * 86400 * 1000000)),
+        Expr.literal(
+            ScalarValue.timestamp_micros(Int64(20850) * 86400 * 1000000)
+        ),
     )
 
 

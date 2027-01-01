@@ -16,7 +16,7 @@
 #   * `concat` names no input column (it is never NULL), so a NULL argument
 #     does not drop a row `concat` still answers; `concat_ws` names only its
 #     separator's columns, so a NULL value is skipped and a NULL separator is
-#     UNKNOWN.
+#     UNKNOWN, and a `concat_ws` node with no argument names none.
 #   * For every declared n-ary op, the validity the walk derives equals the
 #     validity of the column the evaluator produces, row for row, and the list
 #     of ops the test covers is every op `string_fn_n_arity` declares.
@@ -205,9 +205,9 @@ def test_strptime_filter_raises_duckdbs_error_on_unparsable_text() raises:
         got = String(err)
     assert_equal(
         got,
-        "Invalid Input Error: Could not parse string \"13/01/2027\" according to"
-        " format specifier \"%m/%d/%Y\"\n13/01/2027\n^\nError: Month out of"
-        " range, expected a value between 1 and 12",
+        "Invalid Input Error: Could not parse string \"13/01/2027\" according"
+        " to format specifier \"%m/%d/%Y\"\n13/01/2027\n^\nError: Month out"
+        " of range, expected a value between 1 and 12",
     )
 
 
@@ -234,7 +234,13 @@ def _text_batch() raises -> RecordBatch:
     rbb.add_column(
         Column.from_string(
             StringArray.from_strings_with_validity(
-                [String("-"), String("-"), String("-"), String("-"), String("-")],
+                [
+                    String("-"),
+                    String("-"),
+                    String("-"),
+                    String("-"),
+                    String("-"),
+                ],
                 [True, True, False, True, True],
             )
         )
@@ -242,7 +248,13 @@ def _text_batch() raises -> RecordBatch:
     rbb.add_column(
         Column.from_string(
             StringArray.from_strings_with_validity(
-                [String("x"), String("x"), String("x"), String("x"), String("q")],
+                [
+                    String("x"),
+                    String("x"),
+                    String("x"),
+                    String("x"),
+                    String("q"),
+                ],
                 [True, False, True, True, True],
             )
         )
@@ -250,7 +262,13 @@ def _text_batch() raises -> RecordBatch:
     rbb.add_column(
         Column.from_string(
             StringArray.from_strings_with_validity(
-                [String("y"), String("xy"), String("y"), String("y"), String("r")],
+                [
+                    String("y"),
+                    String("xy"),
+                    String("y"),
+                    String("y"),
+                    String("r"),
+                ],
                 [True, True, True, False, True],
             )
         )
@@ -300,6 +318,15 @@ def test_concat_ws_is_unknown_only_where_its_separator_is_null() raises:
     )
 
 
+def test_concat_ws_with_no_argument_names_no_column() raises:
+    # The evaluator refuses this node by its arity; the walk must not index
+    # a separator it does not have.
+    var batch = _text_batch()
+    var node = Expr.string_fn_n(STRFNN_CONCAT_WS, List[Expr]())
+    assert_equal(predicate_null_scope_unhandled_tag(node, batch.schema), -1)
+    assert_true(not _compute_predicate_input_validity(node, batch))
+
+
 # ---------------------------------------------------------------------------
 # Every declared op: the walk's validity is the evaluator's
 # ---------------------------------------------------------------------------
@@ -334,7 +361,9 @@ def _every_op_batch() raises -> RecordBatch:
             valid.append(i != c)
         sb.add_field(Field(names[c], ArrowType.STRING, True))
         rbb.add_column(
-            Column.from_string(StringArray.from_strings_with_validity(vals, valid))
+            Column.from_string(
+                StringArray.from_strings_with_validity(vals, valid)
+            )
         )
     var n = PrimitiveArray[DType.int64].allocate_nullable(_ROWS)
     for i in range(_ROWS):
@@ -350,7 +379,9 @@ def _every_op_batch() raises -> RecordBatch:
         dvalid.append(i != 4)
     sb.add_field(Field(String("d"), ArrowType.STRING, True))
     rbb.add_column(
-        Column.from_string(StringArray.from_strings_with_validity(dvals, dvalid))
+        Column.from_string(
+            StringArray.from_strings_with_validity(dvals, dvalid)
+        )
     )
     return rbb.build(sb.build())
 
