@@ -5,7 +5,7 @@
 # The error table of docs/design/udf_runtime_interface.md section 4.5: every
 # status a runtime returns maps to one named code, the first word of the
 # error the run refuses with, so a caller reads the code (`error_code` in
-# src/so) and a person reads the runtime's own message after it. Nothing is
+# src/sdk_exec) and a person reads the runtime's own message after it. Nothing is
 # retried. A status this build does not know (a later minor's) is the
 # runtime's fault.
 # =============================================================================

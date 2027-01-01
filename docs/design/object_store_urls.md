@@ -68,9 +68,9 @@ df.to_parquet("s3://sales/out/east.parquet", storage_options={"key": key_id, "se
 komira.read_parquet(komira.files("az://reports/2026/q1.parquet", credential=komira.AzureSas(...)))
 ```
 
-What does not change: the SQL text is DuckDB's; a local path reads as it does today; the existing
-`Session.add_sql_binding(name, komira.files(...))` spelling, with the same credential classes, keeps
-working, and the two task pages that use it keep their output.
+What does not change: the SQL text is DuckDB's; a local path reads as it does today; the
+`Session.add_sql_binding(name, komira.files(...))` spelling kept the same credential classes until
+ABI 2.0 removed it; `komira.files` binds through `komira_bind_source` now.
 
 ## How each format is read, and how a file gets a SQL name
 
@@ -175,7 +175,7 @@ store, never guessed.
 `azure_blob` has no write through `AzureFs`, the file system every scan uses; `AzureStore.put_blob`,
 one request with the whole blob in memory, exists below it.
 
-What a user meets today:
+What a user met before ABI 2.0 removed the SQL and register calls:
 
 - **`komira.files` with `add_sql_binding`** reads Parquet from `s3://` and `az://`. That is the form
   the pages of ranks 31 and 93 show, each against a stand-in server in the example itself.
@@ -184,7 +184,8 @@ What a user meets today:
   `AwsProfile` on S3, and a CSV or JSON object in `komira.files` (`BIND_SOURCE_UNSUPPORTED`); a
   scope (`BIND_SCOPE_NOT_A_TABLE`).
 - **Refused by name, with `STORAGE_URL_REFUSED`** (`file_binding/url_path.mojo`): a URL in the SQL text
-  (`FROM 's3://...'`, `read_parquet('s3://...')`, `read_csv('s3://...')`), and a URL given to
+  (`FROM 's3://...'`, `read_parquet('s3://...')`, `read_csv('s3://...')`; the SQL shell now reads
+  SQL text), and a URL given to
   `register_parquet`, `register_csv`, `register_json`, `komira.read_parquet`, `read_csv`,
   `read_json` or `komira.pl.scan_*`. `_local_path`
   ([python/komira/_session.py](../../python/komira/_session.py)) passes the URL to the library

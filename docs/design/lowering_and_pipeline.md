@@ -5,7 +5,7 @@ Status: built in the steps of §7.3; what a step left out is in its record there
 the packages `lowering` and `pipeline_exec`; the entry `lower`; `LoweringInputs`, `LoweredPlan` and `ParamTable`; the sink
 capability table (`sink_capability`) and the sink variant (`PipelineSink`); the pure leaf package that holds the host
 profile and morsel sizing (`host_profile`, §2.5); the driver entry `run_plan`; `EngineContext` and `EngineOptions` in
-`sdk_exec`; the door `run_sql`; and the `read_parquet` footer reader (`ParquetFooters`). The binder that §1 calls an open
+`sdk_exec`; the door `run_sql` (moved to `sql_run` in the SQL shell by ABI 2.0); and the `read_parquet` footer reader (`ParquetFooters`). The binder that §1 calls an open
 draft is `sql_binder.bind_statement` on `main`. The refining source trait `GrainSourceImpl` (§3.3) was not built; step
 9's record in §7.3 says why. Where this document and the code differ, the code is right
 ([architecture.md](../architecture.md#engine)). Citations of code
@@ -81,7 +81,7 @@ SQL text
   -> List[RecordBatch]
 ```
 
-`run_sql` composes the five steps of §6.1 (parse, bind, optimize, lower, run). `EngineContext` holds what they share (§5). Lowering is pure; running is the
+`run_sql` (`sql_run`'s since ABI 2.0) composes the five steps of §6.1 (parse, bind, optimize, lower, run). `EngineContext` holds what they share (§5). Lowering is pure; running is the
 only step that opens a file or starts a thread.
 
 ## 2. Lowering
@@ -111,7 +111,7 @@ A `LoweredPlan` is a value: the list of `SegmentDescPod` in dependency order, th
 (§2.2), and the id of the segment whose output is the query's result. **Relation to plan models §4.2.** That section declares
 `lower(segment, host_profile, resolved_inputs)` over an optimized, admitted segment. The entry here takes a whole
 `LogicalPlan` and is the degenerate single-segment case of it: the optimizer's admission step (the optimized-plan
-header and its gates) is the caller's, and `run_sql` runs it in step 3 of §6.1 through `optimize`. A cut segment of a
+header and its gates) is the caller's, and `run_sql` (before ABI 2.0 `sdk_exec`'s, now `sql_run`'s) runs it in step 3 of §6.1 through `optimize`. A cut segment of a
 distributed plan lowers through the same entry once exchange nodes are kept instead of elided; that form is not built
 here. The cutter's output is complete or `lower` raises.
 
@@ -792,9 +792,9 @@ The context owns:
 | host profile | the engine build, workers, memory budget, spill tiers | `engine_runtime.host_detect`, overridden by `EngineOptions` |
 | worker pool | the dispatcher the driver forks onto | `engine_runtime.engine_runtime_build` |
 | memory | the root reservation, sized from the host profile | `MemoryReservation.for_host` |
-| catalog | table names to schemas and scans | `sql.SqlCatalog` |
+| catalog | table names to schemas and scans (removed in ABI 2.0) | `sql.SqlCatalog` |
 | source registry | scan kinds to resolvers | `scan_resolver.ScanSourceResolvers` |
-| footer cache | parsed footers, one version per path, pinned to a query: `run_sql` replaces the cache with an empty one before each call (built: `parquet_footers.FooterCache` is unbounded, so the context never keeps it across queries) | `parquet_footers` |
+| footer cache | parsed footers, one version per path, pinned to a query: `run_sql` (before ABI 2.0) replaces the cache with an empty one before each call (built: `parquet_footers.FooterCache` is unbounded, so the context never keeps it across queries) | `parquet_footers` |
 | plan cache | the two-layer compile cache | `sdk_exec.plan_compile_cache` (LRU, capped) |
 | options | the flags struct (§5.2) | the caller |
 
@@ -837,8 +837,8 @@ def run_sql(mut ctx: EngineContext, text: String) -> SqlOutcome
 `SqlOutcome` holds the result batches or a `SqlRefusal` (the step, one of `parse`, `bind`, `optimize`, `lower`,
 `execute`, and that step's own message). `run_sql` does not raise.
 
-The catalog is the context's `SqlCatalog`; a caller registers tables on the context (`register_parquet(name, path)`)
-and passes the context, which is the one place a name, a footer and a worker pool meet. It composes, in order:
+The catalog was the context's `SqlCatalog`; a caller registered tables on the context (`register_parquet(name, path)`)
+and passed the context, which is the one place a name, a footer and a worker pool meet. It composes, in order:
 
 1. `tokenize` and `parse_sql`.
 2. `bind_statement(stmt, ctx.catalog, ctx.footers)`, the binder of komira#1216. Binding opens no file itself; it asks

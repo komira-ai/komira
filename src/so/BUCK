@@ -40,7 +40,7 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # test_status holds the six codes, the six steps, the input-length bound, the version scheme (major * 1000 + minor)
 # and buffer_status, the two-call protocol's capacity test, is_cancelled_error's
 # prefix rule, udf_failure_reason and runtime_options; test_session holds
-# the last error of a Session (text, step and code: fresh, set, replaced, cleared, moved), `error_code` and `step_number`
+# the last error of a Session (text, step and code: fresh, set, replaced, cleared, moved), and `step_number`
 # and try_new_session, komira_ctx_new's session (None, the NULL handle, for
 # each option the engine refuses; a session for good options), and
 # session_options, komira_ctx_new_with_options's two int64_t arguments (0 is

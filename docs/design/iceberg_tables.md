@@ -11,7 +11,8 @@ Status: design, partly built. Step 1 of [Order of work](#order-of-work) has its 
 
 SQL left the SDKs and, in ABI 2.0, the C API ([sql_frontend.md](sql_frontend.md)): the `s.sql` and
 `add_sql_binding` spellings below are the design as written, `komira_bind_source` is the call that binds a source
-to a name, and SQL over a bound catalog runs in the SQL shell.
+to a name, and SQL over a bound catalog runs in the SQL shell. Every such spelling in this document, in its
+examples, its order of work and its tests, is that design: the Python package has none of the SQL calls.
 
 Statements marked *(inferred)* are reasoning, not something read in code or in a specification. Statements marked *(to confirm)* are behaviour of a third-party catalog or engine, or of Iceberg Java beyond the specification, that this document has not checked. The REST protocol facts come from the Iceberg REST OpenAPI ([rest-catalog-open-api.yaml](https://github.com/apache/iceberg/blob/main/open-api/rest-catalog-open-api.yaml)) and the table facts from the [Iceberg table spec](https://iceberg.apache.org/spec/).
 
