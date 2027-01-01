@@ -1354,8 +1354,9 @@ TYPES = [
 # refused at materialize() with the engine's step, never answered otherwise.
 # When the engine runs one, its check fails and the program moves to a case list.
 #   - a cast from a bool to a string, from a date or timestamp to a
-#     string, from a timestamp to a date, from a string to a date: the engine's
-#     cast has no arm for those pairs;
+#     string, from a timestamp to a date: the engine's cast has no arm for
+#     those pairs (a string to pandas' date32[pyarrow] runs, and is
+#     src/tests/e2e/pandas_e2e/test_cast.py's against the real pandas);
 #   - a filter whose condition holds a CASE (a Series.replace compared in
 #     the filter itself): the filter's NULL-collapse walk has no arm for a
 #     CASE. A filter on a column replace made works (REPLACES).
@@ -1363,8 +1364,7 @@ ENGINE_REFUSED = [
     ("a cast of a bool to a string", lambda d: d.astype({"flag": "string"})),
     ("a cast of a timestamp to a string", lambda d: d.astype({"t": "string"})),
     ("a cast of a date to a string", lambda d: d.astype({"d": "string"})),
-    ("a cast of a timestamp to a date", lambda d: d.astype({"t": "date32"})),
-    ("a cast of a string to a date", lambda d: d.astype({"s": "date32"})),
+    ("a cast of a timestamp to a date", lambda d: d.astype({"t": "date32[pyarrow]"})),
     ("a filter on a Series.replace in the condition", lambda d: d[d["k"].replace(-4, None) < 0]),
 ]
 
