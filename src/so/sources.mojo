@@ -357,7 +357,7 @@ def _csv_sources(
     across the files (every column a string with `all_varchar`), each file's
     mtime as its snapshot, and the dialect they are read with."""
     var opts = _csv_options(delimiter, has_header, all_varchar)
-    var files = matched_files(path, CSV_GLOB_NO_MATCH)
+    var files = matched_files(path, JSON_GLOB_NO_MATCH)
     var schema = csv_files_schema(files, opts)
     return csv_file_sources(files, schema, opts)
 
