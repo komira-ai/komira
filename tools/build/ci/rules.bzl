@@ -159,6 +159,7 @@ UNFLOORED_COVERAGE_PACKAGES = [
     "komira//src/job_report_proto",
     "komira//src/kg_code",
     "komira//src/kg_scip",
+    "komira//src/komira",
     "komira//src/komira_error",
     "komira//src/managed_mail_proto",
     "komira//src/plan_proto",
