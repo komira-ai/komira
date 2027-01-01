@@ -24,7 +24,7 @@ from http_core.codec.types import HttpResponse
 from json import write_i64_dec, write_json_string
 
 # The codes the wire adds to the store's (app_registry/errors.mojo) and the
-# record's (app_record/errors.mojo).
+# record's (app_record/src/app_record/errors.mojo).
 comptime APP_NOT_FOUND: StaticString = "app_not_found"
 comptime APP_RETIRED: StaticString = "app_retired"
 comptime BODY_TOO_LARGE: StaticString = "body_too_large"

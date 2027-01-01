@@ -147,6 +147,7 @@ _COVERAGE_COMPILES = [
 # coverage_selection_cases.bxl fails when the list is not exactly those packages, naming each to
 # add or delete. One per line, in sorted order.
 UNFLOORED_COVERAGE_PACKAGES = [
+    "komira//src/app_record",
     "komira//src/arrow",
     "komira//src/arrow_ipc",
     "komira//src/async_rt",
@@ -161,6 +162,7 @@ UNFLOORED_COVERAGE_PACKAGES = [
     "komira//src/db",
     "komira//src/db_sqlite",
     "komira//src/directory",
+    "komira//src/group_ratchet",
     "komira//src/http_core",
     "komira//src/identity_token",
     "komira//src/job_report_proto",
@@ -170,11 +172,19 @@ UNFLOORED_COVERAGE_PACKAGES = [
     "komira//src/kg_scip",
     "komira//src/komira",
     "komira//src/komira_error",
+    "komira//src/mail_auth",
     "komira//src/managed_mail_proto",
+    "komira//src/oci_runtime",
     "komira//src/plan_proto",
+    "komira//src/plist",
+    "komira//src/push_provider",
     "komira//src/scip_markdown",
     "komira//src/scip_mojo",
+    "komira//src/ssh_keys",
     "komira//src/supervisor_proto",
+    "komira//src/toml",
+    "komira//src/unicode_norm",
+    "komira//src/websocket",
 ]
 
 def unfloored_coverage_pattern(packages):
@@ -221,6 +231,7 @@ EXCLUDED = [
     ("komira//src/sql_shell:q6_phase_probe_repeat", _Q6_PROBE),
     ("komira//third_party/python/...", "the pinned CPython and wheels: inputs of Python tests only"),
     ("tests//functional/surface_capability_matrix/src/tests/e2e/pandas_e2e:test_mac", "the surface capability matrix's fixture of a test incompatible with Linux (its negative `incompatible`): the lint only analyses it, and a change that selects it by name, such as one to src/scip_mojo/libraries.bzl, would fail the Linux build as incompatible"),
+    ("tests//negative/proto/messages_only:svc_full_proto", "a negative fixture that fails to compile on purpose (its generated client imports `grpc`, which its `deps` do not name; tools/build/selftest/red_builds_proto.zig holds that failure): tests//functional/proto/messages_only:svc_full_proto_client reads only its `[gen]` sub-target, which puts the fixture in the selector's graph, so a change that reaches the toolchain's closure (release/readme_e2e/packages.bzl, which tools/build/lint/BUCK loads) would select it by name and fail the build"),
     ("komira//release/ci/tests:", "py_test of the CI scripts, not of the Python SDK"),
     ("komira//release:darwin_src_libs", "the macOS arm64 build of every //src library: it is built for the darwin-arm64 platform on the farm's macOS workers by release-macos.yml (step `build every //src library for macOS`), never by a pull request; cases.bxl holds its committed files to the graph (release/darwin_src.bxl), and release-macos.yml's last step configures and analyses it (release/darwin_analysis.bxl), and a Linux build of its libraries is the aggregate's own"),
     ("komira//release:mopm_darwin_libs", "the macOS arm64 build of the release: it is built for the darwin-arm64 platform on the farm's macOS workers by release-macos.yml (job release-macos) and never by the Linux part of the check (a Linux build of its libraries is the aggregate's own)"),

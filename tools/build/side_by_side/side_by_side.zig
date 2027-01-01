@@ -257,9 +257,10 @@ pub const MACOS_CASES = [_]ListCase{
     .{ .name = "darwin_analysis", .script = "komira//release/darwin_analysis.bxl:check", .config = &.{ "--config-file", "release/darwin_analysis.buckconfig" }, .twin = "darwin_analysis_check", .compare = .verdict_only },
 };
 
-/// The pattern of `buck2 uquery` whose graph a twin's query of `cell` reads: the root cell's every
+/// The tree of `buck2 uquery` whose graph a twin's query of `cell` reads: the root cell's every
 /// target; of the tests cell, the tree of `UNIVERSE` (tools/build/ci/rules.bzl), as the rest of that
-/// cell fails by design.
+/// cell fails by design. A store also holds each package outside the tree that a query names by a
+/// label (storePatternOf).
 pub const STORE_PATTERNS = [_][2][]const u8{
     .{ "komira", "//..." },
     .{ "tests", "tests//functional/..." },
@@ -297,6 +298,46 @@ pub fn parseQueries(a: std.mem.Allocator, text: []const u8) !?[]const Query {
 pub fn storePattern(cell: []const u8) ?[]const u8 {
     for (STORE_PATTERNS) |p| if (std.mem.eql(u8, p[0], cell)) return p[1];
     return null;
+}
+
+fn isLabelChar(ch: u8) bool {
+    return std.ascii.isAlphanumeric(ch) or ch == '_' or ch == '-' or ch == '/' or ch == '.' or ch == ':';
+}
+
+/// The pattern of the store the queries of `cell` among `queries` read: the cell's tree
+/// (storePattern), and ` + <cell>//<package>:` for each package outside that tree which a query
+/// names by a label (`<cell>//<package>:<name>`), in the order they first appear. A script
+/// subtracts such a label from its scope (a row of EXCLUDED in another tree of the cell) or queries
+/// it alone, and Buck2 loads its package to do so; a store without the package has none, and
+/// buildrules refuses the query. Null when `cell` has no store.
+pub fn storePatternOf(a: std.mem.Allocator, cell: []const u8, queries: []const Query) !?[]const u8 {
+    const base = storePattern(cell) orelse return null;
+    // `//...` holds every package of the root cell: nothing is outside it.
+    if (std.mem.startsWith(u8, base, "//")) return base;
+    // `<cell>//<tree>/...`: a package is inside when it is `<tree>` or under `<tree>/`.
+    const prefix = base[cell.len + 2 .. base.len - 3];
+    const head = try std.fmt.allocPrint(a, "{s}//", .{cell});
+    var extra: std.ArrayList([]const u8) = .empty;
+    for (queries) |q| {
+        if (!std.mem.eql(u8, q.cell, cell)) continue;
+        var at: usize = 0;
+        while (std.mem.indexOfPos(u8, q.expr, at, head)) |i| {
+            at = i + head.len;
+            if (i > 0 and (std.ascii.isAlphanumeric(q.expr[i - 1]) or q.expr[i - 1] == '_' or q.expr[i - 1] == '-')) continue;
+            var end = at;
+            while (end < q.expr.len and isLabelChar(q.expr[end])) end += 1;
+            const token = q.expr[at..end];
+            const colon = std.mem.indexOfScalar(u8, token, ':') orelse continue;
+            const package = token[0..colon];
+            const inside = std.mem.eql(u8, package, prefix[0 .. prefix.len - 1]) or std.mem.startsWith(u8, package, prefix);
+            if (inside or contains(extra.items, package)) continue;
+            try extra.append(a, package);
+        }
+    }
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, base);
+    for (extra.items) |package| try out.print(a, " + {s}{s}:", .{ head, package });
+    return out.items;
 }
 
 fn lessThan(_: void, x: []const u8, y: []const u8) bool {
@@ -368,13 +409,15 @@ const Ctx = struct {
         return query;
     }
 
-    /// The store of `cell` under `config`, made once per run.
-    fn storeOf(c: *Ctx, cell: []const u8, config: []const []const u8) ![]const u8 {
-        const key = try std.mem.join(c.a, " ", try std.mem.concat(c.a, []const u8, &.{ &.{cell}, config }));
+    /// The store of `cell` under `config` that `queries` read (storePatternOf), made once per run for
+    /// each pattern.
+    fn storeOf(c: *Ctx, cell: []const u8, config: []const []const u8, queries: []const Query) ![]const u8 {
+        // parseQueries admits only the cells of STORE_PATTERNS.
+        const pattern = (try storePatternOf(c.a, cell, queries)).?;
+        const key = try std.mem.join(c.a, " ", try std.mem.concat(c.a, []const u8, &.{ &.{ cell, pattern }, config }));
         if (c.stores.get(key)) |s| return s;
         const dir = try c.path(try c.path(c.cfg.work, "stores"), try std.fmt.allocPrint(c.a, "{d}", .{c.stores.count()}));
-        // parseQueries admits only the cells of STORE_PATTERNS.
-        const s = try c.makeStore(dir, cell, storePattern(cell).?, config);
+        const s = try c.makeStore(dir, cell, pattern, config);
         try c.stores.put(c.a, key, s);
         return s;
     }
@@ -434,7 +477,7 @@ const Ctx = struct {
         const argv = try c.a.alloc([]const u8, 4 + 2 * queries.len + 2);
         @memcpy(argv[0..4], &[_][]const u8{ twin, "answer", "--data", data });
         for (queries, 0..) |q, i| {
-            const st = try c.storeOf(q.cell, k.config);
+            const st = try c.storeOf(q.cell, k.config, queries);
             const file = try c.path(dir, try std.fmt.allocPrint(c.a, "{s}.json", .{q.name}));
             const query: []const []const u8 = &.{ try c.tool("buildrules"), "uquery", q.expr, "--store", st, "--cell", q.cell, "--json", "--output-attribute", q.attrs };
             // A query with no attribute prints labels: no --output-attribute.

@@ -97,7 +97,7 @@ Unicode data tables
 -------------------
 
 1. The Unicode Character Database, version 18.0.0. The tables of the
-   `unicode_norm` package (`src/unicode_norm/ccc_data.mojo`,
+   `unicode_norm` package (`src/unicode_norm/src/unicode_norm/ccc_data.mojo`,
    `composition_data.mojo`, `decomposition_index.mojo` and
    `decomposition_chars.mojo`) are the normalisation data of the Unicode
    Character Database 18.0.0, written out from the tables of the Rust crate

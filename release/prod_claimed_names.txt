@@ -18,6 +18,7 @@
 # a member of the komira-ai namespace can create.
 # The check refuses a dropped line of that set, and a member whose name is not claimed.
 anomaly
+app_record
 arrow
 arrow_ipc
 async_api
@@ -55,6 +56,7 @@ dynamic_filter
 encoding
 fork_join
 git
+group_ratchet
 hashing
 host_probe
 http_core
@@ -99,6 +101,7 @@ mcp_server
 metrics
 name_registry
 oauth
+oci_runtime
 op_agg_row_api
 optimized_plan_header
 parquet_api
@@ -106,8 +109,10 @@ password
 plan_expr
 plan_proto
 plan_stats
+plist
 proto_codec
 protobuf
+push_provider
 resources
 retry
 rowcell
@@ -122,19 +127,23 @@ simd_ops
 snapshotter
 source_url
 spsc_ring
+ssh_keys
 supervisor_proto
 sync
 test_run_id
 test_verdict
 textproto
+toml
 totp
 trace
 tstr_codec
+unicode_norm
 uuid
 validation_run
 vcard
 viewport
 webpush
+websocket
 wkt
 xml
 zlib

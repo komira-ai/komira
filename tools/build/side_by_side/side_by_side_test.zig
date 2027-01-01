@@ -252,6 +252,42 @@ test "a twin's queries: name, cell, attributes and expression; a line of another
     for (bad) |line| try t.expect((try sbs.parseQueries(a, line)) == null);
 }
 
+test "a store's pattern: the cell's tree, and each package outside it that a query of the cell names by a label" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const qs = (try sbs.parseQueries(a, "s\ttests\t\t((tests//functional/...)) - (tests//functional/m/p:t) - (tests//negative/p/m:f)\n" ++
+        "r\ttests\t\ttests//negative/p/m:f + tests//negative/q:g + tests//negative/p/m:h + tests//other/...\n" ++
+        "k\tkomira\t\tkomira//x:y - (tests//negative/z:w)\n" ++
+        "f\ttests\t\tattrregexfilter(name, 'x', tests//functional:) + set(tests//functional:a) + xtests//nope:b + _tests//nope:c + -tests//nope:d\n" ++
+        "c\ttests\t\tset(tests//neg_a/b-c.d:t)\n")).?;
+    try t.expectEqualStrings("tests//functional/... + tests//negative/p/m: + tests//negative/q: + tests//neg_a/b-c.d:", (try sbs.storePatternOf(a, "tests", qs)).?);
+    // The root cell's tree is every package: its pattern never grows.
+    try t.expectEqualStrings("//...", (try sbs.storePatternOf(a, "komira", qs)).?);
+    // Queries inside the tree, or of another cell only, leave the tree as it is.
+    try t.expectEqualStrings("tests//functional/...", (try sbs.storePatternOf(a, "tests", qs[3..4])).?);
+    try t.expectEqualStrings("tests//functional/...", (try sbs.storePatternOf(a, "tests", qs[2..3])).?);
+    try t.expect((try sbs.storePatternOf(a, "prelude", qs)) == null);
+}
+
+test "a store's pattern: an allocation that fails at any point ends with OutOfMemory" {
+    const qs = [_]sbs.Query{.{ .name = "s", .cell = "tests", .attrs = "", .expr = "(tests//functional/...) - (tests//negative/p/m:f) - (tests//negative/q:g)" }};
+    // Each allocation fails in turn, the first that does not fail ending the loop with the pattern.
+    var i: usize = 0;
+    while (true) : (i += 1) {
+        var arena = std.heap.ArenaAllocator.init(t.allocator);
+        defer arena.deinit();
+        var failing = std.testing.FailingAllocator.init(arena.allocator(), .{ .fail_index = i });
+        const got = sbs.storePatternOf(failing.allocator(), "tests", &qs) catch |e| {
+            try t.expectEqual(error.OutOfMemory, e);
+            continue;
+        };
+        try t.expectEqualStrings("tests//functional/... + tests//negative/p/m: + tests//negative/q:", got.?);
+        break;
+    }
+    try t.expect(i > 0);
+}
+
 test "outcomes: a BXL script's verdict, its fail() message, Buck2's error, and what is neither" {
     try t.expectEqualStrings("ok\n", sbs.oldOutcome(ACCEPTED).?.accepted);
     try t.expectEqualStrings("no", sbs.oldOutcome(REFUSED_OLD).?.refused);
@@ -587,6 +623,23 @@ test "a twin's queries of two cells read a store of each, the tests cell's of it
         try std.fmt.allocPrint(a, "/tools/buildrules uquery y --store {s}/stores/1/store --cell tests --json --output-attribute ^(l)$", .{work}),
         try std.fmt.allocPrint(a, "/tools/buildrules uquery x --store {s}/stores/0/store --cell komira --json", .{work}),
         try std.fmt.allocPrint(a, "/tools/ci_roots answer --data /tools/twins_data.tsv --query k={s}/targets/k.json --query t={s}/targets/t.json --out {s}/targets/out", .{ work, work, work }),
+    };
+    for (expect) |e| if (!r[2].called(e)) {
+        std.debug.print("not run: {s}\n", .{e});
+        return error.TestExpectedCall;
+    };
+}
+
+test "a query of the tests cell naming a label outside its tree reads a store that holds the label's package" {
+    var w = try World.init();
+    defer w.deinit();
+    const a = w.arena.allocator();
+    var r = try w.report(&.{.{ .has = &.{ "/tools/ci_roots", "queries" }, .exec = .{ .code = 0, .stdout = "t\ttests\t\t((tests//functional/...)) - (tests//negative/p/m:f)\n", .stderr = "" } }});
+    try t.expectEqual(@as(u8, sbs.EXIT_SAME), r[0]);
+    const work = w.work;
+    const expect = [_][]const u8{
+        "./buck2 uquery --output-all-attributes --json tests//functional/... + tests//negative/p/m:",
+        try std.fmt.allocPrint(a, "/tools/buildrules uquery ((tests//functional/...)) - (tests//negative/p/m:f) --store {s}/stores/0/store --cell tests --json", .{work}),
     };
     for (expect) |e| if (!r[2].called(e)) {
         std.debug.print("not run: {s}\n", .{e});
