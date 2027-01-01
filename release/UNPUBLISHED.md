@@ -48,7 +48,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 |---|---|---|
 | [`agg`](../src/agg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`agg_api`](../src/agg_api/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`apns`](../src/apns/) | depends on an unpublished library | imports `http_client`, `push_provider` |
+| [`apns`](../src/apns/) | depends on an unpublished library | imports `http_client` |
 | [`app_entry`](../src/app_entry/) | depends on an unpublished library | imports `aws_lambda_http`, `http_server` |
 | [`app_framework`](../src/app_framework/) | depends on an unpublished library | imports `authz_live`, `http_auth` |
 | [`app_registry`](../src/app_registry/) | none | every library it imports is published, and its README.md holds 3 examples |
@@ -153,7 +153,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`iceberg`](../src/iceberg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`iceberg_catalog`](../src/iceberg_catalog/) | depends on an unpublished library | imports `fs`, `http_client`, `iceberg`, `objectstore` |
 | [`iceberg_scan`](../src/iceberg_scan/) | depends on an unpublished library | imports `avro`, `column_kernels`, `fs`, `parquet`, `physical_plan`, `plan_expr`, `scan_source` |
-| [`imap_server`](../src/imap_server/) | depends on an unpublished library | imports `comms_index`, `mail_auth`, `mail_store`, `mail_tls`, `objectstore`, `smtp_server` |
+| [`imap_server`](../src/imap_server/) | depends on an unpublished library | imports `comms_index`, `mail_store`, `mail_tls`, `objectstore`, `smtp_server` |
 | [`job_supervisor`](../src/job_supervisor/) | depends on an unpublished library | imports `aws_core`, `gcp_core`, `http_client`, `objectstore`, `objectstore_gcs`, `objectstore_s3`, `secret_env`, `supervisor` |
 | [`join_assembly`](../src/join_assembly/) | depends on an unpublished library | imports `column_kernels`, `plan_ir` |
 | [`json_index`](../src/json_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -221,9 +221,9 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`plan_stats`](../src/plan_stats/) | depends on an unpublished library | imports `plan_expr` |
 | [`plan_wire`](../src/plan_wire/) | depends on an unpublished library | imports `plan_expr`, `plan_ir`, `scan_source` |
 | [`pplan_wire`](../src/pplan_wire/) | depends on an unpublished library | imports `physical_plan`, `plan_expr`, `plan_ir` |
-| [`push_fcm`](../src/push_fcm/) | depends on an unpublished library | imports `gcp_core`, `gcp_fcm`, `push_provider` |
+| [`push_fcm`](../src/push_fcm/) | depends on an unpublished library | imports `gcp_core`, `gcp_fcm` |
 | [`rate_limit`](../src/rate_limit/) | none | every library it imports is published, and its README.md holds 2 examples |
-| [`relay`](../src/relay/) | depends on an unpublished library | imports `websocket` |
+| [`relay`](../src/relay/) | depends on an unpublished library | imports `http_auth`, `http_server` |
 | [`relay_sdk`](../src/relay_sdk/) | depends on an unpublished library | imports `http_auth`, `http_client`, `oauth`, `relay` |
 | [`resource_gate`](../src/resource_gate/) | depends on an unpublished library | imports `authz_api`, `http_server` |
 | [`row_format`](../src/row_format/) | depends on an unpublished library | imports `scan_source`, `udf` |
@@ -255,7 +255,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`sql`](../src/sql/) | depends on an unpublished library | imports `avro`, `column_kernels`, `csv`, `decimal_literal`, `file_binding`, `jsonl`, `plan_expr`, `plan_ir`, `scan_source` |
 | [`sql_parquet_catalog`](../src/sql_parquet_catalog/) | depends on an unpublished library | imports `lowering`, `parquet_footers`, `scan_source`, `sql` |
 | [`sql_shell`](../src/sql_shell/) | depends on an unpublished library | imports `csv`, `parquet_footers`, `plan_wire`, `sql` |
-| [`ssh_client`](../src/ssh_client/) | depends on an unpublished library | imports `ssh_keys` |
+| [`ssh_client`](../src/ssh_client/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`supervisor`](../src/supervisor/) | native dependency pending | owns C (the `_proc*.c` shims of its folder) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`table_store`](../src/table_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`tar`](../src/tar/) | none | it imports no library, and its README.md holds examples |
@@ -266,7 +266,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`udf_host`](../src/udf_host/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |
-| [`webpush`](../src/webpush/) | depends on an unpublished library | imports `http_client`, `push_provider` |
-| [`wns`](../src/wns/) | depends on an unpublished library | imports `http_client`, `oauth`, `push_provider` |
+| [`webpush`](../src/webpush/) | depends on an unpublished library | imports `http_client` |
+| [`wns`](../src/wns/) | depends on an unpublished library | imports `http_client`, `oauth` |
 | [`zip`](../src/zip/) | depends on an unpublished library | imports `fs` |
 | [`zip_testing`](../src/zip_testing/) | test-only | a zip archive writer and an in-memory file system for komira's own tests |
