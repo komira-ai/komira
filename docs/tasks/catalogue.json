@@ -9,7 +9,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -22,7 +22,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -35,7 +35,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -48,7 +48,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -61,7 +61,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -74,7 +74,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -87,7 +87,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
