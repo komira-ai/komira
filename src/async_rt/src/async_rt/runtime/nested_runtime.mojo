@@ -21,7 +21,7 @@
 # such a thread would block it, and every task queued behind it, until its
 # one call returns; the error names the mistake instead.
 #
-# The mark lives in the C shim (`reactor/_posix_shim.c`), in thread-local
+# The mark lives in the C shim (`native/_posix_shim.c`), in thread-local
 # storage: a thread starts unmarked and keeps the mark until it ends.
 # =============================================================================
 
@@ -55,7 +55,7 @@ def mark_thread_drives_runtime():
     runtime's worker thread, once, at its start: `WorkStealingRuntime`'s
     workers call it."""
     # FFI-BOUNDARY: `komira_mark_thread_drives_runtime` is the C shim of this
-    # module (reactor/_posix_shim.c); it takes no argument, returns nothing,
+    # module (native/_posix_shim.c); it takes no argument, returns nothing,
     # and writes only the calling thread's own thread-local mark. No pointer
     # crosses.
     external_call["komira_mark_thread_drives_runtime", NoneType]()

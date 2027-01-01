@@ -130,7 +130,7 @@ def set_nosigpipe(fd: Int32) -> Bool:
     accept loop or a constructor must not be pushed into an error path by it.
     """
     # FFI-BOUNDARY: `komira_set_nosigpipe` is the C shim of
-    # reactor/_posix_shim.c (komira_async_native); it takes a descriptor the
+    # native/_posix_shim.c (komira_async_native); it takes a descriptor the
     # caller keeps owning and returns 0 or -1 as an int. No pointer crosses.
     return external_call["komira_set_nosigpipe", Int32](fd) == Int32(0)
 
@@ -498,7 +498,7 @@ def _sock_cloexec() -> Int32:
     """SOCK_CLOEXEC, the flag of accept4(2) that opens the descriptor
     close-on-exec, from the platform's <sys/socket.h>; 0 on macOS, which has
     no such flag."""
-    # FFI-BOUNDARY: `komira_sock_cloexec` (reactor/_posix_shim.c) takes no
+    # FFI-BOUNDARY: `komira_sock_cloexec` (native/_posix_shim.c) takes no
     # argument and returns an int; no pointer crosses.
     return external_call["komira_sock_cloexec", Int32]()
 

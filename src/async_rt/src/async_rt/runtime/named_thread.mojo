@@ -29,7 +29,7 @@
 # owner from ending.
 #
 # FFI-BOUNDARY: this file calls the C shim's `komira_pthread_create_sized`
-# (reactor/_posix_shim.c) and libc's `pthread_self`, `pthread_setname_np`,
+# (native/_posix_shim.c) and libc's `pthread_self`, `pthread_setname_np`,
 # `pthread_getname_np` and `pthread_detach`; `pthread_join` is called through
 # `join_worker_pthread` (runtime/pthread_worker.mojo, the one binding of that
 # symbol in this package). The one pointer handed to a new thread is the

@@ -299,7 +299,7 @@ def _socket_stream_nonblocking(
     error."""
     var fd: Int32
     comptime if CompilationTarget.is_linux():
-        # FFI-BOUNDARY: `komira_sock_cloexec` (reactor/_posix_shim.c) takes
+        # FFI-BOUNDARY: `komira_sock_cloexec` (native/_posix_shim.c) takes
         # no argument and returns <sys/socket.h>'s SOCK_CLOEXEC; no pointer
         # crosses.
         var cloexec = external_call["komira_sock_cloexec", Int32]()
@@ -681,7 +681,7 @@ def shutdown_write(fd: Int32) raises:
     and owned by the caller. Raises, naming the errno, on a bad fd or a socket
     that is not connected."""
     # FFI-BOUNDARY: `komira_shutdown_write` is the C shim of
-    # reactor/_posix_shim.c (komira_async_native); it takes an int and returns
+    # native/_posix_shim.c (komira_async_native); it takes an int and returns
     # an int, 0 or -errno. No pointer crosses, and SHUT_WR comes from
     # <sys/socket.h>. The fd stays owned by the caller.
     var rc = external_call["komira_shutdown_write", Int32](fd)

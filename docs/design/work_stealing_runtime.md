@@ -106,7 +106,7 @@ runtime panics with "Cannot start a runtime from within a runtime"
   negative cases are the scenarios of `tools/build/lint/runtime_choice_lint_test.zig`, which name
   each runtime type in a library (rule T15).
 - **A run-time check**, as in tokio. The C shim of `async_rt` keeps a per-thread "drives a
-  runtime" mark (`async_rt/runtime/nested_runtime.mojo`: `mark_thread_drives_runtime`,
+  runtime" mark (`src/async_rt/src/async_rt/runtime/nested_runtime.mojo`: `mark_thread_drives_runtime`,
   `thread_drives_runtime`). Building a `BlockingRuntime` and `block_on` raise
   `NestedRuntimeError` ("cannot start a runtime on a thread that drives one") on a marked thread,
   so a call that the lint cannot see still fails by name instead of holding a worker. The worker
