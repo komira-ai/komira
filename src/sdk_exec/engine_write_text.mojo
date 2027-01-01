@@ -237,7 +237,7 @@ def _timestamp_text(value: Int64, at: ArrowType, aware: Bool) -> String:
         var f = _pad(frac, digits)
         var b = f.as_bytes()
         var end = len(b)
-        while digits != 6 and b[end - 1] == 0x30:
+        while b[end - 1] == 0x30:
             end -= 1
         s += "." + String(f[byte = 0:end])
     if aware:
