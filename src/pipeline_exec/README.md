@@ -510,7 +510,8 @@ Import each module by name; the package root exports nothing.
   refused), OP_FILTER,
   OP_PROJECT, OP_LIMIT, OP_UDF_APPLY (an `op_udf_apply` over the UDFs of the
   run's `UdfBinding`, which `set_udfs` gives the builder; a plan with the
-  operator and no binding is refused), OP_JOIN_PROBE (a `HashProbeOp`, whose index
+  operator and no binding is refused), OP_UNNEST (an `UnnestOp`), OP_JOIN_PROBE
+  (a `HashProbeOp`, whose index
   `build_source` makes from the rows the build segment published; a build
   segment that is not among the segment's dependencies is refused; for a RIGHT
   or FULL probe `op_tail` gives the unmatched build rows, probe columns NULL at
@@ -542,6 +543,16 @@ Import each module by name; the package root exports nothing.
   opener (`RealBuilder(cache, pool, opener)`) reads a spec on a bucket through
   the file system the opener opens on it, beside the local ones, with one
   footer cache keyed per file system.
+- `op_unnest`: `UnnestShared` and `UnnestOp`, OP_UNNEST. The operator finds the
+  LIST column of its spec by name in each morsel, replaces it in place by the
+  element column and repeats every other column once per element. An empty
+  list gives no row, or with `keep_empty` one row whose element is NULL; a
+  NULL list likewise with `keep_null`.
+  A morsel with a selection mask is gathered first; the output is emitted in
+  chunks of whole input rows (about `UNNEST_CHUNK_ROWS` output rows) across
+  HAVE_MORE_OUTPUT. `unnest_output_schema` gives the output schema (the element
+  field is nullable when the list's child is or either flag is set); the real
+  builder uses it for the schema of a segment with no row.
 - `op_hash_probe`: `HashProbeShared` and `HashProbeOp`, OP_JOIN_PROBE for
   INNER, LEFT, RIGHT, FULL, SEMI, ANTI and CROSS joins, the join type being the
   probe's view (probe left, build right; `lowering` exchanges LEFT and RIGHT

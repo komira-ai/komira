@@ -739,7 +739,7 @@ def _result_display_names(stmt: SelectStmt, scope: BindScope) raises -> List[Str
                 out.append(scope.source_name_of_output(names[j]))
         elif item.out_alias:
             out.append(String(""))
-        elif _is_unnest_item(item.expr):
+        elif _is_struct_unnest_item(item.expr, scope.out_schema, scope):
             # One result column per struct field, already named by the field.
             for _ in range(_unnest_width(item.expr, scope)):
                 out.append(String(""))
@@ -860,32 +860,39 @@ def _is_unnest_item(sx: SqlExpr) -> Bool:
     return sx.tag == SX_CALL and sx.text == "unnest"
 
 
-def _unnest_struct_index(sx: SqlExpr, schema: Schema, scope: BindScope) raises -> Int:
-    """The index of the STRUCT column that the SELECT item `unnest(s)` expands.
-    Anything but a STRUCT column argument is refused by name."""
+def _unnest_struct_column(sx: SqlExpr, schema: Schema, scope: BindScope) raises -> Int:
+    """The index of the STRUCT column that `unnest(s)`, called with one
+    argument, names; -1 for any other call (another argument count, a column
+    of another type, an expression)."""
     ref args = sx._call.value().args
     if len(args) != 1:
-        raise Error(
-            "SQL bind error: unnest() expects exactly 1 argument — got "
-            + String(len(args))
-        )
+        return -1
     ref arg = args[0]
-    var idx = -1
-    if arg.tag == SX_COLUMN:
-        if arg.qualifier != "":
-            if scope.has_qualified(arg.qualifier, arg.text):
-                idx = _struct_column_index(
-                    schema, _resolve_col(arg, schema, scope)
-                )
-        elif _schema_has_col(schema, arg.text):
-            idx = _struct_column_index(schema, _schema_col_spelling(schema, arg.text))
-    if idx < 0:
-        raise Error(
-            "SQL not supported: unnest() over this argument — only unnest of a"
-            " STRUCT column is built (it expands to one column per field); an"
-            " unnest of a LIST needs a plan node this engine does not have, and"
-            " DuckDB refuses unnest of a scalar"
-        )
+    if arg.tag != SX_COLUMN:
+        return -1
+    if arg.qualifier != "":
+        if scope.has_qualified(arg.qualifier, arg.text):
+            return _struct_column_index(schema, _resolve_col(arg, schema, scope))
+        return -1
+    if _schema_has_col(schema, arg.text):
+        return _struct_column_index(schema, _schema_col_spelling(schema, arg.text))
+    return -1
+
+
+def _is_struct_unnest_item(sx: SqlExpr, schema: Schema, scope: BindScope) raises -> Bool:
+    """Whether `sx` is `unnest(s)` over a STRUCT column `s`: the form that
+    expands to one column per field. Every other `unnest(...)` SELECT item is
+    the LIST form (`sql_bind_unnest`), which refuses what it cannot unnest."""
+    return _is_unnest_item(sx) and _unnest_struct_column(sx, schema, scope) >= 0
+
+
+def _unnest_struct_index(sx: SqlExpr, schema: Schema, scope: BindScope) raises -> Int:
+    """The index of the STRUCT column that the SELECT item `unnest(s)` expands.
+    Its callers take only a struct unnest item (`_is_struct_unnest_item`): the
+    SELECT binder sends every other `unnest(...)` to `sql_bind_unnest`, which
+    refuses an argument count other than one and an argument that is neither a
+    LIST nor a STRUCT column by name. A struct with no fields is refused here."""
+    var idx = _unnest_struct_column(sx, schema, scope)
     if schema.field_num_children(idx) == 0:
         raise Error(
             "SQL not supported: unnest() of the struct column '"

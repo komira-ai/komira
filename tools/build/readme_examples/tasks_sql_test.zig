@@ -97,7 +97,7 @@ test "a sql tree whose page links the example, its output and the shared file an
 }
 
 test "the sql tree is python/docs/sql_tasks, and the shared files and steps are the design's" {
-    try t.expectEqualStrings("python/docs/sql_tasks", sql().tree.?);
+    try t.expectEqualStrings("python/docs/sql_tasks", sql().tree);
     try t.expectEqual(@as(usize, 1), sql().shared.len);
     try t.expectEqualStrings("run_sql.py", sql().shared[0].name);
     try t.expectEqualStrings("../run_sql.py", sql().shared[0].link);
