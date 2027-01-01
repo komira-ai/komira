@@ -31,7 +31,9 @@
 # through and does not use. Signing, retries and the conditional-write rule
 # are tested in komira//src/aws_core.
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from komira_aws_logs_client.komira_aws_logs_client import (
     CloudWatchLogsClient,
     CloudWatchLogsGetLogEventsRequest,
@@ -354,7 +356,8 @@ struct _RecordingTransport(AwsHttpTransport):
         self.sends = 0
         self.last = Optional[CredentialHttpRequest]()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
+        _ = reactor
         self.sends += 1
         self.last = Optional[CredentialHttpRequest](req.copy())
         var body = List[UInt8]()

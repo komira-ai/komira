@@ -11,10 +11,11 @@
 # `HttpClientConfig` and the client's retry quota, calls this once per
 # attempt, and hands the request to a http_client built from that
 # config. Generated clients call it (emit_aws/mod.rs, a client's `send`):
-# `send_sigv4_signed_request[C: Connector](mk_connector, http_config:
-# HttpClientConfig, mut retry_quota: AwsRetryQuota, method, cred, region,
-# service, endpoint, uri, content_type, body: List[UInt8], extra:
-# List[Header], s3_200_error: Bool = False) raises -> HttpResult`. The tests
+# `send_sigv4_signed_request[C: Connector, //, RT: Runtime](mk_connector,
+# http_config: HttpClientConfig, mut retry_quota: AwsRetryQuota, method,
+# cred, region, service, endpoint, uri, content_type, body: List[UInt8],
+# extra: List[Header], mut reactor: Reactor[RT.Sink], s3_200_error: Bool =
+# False) raises -> HttpResult`. The tests
 # cell's stand-in (tools/build/tests/functional/mojo_aws_client/stub/
 # aws_core) has that signature, and the generator's goldens pin the
 # call's leading arguments (tools/build/tests/functional/aws_codegen,

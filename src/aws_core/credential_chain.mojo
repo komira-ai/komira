@@ -25,10 +25,14 @@
 #
 # Every environment read goes through the `EnvSource`, every file read
 # through the `FileSource`, every network exchange through the
-# `CredentialTransport`, and the time through the `AwsClock`. komira reads
+# `CredentialTransport`, on the reactor of the caller's runtime (the chain
+# starts no runtime), and the time through the `AwsClock`. komira reads
 # only the standard AWS SDK variables, each cited below; its own settings are
 # parameters. Refusals name the setting, never its value.
 # =============================================================================
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from .credential import AwsCredential
 from .container_credentials import (
@@ -212,7 +216,7 @@ def _default_session_name[C: AwsClock](mut clock: C) -> String:
 
 
 def _web_identity[
-    F: FileSource, T: CredentialTransport
+    F: FileSource, T: CredentialTransport, //, RT: Runtime
 ](
     role_arn: String,
     token_file: String,
@@ -221,6 +225,7 @@ def _web_identity[
     token_setting: String,
     mut files: F,
     mut transport: T,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> TemporaryAwsCredential:
     _check_sts_region(region)
     var token = _read_or_refuse(
@@ -230,17 +235,17 @@ def _web_identity[
     var req = build_assume_role_with_web_identity(
         role_arn, session_name, token, region.region
     )
-    var resp = _send_or_refuse(
-        transport, req, "STS AssumeRoleWithWebIdentity did not answer"
+    var resp = _send_or_refuse[RT](
+        transport, req, "STS AssumeRoleWithWebIdentity did not answer", reactor
     )
     return parse_sts_credentials(String("AssumeRoleWithWebIdentity"), resp)
 
 
 def _container[
-    E: EnvSource, F: FileSource, T: CredentialTransport
-](mut env: E, mut files: F, mut transport: T) raises -> Optional[
-    TemporaryAwsCredential
-]:
+    E: EnvSource, F: FileSource, T: CredentialTransport, //, RT: Runtime
+](
+    mut env: E, mut files: F, mut transport: T, mut reactor: Reactor[RT.Sink]
+) raises -> Optional[TemporaryAwsCredential]:
     """Step 5.
     https://docs.aws.amazon.com/sdkref/latest/guide/feature-container-credentials.html
     """
@@ -265,10 +270,11 @@ def _container[
             )
         else:
             auth = trim(env.get("AWS_CONTAINER_AUTHORIZATION_TOKEN"))
-    var resp = _send_or_refuse(
+    var resp = _send_or_refuse[RT](
         transport,
         build_container_request(ep, auth),
         "the container credentials endpoint did not answer",
+        reactor,
     )
     return parse_container_credentials(resp)
 
@@ -282,20 +288,28 @@ def _read_or_refuse[F: FileSource](
         raise Error(refusal)
 
 
-def _send_or_refuse[T: CredentialTransport](
-    mut transport: T, req: CredentialHttpRequest, refusal: String
+def _send_or_refuse[
+    T: CredentialTransport, //, RT: Runtime
+](
+    mut transport: T,
+    req: CredentialHttpRequest,
+    refusal: String,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> CredentialHttpResponse:
     try:
-        return transport.send(req)
+        return transport.send[RT](req, reactor)
     except:
         raise Error(refusal)
 
 
 def _imds[
-    E: EnvSource, T: CredentialTransport
-](mut env: E, mut transport: T, mut why_not: String) raises -> Optional[
-    TemporaryAwsCredential
-]:
+    E: EnvSource, T: CredentialTransport, //, RT: Runtime
+](
+    mut env: E,
+    mut transport: T,
+    mut why_not: String,
+    mut reactor: Reactor[RT.Sink],
+) raises -> Optional[TemporaryAwsCredential]:
     """Step 6. Returns None, with `why_not` set, when the metadata service is
     disabled or does not answer the token request.
     https://docs.aws.amazon.com/sdkref/latest/guide/feature-imds-credentials.html
@@ -310,13 +324,19 @@ def _imds[
     )
     var session = String("")
     try:
-        session = parse_imds_token(transport.send(build_imds_token_request(ep)))
+        session = parse_imds_token(
+            transport.send[RT](build_imds_token_request(ep), reactor)
+        )
     except:
         why_not = String("no answer to the IMDSv2 token request")
         return None
-    var role = parse_imds_role(transport.send(build_imds_role_request(ep, session)))
+    var role = parse_imds_role(
+        transport.send[RT](build_imds_role_request(ep, session), reactor)
+    )
     return parse_imds_credentials(
-        transport.send(build_imds_credentials_request(ep, session, role))
+        transport.send[RT](
+            build_imds_credentials_request(ep, session, role), reactor
+        )
     )
 
 
@@ -346,7 +366,8 @@ def _profile_static(p: AwsProfile) raises -> Optional[AwsCredential]:
 
 
 def _profile_credential[
-    E: EnvSource, F: FileSource, T: CredentialTransport, C: AwsClock
+    E: EnvSource, F: FileSource, T: CredentialTransport, C: AwsClock, //,
+    RT: Runtime,
 ](
     profiles: AwsProfileSet,
     name: String,
@@ -356,6 +377,7 @@ def _profile_credential[
     mut files: F,
     mut transport: T,
     mut clock: C,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> Optional[TemporaryAwsCredential]:
     """The credential profile `name` yields, None when it holds no credential
     setting.
@@ -386,10 +408,10 @@ def _profile_credential[
                 " of source_profile, credential_source, web_identity_token_file"
             )
         if wif.byte_length() > 0:
-            return _web_identity(
+            return _web_identity[RT](
                 role_arn, wif, session, region,
                 "web_identity_token_file of profile '" + name + "'",
-                files, transport,
+                files, transport, reactor,
             )
         var source: AwsCredential
         if src.byte_length() > 0:
@@ -416,8 +438,9 @@ def _profile_credential[
                         + "', which is in neither shared file"
                     )
                 visited.append(name)
-                var got = _profile_credential(
-                    profiles, src, visited, region, env, files, transport, clock
+                var got = _profile_credential[RT](
+                    profiles, src, visited, region, env, files, transport,
+                    clock, reactor,
                 )
                 if not got:
                     raise Error(
@@ -426,7 +449,9 @@ def _profile_credential[
                     )
                 source = got.value().credential
         else:
-            source = _credential_source(csrc, name, env, files, transport)
+            source = _credential_source[RT](
+                csrc, name, env, files, transport, reactor
+            )
         var req = build_assume_role(
             role_arn,
             session,
@@ -436,7 +461,9 @@ def _profile_credential[
             source,
             amz_date_from_unix(clock.now_unix_seconds()),
         )
-        var resp = _send_or_refuse(transport, req, "STS AssumeRole did not answer")
+        var resp = _send_or_refuse[RT](
+            transport, req, "STS AssumeRole did not answer", reactor
+        )
         return parse_sts_credentials(String("AssumeRole"), resp)
     var unsupported = _unsupported_setting(p)
     if unsupported.byte_length() > 0:
@@ -451,9 +478,14 @@ def _profile_credential[
 
 
 def _credential_source[
-    E: EnvSource, F: FileSource, T: CredentialTransport
+    E: EnvSource, F: FileSource, T: CredentialTransport, //, RT: Runtime
 ](
-    csrc: String, name: String, mut env: E, mut files: F, mut transport: T
+    csrc: String,
+    name: String,
+    mut env: E,
+    mut files: F,
+    mut transport: T,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> AwsCredential:
     """credential_source = Environment | Ec2InstanceMetadata | EcsContainer."""
     if csrc == "Environment":
@@ -465,7 +497,7 @@ def _credential_source[
             )
         return c.value()
     if csrc == "EcsContainer":
-        var c = _container(env, files, transport)
+        var c = _container[RT](env, files, transport, reactor)
         if not c:
             raise Error(
                 "profile '" + name + "' has credential_source EcsContainer but"
@@ -474,7 +506,7 @@ def _credential_source[
         return c.value().credential
     if csrc == "Ec2InstanceMetadata":
         var why = String("")
-        var c = _imds(env, transport, why)
+        var c = _imds[RT](env, transport, why, reactor)
         if not c:
             raise Error(
                 "profile '" + name + "' has credential_source"
@@ -494,15 +526,20 @@ def _credential_source[
 
 
 def resolve_aws_credentials[
-    E: EnvSource, F: FileSource, T: CredentialTransport, C: AwsClock
+    E: EnvSource, F: FileSource, T: CredentialTransport, C: AwsClock, //,
+    RT: Runtime,
 ](
     params: AwsCredentialParams,
     mut env: E,
     mut files: F,
     mut transport: T,
     mut clock: C,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> ResolvedAwsCredential:
-    """Runs the default chain; see the module header for the order."""
+    """Runs the default chain; see the module header for the order. Every
+    request a step makes is sent through `transport.send[RT]` on `reactor`,
+    the reactor of the caller's runtime `RT`, borrowed for the call; a
+    step that sends nothing leaves it untouched."""
     # 1. explicit parameters
     if params.credential:
         return ResolvedAwsCredential(
@@ -525,9 +562,9 @@ def resolve_aws_credentials[
         if session.byte_length() == 0:
             session = _default_session_name(clock)
         var region = _resolve_region(params, env, files)
-        var t = _web_identity(
+        var t = _web_identity[RT](
             role_arn, token_file, session, region,
-            String("AWS_WEB_IDENTITY_TOKEN_FILE"), files, transport,
+            String("AWS_WEB_IDENTITY_TOKEN_FILE"), files, transport, reactor,
         )
         return ResolvedAwsCredential(
             t.credential, t.expiration, String("web-identity")
@@ -538,8 +575,9 @@ def resolve_aws_credentials[
     if profiles.has_profile(choice.name):
         var region = _resolve_region(params, env, files)
         var visited = List[String]()
-        var got = _profile_credential(
-            profiles, choice.name, visited, region, env, files, transport, clock
+        var got = _profile_credential[RT](
+            profiles, choice.name, visited, region, env, files, transport,
+            clock, reactor,
         )
         if got:
             return ResolvedAwsCredential(
@@ -552,14 +590,14 @@ def resolve_aws_credentials[
             "the AWS profile '" + choice.name + "' is in neither shared file"
         )
     # 5. container credentials
-    var c = _container(env, files, transport)
+    var c = _container[RT](env, files, transport, reactor)
     if c:
         return ResolvedAwsCredential(
             c.value().credential, c.value().expiration, String("container")
         )
     # 6. instance metadata
     var why = String("")
-    var m = _imds(env, transport, why)
+    var m = _imds[RT](env, transport, why, reactor)
     if m:
         return ResolvedAwsCredential(
             m.value().credential, m.value().expiration,
