@@ -4,6 +4,9 @@
 //! output names its first line, a probe that runs or raises another message
 //! is refused, and --expect-failure passes only on the exact line. Also the
 //! flags it refuses, and the compile and gate command lines it builds.
+//! The object store stand-in: its flag, the `--arg` of each endpoint it prints, its first line read from a
+//! pipe (line, closed, or nothing in time), and the verdict of one that does
+//! not start.
 
 const std = @import("std");
 const te = @import("task_example.zig");
@@ -198,7 +201,7 @@ test "the compile gets the source root before its `--`, then the program and its
 test "the gate gets the label, the test, its marker and stdout, then each library directory" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
-    const argv = try te.runArgv(arena.allocator(), &.{ "gate", "mojo" }, "L", "w/root/bin/example", "w/gate.passed", "w/stdout.txt", &.{ "lib1", "lib2" });
+    const argv = try te.runArgv(arena.allocator(), &.{ "gate", "mojo" }, "L", "w/root/bin/example", "w/gate.passed", "w/stdout.txt", &.{ "lib1", "lib2" }, &.{});
     const want = [_][]const u8{ "gate", "mojo", "--label", "L", "--test", "w/root/bin/example", "--marker", "w/gate.passed", "--stdout", "w/stdout.txt", "--lib-dir", "lib1", "--lib-dir", "lib2" };
     try t.expectEqual(want.len, argv.len);
     for (want, argv) |x, y| try t.expectEqualStrings(x, y);
@@ -394,4 +397,160 @@ test "after a compile that succeeds, a gate that exits 0 and writes no stdout fi
     try t.expectEqual(@as(u8, 2), unreadable.code);
     try t.expectEqualStrings("readme-examples: cannot read w3/stdout.txt: IsDir\n", unreadable.stdout);
     try t.expectError(error.FileNotFound, tmp.dir.access("w3.pass", .{}));
+}
+
+test "the gate gets one --arg per endpoint of the store, in order, after the library directories" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const args = try te.storeArgs(a, "http://127.0.0.1:1 http://127.0.0.1:2\n");
+    const argv = try te.runArgv(a, &.{"gate"}, "L", "e", "m", "s", &.{"lib1"}, args);
+    const want = [_][]const u8{ "gate", "--label", "L", "--test", "e", "--marker", "m", "--stdout", "s", "--lib-dir", "lib1", "--arg", "http://127.0.0.1:1", "--arg", "http://127.0.0.1:2" };
+    try t.expectEqual(want.len, argv.len);
+    for (want, argv) |x, y| try t.expectEqualStrings(x, y);
+}
+
+test "the endpoints are the words of the first line: extra spaces and a carriage return are dropped, later lines are not read" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const args = try te.storeArgs(a, "  http://127.0.0.1:1   http://127.0.0.1:2 \r\nhttp://127.0.0.1:3\n");
+    const want = [_][]const u8{ "--arg", "http://127.0.0.1:1", "--arg", "http://127.0.0.1:2" };
+    try t.expectEqual(want.len, args.len);
+    for (want, args) |x, y| try t.expectEqualStrings(x, y);
+}
+
+test "an empty line of endpoints, and text with no line feed, are refused" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try t.expectError(error.EmptyLine, te.storeArgs(a, "\n"));
+    try t.expectError(error.EmptyLine, te.storeArgs(a, " \r\n"));
+    try t.expectError(error.NoLineFeed, te.storeArgs(a, "http://127.0.0.1:1"));
+    try t.expectError(error.NoLineFeed, te.storeArgs(a, ""));
+}
+
+test "a store that did not start is refused at the example, with the store's log as the detail" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const v = try te.storeVerdict(arena.allocator(), D, "example.mojo", "it exited (exit 3) before printing its endpoints", "boom\n");
+    try t.expectEqualStrings("src/komira/docs/tasks/1-read-csv-file/example.mojo: the object store stand-in did not start: it exited (exit 3) before printing its endpoints", v.line);
+    try t.expectEqualStrings("boom\n", v.detail);
+}
+
+test "the store flag is one file, refused when given twice or empty, and absent by default" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try t.expect((try parsed(a, &.{ "--task", "1-a" })).flags.store == null);
+    try t.expectEqualStrings("s.cmd", (try parsed(a, &.{ "--task", "1-a", "--store", "s.cmd" })).flags.store.?);
+    try t.expectEqualStrings("s.cmd", (try parsed(a, &.{ "--task", "1-a", "--store=s.cmd" })).flags.store.?);
+    try t.expectEqualStrings("run-task-example: --store given twice", (try parsed(a, &.{ "--task", "1-a", "--store", "a", "--store", "b" })).refused);
+    try t.expectEqualStrings("run-task-example: --store is empty", (try parsed(a, &.{ "--task", "1-a", "--store=" })).refused);
+}
+
+test "the first line of a pipe is read up to its line feed, whatever follows" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const fds = try std.posix.pipe();
+    defer std.posix.close(fds[0]);
+    {
+        const w = std.fs.File{ .handle = fds[1] };
+        defer w.close();
+        try w.writeAll("http://127.0.0.1:1 http://127.0.0.1:2\nmore");
+    }
+    const got = try te.awaitLine(arena.allocator(), fds[0], 1000);
+    try t.expectEqualStrings("http://127.0.0.1:1 http://127.0.0.1:2\n", got.line);
+}
+
+test "a pipe written in two pieces gives one line, and one closed before a line feed gives none" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const fds = try std.posix.pipe();
+    defer std.posix.close(fds[0]);
+    const w = std.fs.File{ .handle = fds[1] };
+    try w.writeAll("http://127.0.0.1:1 ");
+    try w.writeAll("http://127.0.0.1:2\n");
+    const got = try te.awaitLine(a, fds[0], 1000);
+    try t.expectEqualStrings("http://127.0.0.1:1 http://127.0.0.1:2\n", got.line);
+    try w.writeAll("http://127.0.0.1:3");
+    w.close();
+    try t.expect((try te.awaitLine(a, fds[0], 1000)) == .eof);
+}
+
+test "a pipe with nothing in it within a budget of zero gives a timeout" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const fds = try std.posix.pipe();
+    defer std.posix.close(fds[0]);
+    defer std.posix.close(fds[1]);
+    try t.expect((try te.awaitLine(arena.allocator(), fds[0], 0)) == .timeout);
+}
+
+test "a pipe that holds more than the line's bound with no line feed gives the bound's bytes, a line with no line feed" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const fds = try std.posix.pipe();
+    defer std.posix.close(fds[0]);
+    defer std.posix.close(fds[1]);
+    const text = [_]u8{'x'} ** (te.store_line_max + 100);
+    _ = try std.posix.write(fds[1], &text);
+    const got = try te.awaitLine(arena.allocator(), fds[0], 0);
+    try t.expectEqualStrings(text[0..te.store_line_max], got.line);
+    try t.expectError(error.NoLineFeed, te.storeArgs(arena.allocator(), got.line));
+}
+
+test "a store that exits before printing is refused by name with its status, and its folder and log exist" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "store_exits");
+    defer tmp.done();
+    try tmp.dir.makePath("tree/1-a");
+    try tmp.dir.writeFile(.{ .sub_path = "tree/1-a/example.mojo", .data = "def main():\n    print(1)\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "tree/1-a/expected_output.txt", .data = "1\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "compile.cmd", .data = "true\n--\nbuild\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "ok.cmd", .data = "true\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "store.cmd", .data = "false\n" });
+
+    const line = "src/d/1-a/example.mojo: the object store stand-in did not start: it exited (exit 1) before printing its endpoints";
+    const shown = cli.run(a, tmp.dir, &.{ "tool", "run-task-example", "--tree", "tree", "--display", "src/d", "--task", "1-a", "--compile", "compile.cmd", "--run", "ok.cmd", "--store", "store.cmd", "--work", "w1", "--out", "w1.pass" });
+    try t.expectEqual(@as(u8, 1), shown.code);
+    try t.expectEqualStrings(line ++ "\n", shown.stdout);
+    try t.expectError(error.FileNotFound, tmp.dir.access("w1.pass", .{}));
+    try tmp.dir.access("w1/root/share", .{});
+    try tmp.dir.access("w1/store.log", .{});
+
+    // --expect-failure matches the same line.
+    const expected = cli.run(a, tmp.dir, &.{ "tool", "run-task-example", "--tree", "tree", "--display", "src/d", "--task", "1-a", "--compile", "compile.cmd", "--run", "ok.cmd", "--store", "store.cmd", "--work", "w2", "--out", "w2.pass", "--expect-failure", line });
+    try t.expectEqual(@as(u8, 0), expected.code);
+    try t.expectEqualStrings("PASS (failed as expected: " ++ line ++ ")\n", try tmp.dir.readFileAlloc(a, "w2.pass", 1 << 10));
+}
+
+test "a store command that is missing or empty is refused, exit 2, and one that cannot be run is a store that did not start" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "store_refused");
+    defer tmp.done();
+    try tmp.dir.makePath("tree/1-a");
+    try tmp.dir.writeFile(.{ .sub_path = "tree/1-a/example.mojo", .data = "def main():\n    print(1)\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "tree/1-a/expected_output.txt", .data = "1\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "compile.cmd", .data = "true\n--\nbuild\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "ok.cmd", .data = "true\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "blank.cmd", .data = "\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "absent.cmd", .data = "no_such_store\n" });
+    const head = [_][]const u8{ "tool", "run-task-example", "--tree", "tree", "--display", "src/d", "--task", "1-a", "--compile", "compile.cmd", "--run", "ok.cmd", "--work", "w", "--out", "o.pass", "--store" };
+
+    const gone = cli.run(a, tmp.dir, try std.mem.concat(a, []const u8, &.{ &head, &.{"gone.cmd"} }));
+    try t.expectEqual(@as(u8, 2), gone.code);
+    try t.expectEqualStrings("readme-examples: cannot read gone.cmd: FileNotFound\n", gone.stdout);
+    const blank = cli.run(a, tmp.dir, try std.mem.concat(a, []const u8, &.{ &head, &.{"blank.cmd"} }));
+    try t.expectEqual(@as(u8, 2), blank.code);
+    try t.expectEqualStrings("readme-examples: blank.cmd is empty: it is the object store stand-in's command\n", blank.stdout);
+    const absent = cli.run(a, tmp.dir, try std.mem.concat(a, []const u8, &.{ &head, &.{"absent.cmd"} }));
+    try t.expectEqual(@as(u8, 1), absent.code);
+    try t.expectEqualStrings("src/d/1-a/example.mojo: the object store stand-in did not start: it could not be run (FileNotFound)\n", absent.stdout);
+    try t.expectError(error.FileNotFound, tmp.dir.access("o.pass", .{}));
 }

@@ -6,7 +6,7 @@
 //!   tool run-task-example --tree <dir> --display <tree name>
 //!       (--task <rank>-<slug> | --probe <rank>-<slug>/<name>)
 //!       --compile <file> --run <file> --work <dir> --out <file>
-//!       [--lib-dir <dir>]... [--expect-failure <line>]
+//!       [--lib-dir <dir>]... [--expect-failure <line>] [--store <file>]
 //!
 //! The program (`example.mojo`, or `probe_<name>.mojo`) of <tree>/<task> is
 //! copied to `<work>/p/<tree name>/<task>/`, so the compiler names it by its
@@ -22,6 +22,22 @@
 //! byte for byte (output.zig); a probe is held to the one line of its
 //! probe_<name>.error.txt, the message of the error its `main` raised.
 //!
+//! --store is a file of words too: the command of an object-store stand-in
+//! the program reads from (Mojo has no HTTP server to start one with). After
+//! the compile, the tool creates the folder the gate runs the program from
+//! (`<work>/root/share`) and starts the store as
+//! `<words> --root <that folder, absolute>`, with its standard error in
+//! `<work>/store.log`. The store prints one line, the endpoints separated by
+//! spaces, and serves until it is killed; the tool reads that line (for as
+//! long as the store is never silent for `store_start_s` seconds, and at
+//! most `store_line_max` bytes) and gives each endpoint to the gate as one
+//! `--arg`, last, so the program receives them as its arguments in order. The
+//! store is killed (SIGKILL) and reaped once the gate returns, on every path.
+//! A store that cannot be run, exits, prints an empty line or prints no line
+//! in time is refused:
+//! `D/<file>: the object store stand-in did not start: <reason>`, with the
+//! store's log as the detail.
+//!
 //! The verdict is one line, a refusal, or none. With D the display name and
 //! the task folder, `D/<task>`:
 //!
@@ -34,6 +50,7 @@
 //!   D/probe_<name>.mojo: ran to the end, but probe_<name>.error.txt says ...
 //!   D/probe_<name>.error.txt:1: expected "<line>", raised "<line>"
 //!   D/probe_<name>.mojo:<line>:<col>: error: <message>, and a probe fails ...
+//!   D/<file>: the object store stand-in did not start: <reason>
 //!
 //! The detail (the compiler's output, the gate's, both texts of a differing
 //! output) is printed before the verdict, which is the last line. Without
@@ -219,13 +236,145 @@ pub fn compileArgv(a: Allocator, compile: []const []const u8, root: []const u8, 
 }
 
 /// `run` (the gate up to its label) with the label, the test, its marker, its
-/// stdout file and a `--lib-dir` for each of `lib_dirs`.
-pub fn runArgv(a: Allocator, run: []const []const u8, label: []const u8, test_exe: []const u8, marker: []const u8, stdout_file: []const u8, lib_dirs: []const []const u8) Allocator.Error![]const []const u8 {
+/// stdout file and a `--lib-dir` for each of `lib_dirs`, then `args` (the
+/// gate's `--arg`s, which follow the `--lib-dir`s).
+pub fn runArgv(a: Allocator, run: []const []const u8, label: []const u8, test_exe: []const u8, marker: []const u8, stdout_file: []const u8, lib_dirs: []const []const u8, args: []const []const u8) Allocator.Error![]const []const u8 {
     var out = std.ArrayList([]const u8).empty;
     try out.appendSlice(a, run);
     try out.appendSlice(a, &.{ "--label", label, "--test", test_exe, "--marker", marker, "--stdout", stdout_file });
     for (lib_dirs) |d| try out.appendSlice(a, &.{ "--lib-dir", d });
+    try out.appendSlice(a, args);
     return out.toOwnedSlice(a);
+}
+
+/// How long the tool waits for the store's endpoint line, in seconds.
+pub const store_start_s: u32 = 60;
+
+/// `--arg <word>` for each space-separated word of the first line of `text`
+/// (the store's endpoints); `text` must hold a line feed, and the line a word.
+pub fn storeArgs(a: Allocator, text: []const u8) error{ OutOfMemory, NoLineFeed, EmptyLine }![]const []const u8 {
+    const end = std.mem.indexOfScalar(u8, text, '\n') orelse return error.NoLineFeed;
+    const line = std.mem.trimRight(u8, text[0..end], "\r");
+    var out = std.ArrayList([]const u8).empty;
+    var parts = std.mem.splitScalar(u8, line, ' ');
+    while (parts.next()) |w| {
+        if (w.len == 0) continue;
+        try out.appendSlice(a, &.{ "--arg", w });
+    }
+    if (out.items.len == 0) return error.EmptyLine;
+    return out.toOwnedSlice(a);
+}
+
+/// The refusal of a store that did not start, for `reason`, with the store's
+/// `log` as the detail. `display` is `<tree>/<task>`.
+pub fn storeVerdict(a: Allocator, display: []const u8, file: []const u8, reason: []const u8, log: []const u8) Allocator.Error!Verdict {
+    return .{
+        .line = try std.fmt.allocPrint(a, "{s}/{s}: the object store stand-in did not start: {s}", .{ display, file, reason }),
+        .detail = log,
+    };
+}
+
+/// What the wait for the store's first line came to.
+pub const Wait = union(enum) {
+    /// The bytes read, up to and including the first line feed.
+    line: []const u8,
+    /// The pipe closed before a line feed.
+    eof,
+    /// No byte within the budget of one wait.
+    timeout,
+};
+
+/// The most the store may print before its first line feed: more is read
+/// as a line without one, which `storeArgs` refuses.
+pub const store_line_max: usize = 4096;
+
+/// Reads `fd` until its first line feed. Each wait for more bytes is at most
+/// `budget_ms`, so a store silent that long is a timeout, and one that prints
+/// `store_line_max` bytes with no line feed ends the read: no clock is read.
+pub fn awaitLine(a: Allocator, fd: std.posix.fd_t, budget_ms: u64) Allocator.Error!Wait {
+    var got = std.ArrayList(u8).empty;
+    while (true) {
+        var fds = [1]std.posix.pollfd{.{ .fd = fd, .events = std.posix.POLL.IN, .revents = 0 }};
+        const ready = std.posix.poll(&fds, @intCast(@min(budget_ms, std.math.maxInt(i32)))) catch return .eof;
+        if (ready == 0) return .timeout;
+        var buf: [1024]u8 = undefined;
+        const room = store_line_max - got.items.len;
+        const n = std.posix.read(fd, buf[0..@min(buf.len, room)]) catch return .eof;
+        if (n == 0) return .eof;
+        if (std.mem.indexOfScalar(u8, buf[0..n], '\n')) |at| {
+            try got.appendSlice(a, buf[0 .. at + 1]);
+            return .{ .line = try got.toOwnedSlice(a) };
+        }
+        try got.appendSlice(a, buf[0..n]);
+        if (got.items.len == store_line_max) return .{ .line = try got.toOwnedSlice(a) };
+    }
+}
+
+/// A running store, and what it took to stop it.
+const Store = struct {
+    child: std.process.Child,
+    /// The read end of the store's standard error, owned here, not by `child`.
+    err: std.fs.File,
+    log: std.fs.File,
+    drain: std.Thread,
+    exit: ?u32 = null,
+    /// Why the store could not be run, when the wait names it (its command
+    /// was not found or could not be executed).
+    failed: ?[]const u8 = null,
+
+    fn copyLog(src: std.fs.File, dst: std.fs.File) void {
+        var buf: [4096]u8 = undefined;
+        var keep = true;
+        while (true) {
+            const n = src.read(&buf) catch return;
+            if (n == 0) return;
+            // A log that cannot be written is left behind; the pipe is still
+            // read, so the store never blocks on it.
+            if (keep) dst.writeAll(buf[0..n]) catch {
+                keep = false;
+            };
+        }
+    }
+
+    /// Kills the store (SIGKILL), waits for it and for its log; the exit status (of the
+    /// process, if it had already exited). Safe to call again.
+    fn stop(self: *Store) u32 {
+        if (self.exit) |e| return e;
+        // SIGKILL, not Child.kill's SIGTERM: a store that handles SIGTERM
+        // would keep the wait below from ending. A store already gone is
+        // reaped all the same.
+        std.posix.kill(self.child.id, std.posix.SIG.KILL) catch {};
+        const term = self.child.wait() catch |e| blk: {
+            self.failed = @errorName(e);
+            break :blk std.process.Child.Term{ .Unknown = 0 };
+        };
+        self.drain.join();
+        self.err.close();
+        self.log.close();
+        self.exit = exitCode(term);
+        return self.exit.?;
+    }
+};
+
+fn startStore(dir: std.fs.Dir, argv: []const []const u8, log_path: []const u8, a: Allocator) !Store {
+    const log = try dir.createFile(log_path, .{});
+    errdefer log.close();
+    var child = std.process.Child.init(argv, a);
+    child.cwd_dir = dir;
+    child.stdin_behavior = .Ignore;
+    child.stdout_behavior = .Pipe;
+    child.stderr_behavior = .Pipe;
+    try child.spawn();
+    // The pipe of the store's standard error is read by a thread of ours, so
+    // `child` does not close it under that thread.
+    const err = child.stderr.?;
+    child.stderr = null;
+    const drain = std.Thread.spawn(.{}, Store.copyLog, .{ err, log }) catch |e| {
+        _ = child.kill() catch {};
+        err.close();
+        return e;
+    };
+    return .{ .child = child, .err = err, .log = log, .drain = drain };
 }
 
 /// The flags of the command, or why they are refused.
@@ -241,11 +390,13 @@ pub const Flags = struct {
     out: []const u8,
     lib_dirs: []const []const u8,
     expect_failure: ?[]const u8,
+    /// The file of words that is the object store stand-in's command; null for none.
+    store: ?[]const u8,
 };
 
 pub const Parsed = union(enum) { flags: Flags, refused: []const u8 };
 
-const ONCE = [_][]const u8{ "tree", "display", "task", "probe", "compile", "run", "work", "out", "expect-failure" };
+const ONCE = [_][]const u8{ "tree", "display", "task", "probe", "compile", "run", "work", "out", "expect-failure", "store" };
 const REQUIRED = [_][]const u8{ "tree", "display", "compile", "run", "work", "out" };
 
 /// The flags of argv (after the subcommand): each `--name value` or
@@ -310,6 +461,7 @@ pub fn parse(a: Allocator, argv: []const []const u8) Allocator.Error!Parsed {
         .out = once[7].?,
         .lib_dirs = try lib_dirs.toOwnedSlice(a),
         .expect_failure = once[8],
+        .store = once[9],
     } };
 }
 
@@ -401,11 +553,54 @@ pub fn command(a: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome 
         return finish(a, dir, f.out, f.expect_failure, v);
     }
 
+    // The object store stand-in, when there is one: started in the folder the
+    // gate runs the program from, and stopped on every path out.
+    var store: ?Store = null;
+    defer if (store) |*s| {
+        _ = s.stop();
+    };
+    var store_args: []const []const u8 = &.{};
+    if (f.store) |store_file| {
+        const store_text = dir.readFileAlloc(a, store_file, 1 << 24) catch |e| return refused(a, "cannot read {s}: {s}", .{ store_file, @errorName(e) });
+        const store_words = words(a, store_text) catch return refused(a, "out of memory", .{});
+        if (store_words.len == 0) return refused(a, "{s} is empty: it is the object store stand-in's command", .{store_file});
+        const share = p.join(a, &.{ f.work, "root", "share" });
+        dir.makePath(share) catch |e| return refused(a, "cannot create {s}: {s}", .{ share, @errorName(e) });
+        const share_abs = dir.realpathAlloc(a, share) catch |e| return refused(a, "cannot resolve {s}: {s}", .{ share, @errorName(e) });
+        const store_argv = std.mem.concat(a, []const u8, &.{ store_words, &.{ "--root", share_abs } }) catch return refused(a, "out of memory", .{});
+        const log_path = p.join(a, &.{ f.work, "store.log" });
+        store = startStore(dir, store_argv, log_path, a) catch |e| return refused(a, "cannot run {s}: {s}", .{ store_argv[0], @errorName(e) });
+        const waited = awaitLine(a, store.?.child.stdout.?.handle, @as(u64, store_start_s) * 1000) catch return refused(a, "out of memory", .{});
+        const reason: []const u8 = switch (waited) {
+            .line => |l| blk: {
+                if (storeArgs(a, l)) |args| {
+                    store_args = args;
+                    break :blk "";
+                } else |e| switch (e) {
+                    error.OutOfMemory => return refused(a, "out of memory", .{}),
+                    error.NoLineFeed, error.EmptyLine => break :blk "it printed an empty line of endpoints",
+                }
+            },
+            .eof => eof: {
+                const code = store.?.stop();
+                if (store.?.failed) |why| break :eof std.fmt.allocPrint(a, "it could not be run ({s})", .{why}) catch return refused(a, "out of memory", .{});
+                break :eof std.fmt.allocPrint(a, "it exited (exit {d}) before printing its endpoints", .{code}) catch return refused(a, "out of memory", .{});
+            },
+            .timeout => std.fmt.allocPrint(a, "it printed no endpoints, and nothing for {d} s", .{store_start_s}) catch return refused(a, "out of memory", .{}),
+        };
+        if (reason.len > 0) {
+            _ = store.?.stop();
+            const log = dir.readFileAlloc(a, log_path, 1 << 20) catch "";
+            const v = storeVerdict(a, display, file, reason, log) catch return refused(a, "out of memory", .{});
+            return finish(a, dir, f.out, f.expect_failure, v);
+        }
+    }
+
     // The run, through the gate, from an empty folder.
     const marker = p.join(a, &.{ f.work, "gate.passed" });
     const stdout_file = p.join(a, &.{ f.work, "stdout.txt" });
     const label = std.fmt.allocPrint(a, "{s}/{s}", .{ display, file }) catch return refused(a, "out of memory", .{});
-    const run_argv = runArgv(a, run_words, label, exe, marker, stdout_file, f.lib_dirs) catch return refused(a, "out of memory", .{});
+    const run_argv = runArgv(a, run_words, label, exe, marker, stdout_file, f.lib_dirs, store_args) catch return refused(a, "out of memory", .{});
     const ran = std.process.Child.run(.{ .allocator = a, .argv = run_argv, .cwd_dir = dir, .max_output_bytes = 1 << 26 }) catch |e| {
         return refused(a, "cannot run {s}: {s}", .{ run_argv[0], @errorName(e) });
     };

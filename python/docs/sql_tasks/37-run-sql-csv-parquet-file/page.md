@@ -8,7 +8,7 @@ The statements are [example.sql](example.sql), and [expected_output.txt](expecte
 
 - The two input files are made in the example itself: `COPY (<query of literal rows>) TO '<file>'` writes a CSV file with `(FORMAT csv, HEADER true)` and a Parquet file with `(FORMAT parquet)`, and answers one column, `Count`, with the number of rows it wrote (5 and 3).
 - `FROM '<path>'` picks the reader from the extension (`.csv`, `.parquet`, `.json`, `.jsonl` or `.ndjson`; any other extension, such as `.tsv` or `.csv.gz`, is refused by name, so spell the reader out). `read_csv('<path>')`, `read_parquet('<path>')` and `read_json('<path>')` say the same by name; `read_parquet` also takes a pattern of many files (rank 19).
-- A DataFrame is an object of an SDK, which SQL text cannot name. The Python example registers one with `Session.register(name, obj)` and then names it in the query; in SQL, a table that is no file is a query of its own, which `WITH` names, as the last statement does.
+- A DataFrame is an object of an SDK, which SQL text cannot name. In SQL, a table that is no file is a query of its own, which `WITH` names, as the last statement does.
 - `avg` answers a float, which prints as `82.5` and `200.0`, so this example prints `min` and `max`, which answer an integer: every value it prints is an integer or a string.
 - Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
 

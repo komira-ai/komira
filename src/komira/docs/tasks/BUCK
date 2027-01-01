@@ -10,7 +10,8 @@ load("@komira//tools/build/readme_examples:task_pages.bzl", "task_pages_check")
 # A task joins the tree with two edits and nothing else: its `mojo` record in
 # docs/tasks/catalogue.json becomes `{"status": "works"}` (or `partial`), and
 # its directory gets its three files. `:pages` then requires the directory and
-# `:examples` runs it; no target, root file or list here changes. Rank 75's,
+# `:examples` runs it; no target or root file here changes. A task that reads
+# an object store also gets its line in `stores` below. Rank 75's,
 # `:75-join-value-falls-two-bounds` (and `:75-join-value-falls-two-bounds_macos_arm64`),
 # is declared by `mojo_task_examples` below from its directory.
 
@@ -62,11 +63,23 @@ task_pages_check(
 # has a macOS twin, `<run>_macos_arm64`, the same run on a farm Mac, and
 # `:examples_macos_arm64` is their aggregate, which release-macos.yml builds
 # after the merge (no pull request builds a twin).
+#
+# The examples that read an object store get a store beside them (`stores`):
+# Mojo has no HTTP server, so the program cannot start a stand-in itself, as
+# the Python and TypeScript examples do. task_store of
+# src/tests/e2e/komira_objectstore_e2e serves the folder the program runs in,
+# `sales/` as an S3 bucket and `reports/` as an Azure Blob container, with
+# the fakes of the object-store tests, and its two endpoints, S3's then
+# Azure's, are the program's arguments.
 mojo_task_examples(
     name = "examples",
     files = _FILES,
     display = "src/komira/docs/tasks",
     package = "komira",
+    stores = {
+        "31-read-parquet-csv-files-s3": "//src/tests/e2e/komira_objectstore_e2e:task_store",
+        "93-read-files-google-cloud-storage-azure": "//src/tests/e2e/komira_objectstore_e2e:task_store",
+    },
 )
 
 # ---- the runner's own cases -------------------------------------------------
@@ -99,6 +112,25 @@ mojo_task_example(
     deps = _DEPS,
     display = "src/komira/docs/tasks",
     macos_twin_too = True,
+    task = _TASK,
+    tree = ":tree_prints",
+)
+
+# The same program with a store that exits before it prints its endpoints:
+# task_store given a flag it refuses, which it names on stderr alone before
+# it exits 2.
+command_alias(
+    name = "store_that_exits",
+    args = ["--no-such-flag"],
+    exe = "//src/tests/e2e/komira_objectstore_e2e:task_store",
+)
+
+mojo_task_example(
+    name = "refuses_example_whose_store_does_not_start",
+    deps = _DEPS,
+    display = "src/komira/docs/tasks",
+    expect_failure = _DIR + "example.mojo: the object store stand-in did not start: it exited (exit 2) before printing its endpoints",
+    store = ":store_that_exits",
     task = _TASK,
     tree = ":tree_prints",
 )

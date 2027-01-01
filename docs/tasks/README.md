@@ -87,9 +87,10 @@ tool, `tools/build/readme_examples/task_page.zig`) holds it to these rules, each
 
 - the first line is `# ` and the task's question;
 - every file every page of its tree shows is the target of a link outside code and code spans: the
-  example and `expected_output.txt` by their names, and a shared file of the tree (`run_sql.py` of
-  the SQL tree) as the link its profile gives, `../run_sql.py`. A page that leaves out the link to
-  such a file is refused;
+  example and `expected_output.txt` by their names, and a shared file of the tree (the `sql`
+  profile names `run_sql.py`, which the repository no longer has, with the link `../run_sql.py`; no
+  check runs that profile on the tree now) as the link its profile gives. A page that leaves out the
+  link to such a file is refused;
 - a fence of any form's code word (`sql`, `python`, `typescript` or `mojo`) says
   `ignore (<reason>)` after its word, as ```` ```python ignore (needs a Postgres server, which the
   check does not have) ````: no run backs a block of code on a page. docblocks reads the reason,
@@ -115,8 +116,8 @@ page says so in place of the steps that ran its example through `run_sql.py`, th
 handed each statement to the Python package's `sql()`, which the package no longer has. Until the
 SQL shell runs the tree, what follows is how the tree was written and run.
 
-- **One statement at a time.** Each file splits `example.sql` at every `;` that ends a line and
-  hands each statement, without its `;`, to `sql()`. So an example ends every statement with `;` at
+- **One statement at a time.** `run_sql.py` split `example.sql` at every `;` that ended a line and
+  handed each statement, without its `;`, to `sql()`. So an example ends every statement with `;` at
   the end of a line, and ends with a line feed. The `sql` profile refuses, by file and line, an
   `example.sql` (or a probe's `.sql`) whose last line is not a `;`-ended line followed by a line
   feed, a string literal or quoted name that runs over two lines, a `/* */` comment, a `--`
@@ -125,8 +126,8 @@ SQL shell runs the tree, what follows is how the tree was written and run.
 - **What is printed.** For each statement, a line of its column names, then a line per row, the
   values separated by a tab and a null written `NULL`. A `COPY ... TO` answers its `Count` the same
   way.
-- **One expected output.** The Python run copies the task's `example.sql` into a new empty
-  directory, runs its file there, and compares what it prints with `expected_output.txt`. A SQL
+- **One expected output.** The Python run copied the task's `example.sql` into a new empty
+  directory, ran `run_sql.py` there, and compared what it printed with `expected_output.txt`. A SQL
   example selects only integers and strings, and casts any other value to text in the query
   (`CAST(x AS VARCHAR)`).
 - **Inputs.** An example makes its input files itself, with `COPY (<query of literal rows>) TO
@@ -188,6 +189,15 @@ has none, above).
     compiler's first `example.mojo:<line>:<col>: error:` line. Then the program runs through the
     gate of every welded test, from a new empty directory. An error `main` raises is named as
     `example.mojo: main raised "<message>"`: the runtime prints no line for it.
+    A task that reads an object store names a store in the `stores` of `mojo_task_examples`
+    (`src/komira/docs/tasks/BUCK`), since Mojo has no HTTP server with which the program could
+    start a stand-in itself: `task_store` of `src/tests/e2e/komira_objectstore_e2e` serves the run's
+    directory, `sales/` as an S3 bucket and `reports/` as an Azure Blob container, with the fakes of
+    the object-store tests, which check every signature. Its files are read again at each request,
+    so the program writes its own objects first. The run starts it before the program, gives the
+    program its two endpoints, S3's then Azure's, as its arguments, and stops it after; a store that
+    prints no endpoints is named as `example.mojo: the object store stand-in did not start:
+    <reason>`. On macOS such a run is placed on a farm job that may bind sockets.
 - `:<rank>-<slug>__probe_<name>`, one per probe, runs the probe the same way. It is red when the
   probe runs to the end, or fails with another line than its `.error.txt`. A TypeScript probe is
   type-checked first, and one that throws a `SyntaxError`, or imports a module that cannot be
@@ -236,7 +246,8 @@ has none, above).
     `passes_example_that_prints_its_expected_output` (the run passes), `refuses_wrong_expected_output`
     (the same program against an expected output that differs in one line),
     `refuses_example_that_raises`, `refuses_example_that_does_not_compile`,
-    `refuses_probe_that_runs`, `refuses_probe_with_another_error` and
+    `refuses_example_whose_store_does_not_start` (the same program with a store that exits before
+    it prints its endpoints), `refuses_probe_that_runs`, `refuses_probe_with_another_error` and
     `refuses_probe_that_does_not_compile`.
 
 **Platforms.** The pull request's check runs every example on linux-x86_64, the TypeScript ones on
