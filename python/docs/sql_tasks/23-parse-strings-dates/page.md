@@ -1,14 +1,16 @@
 # How do I parse strings into dates?
 
-`read_csv` reads ISO text (`2026-09-15`) as a date; for any other format, rebuild the text in ISO form with `substr` and `concat`, write it to a file, and read that file. `CAST` and `strptime` do not parse text yet.
+`read_csv` reads ISO text (`2026-09-15`) as a date; for any other format, `strptime(text, format)` parses the text in the query, and `CAST(text AS DATE)` and `TRY_CAST` parse ISO text held as text.
 
-The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they print, in the layout the Python package printed when it still ran SQL text (a `Count` line for each `COPY`); its rows are DuckDB 1.5.5's for the same statements. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
 
 ## Notes
 
-- This form is partial: SQL cannot yet turn text into a date inside a query. `CAST(<text> AS DATE)` and `strptime` are refused by name (komira-ai/komira#2366); `probe_cast_date.sql` and `probe_strptime.sql` beside this page try both and must fail with the lines of their `.error.txt` files. The day one runs, this page's check goes red, and the page and the catalogue status change with it.
+- `CAST(<text> AS DATE)` and `CAST(<text> AS TIMESTAMP)` accept what DuckDB accepts: optional leading and trailing whitespace; `YYYY-MM-DD` with `-`, `/`, `\` or a space as the separator (the same one twice); a month and day of one or two digits; an optional ` (BC)`; and, for `DATE`, text after the day that is not a digit is ignored, where `TIMESTAMP` reads it as a time of day and refuses other text. Text that does not parse, and a day that does not exist (`2027-02-30`), fail the query under `CAST` and give NULL under `TRY_CAST`. A NULL gives NULL. See <https://duckdb.org/docs/stable/sql/expressions/cast.html>.
+- `strptime(text, format)` and `try_strptime(text, format)` give a `TIMESTAMP` (microseconds), as DuckDB does; `try_strptime` gives NULL for text that does not match. The format is a constant string. The directives read are `%Y %y %-y %m %-m %d %-d %b %h %B %a %A %H %-H %I %-I %p %M %-M %S %-S %f %g %j %-j %c %x %X %T %%`. See <https://duckdb.org/docs/stable/sql/functions/dateformat.html>.
+- This form is partial (komira-ai/komira#2366): these are refused by name, `%z` and `%Z` (DuckDB answers a `TIMESTAMP WITH TIME ZONE`), `%n` (a `TIMESTAMP_NS`), the week-based `%G %V %u %U %W %w`, a list of formats, and a format that is not a constant.
 - `read_csv` types a column of `YYYY-MM-DD` values as a date, so `year`, `month`, `day`, `date_diff` and comparisons with `DATE '...'` work on it with no parsing step.
-- The other format is rebuilt as text: `substr(text, start, length)` takes each part of `MM/DD/YYYY` by its position, and `concat` joins the parts in ISO order. Written to a CSV file with `COPY`, the column reads back as a date. The rebuild takes characters by position, so it trusts every value to be in that format.
+- `us_orders.csv` is read with `all_varchar = true`, which keeps every column text: without it `read_csv` detects `MM/DD/YYYY` as a date, and `strptime` takes text. `mixed_orders.csv` is read as text as it is, because `unknown` is no date. `strptime` is written once per output column; each gives the same `TIMESTAMP`, and `year`, `month` and `day` read it as they read a date.
 - The example prints the parts of each date, `year`, `month` and `day`, which are integers, rather than the date itself.
 - Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
 

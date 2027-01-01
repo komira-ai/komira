@@ -164,7 +164,7 @@ A caller tells the codes apart by value alone: success is zero, every failure
 is negative. A binding treats a negative code it does not know as a failure, so
 a code a later minor version adds is not mistaken for success.
 
-```mojo
+```mojo module
 from so import (
     KOMIRA_ERR_BUFFER_TOO_SMALL,
     KOMIRA_ERR_CANCELLED,
@@ -178,20 +178,22 @@ from so import (
 )
 from std.testing import assert_equal, assert_true
 
-assert_equal(KOMIRA_OK, Int32(0))
-assert_equal(KOMIRA_ERR_NULL_CTX, Int32(-1))
-assert_equal(KOMIRA_ERR_NULL_ARG, Int32(-2))
-assert_equal(KOMIRA_ERR_ENGINE, Int32(-3))
-assert_equal(KOMIRA_ERR_BUFFER_TOO_SMALL, Int32(-4))
-assert_equal(KOMIRA_ERR_TOO_LARGE, Int32(-5))
-assert_equal(KOMIRA_ERR_CANCELLED, Int32(-6))
-assert_equal(KOMIRA_MAX_INPUT_BYTES, UInt64(64 * 1024 * 1024))
-assert_equal(input_length_status(KOMIRA_MAX_INPUT_BYTES), KOMIRA_OK)
-assert_equal(
-    input_length_status(KOMIRA_MAX_INPUT_BYTES + UInt64(1)),
-    KOMIRA_ERR_TOO_LARGE,
-)
-assert_true(KOMIRA_ERR_ENGINE < KOMIRA_OK)
+
+def main() raises:
+    assert_equal(KOMIRA_OK, Int32(0))
+    assert_equal(KOMIRA_ERR_NULL_CTX, Int32(-1))
+    assert_equal(KOMIRA_ERR_NULL_ARG, Int32(-2))
+    assert_equal(KOMIRA_ERR_ENGINE, Int32(-3))
+    assert_equal(KOMIRA_ERR_BUFFER_TOO_SMALL, Int32(-4))
+    assert_equal(KOMIRA_ERR_TOO_LARGE, Int32(-5))
+    assert_equal(KOMIRA_ERR_CANCELLED, Int32(-6))
+    assert_equal(KOMIRA_MAX_INPUT_BYTES, UInt64(64 * 1024 * 1024))
+    assert_equal(input_length_status(KOMIRA_MAX_INPUT_BYTES), KOMIRA_OK)
+    assert_equal(
+        input_length_status(KOMIRA_MAX_INPUT_BYTES + UInt64(1)),
+        KOMIRA_ERR_TOO_LARGE,
+    )
+    assert_true(KOMIRA_ERR_ENGINE < KOMIRA_OK)
 ```
 
 **Version.** `komira_abi_version()` is `major * 1000 + minor`: 1000 is 1.0.
@@ -201,12 +203,14 @@ major version and resets the minor to 0. The minor version stays below 1000.
 A test that loads the library holds it to the exact version: a change that raises it also raises
 `KOMIRA_ABI` in `src/tests/helpers/komira_so_door/so_door.mojo`.
 
-```mojo
+```mojo module
 from so import ABI_MAJOR, ABI_MINOR, abi_version
 from std.testing import assert_equal
 
-assert_equal(abi_version(), ABI_MAJOR * 1000 + ABI_MINOR)
-assert_equal(abi_version(), Int32(1018))
+
+def main() raises:
+    assert_equal(abi_version(), ABI_MAJOR * 1000 + ABI_MINOR)
+    assert_equal(abi_version(), Int32(1018))
 ```
 
 **The handle.** `komira_ctx_new` returns a context the caller owns until it
@@ -235,7 +239,7 @@ with a last error of the form `execute: [Processor] MEMORY_BUDGET_EXCEEDED: pipe
 aggregation sink of segment <n> was denied <bytes> bytes of the segment's memory pool (budget
 <budget>, granted <bytes>)`, and the context answers the next query.
 
-```mojo
+```mojo module
 from sdk_exec.engine_options import EngineOptions
 from so import (
     KOMIRA_STEP_BIND,
@@ -248,37 +252,39 @@ from so import (
 )
 from std.testing import assert_equal, assert_false, assert_true
 
-var session = Session()
-assert_false(session.has_error())
-session.set_error(String("the file does not exist"))
-assert_true(session.has_error())
-assert_equal(session.last_error(), String("the file does not exist"))
-assert_equal(session.last_error_step(), KOMIRA_STEP_NONE)
-session.clear_error()
-assert_equal(session.last_error(), String(""))
-# An engine refusal keeps its step and code beside its text.
-session.set_refusal(String("bind"), String("SQL bind error: unknown table 't'"))
-assert_equal(session.last_error(), String("bind: SQL bind error: unknown table 't'"))
-assert_equal(session.last_error_step(), KOMIRA_STEP_BIND)
-assert_equal(session.last_error_code(), String("SQL_BIND_ERROR"))
-assert_equal(step_number(String("bind")), KOMIRA_STEP_BIND)
-assert_equal(error_code(String("ERR: x")), String(""))
-session.clear_error()
-# The engine started with the host's own worker count and holds no table yet.
-assert_true(session.engine.host_profile.thread_count >= 1)
-assert_false(session.engine.catalog.has("t"))
-# komira_ctx_new's session: None (the NULL handle) when the engine does not
-# start, here because it refuses a worker count of 0; nothing raises.
-assert_false(Bool(try_new_session(EngineOptions(worker_count=0))))
-# komira_ctx_new_with_options(2, 1 << 20): two workers within 1 MiB. A 0 is
-# the host's own value; a negative value is the NULL handle.
-var made = try_new_session(session_options(2, 1 << 20))
-assert_true(Bool(made))
-var small = made.take()
-assert_equal(small.engine.host_profile.thread_count, 2)
-assert_equal(small.engine.host_profile.memory_budget_bytes, 1 << 20)
-assert_false(Bool(session_options(0, 0).worker_count))
-assert_false(Bool(try_new_session(session_options(-1, 0))))
+
+def main() raises:
+    var session = Session()
+    assert_false(session.has_error())
+    session.set_error(String("the file does not exist"))
+    assert_true(session.has_error())
+    assert_equal(session.last_error(), String("the file does not exist"))
+    assert_equal(session.last_error_step(), KOMIRA_STEP_NONE)
+    session.clear_error()
+    assert_equal(session.last_error(), String(""))
+    # An engine refusal keeps its step and code beside its text.
+    session.set_refusal(String("bind"), String("SQL bind error: unknown table 't'"))
+    assert_equal(session.last_error(), String("bind: SQL bind error: unknown table 't'"))
+    assert_equal(session.last_error_step(), KOMIRA_STEP_BIND)
+    assert_equal(session.last_error_code(), String("SQL_BIND_ERROR"))
+    assert_equal(step_number(String("bind")), KOMIRA_STEP_BIND)
+    assert_equal(error_code(String("ERR: x")), String(""))
+    session.clear_error()
+    # The engine started with the host's own worker count and holds no table yet.
+    assert_true(session.engine.host_profile.thread_count >= 1)
+    assert_false(session.engine.catalog.has("t"))
+    # komira_ctx_new's session: None (the NULL handle) when the engine does not
+    # start, here because it refuses a worker count of 0; nothing raises.
+    assert_false(Bool(try_new_session(EngineOptions(worker_count=0))))
+    # komira_ctx_new_with_options(2, 1 << 20): two workers within 1 MiB. A 0 is
+    # the host's own value; a negative value is the NULL handle.
+    var made = try_new_session(session_options(2, 1 << 20))
+    assert_true(Bool(made))
+    var small = made.take()
+    assert_equal(small.engine.host_profile.thread_count, 2)
+    assert_equal(small.engine.host_profile.memory_budget_bytes, 1 << 20)
+    assert_false(Bool(session_options(0, 0).worker_count))
+    assert_false(Bool(try_new_session(session_options(-1, 0))))
 ```
 
 **The two-call output protocol.** A call that returns bytes takes
@@ -288,14 +294,16 @@ and writes nothing, so a caller never parses a truncated answer. So a caller
 calls once with `out_cap` 0 (and `out_buf` NULL) to learn the length, allocates
 that many bytes, and calls again.
 
-```mojo
+```mojo module
 from so import KOMIRA_ERR_BUFFER_TOO_SMALL, KOMIRA_OK, buffer_status
 from std.testing import assert_equal
 
-assert_equal(buffer_status(12, UInt64(0)), KOMIRA_ERR_BUFFER_TOO_SMALL)
-assert_equal(buffer_status(12, UInt64(11)), KOMIRA_ERR_BUFFER_TOO_SMALL)
-assert_equal(buffer_status(12, UInt64(12)), KOMIRA_OK)
-assert_equal(buffer_status(0, UInt64(0)), KOMIRA_OK)
+
+def main() raises:
+    assert_equal(buffer_status(12, UInt64(0)), KOMIRA_ERR_BUFFER_TOO_SMALL)
+    assert_equal(buffer_status(12, UInt64(11)), KOMIRA_ERR_BUFFER_TOO_SMALL)
+    assert_equal(buffer_status(12, UInt64(12)), KOMIRA_OK)
+    assert_equal(buffer_status(0, UInt64(0)), KOMIRA_OK)
 ```
 
 **`komira_last_error`.** It copies the session's last error text, which is
@@ -393,44 +401,46 @@ header read by its column names, a CSV file filtered on a string column, a JSON
 Lines file filtered and counted, and `TABLE_ALREADY_REGISTERED` for a name
 taken in another case.
 
-```mojo
+```mojo module
 from std.tempfile import mkdtemp
 from so import Session, register_csv, register_json
 from sql.sql_frontend import plan_from_sql
 from std.testing import assert_equal, assert_true
 
-var dir = mkdtemp()
-var csv = dir + "/readme_people.csv"
-with open(csv, "w") as f:
-    f.write("id|name\n1|ann\n2|bob\n")
-var jsonl = dir + "/readme_events.jsonl"
-with open(jsonl, "w") as f:
-    f.write('{"id":1,"v":"x"}\n{"id":2,"v":"y"}\n')
 
-var session = Session()
-register_csv(session, "people", csv, UInt8(ord("|")), True, False)
-register_json(session, "events", jsonl)
-var people = plan_from_sql(
-    "select id from people where name = 'bob'", session.engine.catalog, session.engine.footers
-)
-assert_equal(people.output_schema.field_name(0), String("id"))
-var counted = plan_from_sql(
-    "select count(*) as n from events where v = 'y'", session.engine.catalog, session.engine.footers
-)
-assert_equal(counted.output_schema.field_name(0), String("n"))
-var refused = String()
-try:
-    register_json(session, "People", jsonl)
-except e:
-    refused = String(e)
-assert_true(refused.startswith("TABLE_ALREADY_REGISTERED: "))
+def main() raises:
+    var dir = mkdtemp()
+    var csv = dir + "/readme_people.csv"
+    with open(csv, "w") as f:
+        f.write("id|name\n1|ann\n2|bob\n")
+    var jsonl = dir + "/readme_events.jsonl"
+    with open(jsonl, "w") as f:
+        f.write('{"id":1,"v":"x"}\n{"id":2,"v":"y"}\n')
+
+    var session = Session()
+    register_csv(session, "people", csv, UInt8(ord("|")), True, False)
+    register_json(session, "events", jsonl)
+    var people = plan_from_sql(
+        "select id from people where name = 'bob'", session.engine.catalog, session.engine.footers
+    )
+    assert_equal(people.output_schema.field_name(0), String("id"))
+    var counted = plan_from_sql(
+        "select count(*) as n from events where v = 'y'", session.engine.catalog, session.engine.footers
+    )
+    assert_equal(counted.output_schema.field_name(0), String("n"))
+    var refused = String()
+    try:
+        register_json(session, "People", jsonl)
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith("TABLE_ALREADY_REGISTERED: "))
 ```
 
 `parquet_source_bytes` is `komira_parquet_source` on values: the session, the
 path (one file, a glob or a directory) and a `KOMIRA_HIVE_*` mode in, the
 `WireParquetSource` bytes out, or a raise with the engine's named error.
 
-```mojo
+```mojo module
 from std.os import makedirs
 from std.tempfile import mkdtemp
 from arrow.arrow_types import ArrowType
@@ -443,32 +453,34 @@ from proto_codec import decode_proto
 from so import KOMIRA_HIVE_AUTO, KOMIRA_HIVE_OFF, Session, parquet_source_bytes
 from std.testing import assert_equal, assert_true
 
-var root = mkdtemp() + "/readme_by_year"
-for year in ["2026", "2027"]:
-    makedirs(root + "/year=" + year, exist_ok=True)
-    var ids = PrimitiveArray[DType.int64].allocate(1)
-    ids.set(0, Scalar[DType.int64](1))
-    var columns = SchemaBuilder()
-    columns.add_field(Field("id", ArrowType.INT64, False))
-    var rows = RecordBatchBuilder()
-    rows.add_column(Column.from_primitive[DType.int64](ids^))
-    var bytes = write_record_batch_to_parquet_bytes(rows.build(columns.build()))
-    with open(root + "/year=" + year + "/part.parquet", "w") as f:
-        f.write_bytes(Span(bytes))
 
-var session = Session()
-var keyed = decode_proto[WireParquetSource](parquet_source_bytes(session, root, KOMIRA_HIVE_AUTO))
-assert_equal(len(keyed.paths), 2)
-assert_equal(keyed.partition_cols[0].name, "year")
-assert_equal(keyed.partition_values[0].values[0], "2026")
-var plain = decode_proto[WireParquetSource](parquet_source_bytes(session, root + "/*/*.parquet", KOMIRA_HIVE_OFF))
-assert_equal(len(plain.partition_cols), 0)
-var no_match = String()
-try:
-    _ = parquet_source_bytes(session, root + "/*.csv", KOMIRA_HIVE_AUTO)
-except e:
-    no_match = String(e)
-assert_true(no_match.startswith("PARQUET_GLOB_NO_MATCH: "))
+def main() raises:
+    var root = mkdtemp() + "/readme_by_year"
+    for year in ["2026", "2027"]:
+        makedirs(root + "/year=" + year, exist_ok=True)
+        var ids = PrimitiveArray[DType.int64].allocate(1)
+        ids.set(0, Scalar[DType.int64](1))
+        var columns = SchemaBuilder()
+        columns.add_field(Field("id", ArrowType.INT64, False))
+        var rows = RecordBatchBuilder()
+        rows.add_column(Column.from_primitive[DType.int64](ids^))
+        var bytes = write_record_batch_to_parquet_bytes(rows.build(columns.build()))
+        with open(root + "/year=" + year + "/part.parquet", "w") as f:
+            f.write_bytes(Span(bytes))
+
+    var session = Session()
+    var keyed = decode_proto[WireParquetSource](parquet_source_bytes(session, root, KOMIRA_HIVE_AUTO))
+    assert_equal(len(keyed.paths), 2)
+    assert_equal(keyed.partition_cols[0].name, "year")
+    assert_equal(keyed.partition_values[0].values[0], "2026")
+    var plain = decode_proto[WireParquetSource](parquet_source_bytes(session, root + "/*/*.parquet", KOMIRA_HIVE_OFF))
+    assert_equal(len(plain.partition_cols), 0)
+    var no_match = String()
+    try:
+        _ = parquet_source_bytes(session, root + "/*.csv", KOMIRA_HIVE_AUTO)
+    except e:
+        no_match = String(e)
+    assert_true(no_match.startswith("PARQUET_GLOB_NO_MATCH: "))
 ```
 
 **Running SQL.** `komira_sql_stream(ctx, sql, out)` runs the one SQL statement
@@ -511,23 +523,25 @@ AS n` answers one row, `count(*) AS n` a column named `n`, and `SELECT * FROM
 nosuch` the last error `bind: SQL bind error: unknown table 'nosuch'` at
 `KOMIRA_STEP_BIND`.
 
-```mojo
+```mojo module
 from so import KOMIRA_STEP_BIND, Session
 from sql.sql_frontend import plan_from_sql
 from std.testing import assert_equal, assert_true
 
-var session = Session()
-var plan = plan_from_sql("select 1 as n", session.engine.catalog, session.engine.footers)
-assert_equal(plan.output_schema.field_name(0), String("n"))
-var reason = String()
-try:
-    _ = plan_from_sql("select * from nosuch", session.engine.catalog, session.engine.footers)
-except e:
-    reason = String(e)
-# `sql_result` raises the refusal it records: `<step>: <reason>`.
-session.set_refusal(String("bind"), reason)
-assert_true(session.last_error().startswith("bind: SQL bind error: "))
-assert_equal(session.last_error_step(), KOMIRA_STEP_BIND)
+
+def main() raises:
+    var session = Session()
+    var plan = plan_from_sql("select 1 as n", session.engine.catalog, session.engine.footers)
+    assert_equal(plan.output_schema.field_name(0), String("n"))
+    var reason = String()
+    try:
+        _ = plan_from_sql("select * from nosuch", session.engine.catalog, session.engine.footers)
+    except e:
+        reason = String(e)
+    # `sql_result` raises the refusal it records: `<step>: <reason>`.
+    session.set_refusal(String("bind"), reason)
+    assert_true(session.last_error().startswith("bind: SQL bind error: "))
+    assert_equal(session.last_error_step(), KOMIRA_STEP_BIND)
 ```
 
 **Running a plan.** `komira_plan_stream(ctx, plan, plan_len, out)` decodes
@@ -620,25 +634,27 @@ records it. `plan_result` itself is run through libkomira on such bytes by
 and the C driver's `plan_stream_cases` (`src/so/tests/c/plan_cases.h`):
 the last error starts `decode: `, at `KOMIRA_STEP_NONE`.
 
-```mojo
+```mojo module
 from so import KOMIRA_STEP_NONE, STEP_DECODE, Session, plan_render_text
 from std.testing import assert_equal, assert_true
 
-var session = Session()
-var not_a_plan = List[UInt8]()
-not_a_plan.append(UInt8(0xFF))
-not_a_plan.append(UInt8(0x00))
-var reason = String()
-try:
-    _ = plan_render_text(not_a_plan^)
-except e:
-    reason = String(e)
-assert_true(reason.byte_length() > 0)
-# `plan_result` raises the refusal it records: `decode: <reason>`, a step
-# with no `KOMIRA_STEP_*` number.
-session.set_refusal(String(STEP_DECODE), reason)
-assert_true(session.last_error().startswith(String(STEP_DECODE) + ": "))
-assert_equal(session.last_error_step(), KOMIRA_STEP_NONE)
+
+def main() raises:
+    var session = Session()
+    var not_a_plan = List[UInt8]()
+    not_a_plan.append(UInt8(0xFF))
+    not_a_plan.append(UInt8(0x00))
+    var reason = String()
+    try:
+        _ = plan_render_text(not_a_plan^)
+    except e:
+        reason = String(e)
+    assert_true(reason.byte_length() > 0)
+    # `plan_result` raises the refusal it records: `decode: <reason>`, a step
+    # with no `KOMIRA_STEP_*` number.
+    session.set_refusal(String(STEP_DECODE), reason)
+    assert_true(session.last_error().startswith(String(STEP_DECODE) + ": "))
+    assert_equal(session.last_error_step(), KOMIRA_STEP_NONE)
 ```
 
 **Cancel and progress.** A run handle is a cancel token and a progress
@@ -699,19 +715,21 @@ driver's `run_cases` (`src/so/tests/c/abi_driver.c`): the
 progress of a run nobody cancels, then -6 and the last error
 `QUERY_CANCELLED: execute: ...` once it is cancelled.
 
-```mojo
+```mojo module
 from sdk_exec.run_control import RunControl
 from so import is_cancelled_error
 from std.testing import assert_equal, assert_false, assert_true
 
-var control = RunControl()
-assert_equal(control.snapshot().done, 0)
-assert_equal(control.snapshot().total, 0)
-var share = control.share()
-share.cancel()
-assert_true(control.is_cancelled())
-assert_true(is_cancelled_error("QUERY_CANCELLED: execute: the caller cancelled the run"))
-assert_false(is_cancelled_error("bind: SQL bind error: unknown table 'nosuch'"))
+
+def main() raises:
+    var control = RunControl()
+    assert_equal(control.snapshot().done, 0)
+    assert_equal(control.snapshot().total, 0)
+    var share = control.share()
+    share.cancel()
+    assert_true(control.is_cancelled())
+    assert_true(is_cancelled_error("QUERY_CANCELLED: execute: the caller cancelled the run"))
+    assert_false(is_cancelled_error("bind: SQL bind error: unknown table 'nosuch'"))
 ```
 
 `plan_result` takes a control the same way (a plan's scan reads a file: a
@@ -724,7 +742,7 @@ a control through libkomira by
 `test_a_cancelled_control_refuses_the_plan_at_execute`: refused at
 `KOMIRA_STEP_EXECUTE`):
 
-```mojo
+```mojo module
 from std.tempfile import mkdtemp
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -737,27 +755,29 @@ from so import KOMIRA_STEP_EXECUTE, Session, plan_render_text, register_parquet,
 from sql.sql_frontend import plan_from_sql
 from std.testing import assert_equal, assert_true
 
-var path = mkdtemp() + "/readme_plan_run.parquet"
-var ids = PrimitiveArray[DType.int64].allocate(1)
-ids.set(0, Scalar[DType.int64](1))
-var columns = SchemaBuilder()
-columns.add_field(Field("n", ArrowType.INT64, False))
-var rows = RecordBatchBuilder()
-rows.add_column(Column.from_primitive[DType.int64](ids^))
-with open(path, "w") as f:
-    f.write_bytes(Span(write_record_batch_to_parquet_bytes(rows.build(columns.build()))))
 
-var session = Session()
-register_parquet(session, "one", path)
-var bytes = plan_to_bytes(
-    plan_from_sql("select n from one", session.engine.catalog, session.engine.footers)
-)
-assert_true("Scan(" in plan_render_text(bytes^))
-var control = RunControl()
-control.cancel()
-assert_true(control.is_cancelled())
-# A cancelled run is refused at `execute`, the step its last error names.
-assert_equal(step_number(String("execute")), KOMIRA_STEP_EXECUTE)
+def main() raises:
+    var path = mkdtemp() + "/readme_plan_run.parquet"
+    var ids = PrimitiveArray[DType.int64].allocate(1)
+    ids.set(0, Scalar[DType.int64](1))
+    var columns = SchemaBuilder()
+    columns.add_field(Field("n", ArrowType.INT64, False))
+    var rows = RecordBatchBuilder()
+    rows.add_column(Column.from_primitive[DType.int64](ids^))
+    with open(path, "w") as f:
+        f.write_bytes(Span(write_record_batch_to_parquet_bytes(rows.build(columns.build()))))
+
+    var session = Session()
+    register_parquet(session, "one", path)
+    var bytes = plan_to_bytes(
+        plan_from_sql("select n from one", session.engine.catalog, session.engine.footers)
+    )
+    assert_true("Scan(" in plan_render_text(bytes^))
+    var control = RunControl()
+    control.cancel()
+    assert_true(control.is_cancelled())
+    # A cancelled run is refused at `execute`, the step its last error names.
+    assert_equal(step_number(String("execute")), KOMIRA_STEP_EXECUTE)
 ```
 
 **Credentials.** A credential is defined in three calls and then belongs to
@@ -795,7 +815,7 @@ value again keeps the name's generation; any other value takes the next one.
 The only scope today is the session; a per-call scope comes with the call that
 runs a query.
 
-```mojo
+```mojo module
 from so import (
     KOMIRA_BIND_SESSION,
     KOMIRA_CRED_AWS_KEYS,
@@ -805,24 +825,26 @@ from so import (
 )
 from std.testing import assert_equal, assert_true
 
-var creds = SessionCredentials()
-var id = creds.add(KOMIRA_CRED_AWS_KEYS, "raw-etl")
-creds.set(id, KOMIRA_FIELD_KEY_ID, "AKIDEXAMPLE".as_bytes())
-try:
-    creds.seal(id, KOMIRA_BIND_SESSION)
-except e:
-    assert_equal(
-        String(e),
-        "CREDENTIALS_INVALID: seal credential=raw-etl: AwsKeys needs secret=",
-    )
-assert_true(not creds.is_sealed("raw-etl"))
 
-id = creds.add(KOMIRA_CRED_AWS_KEYS, "raw-etl")
-creds.set(id, KOMIRA_FIELD_KEY_ID, "AKIDEXAMPLE".as_bytes())
-creds.set(id, KOMIRA_FIELD_SECRET, "example-secret".as_bytes())
-creds.seal(id, KOMIRA_BIND_SESSION)
-assert_true(creds.is_sealed("raw-etl"))
-assert_equal(creds.kind_of("raw-etl"), KOMIRA_CRED_AWS_KEYS)
+def main() raises:
+    var creds = SessionCredentials()
+    var id = creds.add(KOMIRA_CRED_AWS_KEYS, "raw-etl")
+    creds.set(id, KOMIRA_FIELD_KEY_ID, "AKIDEXAMPLE".as_bytes())
+    try:
+        creds.seal(id, KOMIRA_BIND_SESSION)
+    except e:
+        assert_equal(
+            String(e),
+            "CREDENTIALS_INVALID: seal credential=raw-etl: AwsKeys needs secret=",
+        )
+    assert_true(not creds.is_sealed("raw-etl"))
+
+    id = creds.add(KOMIRA_CRED_AWS_KEYS, "raw-etl")
+    creds.set(id, KOMIRA_FIELD_KEY_ID, "AKIDEXAMPLE".as_bytes())
+    creds.set(id, KOMIRA_FIELD_SECRET, "example-secret".as_bytes())
+    creds.seal(id, KOMIRA_BIND_SESSION)
+    assert_true(creds.is_sealed("raw-etl"))
+    assert_equal(creds.kind_of("raw-etl"), KOMIRA_CRED_AWS_KEYS)
 ```
 
 A consumer reads a sealed value only through a reveal: the session's
@@ -869,7 +891,7 @@ through libkomira by the C driver's `arrow_stream_cases`
 (`src/so/tests/c/abi_driver.c`): `ROWS` for `rows`, a filter,
 and `count(*)`.
 
-```mojo
+```mojo module
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -880,20 +902,22 @@ from so import Session, register_arrow
 from sql.sql_frontend import plan_from_sql
 from std.testing import assert_equal
 
-var sb = SchemaBuilder()
-sb.add_field(Field(String("k"), ArrowType.INT64, False))
-var rows = RecordBatchBuilder.with_capacity(1)
-rows.add_column(
-    Column.from_primitive(
-        PrimitiveArray[DType.int64].from_list([Int64(1), Int64(2), Int64(3)])
+
+def main() raises:
+    var sb = SchemaBuilder()
+    sb.add_field(Field(String("k"), ArrowType.INT64, False))
+    var rows = RecordBatchBuilder.with_capacity(1)
+    rows.add_column(
+        Column.from_primitive(
+            PrimitiveArray[DType.int64].from_list([Int64(1), Int64(2), Int64(3)])
+        )
     )
-)
-var session = Session()
-register_arrow(session, String("t"), Table.from_batch(rows.build(sb.build())))
-var plan = plan_from_sql(
-    String("select count(*) as n from T where k > 1"), session.engine.catalog, session.engine.footers
-)
-assert_equal(plan.output_schema.field_name(0), String("n"))
+    var session = Session()
+    register_arrow(session, String("t"), Table.from_batch(rows.build(sb.build())))
+    var plan = plan_from_sql(
+        String("select count(*) as n from T where k > 1"), session.engine.catalog, session.engine.footers
+    )
+    assert_equal(plan.output_schema.field_name(0), String("n"))
 ```
 
 **The binding of an Arrow IPC file.** `arrow_binding_bytes(path)` is what
@@ -902,16 +926,18 @@ assert_equal(plan.output_schema.field_name(0), String("n"))
 the body codec of the first record batch. A file that is not one, an Arrow IPC
 stream among them, is refused by name with the path.
 
-```mojo
+```mojo module
 from so import arrow_binding_bytes
 from std.testing import assert_true
 
-var message = String("")
-try:
-    _ = arrow_binding_bytes(String("/no/such/file.arrow"))
-except e:
-    message = String(e)
-assert_true(message.startswith("arrow ipc: '/no/such/file.arrow' cannot be opened: "))
+
+def main() raises:
+    var message = String("")
+    try:
+        _ = arrow_binding_bytes(String("/no/such/file.arrow"))
+    except e:
+        message = String(e)
+    assert_true(message.startswith("arrow ipc: '/no/such/file.arrow' cannot be opened: "))
 ```
 
 **The binding of an ORC file.** `orc_binding_bytes(path)` is what
@@ -919,16 +945,18 @@ assert_true(message.startswith("arrow ipc: '/no/such/file.arrow' cannot be opene
 `read_orc('path')` scans, its schema the footer's. A file whose footer cannot
 be read is refused naming the path, as SQL refuses it.
 
-```mojo
+```mojo module
 from so import orc_binding_bytes
 from std.testing import assert_true
 
-var message = String("")
-try:
-    _ = orc_binding_bytes(String("/no/such/file.orc"))
-except e:
-    message = String(e)
-assert_true(message.startswith("SQL bind error: read_orc('/no/such/file.orc') cannot read the file's footer: "))
+
+def main() raises:
+    var message = String("")
+    try:
+        _ = orc_binding_bytes(String("/no/such/file.orc"))
+    except e:
+        message = String(e)
+    assert_true(message.startswith("SQL bind error: read_orc('/no/such/file.orc') cannot read the file's footer: "))
 ```
 
 **A source as a table.** `komira_add_sql_binding(ctx, name, source,
@@ -1019,24 +1047,26 @@ A `gs://` source's endpoint is read by `GcsAccess.at` (`so.gcs_access`): an
 empty one is Google's own, and `gcs_endpoint_refusal` names why another is
 not read, never echoing it:
 
-```mojo
+```mojo module
 from so import GcsAccess, gcs_endpoint_refusal
 from std.testing import assert_equal
 
-var google = GcsAccess.at(String(""), String("ya29.a-token"))
-assert_equal(google.host, "storage.googleapis.com")
-assert_equal(google.port, UInt16(443))
-var emulator = GcsAccess.at(
-    String("https://gcs.emulator.test:4443"), String("ya29.a-token")
-)
-assert_equal(emulator.host, "gcs.emulator.test")
-assert_equal(emulator.port, UInt16(4443))
-assert_equal(gcs_endpoint_refusal(String("https://gcs.emulator.test:4443")), "")
-assert_equal(
-    gcs_endpoint_refusal(String("http://gcs.emulator.test:4443")),
-    "a gs:// endpoint must start with https://: Cloud Storage is read over"
-    " gRPC on TLS, with no plaintext route",
-)
+
+def main() raises:
+    var google = GcsAccess.at(String(""), String("ya29.a-token"))
+    assert_equal(google.host, "storage.googleapis.com")
+    assert_equal(google.port, UInt16(443))
+    var emulator = GcsAccess.at(
+        String("https://gcs.emulator.test:4443"), String("ya29.a-token")
+    )
+    assert_equal(emulator.host, "gcs.emulator.test")
+    assert_equal(emulator.port, UInt16(4443))
+    assert_equal(gcs_endpoint_refusal(String("https://gcs.emulator.test:4443")), "")
+    assert_equal(
+        gcs_endpoint_refusal(String("http://gcs.emulator.test:4443")),
+        "a gs:// endpoint must start with https://: Cloud Storage is read over"
+        " gRPC on TLS, with no plaintext route",
+    )
 ```
 **A UDF runtime.** `komira_udf_runtime_set(ctx, library, code_root,
 batch_deadline_ms, options, options_len)` (ABI 1.18) gives the session the UDF

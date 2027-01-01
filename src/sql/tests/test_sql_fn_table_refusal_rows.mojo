@@ -409,7 +409,7 @@ def test_refusal_families_4() raises:
     _refused(
         _R_TSFORMAT,
         [
-            "strftime", "strptime", "try_strptime",
+            "strftime",
         ],
     )
     _refused(
