@@ -776,15 +776,17 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/komira@0.1.0#mojo1.3.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib", "komira-ai/containers@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira", "soname": "libkomira.so", "package": "komira-ai/komira", "mode": "load", "built": "native:komira-ai/komira/komira"},
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
         {"id": "komira_mojo_run", "soname": "libkomira_mojo_run.a", "package": "komira-ai/komira", "kind": "static", "built": "native:komira-ai/komira/komira_mojo_run"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_query_handle.pass"]
     },
@@ -2094,15 +2096,17 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/komira@0.1.0#mojo1.3.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib", "komira-ai/containers@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira", "soname": "libkomira.so", "package": "komira-ai/komira", "mode": "load", "built": "native:komira-ai/komira/komira"},
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
         {"id": "komira_mojo_run", "soname": "libkomira_mojo_run.a", "package": "komira-ai/komira", "kind": "static", "built": "native:komira-ai/komira/komira_mojo_run"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_query_handle.pass"]
     },
@@ -3409,15 +3413,17 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/komira@0.1.0#mojo1.3.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib", "komira-ai/containers@0.1.0#mojo1.3.0/lib"],
       "natives": [
         {"id": "komira", "soname": "libkomira.dylib", "package": "komira-ai/komira", "mode": "load", "built": "native:komira-ai/komira/komira"},
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
         {"id": "komira_mojo_run", "soname": "libkomira_mojo_run.a", "package": "komira-ai/komira", "kind": "static", "built": "native:komira-ai/komira/komira_mojo_run"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_query_handle.pass"]
     },
