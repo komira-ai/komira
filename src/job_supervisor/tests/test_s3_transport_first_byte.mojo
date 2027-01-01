@@ -4,17 +4,13 @@
 #   from the first byte a 127.0.0.1 listener receives.
 # =============================================================================
 #
-#   test_the_credential_transport_speaks_tls_for_https
-#       S3CredentialTransport sends an https request as a TLS handshake (first
-#       byte 0x16, a TLS handshake record) and an http request as plain HTTP
-#       (first byte 'G' of "GET"). Catches an https arm that dials plain TCP:
-#       a closed port refuses both alike, so only a listener that reads the
-#       bytes can tell the transports apart.
 #   test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https
-#       The same two dials through `S3CredentialTransport.send[RT]`, on the
-#       reactor of a `BlockingRuntime` the test builds: https opens with a TLS
-#       handshake record, http with "GET". Catches a reactor form whose arms
-#       are swapped or that dials plain TCP for both.
+#       `S3CredentialTransport.send[RT]`, on the reactor of a
+#       `BlockingRuntime` the test builds, sends an https request as a TLS
+#       handshake record (first byte 0x16) and an http request as plain HTTP
+#       (first byte 'G' of "GET"). Catches arms that are swapped or that dial
+#       plain TCP for both: a closed port refuses both alike, so only a
+#       listener that reads the bytes can tell the transports apart.
 #   test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential
 #       `SharedChainCreds.credentials[RT]` on the test's reactor hands out the
 #       credential the chain resolved from the environment (the example key
@@ -81,12 +77,10 @@ comptime _HEAD_CAP: Int = 64
 comptime _TLS_HANDSHAKE: UInt8 = UInt8(0x16)
 
 # What the listener's client does (see `_first_bytes`).
-comptime _CRED_HTTPS: Int = 0
-comptime _CRED_HTTP: Int = 1
+comptime _CRED_HTTPS_ON_REACTOR: Int = 0
+comptime _CRED_HTTP_ON_REACTOR: Int = 1
 comptime _ENTRY_HTTPS: Int = 2
 comptime _ENTRY_HTTP: Int = 3
-comptime _CRED_HTTPS_ON_REACTOR: Int = 4
-comptime _CRED_HTTP_ON_REACTOR: Int = 5
 
 
 struct Recorder(HeartbeatReporter):
@@ -265,21 +259,9 @@ def _set_example_keys():
     )
 
 
-def _credential_dial(scheme: String, port: Int) -> String:
-    var t = S3CredentialTransport()
-    var req = CredentialHttpRequest(
-        String("GET"), scheme, String("127.0.0.1"), port, String("/credentials")
-    )
-    try:
-        var res = t.send(req)
-        return String("answered ") + String(res.status)
-    except e:
-        return String("raised: ") + String(e)
-
-
 def _credential_dial_on_reactor(scheme: String, port: Int) -> String:
-    """`_credential_dial` through `send[RT]`, on the reactor of a
-    `BlockingRuntime` this caller builds."""
+    """The outcome of `send[RT]` for `scheme` against the listener on `port`,
+    on the reactor of a `BlockingRuntime` this caller builds."""
     var t = S3CredentialTransport()
     var req = CredentialHttpRequest(
         String("GET"), scheme, String("127.0.0.1"), port, String("/credentials")
@@ -351,11 +333,7 @@ def _first_bytes(kind: Int) raises -> _Seen:
         raise Error("test: pthread_create failed for the loopback listener")
 
     var outcome: String
-    if kind == _CRED_HTTPS:
-        outcome = _credential_dial(String("https"), port)
-    elif kind == _CRED_HTTP:
-        outcome = _credential_dial(String("http"), port)
-    elif kind == _CRED_HTTPS_ON_REACTOR:
+    if kind == _CRED_HTTPS_ON_REACTOR:
         outcome = _credential_dial_on_reactor(String("https"), port)
     elif kind == _CRED_HTTP_ON_REACTOR:
         outcome = _credential_dial_on_reactor(String("http"), port)
@@ -381,23 +359,6 @@ def _first(seen: _Seen) -> Int:
     return Int(seen.head[0]) if len(seen.head) > 0 else -1
 
 
-def test_the_credential_transport_speaks_tls_for_https() raises:
-    var tls = _first_bytes(_CRED_HTTPS)
-    assert_equal(tls.connections, 1, "https is dialled: " + tls.outcome)
-    assert_equal(
-        _first(tls), Int(_TLS_HANDSHAKE),
-        "https opens with a TLS handshake record: " + tls.outcome,
-    )
-    assert_true(tls.outcome.startswith(String("raised: ")), tls.outcome)
-
-    var plain = _first_bytes(_CRED_HTTP)
-    assert_equal(plain.connections, 1, "http is dialled: " + plain.outcome)
-    assert_true(len(plain.head) >= 4, "http sent a request line")
-    assert_equal(_first(plain), Int(ord("G")), "http opens with GET: " + plain.outcome)
-    assert_equal(Int(plain.head[3]), Int(ord(" ")))
-    print("  test_the_credential_transport_speaks_tls_for_https: PASS")
-
-
 def test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https() raises:
     var tls = _first_bytes(_CRED_HTTPS_ON_REACTOR)
     assert_equal(tls.connections, 1, "https is dialled: " + tls.outcome)
@@ -417,8 +378,10 @@ def test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https() 
 
 def test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential() raises:
     _set_example_keys()
-    var creds = shared_chain_creds(String("us-east-1"))
     var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    var creds = shared_chain_creds[BlockingRuntime[NoopSink]](
+        String("us-east-1"), rt.reactor()
+    )
     var cred = creds.credentials[BlockingRuntime[NoopSink]](rt.reactor())
     assert_equal(cred.access_key_id, String("AKIAIOSFODNN7EXAMPLE"))
     print("  test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential: PASS")
@@ -445,7 +408,6 @@ def test_the_s3_entry_point_speaks_tls_for_an_https_endpoint() raises:
 
 def main() raises:
     print("test_s3_transport_first_byte:")
-    test_the_credential_transport_speaks_tls_for_https()
     test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https()
     test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential()
     test_the_s3_entry_point_speaks_tls_for_an_https_endpoint()
