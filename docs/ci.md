@@ -2310,7 +2310,12 @@ uploaded. Switching coverage on in
 `pr / check` waits for the sweep of tests that fail at `-O0` or under kcov
 (in a coverage build one such test leaves its library's conda package
 unbuilt: a coverage run or gate blocks only the package it measures from
-shipping, never the library or its dependents). `//:pr_workflow_cases` holds the trigger, the range,
+shipping, never the library or its dependents). Of the `mojo_package`
+packages, `pr / check` builds the coverage of those with a
+`coverage_floor.txt` (their `:coverage_floor` reads it) and of no other:
+those are measured by this workflow alone
+([tools/build/ci/README.md](../tools/build/ci/README.md#the-bxl-selector-affectedbxl)).
+`//:pr_workflow_cases` holds the trigger, the range,
 the absence of a concurrency group and the two jobs' permissions. Details:
 [The coverage workflow](../tools/build/coverage/README.md#the-coverage-workflow).
 
