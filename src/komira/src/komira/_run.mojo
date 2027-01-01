@@ -281,6 +281,12 @@ def run_frame(
     return run_query(lib, ctx, _leaf(scan_of, verbs), _one(source_name))
 
 
+def frame_plan(lib: Library, ctx: Int, query: Query, names: List[String]) raises KomiraError -> List[UInt8]:
+    """The plan bytes of `query` in `ctx`, for a query handle to run, its
+    `files` sources bound there as `names` says (`source_names`)."""
+    return _plan_bytes(lib, ctx, query, None, names)
+
+
 def check_written(result: Result) raises KomiraError:
     """Checks the answer of a write: the one row of the one column `Count`
     (the number of rows written) that the library answers a plan with a write

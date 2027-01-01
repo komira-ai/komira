@@ -49,7 +49,7 @@ do is a free function in a module of its own.
 | `engine_options` | `EngineOptions`: `worker_count` and `memory_budget_bytes`, each `Optional` (absent means the host profile's own value), and `spill_directory` (`Optional`; absent means no spill). Values the caller fills from its flags; no environment variable is read |
 | `engine_context` | `EngineContext(options)`: probes the host once, applies the options over the profile, starts the worker runtime. Holds `footers` (a `ParquetFooters`), `host_profile`, `runtime`, `spill_directory` and `scan_kinds`; it holds no table and no catalog. A count or budget below 1, and an empty spill directory, are refused with `ENGINE_OPTIONS_INVALID`. `begin_query` drops the footer cache |
 | `engine_lower` | `lowering_inputs` (the facts of each scan, from `ctx.footers`, in the cutter's scan order; a Parquet scan of the local file system reads the footers of its files; a scan of an S3 or GCS bucket or an Azure container has no facts, since `ctx.footers` reads the local file system only; an Iceberg scan is planned by `iceberg_scan.scan_planner.plan_iceberg_scan`, which reads its manifests, prunes by the pushed filter and matches the delete files) and `lower_for_context` |
-| `engine_execute` | `run_lowered_plan_with(ctx, lowered, opener)`: a `RealBuilder` over a per-run metadata cache (keyed per file system) and expression pool, reading a Parquet scan of a bucket through the file system the `ScanFsOpener` opens on it (`objectstore_s3.S3ScanFs` for S3, `objectstore_gcs.GcsScanFs` for GCS, `azure_blob.AzureScanFs` for Azure; one opener, so one remote store kind, per run), the segment pool sized from the memory budget, the context's spill directory (when it has one) on the builder, each in-memory source of the plan (`params.batches`) as one resident batch in plan order, the aggregation, sort, top-n, window and partition top-n sink data (`params.agg`, `params.sort`, `params.topn`, `params.window`, `params.partition_topn`) in plan order, `run_plan` on `ctx.runtime` with the host profile's thread count; returns the result segment's batch. `run_lowered_plan(ctx, lowered)` is that with `LocalOnlyScanFs`, which refuses a scan of a bucket with `SCAN_FS_UNSERVED`. `run_lowered_plan_with(ctx, lowered, opener, control)` runs under a `RunControl`: `run_plan` polls a clone of its token and counts the plan's segments into its progress; without one the run's token is its own and nothing cancels it |
+| `engine_execute` | `run_lowered_plan_with(ctx, lowered, opener)`: first, before anything of the run is set up, `physical_plan.result_root.check_result_root` refuses a result segment that is not in the plan or is not its only root (`PHYSICAL_PLAN_RESULT_NOT_ROOT`), and `run_plan`'s `check_plan` then refuses a segment whose sink triple the executor does not serve (`PHYSICAL_PLAN_SINK_UNSERVED`), so a plan built by hand with either fault runs no segment; then a `RealBuilder` over a per-run metadata cache (keyed per file system) and expression pool, reading a Parquet scan of a bucket through the file system the `ScanFsOpener` opens on it (`objectstore_s3.S3ScanFs` for S3, `objectstore_gcs.GcsScanFs` for GCS, `azure_blob.AzureScanFs` for Azure; one opener, so one remote store kind, per run), the segment pool sized from the memory budget, the context's spill directory (when it has one) on the builder, each in-memory source of the plan (`params.batches`) as one resident batch in plan order, the aggregation, sort, top-n, window and partition top-n sink data (`params.agg`, `params.sort`, `params.topn`, `params.window`, `params.partition_topn`) in plan order, `run_plan` on `ctx.runtime` with the host profile's thread count; returns the result segment's batch. `run_lowered_plan(ctx, lowered)` is that with `LocalOnlyScanFs`, which refuses a scan of a bucket with `SCAN_FS_UNSERVED`. `run_lowered_plan_with(ctx, lowered, opener, control)` runs under a `RunControl`: `run_plan` polls a clone of its token and counts the plan's segments into its progress; without one the run's token is its own and nothing cancels it |
 | `engine_write` | `write_copy_result(batch, dest, fmt, codec, dialect)`: the result batch as a file at the local path `dest` in the format `fmt` (a CSV file in the `csv.csv_write_dialect.CsvWriteDialect` `dialect`, DuckDB's defaults when it is left out), through `fs.atomic_write.write_file_atomic` (all or nothing), returning the rows written; `write_parquet_result(batch, dest, codec)` and `write_text_result(batch, dest, fmt, codec, dialect)` (CSV or JSON), which it calls; `check_copy_columns(batch, dest, fmt, dialect)`, the refusals of a result's columns before anything is written; `count_result(rows)`, the one-row BIGINT `Count` batch a COPY answers; `check_copy_target(dest, fmt, codec)`, the refusals of a URL and of lz4 for CSV or JSON |
 | `engine_write_partitioned` | `write_partitioned_result(batch, dest, fmt, codec, partition_by, dialect)`: a `COPY ... (PARTITION_BY (...))` result as DuckDB writes it, one `<column>=<value>` directory level per partition column and one `data_0.<ext>` file per distinct combination (`partition_file_name`), written with `engine_write`'s `write_copy_result` (a CSV file in `dialect`), returning the rows written; `check_partitioned_target(dest, partition_by)`, the refusals of a target that is a file or a directory holding anything (`COPY_TARGET_EXISTS`) and of a missing parent directory (`STORAGE_NOT_FOUND`); `partition_value_segment(value)`, a value's escaped directory text |
 | `engine_write_text` | `encode_csv(batch, dialect)` and `encode_ndjson(batch)`: the bytes DuckDB's COPY writes for a result as CSV (in `dialect`, DuckDB's defaults when it is left out) and as newline-delimited JSON; `formatted_timestamp(type)`, the timestamp types TIMESTAMPFORMAT applies to; `compress_text(bytes, codec)`, the whole file as gzip or zstd; `text_writable(type)`; and the cell texts they are made of, `csv_double_text`, `json_double_text`, `date_text`, `decimal_text` |
@@ -204,8 +204,8 @@ The plans here are scans of a Parquet file the example writes first, built as
 `LogicalPlan` values (SQL text is bound to a plan in the SQL shell, not here),
 and the files written are read back through the same door:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.tempfile import mkdtemp
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -221,66 +221,68 @@ from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import run_plan, run_plan_write
 
-var dir = mkdtemp(prefix="komira_plan_write_readme_")
-var n = PrimitiveArray[DType.int64].allocate(2)
-n.set(0, 1)
-n.set(1, 2)
-var k: List[String] = ["a", "b"]
-var sb = SchemaBuilder()
-sb.add_field(Field("n", ArrowType.INT64, False))
-sb.add_field(Field("k", ArrowType.STRING, False))
-var schema = sb.build()
-var rb = RecordBatchBuilder()
-rb.add_column(Column.from_primitive[DType.int64](n^))
-rb.add_column(Column.from_string(StringArray.from_strings(k)))
-var bytes = write_record_batch_to_parquet_bytes(rb.build(schema.copy()), CompressionCodec.UNCOMPRESSED)
-var fh = open(dir + "/in.parquet", "w")
-fh.write_bytes(Span(bytes))
-fh^.close()
 
-var ctx = EngineContext(EngineOptions(worker_count=1))
-var csv = run_plan_write(
-    ctx,
-    LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
-    WriteTarget(dir + "/n.csv", WFMT_CSV, WCOMP_UNCOMPRESSED),
-)
-assert_equal(csv.batches[0].schema.field_name(0), "Count")
-assert_equal(Int(csv.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-with open(dir + "/n.csv", "r") as f:
-    assert_equal(f.read(), "n,k\n1,a\n2,b\n")
-var pq = run_plan_write(
-    ctx,
-    LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
-    WriteTarget(dir + "/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY),
-    LocalOnlyScanFs(),
-)
-assert_equal(Int(pq.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-var back = run_plan(ctx, LogicalPlan.scan(dir + "/n.parquet", SOURCE_PARQUET, schema.copy()))
-assert_equal(back.batches[0].num_rows(), 2)
-var url = run_plan_write(
-    ctx,
-    LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
-    WriteTarget("s3://bucket/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY),
-)
-assert_equal(url.refusal.value().step, "bind")
-assert_true(url.refusal.value().reason.startswith("STORAGE_URL_REFUSED: "))
-var by_k = run_plan_write(
-    ctx,
-    LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
-    WriteTarget(dir + "/by_k", WFMT_PARQUET, WCOMP_SNAPPY, [String("k")]),
-)
-assert_equal(Int(by_k.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-var sb_a = SchemaBuilder()
-sb_a.add_field(Field("n", ArrowType.INT64, False))
-var a_rows = run_plan(ctx, LogicalPlan.scan(dir + "/by_k/k=a/data_0.parquet", SOURCE_PARQUET, sb_a.build()))
-assert_equal(a_rows.batches[0].num_rows(), 1)
+def main() raises:
+    var dir = mkdtemp(prefix="komira_plan_write_readme_")
+    var n = PrimitiveArray[DType.int64].allocate(2)
+    n.set(0, 1)
+    n.set(1, 2)
+    var k: List[String] = ["a", "b"]
+    var sb = SchemaBuilder()
+    sb.add_field(Field("n", ArrowType.INT64, False))
+    sb.add_field(Field("k", ArrowType.STRING, False))
+    var schema = sb.build()
+    var rb = RecordBatchBuilder()
+    rb.add_column(Column.from_primitive[DType.int64](n^))
+    rb.add_column(Column.from_string(StringArray.from_strings(k)))
+    var bytes = write_record_batch_to_parquet_bytes(rb.build(schema.copy()), CompressionCodec.UNCOMPRESSED)
+    var fh = open(dir + "/in.parquet", "w")
+    fh.write_bytes(Span(bytes))
+    fh^.close()
+
+    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var csv = run_plan_write(
+        ctx,
+        LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
+        WriteTarget(dir + "/n.csv", WFMT_CSV, WCOMP_UNCOMPRESSED),
+    )
+    assert_equal(csv.batches[0].schema.field_name(0), "Count")
+    assert_equal(Int(csv.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
+    with open(dir + "/n.csv", "r") as f:
+        assert_equal(f.read(), "n,k\n1,a\n2,b\n")
+    var pq = run_plan_write(
+        ctx,
+        LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
+        WriteTarget(dir + "/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY),
+        LocalOnlyScanFs(),
+    )
+    assert_equal(Int(pq.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
+    var back = run_plan(ctx, LogicalPlan.scan(dir + "/n.parquet", SOURCE_PARQUET, schema.copy()))
+    assert_equal(back.batches[0].num_rows(), 2)
+    var url = run_plan_write(
+        ctx,
+        LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
+        WriteTarget("s3://bucket/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY),
+    )
+    assert_equal(url.refusal.value().step, "bind")
+    assert_true(url.refusal.value().reason.startswith("STORAGE_URL_REFUSED: "))
+    var by_k = run_plan_write(
+        ctx,
+        LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
+        WriteTarget(dir + "/by_k", WFMT_PARQUET, WCOMP_SNAPPY, [String("k")]),
+    )
+    assert_equal(Int(by_k.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
+    var sb_a = SchemaBuilder()
+    sb_a.add_field(Field("n", ArrowType.INT64, False))
+    var a_rows = run_plan(ctx, LogicalPlan.scan(dir + "/by_k/k=a/data_0.parquet", SOURCE_PARQUET, sb_a.build()))
+    assert_equal(a_rows.batches[0].num_rows(), 1)
 ```
 
 Under a `RunControl` a plan is cancelled and counted (`run_plan_write` takes one
 after its opener the same way):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.tempfile import mkdtemp
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -296,51 +298,55 @@ from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import run_plan_with, run_plan_write
 from sdk_exec.run_control import RunControl
 
-var path = mkdtemp(prefix="komira_run_control_readme_") + "/one.parquet"
-var n = PrimitiveArray[DType.int64].allocate(1)
-n.set(0, 1)
-var sb = SchemaBuilder()
-sb.add_field(Field("n", ArrowType.INT64, False))
-var schema = sb.build()
-var rb = RecordBatchBuilder()
-rb.add_column(Column.from_primitive[DType.int64](n^))
-var bytes = write_record_batch_to_parquet_bytes(rb.build(schema.copy()), CompressionCodec.UNCOMPRESSED)
-var fh = open(path, "w")
-fh.write_bytes(Span(bytes))
-fh^.close()
 
-var ctx = EngineContext(EngineOptions(worker_count=1))
-var control = RunControl()
-var answer = run_plan_with(ctx, LogicalPlan.scan(path, SOURCE_PARQUET, schema.copy()), LocalOnlyScanFs(), control)
-assert_equal(answer.batches[0].num_rows(), 1)
-assert_true(control.snapshot().total > 0)
-assert_equal(control.snapshot().done, control.snapshot().total)
-control.cancel()
-var cancelled = run_plan_with(ctx, LogicalPlan.scan(path, SOURCE_PARQUET, schema.copy()), LocalOnlyScanFs(), control)
-assert_equal(cancelled.refusal.value().step, "execute")
-# A write takes the control after its opener; a URL destination keeps its `bind` refusal.
-var target = WriteTarget(String("s3://bucket/n.parquet"), WFMT_PARQUET, WCOMP_SNAPPY)
-var refused = run_plan_write(
-    ctx, LogicalPlan.scan(path, SOURCE_PARQUET, schema.copy()), target, LocalOnlyScanFs(), control
-)
-assert_equal(refused.refusal.value().step, "bind")
+def main() raises:
+    var path = mkdtemp(prefix="komira_run_control_readme_") + "/one.parquet"
+    var n = PrimitiveArray[DType.int64].allocate(1)
+    n.set(0, 1)
+    var sb = SchemaBuilder()
+    sb.add_field(Field("n", ArrowType.INT64, False))
+    var schema = sb.build()
+    var rb = RecordBatchBuilder()
+    rb.add_column(Column.from_primitive[DType.int64](n^))
+    var bytes = write_record_batch_to_parquet_bytes(rb.build(schema.copy()), CompressionCodec.UNCOMPRESSED)
+    var fh = open(path, "w")
+    fh.write_bytes(Span(bytes))
+    fh^.close()
+
+    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var control = RunControl()
+    var answer = run_plan_with(ctx, LogicalPlan.scan(path, SOURCE_PARQUET, schema.copy()), LocalOnlyScanFs(), control)
+    assert_equal(answer.batches[0].num_rows(), 1)
+    assert_true(control.snapshot().total > 0)
+    assert_equal(control.snapshot().done, control.snapshot().total)
+    control.cancel()
+    var cancelled = run_plan_with(ctx, LogicalPlan.scan(path, SOURCE_PARQUET, schema.copy()), LocalOnlyScanFs(), control)
+    assert_equal(cancelled.refusal.value().step, "execute")
+    # A write takes the control after its opener; a URL destination keeps its `bind` refusal.
+    var target = WriteTarget(String("s3://bucket/n.parquet"), WFMT_PARQUET, WCOMP_SNAPPY)
+    var refused = run_plan_write(
+        ctx, LogicalPlan.scan(path, SOURCE_PARQUET, schema.copy()), target, LocalOnlyScanFs(), control
+    )
+    assert_equal(refused.refusal.value().step, "bind")
 ```
 
 The encoders on their own:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from sdk_exec.engine_write_text import csv_double_text, date_text, json_double_text
 
-assert_equal(csv_double_text[DType.float64](1e16), "1e+16")
-assert_equal(json_double_text(1e16), "10000000000000000.0")
-assert_equal(date_text(-719163), "0001-12-31 (BC)")
+
+def main() raises:
+    assert_equal(csv_double_text[DType.float64](1e16), "1e+16")
+    assert_equal(json_double_text(1e16), "10000000000000000.0")
+    assert_equal(date_text(-719163), "0001-12-31 (BC)")
 ```
 
 Encoding a batch, and compressing the file:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -348,27 +354,29 @@ from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
 from arrow.write_target import WCOMP_GZIP
 from sdk_exec.engine_write_text import compress_text, encode_csv, encode_ndjson, text_writable
 
-var k = PrimitiveArray[DType.int64].allocate(2)
-k.set(0, 1)
-k.set(1, 2)
-var sb = SchemaBuilder()
-sb.add_field(Field("k", ArrowType.INT64, False))
-var rb = RecordBatchBuilder()
-rb.add_column(Column.from_primitive[DType.int64](k^))
-var batch = rb.build(sb.build())
-assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch))), "k\n1\n2\n")
-assert_equal(String(unsafe_from_utf8=Span(encode_ndjson(batch))), "{\"k\":1}\n{\"k\":2}\n")
-var gz = compress_text(encode_csv(batch), WCOMP_GZIP)
-assert_equal(Int(gz[0]), 0x1F)
-assert_equal(text_writable(ArrowType.TIMESTAMP_US), True)
-assert_equal(text_writable(ArrowType.TIME64_US), False)
+
+def main() raises:
+    var k = PrimitiveArray[DType.int64].allocate(2)
+    k.set(0, 1)
+    k.set(1, 2)
+    var sb = SchemaBuilder()
+    sb.add_field(Field("k", ArrowType.INT64, False))
+    var rb = RecordBatchBuilder()
+    rb.add_column(Column.from_primitive[DType.int64](k^))
+    var batch = rb.build(sb.build())
+    assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch))), "k\n1\n2\n")
+    assert_equal(String(unsafe_from_utf8=Span(encode_ndjson(batch))), "{\"k\":1}\n{\"k\":2}\n")
+    var gz = compress_text(encode_csv(batch), WCOMP_GZIP)
+    assert_equal(Int(gz[0]), 0x1F)
+    assert_equal(text_writable(ArrowType.TIMESTAMP_US), True)
+    assert_equal(text_writable(ArrowType.TIME64_US), False)
 ```
 
 The same batch in another CSV dialect (`DELIMITER ';', HEADER false, NULL '2'`:
 a cell equal to the NULL text is quoted):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -376,19 +384,21 @@ from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
 from csv.csv_write_dialect import make_csv_write_dialect
 from sdk_exec.engine_write_text import encode_csv
 
-var k = PrimitiveArray[DType.int64].allocate(2)
-k.set(0, 1)
-k.set(1, 2)
-var sb = SchemaBuilder()
-sb.add_field(Field("k", ArrowType.INT64, False))
-var rb = RecordBatchBuilder()
-rb.add_column(Column.from_primitive[DType.int64](k^))
-var batch = rb.build(sb.build())
-var dialect = make_csv_write_dialect(
-    Optional[String](";"), Optional[String](), Optional[String](),
-    Optional[String]("2"), False, Optional[String](), Optional[String](),
-)
-assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch, dialect))), "1\n\"2\"\n")
+
+def main() raises:
+    var k = PrimitiveArray[DType.int64].allocate(2)
+    k.set(0, 1)
+    k.set(1, 2)
+    var sb = SchemaBuilder()
+    sb.add_field(Field("k", ArrowType.INT64, False))
+    var rb = RecordBatchBuilder()
+    rb.add_column(Column.from_primitive[DType.int64](k^))
+    var batch = rb.build(sb.build())
+    var dialect = make_csv_write_dialect(
+        Optional[String](";"), Optional[String](), Optional[String](),
+        Optional[String]("2"), False, Optional[String](), Optional[String](),
+    )
+    assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch, dialect))), "1\n\"2\"\n")
 ```
 
 **The footer cache is pinned to a query.** `parquet_footers.FooterCache`
@@ -506,7 +516,7 @@ pointer, in the module that owns that entry point. An `ArrowResult` owns its
 batches and holds nothing of the `EngineContext`, which may be dropped
 before the stream is read.
 
-```mojo
+```mojo module
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -515,30 +525,32 @@ from sdk_exec.arrow_result import arrow_result
 from sdk_exec.engine_plan import SqlOutcome
 from std.testing import assert_equal
 
-var fields = SchemaBuilder()
-fields.add_field(Field("n", ArrowType.INT32, nullable=False))
-var builder = RecordBatchBuilder.with_capacity(1)
-builder.add_column(
-    Column.from_primitive[DType.int32](
-        PrimitiveArray[DType.int32].from_list([Int32(1)])
+
+def main() raises:
+    var fields = SchemaBuilder()
+    fields.add_field(Field("n", ArrowType.INT32, nullable=False))
+    var builder = RecordBatchBuilder.with_capacity(1)
+    builder.add_column(
+        Column.from_primitive[DType.int32](
+            PrimitiveArray[DType.int32].from_list([Int32(1)])
+        )
     )
-)
-var answer = SqlOutcome()
-answer.batches.append(builder.build(fields.build()))
+    var answer = SqlOutcome()
+    answer.batches.append(builder.build(fields.build()))
 
-var result = arrow_result(answer^)
-var batches = result.take_batches()
-assert_equal(len(batches), 1)
-assert_equal(batches[0].num_rows(), 1)
-assert_equal(result.take_schema().field_name(0), "n")
+    var result = arrow_result(answer^)
+    var batches = result.take_batches()
+    assert_equal(len(batches), 1)
+    assert_equal(batches[0].num_rows(), 1)
+    assert_equal(result.take_schema().field_name(0), "n")
 
-# A refusal is a raise, with its step and message.
-var refusal = String()
-try:
-    _ = arrow_result(SqlOutcome(String("bind"), String("no column nope")))
-except e:
-    refusal = String(e)
-assert_equal(refusal, "run_plan refused at step bind: no column nope")
+    # A refusal is a raise, with its step and message.
+    var refusal = String()
+    try:
+        _ = arrow_result(SqlOutcome(String("bind"), String("no column nope")))
+    except e:
+        refusal = String(e)
+    assert_equal(refusal, "run_plan refused at step bind: no column nope")
 ```
 
 ## Tests

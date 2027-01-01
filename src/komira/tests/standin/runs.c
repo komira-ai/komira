@@ -1,6 +1,7 @@
 // A stand-in libkomira of ABI 2.0 for komira's test_run_handle, which opens
 // it with komira._lib.open_library and runs plans on it with run_plan and
-// run_plan_reporting, as komira runs them on libkomira. It has every call
+// run_plan_reporting, as komira runs them on libkomira, and for komira's
+// test_query_handle, which runs them under an InProcessQuery. It has every call
 // komira checks for; the ones the test does not reach refuse (-3).
 //
 // komira_ctx_new_with_options answers the worker count as the context word,
