@@ -139,17 +139,46 @@ _COVERAGE_COMPILES = [
     "cov_bin",
 ]
 
-def unfloored_coverage_pattern(scope):
-    """The uquery expression of the coverage of the `mojo_package` packages of `scope` that have no
-    floor: each `:coverage` that no `:coverage_floor` reads (a package with no
-    `coverage_floor.txt`) and the coverage-only targets it reaches (`_COVERAGE_KINDS`, and the
-    `mojo_unit_rule` compiles `<stem>__bc` and `<stem>__cov_bin`, and the coverage runs' system
-    libraries `syslib_<name>__linux_64`). The targets a floor reads are not in it: those floors
-    are checks of the pull request."""
-    unfloored = "(kind('^mojo_cov_summary_rule$', {s}) - deps(kind('^zig_coverage_floor_rule$', {s}), 1))".format(s = scope)
-    kinds = "kind('^({})$', deps({}))".format("|".join(_COVERAGE_KINDS), unfloored)
-    compiles = "attrregexfilter(name, '__({})$', kind('^mojo_unit_rule$', deps({})))".format("|".join(_COVERAGE_COMPILES), unfloored)
-    libs = "attrregexfilter(name, '^syslib_.+__linux_64$', kind('^mojo_system_lib_rule$', deps({})))".format(unfloored)
+# The buildrules `mojo_package` packages whose `:coverage` no `:coverage_floor` reads (they have no
+# `coverage_floor.txt`). A list, not a query of the graph: the check that holds the roots with a
+# buildrules query (tools/build/side_by_side) answers each EXCLUDED row over a store that holds
+# this repository's targets only, where a `deps` or `rdeps` that reaches the buildrules cell
+# cannot be answered, so the row filters named packages by kind and name alone.
+# coverage_selection_cases.bxl fails when the list is not exactly those packages, naming each to
+# add or delete. One per line, in sorted order.
+UNFLOORED_COVERAGE_PACKAGES = [
+    "komira//src/arrow",
+    "komira//src/arrow_ipc",
+    "komira//src/atomic_alias",
+    "komira//src/awslc",
+    "komira//src/broker_proto",
+    "komira//src/calendar_proto",
+    "komira//src/chat_proto",
+    "komira//src/contacts_proto",
+    "komira//src/crm_proto",
+    "komira//src/job_report_proto",
+    "komira//src/kg_code",
+    "komira//src/kg_scip",
+    "komira//src/komira",
+    "komira//src/komira_error",
+    "komira//src/managed_mail_proto",
+    "komira//src/plan_proto",
+    "komira//src/scip_markdown",
+    "komira//src/scip_mojo",
+    "komira//src/supervisor_proto",
+]
+
+def unfloored_coverage_pattern(packages):
+    """The uquery expression of the coverage of `packages` (package labels, `komira//src/x`),
+    each a `mojo_package` with no floor: their targets of `_COVERAGE_KINDS` (`:coverage` among
+    them), their `mojo_unit_rule` compiles `<stem>__bc` and `<stem>__cov_bin`, and the coverage
+    runs' system libraries `syslib_<name>__linux_64`. In a package with no floor each of these is
+    coverage only; a package with a floor is never listed, since its floor is a check of the pull
+    request."""
+    scope = "({})".format(" + ".join([p + ":" for p in packages]))
+    kinds = "kind('^({})$', {})".format("|".join(_COVERAGE_KINDS), scope)
+    compiles = "attrregexfilter(name, '__({})$', kind('^mojo_unit_rule$', {}))".format("|".join(_COVERAGE_COMPILES), scope)
+    libs = "attrregexfilter(name, '^syslib_.+__linux_64$', kind('^mojo_system_lib_rule$', {}))".format(scope)
     return "{} + {} + {}".format(kinds, compiles, libs)
 
 def twins_pattern(package):
@@ -181,7 +210,7 @@ EXCLUDED = [
     ("komira//python:tpch_via_wheel_test", "TPC-H q1 to q22 at scale factor 1 through the installed wheel against DuckDB: 22 engine queries over staged sf1 data, a validation run and not a build-and-unit-test check (B9); it is built on request (`./buck2 build komira//python:tpch_via_wheel_test`), and the answer check it uses is held in the pull request by `//python/tests:tpch_compare_test`"),
     ("komira//python:wheel_install_test_macos_arm64", "the macOS arm64 wheel's install test: it runs on the farm's macOS workers in pypi.yml (job build-macos-arm64), and never in a pull request (the Linux install tests are the aggregate's)"),
     (twins_pattern("komira//python/docs/tasks"), "the macOS twins of the common-task examples and their aggregate, `komira//python/docs/tasks:<target>_macos_arm64` (python/task_examples.bzl): each example and probe run on the macOS arm64 wheel, configured for darwin-arm64 alone, so the Linux part never builds them; release-macos.yml builds the aggregate after the merge (step `build the macOS Python harness tests`); each example's Linux run, `komira//python/docs/tasks:<rank>-<slug>`, is the aggregate's, through `komira//python/docs/tasks:examples`"),
-    (unfloored_coverage_pattern("komira//src/..."), "the coverage of each buildrules `mojo_package` with no `coverage_floor.txt` (`:coverage`, each test's kcov run and its -O0 compile `<stem>__cov`, `<stem>__cov_bin`, its branch counts `<stem>__bc`, `__pgo`, `__profdata`, `__ir`, `__info`, and the system libraries only those runs load, `syslib_<name>__linux_64`): no check of the pull request reads it, as no check reads a `mojo_library`'s coverage, which exists only with `-c komira.coverage=true`; coverage.yml builds it after the merge (`:coverage[reports]`, `:coverage[branches]`) and checks the package's `coverage_held` against it. The `:coverage` of a package with a floor is read by its `:coverage_floor`, a check, and stays (coverage_selection_cases.bxl)"),
+    (unfloored_coverage_pattern(UNFLOORED_COVERAGE_PACKAGES), "the coverage of each buildrules `mojo_package` with no `coverage_floor.txt`, UNFLOORED_COVERAGE_PACKAGES (`:coverage`, each test's kcov run and its -O0 compile `<stem>__cov`, `<stem>__cov_bin`, its branch counts `<stem>__bc`, `__pgo`, `__profdata`, `__ir`, `__info`, and the system libraries only those runs load, `syslib_<name>__linux_64`): no check of the pull request reads it, as no check reads a `mojo_library`'s coverage, which exists only with `-c komira.coverage=true`; coverage.yml builds it after the merge (`:coverage[reports]`, `:coverage[branches]`) and checks the package's `coverage_held` against it. The `:coverage` of a package with a floor is read by its `:coverage_floor`, a check, and stays (coverage_selection_cases.bxl)"),
     ("komira//python/docs/task_tree_fixture/...", "the two task trees of tools/build/ci/tasks_cases.bzl, configured by cases.bxl to hold that a task directory added changes no generated target list; their wheel and driver are placeholders, so they are analysed and never built (a change to them alone selects only these, so the selector answers with the whole aggregate)"),
     ("komira//python/tests:pyarrow-25.0.1-cp311-cp311-macosx_12_0_arm64.whl", "the pinned macOS arm64 pyarrow wheel of CPython 3.11, which only the common-task examples' macOS run on 3.11 reads (komira//python/docs/tasks:examples_py311_macos_arm64, built by release-macos.yml): it is compatible with darwin-arm64 alone, so a change to python/tests/BUCK that selects it by name would fail the Linux build as incompatible"),
     ("komira//python/tests:pyarrow-25.0.1-cp312-cp312-macosx_12_0_arm64.whl", "the pinned macOS arm64 pyarrow wheel of CPython 3.12, which only the common-task examples' macOS run on 3.12 reads (komira//python/docs/tasks:examples_py312_macos_arm64, built by release-macos.yml): it is compatible with darwin-arm64 alone, so a change to python/tests/BUCK that selects it by name would fail the Linux build as incompatible"),
