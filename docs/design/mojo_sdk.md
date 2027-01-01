@@ -197,7 +197,7 @@ call is one the C interface already has.
 | `Expr.str.strip_chars`, `strip_chars_start` and `strip_chars_end`, and `+` of two Strings | polars' trims of whitespace or of the characters given, and the join of two Strings (or a String and a literal), NULL where either is; each an `Expr` | none |
 | `when(condition).then(value)...otherwise(value)`, `Expr.over(partition_by, *, order_by, ...)` and `Expr.rank(method, *, descending, seed)` | polars' CASE and windows, each an `Expr`: an aggregate inside `over` is its partition's, broadcast over its rows, and one beside a column in `select`, `with_columns` or `filter` is the whole frame's | none |
 | `files(location, *, credential, endpoint, region, url_style) -> Files`, and `Files.location()` | a source value; it does no I/O. `scan_parquet(String)` makes its location the same way; `credential` is a `Credential` (`aws_keys`, `aws_profile`, `gcp_token`, `azure_key`, `azure_sas`, `ambient`, `anonymous`) that writes `<set>` for each secret | none: it holds the location, the credential and the `WireBoundSource` bytes |
-| `scan_parquet(source: Files)`, `scan_csv(source: Files, ...)` and `scan_ndjson(source: Files)` | a Parquet frame over a local or object-store source: at `collect` or a sink its credential is sealed on the frame's private `Session`, the source bound there as `#frame-source-<n>`, and the plan built over the bound table's Parquet source. CSV and JSON take only a local source, read as a path, and refuse a URL one before the library is called (`BIND_SOURCE_UNSUPPORTED` for an object store, `STORAGE_URL_REFUSED` for any other URL) | `komira_credential_add`, `_set` and `_seal` (1.2), `komira_bind_source` (1.14), `komira_bound_source` (1.15); a library older than 1.15 is refused (`LIBRARY_VERSION_UNSUPPORTED`) before anything is sealed |
+| `scan_parquet(source: Files)`, `scan_csv(source: Files, ...)` and `scan_ndjson(source: Files)` | a Parquet frame over a local or object-store source: at `collect` or a sink its credential is sealed on the frame's private `Session`, the source bound there as `#frame-source-<n>`, and the plan built over the bound table's Parquet source. CSV and JSON take only a local source, read as a path, and refuse a URL one before the library is called (`BIND_SOURCE_UNSUPPORTED` for an object store, `STORAGE_URL_REFUSED` for any other URL) | `komira_credential_add`, `_set` and `_seal` (1.2), `komira_bind_source` (1.14), `komira_bound_source` (1.15); every library the loader opens (2.0) has them |
 | `Result`, and `Result(table)` | the answer of `collect`: `num_rows()`, `num_columns()`, `column_names()`, `table()` (a `ref [self] Table`), and `Writable` for `print` | the stream's batches, read once and released (§3) |
 | `KomiraError`, `Stage`, `stage_of` and the codes, from `komira_error` | what each call raises: `stage`, `code`, `step`, `status` and `message` (Errors, below) | `komira_last_error` (1.0), `komira_last_error_code` and `komira_last_error_step` (1.7) |
 
@@ -559,9 +559,8 @@ The checks when a `Session` opens the library:
 1. On Linux x86_64, the CPU's flags against x86-64-v3 (`CPU_UNSUPPORTED`), before the library is
    opened.
 2. Open the library (`LIBRARY_NOT_LOADED` when the loader cannot).
-3. Resolve `komira_abi_version` alone and call it. A major other than 1 is refused, and so is a
-   minor below 11, because `komira_parquet_source` is 1.11 (`LIBRARY_VERSION_UNSUPPORTED`, naming
-   both versions).
+3. Resolve `komira_abi_version` alone and call it. A major other than 2 is refused
+   (`LIBRARY_VERSION_UNSUPPORTED`, naming both versions).
 4. Check that every call the package makes is there.
 
 No public name takes or returns a pointer:
@@ -605,7 +604,7 @@ Notes on them:
   order, because its check still holds every release member to it (§5, "Names").
 - **Why the plan entry, not `komira_register_parquet`.** The frame reads its source through
   `komira_parquet_source` and the plan, encoded as protobuf, although `komira_register_parquet`
-  (1.1) takes a bare path. Sources are values in every SDK (credentials_and_writes.md, decision
+  (1.1, removed in ABI 2.0) took a bare path. Sources are values in every SDK (credentials_and_writes.md, decision
   12), and the same `files` value later carries a credential for a remote file, which
   `komira_register_parquet` cannot. The encoding libraries are published already.
 
@@ -795,8 +794,9 @@ The executor alone is smaller, computed the same way:
   `lowering`;
 - `lowering`'s is 21.
 
-The entry point the builder uses needs `EngineContext`, though. That holds the SQL catalog (`sql`)
-and the footer cache (`parquet_footers`, whose closure has `sql` and `lowering`). A narrower package
+The entry point the builder uses needs `EngineContext`, though. That held the SQL catalog (`sql`)
+and holds the footer cache (`parquet_footers`, whose closure had `sql` and `lowering`); ABI 2.0 removed the
+catalog from `EngineContext`, and the closure measured here is the one before that. A narrower package
 would need an execution context outside `sdk_exec`. That is a later refactor, not this design.
 
 ### How the plan builder is tested
@@ -861,15 +861,17 @@ Three facts about the graph:
 
   The order below follows BUCK, so it never publishes a library before something it builds with.
   Some libraries could go a wave earlier by their imports alone.
-- **Iceberg brings in the whole HTTP stack.** One module of `sdk_exec`, `engine_iceberg.mojo`
-  (`register_iceberg_table`), imports `iceberg_catalog`. That alone brings in `http_client`,
+- **Iceberg brings in the whole HTTP stack.** (ABI 2.0 removed `engine_iceberg.mojo` and its
+  `register_iceberg_table` from `sdk_exec`; `sql_run` in the SQL shell has its own, so what follows
+  is the closure as it was measured.) One module of `sdk_exec`, `engine_iceberg.mojo`
+  (`register_iceberg_table`), imported `iceberg_catalog`. That alone brings in `http_client`,
   `http_core` (with s2n-tls), `host_resolve`, `ip_addr` and `iceberg`. No other module of `sdk_exec`
   imports any of them. SQL's `iceberg_scan('<path>')` does not need them: `engine_lower.mojo` imports
   `iceberg_scan`, which stays.
 
 #### The recommended closure: without `engine_iceberg`
 
-**PROPOSED**: slice 6 moves `engine_iceberg.mojo` into a library of its own, `sdk_exec_iceberg`.
+**PROPOSED**, and overtaken by ABI 2.0, which removed `engine_iceberg.mojo` from `sdk_exec` and so leaves slice 6 nothing to move: slice 6 moves `engine_iceberg.mojo` into a library of its own, `sdk_exec_iceberg`.
 - No `.mojo` file outside `sdk_exec` imports it. `src/so/BUCK` lists `iceberg_catalog` and
   `iceberg_scan` among its deps, but no source under `src/so` names `engine_iceberg` or
   `register_iceberg_table`.
@@ -1209,8 +1211,8 @@ The task pages ([docs/tasks/](../tasks/README.md)) follow
   - Mojo direct (key `mojo_plan`): `src/komira_direct/docs/tasks/<rank>-<slug>/`.
 
   Each holds `example.mojo`, `expected_output.txt` and `page.md`. A form draws its tab only once its
-  package is published. The first Mojo example is rank 75; every other task's `mojo` record stays
-  `not-shown` with its reason until its example is written.
+  package is published. The first Mojo example was rank 75, and the others land in batches in rank
+  order; a task's `mojo` record stays `not-shown` with its reason until its example is written.
 - **The frame only.** A Mojo task example uses the frame, with no `sql` beside it, since SQL text
   is not a Mojo SDK surface. A task whose verbs the frame does not have yet keeps its `mojo` record
   `not-shown`, naming the part of slice 3 that brings them. Rank 75 reads two CSV files and joins
@@ -1384,9 +1386,8 @@ These are engineering choices, not the owner's. Each says what the design does a
   earlier.** `files` takes a `Credential`, `scan_parquet`, `scan_csv` and `scan_ndjson` take a
   `Files` value, and a Parquet frame over one binds it on its own `Session` as
   `#frame-source-<n>` through `komira_bind_source` and reads its source with
-  `komira_bound_source` (ABI 1.15). The calls are optional by minor version: a library of ABI 1.11
-  to 1.14 still runs frames over String paths and refuses a `files` source by naming
-  `komira_bound_source`. CSV and JSON take a local source only. `aws_profile` is a Mojo value as Python's `AwsProfile`
+  `komira_bound_source` (ABI 1.15). Every library the loader opens (2.0) has
+  them. CSV and JSON take a local source only. `aws_profile` is a Mojo value as Python's `AwsProfile`
   is, and libkomira refuses it by name when the source is bound (it reads no profile files).
   The reads are tested against loopback fakes of S3 and Azure Blob
   (`src/tests/e2e/komira_objectstore_e2e`). Not done: a Google service account and the catalog

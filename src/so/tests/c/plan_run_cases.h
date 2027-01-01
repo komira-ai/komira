@@ -8,12 +8,15 @@
  * plan_run_cases() from main. It is a header only in name: it holds the
  * definitions, and nothing else includes it.
  *
- * They are the cases run_cases holds komira_sql_stream_run to, run through a
- * plan: a WirePlanEnvelope encoded by hand (a scan of a Parquet file) on a
- * context with no table registered. No check depends on how long anything
+ * They hold komira_plan_stream_run to the run handle's contract: a
+ * WirePlanEnvelope encoded by hand (a scan of a Parquet file) on a context
+ * that binds nothing. No check depends on how long anything
  * takes: a reading taken while a run is in flight is held only to what every
  * reading must satisfy, and a cancel racing a run may land before or after its
- * last check, so either outcome is accepted and each is checked whole. */
+ * last check, so either outcome is accepted and each is checked whole. The NULL
+ * arguments of the handle's calls are held too: komira_run_cancel(NULL), and
+ * komira_run_progress with a NULL run, done or total, are KOMIRA_ERR_NULL_ARG
+ * and write nothing, and komira_run_free(NULL) is ignored. */
 #ifndef KOMIRA_ABI_DRIVER_PLAN_RUN_CASES_H
 #define KOMIRA_ABI_DRIVER_PLAN_RUN_CASES_H
 
@@ -79,30 +82,19 @@ static void plan_run_cases(void) {
     const char *tmp = getenv("TEST_TMPDIR");
     CHECK(tmp != NULL && tmp[0] != 0);
     if (tmp == NULL) return;
-    komira_handle sql = p_komira_ctx_new();
     komira_handle ctx = p_komira_ctx_new();
-    CHECK(sql != NULL && ctx != NULL);
-    if (sql == NULL || ctx == NULL) return;
+    CHECK(ctx != NULL);
+    if (ctx == NULL) return;
     struct ArrowArrayStream out, before;
     struct answer a, by_plan;
     char text[512];
     uint64_t done = 0, total = 0;
     struct buf schema = {0}, plan = {0}, two_schema = {0}, two = {0};
 
-    /* A Parquet file of three rows (k = 1, 2, 3), written by COPY on the SQL
-       context, and the scan of it komira_plan_stream answers. */
-    char csv[512], parquet[512], query[1200];
-    snprintf(csv, sizeof csv, "%s/plan_run_three.csv", tmp);
-    snprintf(parquet, sizeof parquet, "%s/plan_run_three.parquet", tmp);
-    FILE *f = fopen(csv, "w");
-    CHECK(f != NULL);
-    if (f != NULL) {
-        fputs("k\n1\n2\n3\n", f);
-        fclose(f);
-    }
-    snprintf(query, sizeof query, "COPY (SELECT k FROM read_csv('%s')) TO '%s'", csv, parquet);
-    CHECK(p_komira_sql_stream(sql, query, &out) == KOMIRA_OK);
-    CHECK(read_answer(&out, &a) == 0 && a.n_values == 1 && a.values[0] == 3);
+    /* A Parquet file of three rows (k = 1, 2, 3), written through the plan
+       door, and the scan of it komira_plan_stream answers. */
+    char parquet[512];
+    CHECK(write_three_rows(ctx, tmp, "plan_run_three", parquet, sizeof parquet) == 0);
     CHECK(schema_bytes(ctx, parquet, &schema) == 0);
     scan_envelope(&plan, 4, parquet, schema.p, schema.n);
     CHECK(p_komira_plan_stream(ctx, plan.p, plan.n, &out) == KOMIRA_OK);
@@ -115,6 +107,15 @@ static void plan_run_cases(void) {
     komira_handle run = p_komira_run_new();
     CHECK(run != NULL);
     if (run == NULL) return;
+    /* A NULL run for komira_run_cancel, and a NULL run or slot for
+       komira_run_progress, are -2 and nothing is written. */
+    CHECK(p_komira_run_cancel(NULL) == KOMIRA_ERR_NULL_ARG);
+    done = 7;
+    total = 7;
+    CHECK(p_komira_run_progress(NULL, &done, &total) == KOMIRA_ERR_NULL_ARG);
+    CHECK(p_komira_run_progress(run, NULL, &total) == KOMIRA_ERR_NULL_ARG);
+    CHECK(p_komira_run_progress(run, &done, NULL) == KOMIRA_ERR_NULL_ARG);
+    CHECK(done == 7 && total == 7);
     memset(&out, 0xAB, sizeof out);
     memcpy(&before, &out, sizeof out);
     CHECK(p_komira_plan_stream_run(NULL, plan.p, plan.n, run, &out) == KOMIRA_ERR_NULL_CTX);
@@ -210,6 +211,8 @@ static void plan_run_cases(void) {
     CHECK(read_answer(&out, &a) == 0 && same_answer(&a, &by_plan));
     p_komira_run_free(fresh);
     p_komira_run_free(run);
+    /* A NULL handle is ignored: komira_run_free(NULL) does nothing. */
+    p_komira_run_free(NULL);
 
     /* Progress read from this thread while the plan runs on another: every
        reading has done at most total, and none is below the one before. */
@@ -263,7 +266,6 @@ static void plan_run_cases(void) {
     CHECK(read_answer(&out, &a) == 0 && same_answer(&a, &by_plan));
 
     p_komira_ctx_free(ctx);
-    p_komira_ctx_free(sql);
     free(schema.p);
     free(plan.p);
     free(two_schema.p);

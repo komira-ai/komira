@@ -1,4 +1,4 @@
-// A stand-in for libkomira (ABI 1.2) for the tests of the session thread
+// A stand-in for libkomira (ABI 2.0) for the tests of the session thread
 // (thread.test.mjs). Each context is its own, and every library call is
 // written to a journal with the context's number and the thread that made it.
 // A call can be held at a gate until the test opens it, so the tests see
@@ -115,7 +115,7 @@ static int32_t give(const char *bytes, size_t len, uint8_t *b, uint64_t cap, uin
   return 0;
 }
 
-EXPORT int32_t komira_abi_version(void) { return 1002; }
+EXPORT int32_t komira_abi_version(void) { return 2000; }
 
 EXPORT void *komira_ctx_new(void) {
   Ctx *c = calloc(1, sizeof *c);
@@ -166,8 +166,8 @@ EXPORT int32_t komira_plan_render(void *ctx, const uint8_t *p, uint64_t len, uin
   return give(text, (size_t)k, b, cap, n);
 }
 
-// The CSV and JSON bindings, which every library of ABI 1 exports: no bytes,
-// not journaled (the tests of the session thread make no such call).
+// The other calls the addon requires of a library of ABI 2: no bytes, no
+// refusal, not journaled (the tests of the session thread make no such call).
 EXPORT int32_t komira_csv_binding(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
                                   int32_t all_varchar, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx; (void)path; (void)delimiter; (void)has_header; (void)all_varchar; (void)b; (void)cap;
@@ -177,6 +177,82 @@ EXPORT int32_t komira_csv_binding(void *ctx, const char *path, uint8_t delimiter
 
 EXPORT int32_t komira_json_binding(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx; (void)path; (void)b; (void)cap;
+  *n = 0;
+  return 0;
+}
+
+EXPORT void *komira_ctx_new_with_options(int64_t workers, int64_t budget) {
+  (void)workers; (void)budget;
+  return komira_ctx_new();
+}
+
+EXPORT int32_t komira_last_error_code(void *ctx, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx; (void)b; (void)cap;
+  *n = 0;
+  return 0;
+}
+
+EXPORT int32_t komira_last_error_step(void *ctx) {
+  (void)ctx;
+  return 0;
+}
+
+EXPORT int32_t komira_plan_stream(void *ctx, const uint8_t *p, uint64_t len, void *out) {
+  (void)ctx; (void)p; (void)len; (void)out;
+  return -3;
+}
+
+EXPORT int32_t komira_plan_stream_run(void *ctx, const uint8_t *p, uint64_t len, void *run, void *out) {
+  (void)ctx; (void)p; (void)len; (void)run; (void)out;
+  return -3;
+}
+
+EXPORT void *komira_run_new(void) { return calloc(1, 1); }
+
+EXPORT void komira_run_free(void *run) { free(run); }
+
+EXPORT int32_t komira_run_cancel(void *run) {
+  (void)run;
+  return 0;
+}
+
+EXPORT int32_t komira_run_progress(void *run, uint64_t *done, uint64_t *total) {
+  (void)run;
+  *done = 0;
+  *total = 0;
+  return 0;
+}
+
+EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive, uint8_t *b, uint64_t cap,
+                                     uint64_t *n) {
+  (void)ctx; (void)path; (void)hive; (void)b; (void)cap;
+  *n = 0;
+  return 0;
+}
+
+EXPORT int32_t komira_credential_add(void *ctx, int32_t kind, const char *name, int32_t *out_id) {
+  (void)ctx; (void)kind; (void)name;
+  *out_id = 1;
+  return 0;
+}
+
+EXPORT int32_t komira_credential_set(void *ctx, int32_t id, int32_t field, const uint8_t *value, uint64_t len) {
+  (void)ctx; (void)id; (void)field; (void)value; (void)len;
+  return 0;
+}
+
+EXPORT int32_t komira_credential_seal(void *ctx, int32_t id, int32_t scope) {
+  (void)ctx; (void)id; (void)scope;
+  return 0;
+}
+
+EXPORT int32_t komira_bind_source(void *ctx, const char *name, const uint8_t *src, uint64_t len, int32_t scope) {
+  (void)ctx; (void)name; (void)src; (void)len; (void)scope;
+  return 0;
+}
+
+EXPORT int32_t komira_bound_source(void *ctx, const char *name, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx; (void)name; (void)b; (void)cap;
   *n = 0;
   return 0;
 }

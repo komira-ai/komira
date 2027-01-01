@@ -1,23 +1,25 @@
-"""The object stores a session's SQL bindings read, as plain values.
+"""The sources a session has bound, and the object stores they read, as plain values.
 
-A table bound to an `s3://`, `az://` or `gs://` location
-(`bindings.add_sql_binding`) is a Parquet source in the session's catalog
-whose descriptor names the store and the bucket (`FsDescriptorPod`), as a
-plan names it. What reaching that
-bucket takes is kept here, one `BoundStore` per bound table: the store, the
-bucket (an Azure container), the NAME of the credential and the settings
+`BoundSources` holds the Parquet source of each name bound on a session
+(`bindings.bind_source`), by name without regard to case. A source bound to an
+`s3://`, `az://` or `gs://` location has a descriptor that names the store and
+the bucket (`FsDescriptorPod`), as a plan names it. What reaching that bucket
+takes is kept in `BoundStores`, one `BoundStore` per bound source: the store,
+the bucket (an Azure container), the NAME of the credential and the settings
 (endpoint, region, addressing). No credential value is ever held here; the
 run reveals the values from the session's credentials when it builds the
 file systems it reads through (`bindings.store_opener`).
 """
 
+from scan_source.parquet_source import ParquetSource
+
 
 @fieldwise_init
 struct BoundStore(Copyable, Movable):
-    """How one bound table's bucket is reached (module header)."""
+    """How one bound source's bucket is reached (module header)."""
 
     var table: String
-    """The SQL name the table is bound under, lower-cased as the catalog
+    """The name the source is bound under, lower-cased as `BoundSources`
     folds it."""
     var scheme: UInt8
     """`plan_expr`'s `FS_SCHEME_S3`, `FS_SCHEME_AZURE` or `FS_SCHEME_GCS`."""
@@ -52,8 +54,8 @@ struct BoundStore(Copyable, Movable):
 
 
 struct BoundStores(Movable):
-    """The `BoundStore` of every table a session holds bound to an object
-    store, and the scan node ids the catalog's sources carry."""
+    """The `BoundStore` of every source a session holds bound to an object
+    store, and the scan node ids those sources carry."""
 
     var stores: List[BoundStore]
     var _next_node: Int
@@ -77,3 +79,56 @@ struct BoundStores(Movable):
             if self.stores[i].table != key:
                 kept.append(self.stores[i].copy())
         self.stores = kept^
+
+
+struct BoundSources(Movable):
+    """The Parquet source of every name a session has bound, found without
+    regard to case. A name holds one source: binding it again replaces it."""
+
+    var _names: List[String]
+    var _sources: List[ParquetSource]
+
+    def __init__(out self):
+        """No source bound."""
+        self._names = List[String]()
+        self._sources = List[ParquetSource]()
+
+    def _index_of(self, name: String) -> Int:
+        var key = name.lower()
+        for i in range(len(self._names)):
+            if self._names[i] == key:
+                return i
+        return -1
+
+    def has(self, name: String) -> Bool:
+        """Whether a source is bound under `name` (any case)."""
+        return self._index_of(name) >= 0
+
+    def source_of(self, name: String) raises -> ParquetSource:
+        """A copy of the source bound under `name` (any case).
+
+        Raises:
+            Error when no source is bound under `name`.
+        """
+        var i = self._index_of(name)
+        if i < 0:
+            raise Error("no source is bound under the name '" + name + "'")
+        return self._sources[i].copy()
+
+    def add(mut self, name: String, var source: ParquetSource):
+        """Bind `source` under `name` (any case), replacing the source of that
+        name."""
+        var i = self._index_of(name)
+        if i >= 0:
+            self._sources[i] = source^
+            return
+        self._names.append(name.lower())
+        self._sources.append(source^)
+
+    def remove(mut self, name: String):
+        """Drop the source of `name` (any case), if it has one."""
+        var i = self._index_of(name)
+        if i < 0:
+            return
+        _ = self._names.pop(i)
+        _ = self._sources.pop(i)

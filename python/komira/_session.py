@@ -22,11 +22,9 @@ held while a notebook display reads its first rows, which a terminal that
 finds the stream taken waits for.
 
 A frame's plan (`_plan_stream`, the terminal of `DataFrame.materialize`,
-`LazyFrame.collect` and the frame writes) runs under a run handle on a
-library of ABI 1.12 or later (`_run.run_plan`): a Ctrl-C while it runs
-cancels the run, and a `progress` callback is given the run's plan segments.
-On an older library it runs with `komira_plan_stream`, which cannot be
-interrupted.
+`LazyFrame.collect` and the frame writes) runs under a run handle
+(`_run.run_plan`): a Ctrl-C while it runs cancels the run, and a `progress`
+callback is given the run's plan segments.
 """
 
 from __future__ import annotations
@@ -64,8 +62,8 @@ class Session:
     memory than `memory_limit` raises `MemoryLimitError` from the frame's
     terminal, unless the engine can run it in less (a grouping that spills). A `bool` or other
     non-`int` raises `TypeError`, and a value below 1 or above 2**63 - 1
-    `ValueError`, before the library is called; naming either option needs
-    libkomira ABI 1.4. The options are fixed for the life of the session.
+    `ValueError`, before the library is called. The options are fixed for the
+    life of the session.
 
     A session is a context manager: `with komira.Session() as
     s:` closes it on exit. `close()` frees the context and may be called again;
@@ -119,24 +117,18 @@ class Session:
         (komira/_frame.py, komira/pl/_frame.py); a refusal raises the
         engine's error, with its `status`, `code` and `step`.
 
-        On a library of ABI 1.12 or later the plan runs under a run handle
-        (`komira_plan_stream_run`, `_run.run_plan`): a Ctrl-C while it runs
-        cancels it and raises `KeyboardInterrupt`, and `progress(done, total)`
-        is called on the calling thread with the plan segments finished and
-        the segments the plan has. On an older library it runs with
-        `komira_plan_stream` on the calling thread, which cannot be
-        interrupted, and a `progress` raises `KomiraError` naming ABI 1.12. A
-        `progress` that is not callable is a `TypeError`, raised before the
-        library is called."""
+        The plan runs under a run handle (`komira_plan_stream_run`,
+        `_run.run_plan`): a Ctrl-C while it runs cancels it and raises
+        `KeyboardInterrupt`, and `progress(done, total)` is called on the
+        calling thread with the plan segments finished and the segments the
+        plan has. A `progress` that is not callable is a `TypeError`, raised
+        before the library is called."""
         if progress is not None and not callable(progress):
             raise TypeError("progress must be callable, not {}".format(type(progress).__name__))
         with self._held():
             ctx = self._live()
             self._udf.prepare(self._native, ctx, plan)
-            if progress is not None or self._native.has("komira_plan_stream_run"):
-                stream = _run.run_plan(self._native, ctx, plan, progress)
-            else:
-                stream = self._native.plan_stream(ctx, plan)
+            stream = _run.run_plan(self._native, ctx, plan, progress)
         try:
             return Result(_arrow.import_stream(stream))
         except _arrow.stream_errors() as e:
@@ -171,7 +163,7 @@ class Session:
     def _parquet_source(self, path: str, hive_partitioning: int) -> bytes:
         """The `WireParquetSource` bytes of the local Parquet files the
         absolute `path` names (one file, a glob or a directory), resolved now
-        (`komira_parquet_source`, ABI 1.11), with the Hive partition columns
+        (`komira_parquet_source`), with the Hive partition columns
         of the `KOMIRA_HIVE_*` mode `hive_partitioning`."""
         with self._held():
             return self._native.parquet_source(self._live(), path, hive_partitioning)
@@ -195,7 +187,7 @@ class Session:
         """Binds `source`, a `komira.files` source, under a new name of this
         session, `#frame-source-<n>` (n counts from 1, one per call), and
         returns that name and the `WireParquetSource` bytes of the table it
-        binds (`komira_bound_source`, ABI 1.15): the scan a frame reader
+        binds (`komira_bound_source`): the scan a frame reader
         builds from them carries the name, the object keys and the schema,
         and reads the objects through the store and the credential the
         session holds under the name when the plan runs. The calls run under
@@ -207,12 +199,9 @@ class Session:
         credential the library refuses is a `CredentialsError`, a location no
         store of the library reads an `UnsupportedOperation`
         (`STORAGE_URL_REFUSED`), a store that refuses the read or a missing
-        object a `StorageError`, and any other refusal a `KomiraError`. A library
-        older than ABI 1.15 raises `KomiraError` naming `komira_bound_source`
-        before anything is sealed or bound."""
+        object a `StorageError`, and any other refusal a `KomiraError`."""
         with self._held():
             ctx = self._live()
-            self._native._fn("komira_bound_source")
             self._seal(ctx, source._credential)
             self._frame_sources += 1
             name = "#frame-source-{}".format(self._frame_sources)
@@ -221,14 +210,14 @@ class Session:
 
     def _arrow_binding(self, path: str) -> bytes:
         """The `WireScanBinding` bytes of the local Arrow IPC file at the
-        absolute `path` (`komira_arrow_binding`, ABI 1.13): its columns at the
+        absolute `path` (`komira_arrow_binding`): its columns at the
         footer's types, read now."""
         with self._held():
             return self._native.arrow_binding(self._live(), path)
 
     def _orc_binding(self, path: str) -> bytes:
         """The `WireScanBinding` bytes of the local ORC file at the absolute
-        `path` (`komira_orc_binding`, ABI 1.16): its columns at the footer's
+        `path` (`komira_orc_binding`): its columns at the footer's
         types, read now."""
         with self._held():
             return self._native.orc_binding(self._live(), path)

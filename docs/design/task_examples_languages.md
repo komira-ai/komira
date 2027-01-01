@@ -2,7 +2,8 @@
 
 Status: design; slices 1 and 2 are built (section 8), slice 4 is landing in batches of tasks in rank
 order (the catalogue's records say which tasks each form shows), slice 5's tree, runner and
-refusals are built and rank 75 is shown in Mojo, and slices 3 and 6 are not. The owner has answered every
+refusals are built and its examples are landing in batches of tasks in rank order, and slices 3
+and 6 are not. The owner has answered every
 question it put to him. This document adds SQL,
 TypeScript and Mojo examples to the task pages of [docs/tasks/README.md](../tasks/README.md). It
 uses the framework of [testing the code in our documents](documentation_tests.md): the same
@@ -145,7 +146,7 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
     program runs a `.sql` file; SQL leaves the TypeScript package ([sql_frontend.md](sql_frontend.md)). The engine parses `COPY ... TO`
     (`src/sql/sql_parser.mojo`), and three Python examples use it to write files.
 - **The one `files` source.** Python has `komira.files(location, ...)` (`python/komira/_sources.py`),
-  which `Session.add_sql_binding` binds to a SQL name. It reads Parquet today. The Mojo SDK
+  which the session binds to a name with `komira_bind_source` (`Session.add_sql_binding` did, until SQL left the SDKs). It reads Parquet today. The Mojo SDK
   design proposes `files` for Mojo only as far as the shared library's binding call goes, so
   Parquet today.
   TypeScript has `files` and the credential classes, read by `scanParquet`. A form that runs SQL

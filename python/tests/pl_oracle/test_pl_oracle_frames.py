@@ -111,8 +111,6 @@ def test_collect_calls_the_plan_entry_and_never_sql(left, right):
         "parquet_schema",
         "parquet_schema",
         "plan_render",
-        "has",
-        "_fn",
         "run_new",
         "plan_stream_run",
         "run_progress",

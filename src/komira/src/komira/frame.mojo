@@ -1,8 +1,7 @@
 """`LazyFrame`: a polars-shaped query over Parquet, CSV or newline-delimited
 JSON files, run by the library as a logical plan (komira_plan_stream_run under
-a run handle, or komira_plan_stream on a library of ABI 1.11), whose rows
-`collect` answers or a sink writes to a file. A Ctrl-C cancels the plan of a
-sink as it does that of `collect`.
+a run handle), whose rows `collect` answers or a sink writes to a file. A
+Ctrl-C cancels the plan of a sink as it does that of `collect`.
 
     from komira import col, scan_parquet
 
@@ -348,13 +347,12 @@ struct LazyFrame(Copyable, Movable):
     def collect(self) raises KomiraError -> Result:
         """Runs the query in a new Session and returns its answer.
 
-        The plan runs under a run handle (libkomira ABI 1.12): a Ctrl-C
+        The plan runs under a run handle: a Ctrl-C
         (SIGINT) while it runs cancels it, and `collect` raises QUERY_CANCELLED
         at stage RUNTIME, the answer dropped. SIGINT's action, the one that
         ends the program or a handler of the program's own, is set aside while the
         plan runs and put back after; a program that ignores SIGINT keeps
-        that, and its plan runs on. On a library of ABI 1.11 the plan cannot
-        be interrupted."""
+        that, and its plan runs on."""
         var session = Session()
         var names = source_names(self._query, session)
         return run_query(session._lib, session._ctx, self._query, names)
@@ -363,8 +361,7 @@ struct LazyFrame(Copyable, Movable):
         """`collect`, with `progress(done, total)` called with the plan
         segments the run finished and the segments its plan has, as the
         `Progress` trait says. A KomiraError `progress` raises cancels the
-        run and is raised from here. A library of ABI 1.11 has no run handle
-        to read the progress from: LIBRARY_VERSION_UNSUPPORTED."""
+        run and is raised from here."""
         var session = Session()
         var names = source_names(self._query, session)
         return run_query_reporting(session._lib, session._ctx, self._query, names, progress)
@@ -375,8 +372,7 @@ struct LazyFrame(Copyable, Movable):
         the run; its `fetch_blocking()` answers what `collect` would, its
         `progress()` reads the run's plan segments and its `cancel()` stops
         it, so that its fetch raises QUERY_CANCELLED. The names, types and
-        sources are checked before it returns, as `collect` checks them. A
-        library of ABI 1.11 has no run handle: LIBRARY_VERSION_UNSUPPORTED."""
+        sources are checked before it returns, as `collect` checks them."""
         var session = Session()
         var names = source_names(self._query, session)
         var plan = frame_plan(session._lib, session._ctx, self._query, names)
@@ -561,10 +557,9 @@ def scan_parquet(source: Files) raises KomiraError -> LazyFrame:
     is sealed on the frame's own session, the source bound there under a name
     of the session (`#frame-source-<n>`), and the plan built over the files
     the library lists. The plan carries that name, the keys and the schema,
-    never the credential. A library older than ABI 1.15 refuses it
-    (LIBRARY_VERSION_UNSUPPORTED) before anything is sealed; one that cannot read
-    the source refuses it by name when it is bound (for example
-    STORAGE_REGION_UNKNOWN, or STORAGE_URL_REFUSED for `https://`)."""
+    never the credential. A library that cannot read the source refuses it by
+    name when it is bound (for example STORAGE_REGION_UNKNOWN, or
+    STORAGE_URL_REFUSED for `https://`)."""
     return LazyFrame(_query=Query(files_scan(source.copy())))
 
 
