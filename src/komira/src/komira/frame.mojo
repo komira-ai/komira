@@ -25,6 +25,9 @@ komira's Python frames' (`_join.mojo`).
 
 `collect()` runs the plan under a run handle: Ctrl-C while it runs cancels it,
 and `collect(progress=p)` gives the run's plan segments to `p`, a `Progress`.
+`collect_background()` starts the plan and returns at once with an
+`InProcessQuery`, whose `progress()`, `cancel()` and `fetch_blocking()` the
+program calls while the plan runs.
 
 `scan_parquet`, `scan_csv` and `scan_ndjson` start a frame; `sink_parquet`,
 `sink_csv` and `sink_ndjson` run it and write its rows to a file, through the
@@ -59,6 +62,7 @@ from ._run import (
     Query,
     Scan,
     files_scan,
+    frame_plan,
     parquet_scan,
     run_query,
     run_query_reporting,
@@ -70,6 +74,7 @@ from ._write_target import write_target
 from .expr import Expr, col
 from .files import Files, _is_object_store, _scheme_length, files
 from .progress import Progress
+from .query import InProcessQuery
 from .result import Result
 from ._session import Session
 
@@ -363,6 +368,19 @@ struct LazyFrame(Copyable, Movable):
         var session = Session()
         var names = source_names(self._query, session)
         return run_query_reporting(session._lib, session._ctx, self._query, names, progress)
+
+    def collect_background(self) raises KomiraError -> InProcessQuery:
+        """Starts the query in a new Session and returns at once: polars'
+        `collect(background=True)`. The `InProcessQuery` owns the Session and
+        the run; its `fetch_blocking()` answers what `collect` would, its
+        `progress()` reads the run's plan segments and its `cancel()` stops
+        it, so that its fetch raises QUERY_CANCELLED. The names, types and
+        sources are checked before it returns, as `collect` checks them. A
+        library of ABI 1.11 has no run handle: LIBRARY_VERSION_UNSUPPORTED."""
+        var session = Session()
+        var names = source_names(self._query, session)
+        var plan = frame_plan(session._lib, session._ctx, self._query, names)
+        return InProcessQuery(session^, plan)
 
     # Each sink runs the query in a new Session, as `collect` does, and the
     # library writes its rows to the file `path` (for `sink_parquet` with

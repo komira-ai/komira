@@ -628,8 +628,9 @@ def _postgres_envelope_with(var extra: List[UInt8]) raises -> List[UInt8]:
 def test_a_postgres_target_with_a_file_format_or_partition_by_is_refused() raises:
     var message = (
         PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED
-        + ": the database write target sets a file `format`, `codec` or"
-        " `partition_by`; each belongs to the file arm and must be unset here."
+        + ": the database write target sets a file `format`, `codec`,"
+        " `partition_by` or `csv`; each belongs to the file arm and must be"
+        " unset here."
     )
     assert_equal(
         _refusal_of(_postgres_envelope_with(_varint_field(2, UInt64(1)))),

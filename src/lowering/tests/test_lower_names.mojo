@@ -40,7 +40,8 @@ from lowering.lowered_plan import (
     ParamTable,
 )
 from lowering.render import render_lowered_plan
-from lowering.sink_capability import admit_segment, triple_name
+from lowering.sink_capability import admit_segment
+from physical_plan.sink_capability import triple_name
 from physical_plan.physical_plan import (
     PHYSICAL_PLAN_IR_VERSION,
     SegmentDescPod,
