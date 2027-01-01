@@ -415,10 +415,10 @@
       "komira-ai/komira#2337"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "not-shown", "reason": "SQL reads a bucket under the process's own identity only, which reads none yet (CREDENTIALS_NOT_FOUND), since a statement names no credential (CREATE SECRET is refused, docs/design/credentials_and_writes.md); and no program runs the SQL tree yet"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial"}
     }
   },
   {
@@ -1235,10 +1235,10 @@
       "komira-ai/komira#2337"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "not-shown", "reason": "SQL reads a bucket under the process's own identity only, which reads none yet (CREDENTIALS_NOT_FOUND), since a statement names no credential (CREATE SECRET is refused, docs/design/credentials_and_writes.md); and no program runs the SQL tree yet"},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "typescript": {"status": "partial"},
+      "mojo": {"status": "partial"}
     }
   },
   {
