@@ -174,12 +174,10 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`kernels`](../src/kernels/) | depends on an unpublished library | imports `column_kernels`, `plan_expr`, `udf` |
 | [`kg`](../src/kg/) | depends on an unpublished library | imports `kg_format`, `objectstore`, `parquet` |
 | [`kg_capture`](../src/kg_capture/) | depends on an unpublished library | imports `async_rt`, `http_core`, `http_server`, `kg`, `kg_format`, `kg_sources`, `objectstore` |
-| [`kg_code`](../src/kg_code/) | none | every library it imports is published, and its README.md holds 1 example |
 | [`kg_enrich`](../src/kg_enrich/) | depends on an unpublished library | imports `objectstore` |
-| [`kg_fileindex`](../src/kg_fileindex/) | depends on an unpublished library | imports `kg_scip` |
+| [`kg_fileindex`](../src/kg_fileindex/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`kg_format`](../src/kg_format/) | depends on an unpublished library | imports `objectstore`, `parquet`, `parquet_writer` |
 | [`kg_llm`](../src/kg_llm/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `kg`, `kg_format` |
-| [`kg_scip`](../src/kg_scip/) | none | every library it imports is published, and its README.md holds 4 examples |
 | [`kg_sources`](../src/kg_sources/) | depends on an unpublished library | imports `kg`, `kg_format`, `objectstore` |
 | [`log_index`](../src/log_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`log_query`](../src/log_query/) | depends on an unpublished library | imports `http_core` |
@@ -250,10 +248,8 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`scan_planning`](../src/scan_planning/) | depends on an unpublished library | imports `fs`, `plan_expr` |
 | [`scan_resolver`](../src/scan_resolver/) | depends on an unpublished library | imports `plan_expr`, `scan_source` |
 | [`scan_source`](../src/scan_source/) | native dependency pending | owns C (native/komira_scan_source_inmem_id.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
-| [`scip_markdown`](../src/scip_markdown/) | depends on an unpublished library | imports `kg_scip` |
-| [`scip_mojo`](../src/scip_mojo/) | depends on an unpublished library | imports `kg_scip` |
-| [`scip_proto`](../src/scip_proto/) | depends on an unpublished library | imports `kg_scip` |
-| [`scip_zig`](../src/scip_zig/) | depends on an unpublished library | imports `kg_scip` |
+| [`scip_proto`](../src/scip_proto/) | none | every library it imports is published, and its README.md holds 4 examples |
+| [`scip_zig`](../src/scip_zig/) | none | every library it imports is published, and its README.md holds 4 examples |
 | [`sdk`](../src/sdk/) | depends on an unpublished library | imports `async_rt`, `fs`, `parquet`, `plan_expr`, `plan_ir`, `scan_source`, `udf` |
 | [`sdk_exec`](../src/sdk_exec/) | depends on an unpublished library | imports `async_rt`, `column_kernels`, `engine_runtime`, `fs`, `host_profile`, `iceberg_catalog`, `iceberg_scan`, `lowering`, `optimizer`, `parquet`, `parquet_footers`, `parquet_writer`, `phase_timers`, `physical_plan`, `pipeline_exec`, `plan_expr`, `plan_ir`, `plan_wire`, `scan_source`, `sdk`, `secret_registry`, `secret_store`, `sql` |
 | [`search`](../src/search/) | depends on an unpublished library | imports `plan_expr`, `scan_source` |
