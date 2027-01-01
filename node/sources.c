@@ -86,7 +86,6 @@ napi_value js_parquet_source(napi_env env, napi_callback_info info) {
   if (!get_args(env, info, 3, argv) || !require_loaded(env)) return NULL;
   Session *s = get_session(env, argv[0]);
   if (s == NULL) return NULL;
-  if (g_api.parquet_source == NULL) return too_old(env, "komira_parquet_source", 11, "");
   Job *j = path_job(env, argv[1], OP_SOURCE);
   if (j == NULL) return NULL;
   if (!get_int32(env, argv[2], "the Hive partitioning mode", &j->hive)) {

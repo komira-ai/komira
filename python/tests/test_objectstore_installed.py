@@ -233,7 +233,7 @@ def check_gcs(komira, fakes):
         e = raised(lambda: read(komira, s, plain))
         assert type(e) is komira.UnsupportedOperation, repr(e)
         assert str(e) == (
-            "STORAGE_URL_REFUSED: add_sql_binding name=#frame-source-1: a gs:// endpoint must start with https://:"
+            "STORAGE_URL_REFUSED: bind_source name=#frame-source-1: a gs:// endpoint must start with https://:"
             " Cloud Storage is read over gRPC on TLS, with no plaintext route"
         ), str(e)
         assert (e.status, e.code, e.step) == (-3, "STORAGE_URL_REFUSED", "bind"), (e.status, e.code, e.step)

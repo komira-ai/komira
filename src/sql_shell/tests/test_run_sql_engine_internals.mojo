@@ -9,17 +9,9 @@
 # this file; the others of those files run through libkomira. Each reads one of:
 # the lowered plan's segments and sinks (the C ABI returns the answer, never
 # the plan it lowered), the engine's Iceberg registration and a constant of
-# its lowering, a table registered on the engine's catalog (a file replaced
-# between queries is read again by the engine's own footers), or a spill
-# directory of the engine's options. `run_sql` here is `sql_run`'s: it binds
-# the text against the `SqlEngine`'s own catalog and runs the plan with
-# sdk_exec's `run_plan_with`; the engine context holds no table. Only
-# test_a_file_replaced_between_queries_is_read_again registers its table on
-# sdk_exec's own context and runs through sdk_exec's own SQL door
-# (`sdk_exec.engine_sql.run_sql`, here `run_on_engine`, and
-# `sdk_exec.engine_catalog.register_parquet`, here `register_on_engine`):
-# the schema check of a registered table at `lower` it holds is that
-# context's, and it goes with that door.
+# its lowering, or a spill directory of the engine's options. `run_sql` here is
+# `sql_run`'s: it binds the text against the `SqlEngine`'s own catalog and runs
+# the plan with sdk_exec's `run_plan_with`; the engine context holds no table.
 #
 # Data of the cte and partition_topn cases is staged under the prefixes
 # "cte/" and "partition_topn/" (BUCK's test_data of this file).
@@ -58,10 +50,6 @@
 #   * test_the_cutters_kind_name_is_the_bindings (test_run_sql_iceberg): the
 #     kind name `lowering` spells for an Iceberg scan is the one `iceberg_scan`
 #     gives its binding.
-#   * test_a_file_replaced_between_queries_is_read_again
-#     (test_run_sql_multifile): one file of a registered directory is replaced
-#     by one of the same schema (the next query answers the new rows), then by
-#     one of another schema (a refusal at step `lower` naming that file).
 #   * test_a_group_by_over_the_budget_spills_and_answers_as_without_one
 #     (test_run_sql_spill): a GROUP BY of 60,001 groups (two rows each, a NULL
 #     key, NULL values) on a context whose memory budget the group tables
@@ -94,9 +82,8 @@
 # The cte and partition_topn cases compare with nothing computed by DuckDB:
 # their answers are asserted in place, and the cases of those two files that
 # compare with the pinned DuckDB's rows run through libkomira in their own
-# files. The multifile test writes small INT64 / STRING Parquet files under
-# `test_tmpdir()` (a directory of its own); the Iceberg tests write a format
-# version 2 table with three columns and no snapshot, so it holds no file.
+# files. The Iceberg tests write a format version 2 table with three columns
+# and no snapshot, so it holds no file.
 # =============================================================================
 
 from std.os import listdir, makedirs
@@ -117,7 +104,6 @@ from arrow.schema import (
     RecordBatchBuilder,
     SchemaBuilder,
 )
-from arrow.string_array import StringArray
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from iceberg_catalog import StorageBasedCatalog
@@ -137,20 +123,16 @@ from physical_plan.physical_plan import (
 )
 from runtime_paths import data_path, read_data, test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
-from sdk_exec.engine_catalog import register_parquet as register_on_engine
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_execute import run_lowered_plan
 from sdk_exec.engine_lower import lower_for_context
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import optimize_for_run
-from sdk_exec.engine_sql import run_sql as run_on_engine
 from sql.sql_binder import bind_statement
 from sql.sql_frontend import plan_from_sql, query_plan
 from sql.sql_parser import parse_sql
 from sql.sql_token import tokenize
 from sql_run.sql_run import (
     STEP_EXECUTE,
-    STEP_LOWER,
     SqlEngine,
     SqlOutcome,
     register_iceberg_table,
@@ -180,18 +162,8 @@ def _new_context() raises -> SqlEngine:
     return SqlEngine(EngineOptions(worker_count=2))
 
 
-def _engine_context() raises -> EngineContext:
-    """sdk_exec's own context, whose catalog the replaced-file test registers
-    its table on."""
-    return EngineContext(EngineOptions(worker_count=2))
-
-
 def _run(mut ctx: SqlEngine, sql: String) raises -> SqlOutcome:
     return _answered(run_sql(ctx, sql), sql)
-
-
-def _run(mut ctx: EngineContext, sql: String) raises -> SqlOutcome:
-    return _answered(run_on_engine(ctx, sql), sql)
 
 
 def _answered(var out: SqlOutcome, sql: String) raises -> SqlOutcome:
@@ -570,7 +542,6 @@ def test_a_table_registered_through_a_storage_based_catalog_is_queried_by_name()
     _register_iceberg(ctx, "orders_uri", catalog, "db", "uri")
     assert_true(ctx.catalog.has("orders"))
     assert_true(ctx.catalog.has("ORDERS_URI"))
-    assert_equal(len(ctx.engine.tables), 0)
     var full = _run(ctx, "SELECT * FROM orders")
     assert_equal(_rows(full), 0)
     assert_equal(full.batches[0].schema.num_columns(), 3)
@@ -636,106 +607,6 @@ def test_registration_options_and_refusals() raises:
 
 def test_the_cutters_kind_name_is_the_bindings() raises:
     assert_equal(String(ICEBERG_TABLE_KIND_NAME), String(ICEBERG_SCAN_KIND_NAME))
-
-
-# =============================================================================
-# From test_run_sql_multifile: a file replaced between queries
-# =============================================================================
-
-
-def _s_of(id: Int) -> String:
-    """The string column's value of row `id`."""
-    return String("s") + String(id % 3)
-
-
-def _batch(first: Int, n: Int, extra: Bool) raises -> RecordBatch:
-    """Rows id = first .. first + n - 1 with s = _s_of(id), and, when `extra`,
-    a third column."""
-    var ids = PrimitiveArray[DType.int64].allocate(n)
-    var strs = List[String]()
-    for i in range(n):
-        ids.set(i, Int64(first + i))
-        strs.append(_s_of(first + i))
-    var sb = SchemaBuilder()
-    var rb = RecordBatchBuilder()
-    sb.add_field(Field("id", ArrowType.INT64, False))
-    rb.add_column(Column.from_primitive[DType.int64](ids^))
-    sb.add_field(Field("s", ArrowType.STRING, False))
-    rb.add_column(Column.from_string(StringArray.from_strings(strs)))
-    if extra:
-        var more = PrimitiveArray[DType.int64].allocate(n)
-        for i in range(n):
-            more.set(i, Int64(0))
-        sb.add_field(Field("extra", ArrowType.INT64, False))
-        rb.add_column(Column.from_primitive[DType.int64](more^))
-    return rb.build(sb.build())
-
-
-def _write(dir: String, name: String, first: Int, n: Int, extra: Bool = False) raises:
-    """Write `dir/name` (creating `dir`) with `n` rows from id `first`."""
-    makedirs(dir, exist_ok=True)
-    _write_parquet(dir + "/" + name, _batch(first, n, extra), 3)
-
-
-def _ints(ref out: SqlOutcome, col: Int) raises -> List[Int]:
-    var r = List[Int]()
-    for b in range(len(out.batches)):
-        ref batch = out.batches[b]
-        var a = batch.column_at(col).as_primitive[DType.int64]()
-        for i in range(batch.num_rows()):
-            r.append(Int(a.get(i)))
-    return r^
-
-
-def _expect_ints(got: List[Int], want: List[Int], what: String) raises:
-    assert_equal(len(got), len(want), what + ": row count")
-    for i in range(len(want)):
-        assert_equal(got[i], want[i], what + ": row " + String(i))
-
-
-def _range(first: Int, last: Int) -> List[Int]:
-    """first, first + 1, .. last."""
-    var r = List[Int]()
-    for v in range(first, last + 1):
-        r.append(v)
-    return r^
-
-
-def _expect_refusal(
-    ref out: SqlOutcome, step: String, token: String
-) raises:
-    assert_false(out.ok(), "expected a refusal")
-    assert_equal(out.refusal.value().step, step)
-    var reason = out.refusal.value().reason
-    assert_true(
-        reason.find(token).or_else(-1) >= 0,
-        "reason '" + reason + "' does not hold '" + token + "'",
-    )
-    assert_equal(len(out.batches), 0)
-
-
-def test_a_file_replaced_between_queries_is_read_again() raises:
-    var dir = test_tmpdir() + "/mf_replaced"
-    _write(dir, "part-0.parquet", 1, 3)
-    _write(dir, "part-1.parquet", 4, 3)
-    var ctx = _engine_context()
-    register_on_engine(ctx, "t", dir)
-    _expect_ints(
-        _ints(_run(ctx, "select id from t order by id"), 0),
-        _range(1, 6),
-        "before",
-    )
-    # Same schema, other rows: the next query reads the new file.
-    _write(dir, "part-1.parquet", 20, 2)
-    var after = _range(1, 3)
-    after.extend(_range(20, 21))
-    _expect_ints(
-        _ints(_run(ctx, "select id from t order by id"), 0), after, "after"
-    )
-    # Another schema: refused at lowering, naming the file.
-    _write(dir, "part-1.parquet", 20, 2, extra=True)
-    var out = run_on_engine(ctx, "select id from t order by id")
-    _expect_refusal(out, String(STEP_LOWER), "part-1.parquet")
 
 
 # =============================================================================

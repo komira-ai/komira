@@ -1,4 +1,4 @@
-"""The answer of `run_sql` as batches checked to cross the Arrow C Stream
+"""The answer of a plan run as batches checked to cross the Arrow C Stream
 Interface.
 
 `arrow_result(outcome)` turns a `SqlOutcome` into an `ArrowResult`, or raises.
@@ -49,7 +49,7 @@ struct ArrowResult(Movable):
 def arrow_result(var outcome: SqlOutcome) raises -> ArrowResult:
     """The batches of `outcome`, ready for the Arrow C stream, or a raise.
 
-    Raises with the step and the step's message when `run_sql` refused, and
+    Raises with the step and the step's message when the run refused, and
     when the answer has no batch (there is no schema to export). A batch with
     a selection mask is replaced by the rows the mask keeps. The schema is the
     first batch's; a column the export cannot carry is refused naming the
@@ -58,7 +58,7 @@ def arrow_result(var outcome: SqlOutcome) raises -> ArrowResult:
     if outcome.refusal:
         ref refusal = outcome.refusal.value()
         raise Error(
-            "run_sql refused at step "
+            "run_plan refused at step "
             + refusal.step
             + ": "
             + refusal.reason

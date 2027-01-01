@@ -1,5 +1,5 @@
-"""`komira.files` sources read by `komira.read_parquet` on the real libkomira
-(ABI 1.15), against the loopback stand-ins of S3 and Azure Blob
+"""`komira.files` sources read by `komira.read_parquet` on the real libkomira,
+against the loopback stand-ins of S3 and Azure Blob
 (objectstore_fakes.py), which check every request's signature or SAS, and a
 loopback listener that hangs up for GCS:
 
@@ -259,7 +259,7 @@ def test_named_refusals():
             bind(files("s3://lake/orders/part-0.parquet", endpoint=fake.endpoint, region=REGION)),
             CredentialsError,
             "CREDENTIALS_NOT_FOUND",
-            "CREDENTIALS_NOT_FOUND: add_sql_binding name={name}: the source names no credential, or ambient, which"
+            "CREDENTIALS_NOT_FOUND: bind_source name={name}: the source names no credential, or ambient, which"
             " this library does not resolve; name a sealed credential",
         )
         refused(
@@ -267,7 +267,7 @@ def test_named_refusals():
             bind(files("s3://lake/orders/part-0.parquet", credential=keys, endpoint=fake.endpoint)),
             StorageError,
             "STORAGE_REGION_UNKNOWN",
-            "STORAGE_REGION_UNKNOWN: add_sql_binding name={name}: s3://lake/orders/part-0.parquet names no region;"
+            "STORAGE_REGION_UNKNOWN: bind_source name={name}: s3://lake/orders/part-0.parquet names no region;"
             " give the source its region",
         )
         refused(
@@ -275,7 +275,7 @@ def test_named_refusals():
             bind(files("https://example.com/orders/part-0.parquet", credential=keys)),
             UnsupportedOperation,
             "STORAGE_URL_REFUSED",
-            "STORAGE_URL_REFUSED: add_sql_binding name={name}: no store of this library reads 'https://'"
+            "STORAGE_URL_REFUSED: bind_source name={name}: no store of this library reads 'https://'"
             " locations; s3://, gs:// and az:// (abfs://, abfss://) are read",
         )
         refused(
@@ -283,14 +283,14 @@ def test_named_refusals():
             bind(s3(fake, "s3://lake/orders/part-0.parquet", endpoint=fake.endpoint + "/?a=b")),
             UnsupportedOperation,
             "STORAGE_URL_REFUSED",
-            "STORAGE_URL_REFUSED: add_sql_binding name={name}: an endpoint must not carry a query or a fragment",
+            "STORAGE_URL_REFUSED: bind_source name={name}: an endpoint must not carry a query or a fragment",
         )
         refused(
             s,
             bind(files("s3://lake/orders/part-0.parquet", credential=ANONYMOUS, region=REGION)),
             KomiraError,
             "BIND_SOURCE_UNSUPPORTED",
-            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name={name}: credential=anonymous: unsigned s3:// reads are"
+            "BIND_SOURCE_UNSUPPORTED: bind_source name={name}: credential=anonymous: unsigned s3:// reads are"
             " not served",
         )
         refused(
@@ -298,7 +298,7 @@ def test_named_refusals():
             bind(files("s3://lake/orders/part-0.parquet", credential=AwsProfile("dev", profile="x"), region=REGION)),
             KomiraError,
             "BIND_SOURCE_UNSUPPORTED",
-            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name={name}: credential=dev: an AwsProfile is not read by"
+            "BIND_SOURCE_UNSUPPORTED: bind_source name={name}: credential=dev: an AwsProfile is not read by"
             " this library; seal AwsKeys",
         )
         refused(
@@ -313,14 +313,14 @@ def test_named_refusals():
             ),
             KomiraError,
             "BIND_SOURCE_UNSUPPORTED",
-            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name={name}: an az:// source takes no region",
+            "BIND_SOURCE_UNSUPPORTED: bind_source name={name}: an az:// source takes no region",
         )
         refused(
             s,
             bind(s3(fake, "s3://lake/orders/")),
             KomiraError,
             "BIND_SCOPE_NOT_A_TABLE",
-            "BIND_SCOPE_NOT_A_TABLE: add_sql_binding name={name}: s3://lake/orders/ is a scope, not a table; name"
+            "BIND_SCOPE_NOT_A_TABLE: bind_source name={name}: s3://lake/orders/ is a scope, not a table; name"
             " an object or a glob",
         )
         refused(
@@ -328,7 +328,7 @@ def test_named_refusals():
             bind(s3(fake, "s3://lake/orders/part-1.parquet", region="us-east-1")),
             KomiraError,
             "BIND_STORE_CONFLICT",
-            "BIND_STORE_CONFLICT: add_sql_binding name={name}: s3://lake is read by table '#frame-source-1' with"
+            "BIND_STORE_CONFLICT: bind_source name={name}: s3://lake is read by table '#frame-source-1' with"
             " another credential or other settings; one session reads a bucket one way",
         )
         refused(
@@ -336,7 +336,7 @@ def test_named_refusals():
             bind(s3(fake, "s3://lake/orders/a.csv")),
             KomiraError,
             "BIND_SOURCE_UNSUPPORTED",
-            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name={name}: 's3://lake/orders/a.csv' names CSV objects, and"
+            "BIND_SOURCE_UNSUPPORTED: bind_source name={name}: 's3://lake/orders/a.csv' names CSV objects, and"
             " a files source reads Parquet objects only; CSV and JSON objects are not read from an object store yet",
         )
         refused(
@@ -344,7 +344,7 @@ def test_named_refusals():
             bind(s3(fake, "s3://lake/orders/*.jsonl.gz")),
             KomiraError,
             "BIND_SOURCE_UNSUPPORTED",
-            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name={name}: 's3://lake/orders/*.jsonl.gz' names JSON"
+            "BIND_SOURCE_UNSUPPORTED: bind_source name={name}: 's3://lake/orders/*.jsonl.gz' names JSON"
             " objects, and a files source reads Parquet objects only; CSV and JSON objects are not read from an"
             " object store yet",
         )
@@ -359,7 +359,7 @@ def test_named_refusals():
             ),
             KomiraError,
             "BIND_SOURCE_UNSUPPORTED",
-            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name={name}: 'az://box/logs/a.ndjson' names JSON objects,"
+            "BIND_SOURCE_UNSUPPORTED: bind_source name={name}: 'az://box/logs/a.ndjson' names JSON objects,"
             " and a files source reads Parquet objects only; CSV and JSON objects are not read from an object store"
             " yet",
         )
@@ -369,7 +369,7 @@ def test_named_refusals():
             bind(files("s3://lake/orders/a.csv", endpoint=fake.endpoint, region=REGION)),
             KomiraError,
             "BIND_SOURCE_UNSUPPORTED",
-            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name={name}: 's3://lake/orders/a.csv' names CSV objects, and"
+            "BIND_SOURCE_UNSUPPORTED: bind_source name={name}: 's3://lake/orders/a.csv' names CSV objects, and"
             " a files source reads Parquet objects only; CSV and JSON objects are not read from an object store yet",
         )
         e = raised(bind(s3(fake, "s3://lake/nothing/*.parquet")))
@@ -398,7 +398,7 @@ def test_gcs():
             bind(endpoint="http://127.0.0.1:1"),
             UnsupportedOperation,
             "STORAGE_URL_REFUSED",
-            "STORAGE_URL_REFUSED: add_sql_binding name={name}: a gs:// endpoint must start with https://: Cloud"
+            "STORAGE_URL_REFUSED: bind_source name={name}: a gs:// endpoint must start with https://: Cloud"
             " Storage is read over gRPC on TLS, with no plaintext route",
         )
         refused(
@@ -406,7 +406,7 @@ def test_gcs():
             bind(credential=ANONYMOUS, endpoint=hangup.endpoint),
             KomiraError,
             "BIND_SOURCE_UNSUPPORTED",
-            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name={name}: credential=anonymous: unsigned gs:// reads are"
+            "BIND_SOURCE_UNSUPPORTED: bind_source name={name}: credential=anonymous: unsigned gs:// reads are"
             " not served",
         )
         refused(
@@ -414,7 +414,7 @@ def test_gcs():
             bind(endpoint=hangup.endpoint, region=REGION),
             KomiraError,
             "BIND_SOURCE_UNSUPPORTED",
-            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name={name}: a gs:// source takes no region",
+            "BIND_SOURCE_UNSUPPORTED: bind_source name={name}: a gs:// source takes no region",
         )
         assert hangup.connections == 0, hangup.connections
 
@@ -548,7 +548,7 @@ def main(args):
     # action started.
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     _native.load(os.path.join(lib_dir, "libkomira"))
-    assert komira.abi_version() >= 1015, komira.abi_version()
+    assert komira.abi_version() >= 2000, komira.abi_version()
     tests = [
         value
         for name, value in list(globals().items())

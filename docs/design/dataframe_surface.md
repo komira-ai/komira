@@ -12,6 +12,10 @@ neither. The verbs, the plan each one builds and
 its matrix cell are in [dataframe_surface_verbs.md](dataframe_surface_verbs.md). This document gives
 the rules those verbs follow.
 
+SQL is not a surface of the package: `Session.sql`, `add_sql_binding` and the other SQL calls this document
+names were removed with SQL from the SDKs and, in ABI 2.0, from `libkomira`
+([sql_frontend.md](sql_frontend.md)). Where a rule or a row below names one, it is the design as written.
+
 ## What problem does this solve?
 
 The first release of the Python package (`import komira`) is SQL-first: a `Session`, `sql()`, and a
@@ -160,8 +164,9 @@ The frames are immutable, except for one pandas idiom:
 
 - A frame's plan is a tree of the private node classes. Each verb appends nodes, and nothing renders SQL
   text.
-- SQL the user writes is a different entry of `libkomira`, `komira_sql_stream`, where the library turns
-  the text into a logical plan. A frame never goes through it.
+- SQL the user writes was a different entry of `libkomira`, `komira_sql_stream`, where the library turned
+  the text into a logical plan; ABI 2.0 removed it, and SQL runs in the SQL shell, which sends a plan.
+  A frame never went through it.
 - At a terminal, the encoder writes the tree as a `komira.plan.v1.WirePlanEnvelope`
   ([src/plan_proto/plan.proto](../../src/plan_proto/plan.proto)), using the generated protobuf modules
   under `komira/plan/v1/`. The encoder is built (`komira._plan.encode_plan`); the package does not ship
@@ -601,7 +606,7 @@ package design). D4 to D18 are this design's own.
 
 | | point | earlier SDK | here | why |
 |---|---|---|---|---|
-| D1 | the route | a frame could be rendered to SQL text and re-parsed, chosen by a switch | a frame is only a plan for `komira_plan_stream`; `explain()` renders the plan, not SQL | the SDK builds logical plans; SQL text has its own entry, `komira_sql_stream` |
+| D1 | the route | a frame could be rendered to SQL text and re-parsed, chosen by a switch | a frame is only a plan for `komira_plan_stream`; `explain()` renders the plan, not SQL | the SDK builds logical plans; SQL text had its own entry, `komira_sql_stream`, removed in ABI 2.0 |
 | D2 | the executed frame | `materialize()` gave a `MaterializedFrame`, `collect()` a polars-shaped `DataFrame` | both give the first release's `Result`, read once (section 2) | one result class for every query, as the Python package design fixes |
 | D3 | table names | readers registered each file under an automatic name (`t1`, `t2`) and a public `session()` accessor reached the default session | a reader's scan carries its file and registers no name; readers take `session=` (section 4) | the package design drops automatic names and the accessor |
 | D4 | NULL placement in a sort | a sort the engine could not place as the library does was refused, on a column holding NULLs | every sort key carries the library's placement explicitly, and nothing is refused for it (section 8, ruling 5) | the plan honours an explicit placement per key; the refusal answered an engine limit that no longer holds |

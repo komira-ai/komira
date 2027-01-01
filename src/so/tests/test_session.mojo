@@ -190,7 +190,7 @@ def test_error_code_texts_without_a_code() raises:
     assert_equal(error_code(String("[Processor] pipeline failed")), String(""))
     assert_equal(error_code(String("parquet footer 'x': bad magic")), String(""))
     assert_equal(error_code(String("ArrowCStreamExport: column x")), String(""))
-    assert_equal(error_code(String("komira_sql_stream: sql or out is NULL")), String(""))
+    assert_equal(error_code(String("komira_plan_stream: plan or out is NULL")), String(""))
     assert_equal(error_code(String("ERR: x")), String(""))
     assert_equal(error_code(String("SQL: x")), String(""))
     assert_equal(error_code(String("")), String(""))
@@ -232,7 +232,7 @@ def test_engine_that_starts_gives_a_session() raises:
     var s = made.take()
     assert_equal(s.engine.host_profile.thread_count, 1)
     assert_false(s.has_error())
-    assert_false(s.engine.catalog.has("t"))
+    assert_false(s.bound_sources.has("t"))
 
 
 def test_session_raises_the_engine_refusal() raises:

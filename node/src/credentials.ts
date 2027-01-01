@@ -24,7 +24,7 @@ import { inspect } from "node:util";
 
 import { optionsOf } from "./options.ts";
 
-// The kinds and the fields of ABI 1.2 (src/so/abi/komira.tsv).
+// The kinds and the fields of ABI 2 (src/so/abi/komira.tsv).
 const KOMIRA_CRED_AWS_KEYS = 1;
 const KOMIRA_CRED_AWS_PROFILE = 2;
 const KOMIRA_CRED_GCP_SERVICE_ACCOUNT = 3;

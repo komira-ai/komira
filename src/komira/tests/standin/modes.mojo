@@ -17,8 +17,8 @@ context by the workers it asks for. The decimal digits of that word choose:
   4 status -2 on the second call;
 - hundreds: komira_last_error_code: 0 none; 1 `PLAN_WIRE_MALFORMED`; 2 status
   -2;
-- thousands: komira_plan_stream: 0 status -3; 1 status 0 with the stream left
-  as the caller wrote it (released);
+- thousands: komira_plan_stream and komira_plan_stream_run: 0 status -3; 1
+  status 0 with the stream left as the caller wrote it (released);
 - ten thousands: komira_parquet_source, komira_csv_binding and
   komira_json_binding: 0 status -3; then, over the bytes `abc`, the tens
   digit's meanings for komira_last_error from 1 on (1 the bytes; 2 a length
@@ -28,7 +28,9 @@ context by the workers it asks for. The decimal digits of that word choose:
   -3. komira_credential_add writes the id 7. komira_bound_source answers as
   komira_parquet_source does, by the ten thousands digit.
 
-komira_ctx_free does nothing. The stand-in has no SQL call: komira makes none.
+komira_ctx_free does nothing. A run handle is the word 1, never freed or
+cancelled for real, and its progress reads 0 of 0. The stand-in has no SQL
+call: komira makes none.
 """
 
 comptime _TEXT = "stand-in refusal"
@@ -69,7 +71,7 @@ def _answer(
 
 @export
 def komira_abi_version() abi("C") -> Int32:
-    return 1011
+    return 2000
 
 
 @export
@@ -122,6 +124,42 @@ def komira_plan_stream(ctx: Int, plan: Int, plan_len: UInt64, out_stream: Int) a
     if _digit(ctx, 1000) == 1:
         return 0
     return -3
+
+
+@export
+def komira_plan_stream_run(ctx: Int, plan: Int, plan_len: UInt64, run: Int, out_stream: Int) abi("C") -> Int32:
+    if _digit(ctx, 1000) == 1:
+        return 0
+    return -3
+
+
+@export
+def komira_run_new() abi("C") -> Int:
+    return 1
+
+
+@export
+def komira_run_free(run: Int) abi("C"):
+    pass
+
+
+@export
+def komira_run_cancel(run: Int) abi("C") -> Int32:
+    return 0
+
+
+@export
+def komira_run_progress(
+    run: Int,
+    # SAFETY: the caller's one UInt64 slot (a List[UInt64] of length 1), alive
+    # for this call; written once, and no pointer is kept after it returns.
+    done: Pointer[UInt64, MutUntrackedOrigin],
+    # SAFETY: as `done`.
+    total: Pointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    done[] = 0
+    total[] = 0
+    return 0
 
 
 @export

@@ -158,7 +158,7 @@ def test_a_key_the_bucket_does_not_hold_is_not_found_naming_it() raises:
 def test_ambient_anonymous_and_a_profile_are_refused_before_any_request() raises:
     var lake = Lake.write("s3_unread")
     var fake = _fake(lake)
-    var name = String("add_sql_binding name=#frame-source-1: ")
+    var name = String("bind_source name=#frame-source-1: ")
     _assert_bind_refusal(
         _refusal(fake, "readings.parquet", ambient()),
         String("CREDENTIALS_NOT_FOUND"),

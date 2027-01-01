@@ -10,7 +10,7 @@ lf.sink_ndjson("out/fares.jsonl.gz", compression="gzip")
 ```
 
 The sinks are newer than 0.1.1623. `lf.sink_csv(path)`, `lf.sink_parquet(path)` and
-`lf.sink_ndjson(path)` run the frame's plan once through `komira_plan_stream`
+`lf.sink_ndjson(path)` run the frame's plan once through `komira_plan_stream_run`
 with a write target, so the engine writes the file and no row comes back into
 Python. Each writes all of the frame's rows (in its order when it is sorted) to
 a local file, all or nothing, and returns `None` once the file is complete. An

@@ -21,9 +21,9 @@ This module runs nothing. It reads the rows, the staged cases and their
 answers, compares one answer, and writes the table from the outcomes it is
 given. The cases run in two places (README.md, "Function coverage"):
 `function_coverage_linked` runs every case through the published libkomira,
-and sdk_exec's test_run_plan runs through `run_sql` the cases the plan codec
-refuses, which cannot reach libkomira, in a test that compiles the engine
-already. `codec_refused.tsv` holds those cases with the outcome `run_sql`
+and sql_shell's `test_run_sql_codec_refused` runs through `run_sql` the cases
+the plan codec refuses, which cannot reach libkomira, in a test that compiles
+the engine already. `codec_refused.tsv` holds those cases with the outcome `run_sql`
 measures for each; `credited_outcomes` puts them beside libkomira's, and fails
 by name when the list and what the codec does disagree.
 
