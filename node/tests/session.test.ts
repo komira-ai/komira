@@ -1,12 +1,11 @@
-// Session against a stand-in libkomira of ABI 1.1 whose
+// Session against a stand-in libkomira of ABI 2.0 whose
 // komira_parquet_schema fails with status -3 (KOMIRA_ERR_ENGINE) and the
 // last error FAKE_ENGINE_TEXT, so the collect of every frame is refused by it:
 // an engine refusal is a KomiraError carrying the status and the engine's text
-// as its message, with no code and no step, which a library older than ABI 1.7
-// cannot give. Arguments of the wrong type or value are TypeError or
-// RangeError, raised before the library is called (the stand-in would refuse
-// any call that reached it). Session options need ABI 1.4, so this library
-// refuses them by both versions. Closing is idempotent.
+// as its message, with no code and no step when the library sets none.
+// Arguments of the wrong type or value are TypeError or RangeError, raised
+// before the library is called (the stand-in would refuse any call that
+// reached it). Closing is idempotent.
 
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -51,8 +50,8 @@ test("session options: wrong types and values, before the library is loaded", ()
   assert.equal(addonOpened(), false);
 });
 
-test("the stand-in loads, and an engine refusal carries its status and text, with no code or step before ABI 1.7", async () => {
-  const native = loadFrom(ADDON_FILE, fake("engine_error"), LINUX_X64);
+test("the stand-in loads, and an engine refusal that sets no code or step carries its status and text, with neither", async () => {
+  loadFrom(ADDON_FILE, fake("engine_error"), LINUX_X64);
   const s = new Session({});
   const before = await reaching(s).collect().catch((e: unknown) => e);
   assert.ok(before instanceof KomiraError);
@@ -61,25 +60,6 @@ test("the stand-in loads, and an engine refusal carries its status and text, wit
   // Options left out, or given as undefined, are the engine's defaults.
   new Session({ threads: undefined, memoryLimit: undefined }).close();
   await s[Symbol.asyncDispose]();
-  // An option needs komira_ctx_new_with_options, which ABI 1.1 lacks: the
-  // refusal names both versions, and no context is made.
-  const stats = (): { created: number; freed: number } => native.addon.sessionStats();
-  const made = stats().created;
-  for (const options of [{ threads: 8 }, { memoryLimit: 1 << 30 }, { threads: 2, memoryLimit: 1 << 20 }]) {
-    assert.throws(
-      () => new Session(options),
-      (e: unknown) => {
-        assert.ok(e instanceof KomiraError);
-        assert.equal(e.constructor, KomiraError);
-        assert.deepEqual(
-          [e.message, e.status, e.code, e.step],
-          [`komira_ctx_new_with_options needs libkomira ABI version 1.4; the library at ${native.library} is 1.1`, null, null, null],
-        );
-        return true;
-      },
-    );
-  }
-  assert.equal(stats().created, made);
 });
 
 test("scanParquet: a wrong path is a TypeError or RangeError, and the library is not called", () => {

@@ -48,19 +48,18 @@ _ON = {p["suffix"]: ({"python": p["python"]} if p["suffix"] else {}) for p in PY
 # platform's operating system (`target_os`): an ELF library on linux, a Mach-O
 # one on macOS, where python_binding_test stages the `libkomira.so` names below
 # as `libkomira.dylib`, the name the loader opens there. The loader must refuse a library
-# of ABI major 2, of major 0 (version 0.999), one reporting -1, one without
-# komira_abi_version and a 1.1 one without komira_parquet_schema; it must
-# bind a 1.1 one without komira_register_parquet, a SQL call, and load a 1.0 one (without the calls 1.1 and 1.2 added), a 1.3 one and a 1.7 one
-# (which also answers the last error's code and step). `fake_modes`
-# (version 1.1) answers each call by the mode its register_parquet name set,
-# for the error path, the two-call protocol and the output calls. `fake_store`
-# (version 1.2) records every credential call in its fake store.
+# of ABI major 3, of major 0 (version 0.999), one reporting -1, one without
+# komira_abi_version and a 2.0 one without komira_parquet_schema; it must
+# load a 2.0 one and a 2.3 one (`fake_v2_3`). `fake_modes` (version 2.0)
+# answers each call by the mode komira_fake_set_mode set, for the error path,
+# the two-call protocol and the output calls, and records every credential
+# call in its fake store.
 c_shared_lib(
-    name = "fake_v2",
+    name = "fake_v3",
     target_os = True,
     srcs = ["fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=2000"],
-    out = "libkomira_fake_v2.so",
+    copts = ["-DFAKE_VERSION=3000"],
+    out = "libkomira_fake_v3.so",
 )
 
 c_shared_lib(
@@ -96,54 +95,11 @@ c_shared_lib(
 )
 
 c_shared_lib(
-    name = "fake_no_register",
+    name = "fake_v2_3",
     target_os = True,
     srcs = ["fake_libkomira.c"],
-    copts = ["-DFAKE_OMIT_REGISTER"],
-    out = "libkomira_fake_no_register.so",
-)
-
-c_shared_lib(
-    name = "fake_v1_0",
-    target_os = True,
-    srcs = ["fake_libkomira.c"],
-    copts = [
-        "-DFAKE_VERSION=1000",
-        "-DFAKE_ABI_1_0",
-    ],
-    out = "libkomira_fake_v1_0.so",
-)
-
-c_shared_lib(
-    name = "fake_v1_3",
-    target_os = True,
-    srcs = ["fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1003"],
-    out = "libkomira_fake_v1_3.so",
-)
-
-c_shared_lib(
-    name = "fake_v1_7",
-    target_os = True,
-    srcs = ["fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1007"],
-    out = "libkomira_fake_v1_7.so",
-)
-
-c_shared_lib(
-    name = "fake_v1_12",
-    target_os = True,
-    srcs = ["fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1012"],
-    out = "libkomira_fake_v1_12.so",
-)
-
-c_shared_lib(
-    name = "fake_v1_17",
-    target_os = True,
-    srcs = ["fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1017"],
-    out = "libkomira_fake_v1_17.so",
+    copts = ["-DFAKE_VERSION=2003"],
+    out = "libkomira_fake_v2_3.so",
 )
 
 c_shared_lib(
@@ -151,14 +107,6 @@ c_shared_lib(
     target_os = True,
     srcs = ["fake_libkomira.c"],
     out = "libkomira_fake_modes.so",
-)
-
-c_shared_lib(
-    name = "fake_store",
-    target_os = True,
-    srcs = ["fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1002"],
-    out = "libkomira_fake_store.so",
 )
 
 # Stand-ins for a Mojo runtime library (fake_runtime_lib.c), for the check of
@@ -212,7 +160,7 @@ _FAKE_RUNTIME = [
 
 # Importing loads nothing; the hooks run before the library is opened; the
 # refusals of load (no library, another ABI major, a missing symbol, another
-# file once loaded); a library without a SQL call binds; then the real library: its version and its schema,
+# file once loaded); then the real library: its version and its schema,
 # binding and plan-text calls, with an engine refusal and its last error.
 [python_binding_test(
     name = "load_test" + p["suffix"],
@@ -221,9 +169,8 @@ _FAKE_RUNTIME = [
         "fake_negative/libkomira.so": ":fake_negative",
         "fake_no_abi_version/libkomira.so": ":fake_no_abi_version",
         "fake_no_parquet_schema/libkomira.so": ":fake_no_parquet_schema",
-        "fake_no_register/libkomira.so": ":fake_no_register",
         "fake_v0/libkomira.so": ":fake_v0",
-        "fake_v2/libkomira.so": ":fake_v2",
+        "fake_v3/libkomira.so": ":fake_v3",
         "libkomira": LIBKOMIRA,
         "two_columns.parquet": PARQUET,
     },
@@ -242,19 +189,15 @@ _FAKE_RUNTIME = [
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# The exception table (komira/_errors.py) on the stand-ins of ABI 1.12 and 1.3,
-# whose refusals come from komira_plan_stream (1.12) and the schema call (1.3):
-# each class by its code, the code before the step, the step kept when there
-# is no code, a plain KomiraError for the steps with no class, an unknown code,
-# an unknown step number and any status but -3, and no code or step from a 1.3
-# library.
+# The exception table (komira/_errors.py) on the stand-in, whose refusals come
+# from komira_plan_stream and the schema call: each class by its code, the code
+# before the step, the step kept when there is no code, a plain KomiraError for
+# the steps with no class, an unknown code, an unknown step number and any
+# status but -3, and no code or step from a refusal that has none.
 [python_binding_test(
     name = "errors_test" + p["suffix"],
     src = "test_errors.py",
-    data = {
-        "fake_v1_12/libkomira.so": ":fake_v1_12",
-        "fake_v1_3/libkomira.so": ":fake_v1_3",
-    },
+    data = {"fake_modes/libkomira.so": ":fake_modes"},
     deps = ["//python:komira"],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
@@ -269,7 +212,7 @@ _FAKE_RUNTIME = [
     src = "test_cpu.py",
     data = {
         "cpuinfo_x86_64_v3.txt": "fixtures/cpuinfo_x86_64_v3.txt",
-        "fake_v1_3/libkomira.so": ":fake_v1_3",
+        "fake_modes/libkomira.so": ":fake_modes",
     },
     deps = ["//python:komira"],
     **_ON[p["suffix"]]
@@ -315,8 +258,8 @@ _ISA_FIXTURES = [
     src = "test_variants.py",
     data = {
         "cpuinfo_x86_64_v3.txt": "fixtures/cpuinfo_x86_64_v3.txt",
-        "fake_v1_3/libkomira.so": ":fake_v1_3",
-        "fake_v2/libkomira.so": ":fake_v2",
+        "fake_modes/libkomira.so": ":fake_modes",
+        "fake_v3/libkomira.so": ":fake_v3",
         "isa_variants/VARIANTS_shipped": "komira//tools/build/package/libkomira:libkomira_variants_manifest",
     } | {"isa_variants/" + f: "fixtures/isa_variants/" + f for f in _ISA_FIXTURES},
     deps = ["//python:komira"],
@@ -342,21 +285,21 @@ _ISA_FIXTURES = [
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# Any minor of ABI 1 loads: 1.0, whose 1.1, 1.2 and 1.3 calls raise when used
-# (read_parquet among them), and 1.3, which seals a credential and whose SQL
-# call the package does not bind; the loader requires none of the library's
-# SQL calls; on both the plan call of 1.8, the 1.13 Arrow IPC binding
-# (read_feather) and the 1.16 ORC binding (read_orc) raise when used.
+# Any minor of ABI 2 loads: a 2.0 library and a 2.3 one bind every call the
+# loader requires, and none of the library's SQL calls is bound. A call that
+# `_FUNCTIONS` names as added in a later minor than the library's is optional:
+# it raises when used, naming the call and both versions; on a library of that
+# minor it is required and the load is refused naming it.
 [python_binding_test(
     name = "minor0_test" + p["suffix"],
     src = "test_minor.py",
     args = [
         "--fake",
-        "fake_v1_0",
+        "fake_modes",
         "--version",
-        "1000",
+        "2000",
     ],
-    data = {"fake_v1_0/libkomira.so": ":fake_v1_0"},
+    data = {"fake_modes/libkomira.so": ":fake_modes"},
     deps = ["//python:komira"],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
@@ -366,11 +309,11 @@ _ISA_FIXTURES = [
     src = "test_minor.py",
     args = [
         "--fake",
-        "fake_v1_3",
+        "fake_v2_3",
         "--version",
-        "1003",
+        "2003",
     ],
-    data = {"fake_v1_3/libkomira.so": ":fake_v1_3"},
+    data = {"fake_v2_3/libkomira.so": ":fake_v2_3"},
     deps = ["//python:komira"],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
@@ -389,25 +332,21 @@ _ISA_FIXTURES = [
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# The CSV skip of the binding read_csv(skiprows=) reaches, on the stand-ins of
-# ABI 1.17 and 1.12: a skip above 0 reaches komira_csv_binding_with_skip with
-# the skip as given, a skip of 0 reaches komira_csv_binding whichever library
-# it is, and a 1.12 library refuses a skip above 0 naming ABI 1.17 with no
-# call; a boolean, a non-integer and a negative skip are refused before any
-# call.
+# The CSV skip of the binding read_csv(skiprows=) reaches, on the stand-in: a
+# skip above 0 reaches komira_csv_binding_with_skip with the skip as given and
+# a skip of 0 reaches komira_csv_binding; a boolean, a non-integer and a
+# negative skip are refused before any call.
 [python_binding_test(
-    name = "csv_skip{}_test".format(v) + p["suffix"],
+    name = "csv_skip_test" + p["suffix"],
     src = "test_csv_skip.py",
     args = [
         "--fake",
-        "fake_v1_{}".format(v),
-        "--version",
-        "10{}".format(v),
+        "fake_modes",
     ],
-    data = {"fake_v1_{}/libkomira.so".format(v): ":fake_v1_{}".format(v)},
+    data = {"fake_modes/libkomira.so": ":fake_modes"},
     deps = ["//python:komira"],
     **_ON[p["suffix"]]
-) for p in PYTHONS for v in (12, 17)]
+) for p in PYTHONS]
 
 # Credential objects and sealing them on a session, on the stand-in's fake
 # store: the name grammar and reserved names, each field's type, emptiness,
@@ -419,7 +358,7 @@ _ISA_FIXTURES = [
 [python_binding_test(
     name = "credentials_test" + p["suffix"],
     src = "test_credentials.py",
-    data = {"fake_store/libkomira.so": ":fake_store"},
+    data = {"fake_modes/libkomira.so": ":fake_modes"},
     deps = ["//python:komira"],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
@@ -509,8 +448,8 @@ _PYARROW = {
     "_py314": "komira//third_party/python:pyarrow-cp314",
 }
 
-# A frame's terminal on the stand-in's stream (fake_libkomira.c, ABI 1.12,
-# whose komira_plan_stream answers the command between `@@` in the plan's
+# A frame's terminal on the stand-in's stream (fake_libkomira.c, whose
+# komira_plan_stream answers the command between `@@` in the plan's
 # bytes, which a frame's scan path carries): a Result reads once, by to_arrow,
 # to_reader or __arrow_c_stream__; a result never read, a capsule never
 # consumed and a stream pyarrow consumed are each released exactly once, and
@@ -525,7 +464,7 @@ _PYARROW = {
 [python_binding_test(
     name = "sql_fake_test" + p["suffix"],
     src = "test_sql_fake.py",
-    data = {"fake_v1_12/libkomira.so": ":fake_v1_12"},
+    data = {"fake_modes/libkomira.so": ":fake_modes"},
     deps = [
         "//python:komira_with_plan_modules",
         (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
@@ -560,20 +499,8 @@ _PYARROW = {
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# komira.read_parquet and komira.pl.scan_parquet of a komira.files source on the
-# stand-in of ABI 1.2: KomiraError naming komira_bound_source and ABI 1.15, and
-# no credential call reaches the library's fake store.
-[python_binding_test(
-    name = "sql_binding_minor_test" + p["suffix"],
-    src = "test_sql_binding_minor.py",
-    data = {"fake_store/libkomira.so": ":fake_store"},
-    deps = ["//python:komira"],
-    **_ON[p["suffix"]]
-) for p in PYTHONS]
-
-# A session used from several threads, on the stand-in built for ABI 1.11
-# (fake_plan_v1_11, below; fake_threads.c with FAKE_RUN and FAKE_PLAN=11) that
-# journals each call's entry and exit on its context, holds a call at a gate
+# A session used from several threads, on the stand-in built from
+# fake_threads.c (fake_plan_run, below) that journals each call's entry and exit on its context, holds a call at a gate
 # until the test opens it, and counts calls that enter a context another call
 # is inside; a frame's terminal is the call, its command carried in the scan
 # path: a call waits for the call running on its session (a terminal, a
@@ -586,7 +513,7 @@ _PYARROW = {
 [python_binding_test(
     name = "threads_test" + p["suffix"],
     src = "test_threads.py",
-    data = {"fake_plan_v1_11/libkomira.so": ":fake_plan_v1_11"},
+    data = {"fake_plan_run/libkomira.so": ":fake_plan_run"},
     deps = [
         "//python:komira_with_plan_modules",
         (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
@@ -654,7 +581,7 @@ _PYARROW = {
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# Session(threads=, memory_limit=) on the ABI 1.7 stand-in: the options reach
+# Session(threads=, memory_limit=) on the stand-in: the options reach
 # komira_ctx_new_with_options as given and absent ones as 0, no option calls
 # komira_ctx_new, a wrong type is a TypeError and a value outside 1 to 2**63 - 1
 # a ValueError before the library is called, the options are keyword-only, and
@@ -662,7 +589,7 @@ _PYARROW = {
 [python_binding_test(
     name = "session_options_test" + p["suffix"],
     src = "test_session_options.py",
-    data = {"fake_v1_7/libkomira.so": ":fake_v1_7"},
+    data = {"fake_modes/libkomira.so": ":fake_modes"},
     deps = ["//python:komira"],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
@@ -717,7 +644,7 @@ _FRAMES = {
     src = "test_result_frames.py",
     args = ["--polars"] if p["suffix"] == "" else [],
     data = {
-        "fake_v1_3/libkomira.so": ":fake_v1_3",
+        "fake_modes/libkomira.so": ":fake_modes",
         "libkomira": LIBKOMIRA,
     },
     deps = [
@@ -1203,8 +1130,8 @@ _PLAN_EXPR_RUNTIMES = [
 ) for p in PYTHONS]
 
 # Ctrl-C and progress during a frame's terminal (DataFrame.materialize and the
-# polars-shaped LazyFrame.collect), on the stand-in built for ABI 1.12 (fake_threads.c with FAKE_RUN and
-# FAKE_PLAN=12), whose komira_plan_stream_run takes its command from the
+# polars-shaped LazyFrame.collect), on the stand-in built from fake_threads.c,
+# whose komira_plan_stream_run takes its command from the
 # plan's bytes and holds the run at a gate until the test opens it or the run
 # is cancelled: Ctrl-C cancels the run's handle and the terminal raises
 # KeyboardInterrupt once the run returned, the handle freed after the call; a
@@ -1220,10 +1147,6 @@ c_shared_lib(
     name = "fake_plan_run",
     target_os = True,
     srcs = ["fake_threads.c"],
-    copts = [
-        "-DFAKE_PLAN=12",
-        "-DFAKE_RUN",
-    ],
     out = "libkomira_fake_plan_run.so",
 )
 
@@ -1231,36 +1154,6 @@ c_shared_lib(
     name = "frame_cancel_test" + p["suffix"],
     src = "test_frame_cancel.py",
     data = {"fake_plan_run/libkomira.so": ":fake_plan_run"},
-    deps = [
-        "//python:komira_with_plan_modules",
-        (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
-        _PYARROW[p["suffix"]],
-    ],
-    **_ON[p["suffix"]]
-) for p in PYTHONS]
-
-# Ctrl-C during a frame's terminal on a library older than ABI 1.12, on the
-# stand-in built for ABI 1.11 (fake_threads.c with FAKE_RUN and FAKE_PLAN=11), which has
-# komira_plan_stream and no komira_plan_stream_run: the plan runs on the
-# calling thread, an interrupted plan raises KeyboardInterrupt once it
-# returned and its stream is released, the session answers after, a handler
-# that does not raise and an ignored SIGINT leave the answer standing, and a
-# progress is refused naming ABI 1.12 before any handle or call is made.
-c_shared_lib(
-    name = "fake_plan_v1_11",
-    target_os = True,
-    srcs = ["fake_threads.c"],
-    copts = [
-        "-DFAKE_PLAN=11",
-        "-DFAKE_RUN",
-    ],
-    out = "libkomira_fake_plan_v1_11.so",
-)
-
-[python_binding_test(
-    name = "frame_interrupt_test" + p["suffix"],
-    src = "test_frame_interrupt.py",
-    data = {"fake_plan_v1_11/libkomira.so": ":fake_plan_v1_11"},
     deps = [
         "//python:komira_with_plan_modules",
         (":protobuf-7.36.2" + p["suffix"]) if p["suffix"] else "komira//third_party/python:protobuf",
@@ -1322,14 +1215,14 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
     **_ON[p["suffix"]]
 ) for suffix, p, runtime in _PLAN_EXPR_RUNTIMES for f in _FAMILY_FILES["plan"]]
 
-# run/: tests on the real libkomira (`libkomira`, and `fake_v1_7/libkomira.so`,
-# the ABI 1.7 stand-in that refuses the plan door), per minor, with the plan
+# run/: tests on the real libkomira (`libkomira`, and `fake_modes/libkomira.so`,
+# the stand-in whose plan door answers by its mode), per minor, with the plan
 # modules, protobuf 7.36.2 and pyarrow.
 [python_binding_test(
     name = test_target_name(f, p["suffix"]),
     src = f,
     data = {
-        "fake_v1_7/libkomira.so": ":fake_v1_7",
+        "fake_modes/libkomira.so": ":fake_modes",
         "libkomira": LIBKOMIRA,
     },
     deps = [

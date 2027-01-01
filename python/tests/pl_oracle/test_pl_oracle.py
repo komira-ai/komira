@@ -145,8 +145,6 @@ def test_collect_calls_the_plan_entry_and_never_sql(path):
     assert spy.calls == [
         "parquet_schema",
         "plan_render",
-        "has",
-        "_fn",
         "run_new",
         "plan_stream_run",
         "run_progress",

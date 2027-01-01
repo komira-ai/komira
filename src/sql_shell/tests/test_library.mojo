@@ -14,11 +14,13 @@
 #     LIBKOMIRA_NOT_LOADED, naming the path and the loader's own message.
 #   * test_a_library_without_the_version_call_is_refused: a library with no
 #     komira_abi_version is LIBKOMIRA_VERSION_UNSUPPORTED, exact message.
-#   * test_a_library_missing_a_call_is_refused: a 1.10 library with only
-#     komira_abi_version, and a 1.11 one with komira_ctx_new beside it, each
-#     lack komira_ctx_new_with_options, named in the message.
-#   * test_the_abi_versions_the_shell_takes: 1.8 and later 1.x are taken;
-#     1.7, 2.0 and a negative version are refused, each with its message.
+#   * test_an_older_major_is_refused: a 1.18 library is refused by its major,
+#     naming both versions.
+#   * test_a_library_missing_a_call_is_refused: a 2.0 library with only
+#     komira_abi_version and komira_ctx_new lacks komira_ctx_new_with_options,
+#     named in the message.
+#   * test_the_abi_versions_the_shell_takes: 2.0 and later 2.x are taken;
+#     1.18, 3.0 and a negative version are refused, each with its message.
 #   * test_a_context_that_does_not_start: a NULL context is
 #     LIBKOMIRA_CONTEXT_NOT_CREATED, naming the workers and the budget.
 #   * test_a_refusal_names_its_step: each step number the library reports
@@ -85,19 +87,22 @@ def test_a_library_without_the_version_call_is_refused() raises:
     )
 
 
-def test_a_library_missing_a_call_is_refused() raises:
+def test_an_older_major_is_refused() raises:
     assert_equal(
         _open_refusal("standin/old_abi.lib"),
         "LIBKOMIRA_VERSION_UNSUPPORTED: libkomira at standin/old_abi.lib has"
-        " ABI version 1.10 and no symbol komira_ctx_new_with_options",
+        " ABI version 1.18; the SQL shell needs 2.0 or a later 2.x",
     )
+
+
+def test_a_library_missing_a_call_is_refused() raises:
     assert_equal(
         _open_refusal("standin/partial.lib"),
         "LIBKOMIRA_VERSION_UNSUPPORTED: libkomira at standin/partial.lib has"
-        " ABI version 1.11 and no symbol komira_ctx_new_with_options",
+        " ABI version 2.0 and no symbol komira_ctx_new_with_options",
     )
     var lib = open_libkomira(_MODES)
-    assert_equal(lib.version, 1011)
+    assert_equal(lib.version, 2000)
     assert_equal(lib.path, String(_MODES))
 
 
@@ -110,17 +115,17 @@ def _version_refusal(version: Int) -> String:
 
 
 def test_the_abi_versions_the_shell_takes() raises:
-    assert_equal(_version_refusal(1008), "")
-    assert_equal(_version_refusal(1012), "")
+    assert_equal(_version_refusal(2000), "")
+    assert_equal(_version_refusal(2012), "")
     assert_equal(
-        _version_refusal(1007),
+        _version_refusal(1018),
         "LIBKOMIRA_VERSION_UNSUPPORTED: libkomira at lib.so has ABI version"
-        " 1.7; the SQL shell needs 1.8 or a later 1.x",
+        " 1.18; the SQL shell needs 2.0 or a later 2.x",
     )
     assert_equal(
-        _version_refusal(2000),
+        _version_refusal(3000),
         "LIBKOMIRA_VERSION_UNSUPPORTED: libkomira at lib.so has ABI version"
-        " 2.0; the SQL shell needs 1.8 or a later 1.x",
+        " 3.0; the SQL shell needs 2.0 or a later 2.x",
     )
     assert_equal(
         _version_refusal(-1),
@@ -183,6 +188,7 @@ def main() raises:
     var suite = TestSuite()
     suite.test[test_a_missing_library_is_not_loaded]()
     suite.test[test_a_library_without_the_version_call_is_refused]()
+    suite.test[test_an_older_major_is_refused]()
     suite.test[test_a_library_missing_a_call_is_refused]()
     suite.test[test_the_abi_versions_the_shell_takes]()
     suite.test[test_a_context_that_does_not_start]()

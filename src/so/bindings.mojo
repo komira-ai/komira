@@ -1,20 +1,20 @@
-"""`komira_add_sql_binding` on values: a SQL name bound to a source.
+"""`komira_bind_source` on values: a name bound to a source.
 
-`add_sql_binding(session, name, source, scope)` decodes `source`, the bytes
-of a `komira.plan.v1.WireBoundSource` (`plan_proto.bound_source`), and binds
-the SQL name `name` on the session to it, replacing any table of that name
-(of any kind). Its one kind today is `files`, a `WireFileSource`:
+`bind_source(session, name, source, scope)` decodes `source`, the bytes of a
+`komira.plan.v1.WireBoundSource` (`plan_proto.bound_source`), and binds the name
+`name` on the session to it, replacing any source of that name. Its one kind
+today is `files`, a `WireFileSource`:
 
-- a local path (no scheme) binds as `register_parquet` does: the files are
-  listed and their footers read at the call, through the engine's footer
-  reader;
+- a local path (no scheme) binds the Parquet files it names (one file, a glob
+  or a directory): the files are listed and their footers read at the call,
+  through the engine's footer reader;
 - an `s3://` (or `s3a://`) location, an `az://`, `abfs://` or `abfss://`
   one, and a `gs://` (or `gcs://`) one, binds a Parquet object, or a glob of
   objects, of that store. The footers are read at the call, through the
-  store, with the credential the source names; the table's source names the
+  store, with the credential the source names; the source names the
   bucket by its descriptor, as a plan does, and the session keeps the
-  bucket's settings and the credential's NAME (`BoundStore`). A statement on
-  the session reads it through the file systems `store_opener` builds,
+  bucket's settings and the credential's NAME (`BoundStore`). A plan that
+  reads the bound name goes through the file systems `store_opener` builds,
   revealing the credential's values from the session's secret store for that
   run only.
 
@@ -25,8 +25,8 @@ addressing.
 
 The source carries a credential's name, never its value: the value is
 whatever was sealed under that name on the session (`komira_credential_seal`)
-when the bucket is read. A binding that is refused leaves the session's tables
-as they were.
+when the bucket is read. A binding that is refused leaves the session's bound
+sources as they were.
 
 Refusals, each `Error("<CODE>: ...")`, checked in this order: a scope other
 than `KOMIRA_BIND_SESSION` (`BIND_SCOPE_UNSUPPORTED`); an empty name
@@ -85,7 +85,7 @@ from plan_proto.bound_source import (
 from plan_wire import PlanBoundSources
 from proto_codec import decode_proto
 from scan_source.parquet_source import ParquetSource
-from sdk_exec.engine_context import EngineRuntime, RegisteredTable
+from sdk_exec.engine_context import EngineRuntime
 from sdk_exec.secret_capability import SecretCapability
 from secret_registry.credential_consumer import CredentialConsumer
 
@@ -131,7 +131,7 @@ location whose last segment names CSV or JSON objects (`_text_format`)."""
 comptime BIND_SCOPE_NOT_A_TABLE = "BIND_SCOPE_NOT_A_TABLE"
 """Refusal: a location ending in `/` (a scope) bound as a table."""
 comptime BIND_STORE_CONFLICT = "BIND_STORE_CONFLICT"
-"""Refusal: a bucket another table of the session reads with other access
+"""Refusal: a bucket another source of the session reads with other access
 settings."""
 comptime STORAGE_URL_REFUSED = "STORAGE_URL_REFUSED"
 """Refusal: a location or endpoint no store of this library reads."""
@@ -141,7 +141,7 @@ comptime CREDENTIALS_NOT_FOUND = "CREDENTIALS_NOT_FOUND"
 """Refusal: a remote source naming no credential, or `ambient`."""
 comptime CREDENTIAL_KIND_MISMATCH = "CREDENTIAL_KIND_MISMATCH"
 """Refusal: a credential of a kind its store does not take, at the binding
-or, for a name sealed again as another kind, when a statement reads it."""
+or, for a name sealed again as another kind, when a plan reads it."""
 
 comptime _AMBIENT = "ambient"
 comptime _ANONYMOUS = "anonymous"
@@ -213,7 +213,7 @@ def _text_format(location: String) -> String:
 
 
 def _refuse(code: String, name: String, reason: String) -> Error:
-    return Error(code + ": add_sql_binding name=" + name + ": " + reason)
+    return Error(code + ": bind_source name=" + name + ": " + reason)
 
 
 def _check_endpoint(name: String, endpoint: String) raises:
@@ -364,15 +364,15 @@ def store_opener[
 ](
     session: Session, var connectors: StoreConnectors[S3C, AZC, G, K]
 ) raises -> StoreScanFs[S3C, AZC, G, K]:
-    """The file systems one statement on `session` reads its bound object
-    stores through: every bucket a bound table names, each with the values
+    """The file systems one plan run on `session` reads its bound object
+    stores through: every bucket a bound source names, each with the values
     sealed under its credential's name when this is called. A scan of any
     other bucket is refused by the opener with `SCAN_FS_UNSERVED`.
 
     Raises:
         `CREDENTIAL_UNBOUND` or `CREDENTIALS_INVALID` when a credential a
-        bound table names cannot be read (`SessionCredentials`);
-        `CREDENTIAL_KIND_MISMATCH` when a `gs://` table's credential name now
+        bound source names cannot be read (`SessionCredentials`);
+        `CREDENTIAL_KIND_MISMATCH` when a `gs://` source's credential name now
         holds a kind other than `GcpToken`; the store's own refusal of its
         settings.
     """
@@ -386,17 +386,17 @@ def store_opener[
 
 def plan_bound_sources(session: Session) raises -> PlanBoundSources:
     """The names a plan run on `session` may read a bound source by: each
-    table the session holds bound to an object store, with the store, bucket
-    and scan node its catalog source reads (`plan_wire.PlanBoundSources`). A
+    source the session holds bound to an object store, with the store, bucket
+    and scan node its source reads (`plan_wire.PlanBoundSources`). A
     scan that names one of them (`WireParquetSource.bound_source`) reads
     through the file systems `store_opener` builds for the session."""
     var out = PlanBoundSources()
     for i in range(len(session.bound_stores.stores)):
         ref store = session.bound_stores.stores[i]
-        # A table bound to an object store is a Parquet source
-        # (`add_sql_binding_with`); its descriptor names the store.
-        var table = session.engine.catalog.table_of(store.table)
-        out.add(store.table, table.source._parquet.value().fs_descriptor)
+        # A source bound to an object store is a Parquet source
+        # (`bind_source_with`); its descriptor names the store.
+        var source = session.bound_sources.source_of(store.table)
+        out.add(store.table, source.fs_descriptor)
     return out^
 
 
@@ -719,7 +719,7 @@ def _remote_source[
     node_id: Int,
 ) raises -> ParquetSource:
     """The keys `remote` names, listed now when it is a glob, and their
-    footers read through the store: the catalog source of the table."""
+    footers read through the store: the session's source for the name."""
     var opener = StoreScanFs[S3C, AZC, G, K](connectors^)
     _add_store(opener, session.credentials, remote.store)
     var fs = opener.open_scan_fs(remote.store.scheme, remote.store.bucket)
@@ -784,16 +784,10 @@ def _check_conflict(name: String, session: Session, store: BoundStore) raises:
             )
 
 
-def forget_table(mut session: Session, name: String):
-    """Drop every trace of the table `name`: its catalog entry, its paths
-    (`EngineContext.tables`) and its bound store."""
-    _ = session.engine.catalog.remove(name)
-    var key = name.lower()
-    var kept = List[RegisteredTable]()
-    for i in range(len(session.engine.tables)):
-        if session.engine.tables[i].name != key:
-            kept.append(session.engine.tables[i].copy())
-    session.engine.tables = kept^
+def forget_source(mut session: Session, name: String):
+    """Drop every trace of the bound source `name`: the source and its bound
+    store."""
+    session.bound_sources.remove(name)
     session.bound_stores.forget(name)
 
 
@@ -818,7 +812,7 @@ def _check_local_access(name: String, access: WireSourceAccess) raises:
         )
 
 
-def add_sql_binding_with[
+def bind_source_with[
     S3C: Connector,
     AZC: Connector,
     G: GcsStorageBackend,
@@ -830,7 +824,7 @@ def add_sql_binding_with[
     scope: Int32,
     var connectors: StoreConnectors[S3C, AZC, G, K],
 ) raises:
-    """`add_sql_binding`, reading a remote source's footers through the
+    """`bind_source`, reading a remote source's footers through the
     connectors and clock `connectors` gives (module header).
 
     Raises:
@@ -839,7 +833,7 @@ def add_sql_binding_with[
     if scope != KOMIRA_BIND_SESSION:
         raise Error(
             String(BIND_SCOPE_UNSUPPORTED)
-            + ": add_sql_binding scope="
+            + ": bind_source scope="
             + String(scope)
             + ": only KOMIRA_BIND_SESSION (1) binds a source"
         )
@@ -867,9 +861,8 @@ def add_sql_binding_with[
         var local = resolve_parquet_source(
             session.engine.footers, location, HIVE_PARTITIONING_AUTO, True
         )
-        forget_table(session, name)
-        session.engine.catalog.add_parquet_source(name, local^)
-        session.engine.tables.append(RegisteredTable(name.lower(), location))
+        forget_source(session, name)
+        session.bound_sources.add(name, local^)
         return
     if files.hive_partitioning:
         raise _refuse(
@@ -917,16 +910,16 @@ def add_sql_binding_with[
     _check_conflict(name, session, remote.store)
     var node_id = session.bound_stores.next_node_id()
     var ps = _remote_source(name, session, remote, connectors^, node_id)
-    forget_table(session, name)
-    session.engine.catalog.add_parquet_source(name, ps^)
+    forget_source(session, name)
+    session.bound_sources.add(name, ps^)
     session.bound_stores.stores.append(remote.store.copy())
 
 
-def add_sql_binding(
+def bind_source(
     mut session: Session, name: String, var source: List[UInt8], scope: Int32
 ) raises:
-    """Bind the SQL name `name` on `session` to the `WireBoundSource` in
-    `source`, replacing any table of that name: what `komira_add_sql_binding`
+    """Bind the name `name` on `session` to the `WireBoundSource` in
+    `source`, replacing any source of that name: what `komira_bind_source`
     does (module header). A remote source's footers are read through
     http_client's kernel connectors, plaintext only for an `http://`
     endpoint.
@@ -934,6 +927,6 @@ def add_sql_binding(
     Raises:
         The refusals of the module header; nothing is bound then.
     """
-    add_sql_binding_with(
+    bind_source_with(
         session, name, source^, scope, kernel_store_connectors()
     )

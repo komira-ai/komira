@@ -1,4 +1,4 @@
-// A stand-in for libkomira, of ABI 1.9 unless FAKE_VERSION says otherwise,
+// A stand-in for libkomira, of ABI 2.0 unless FAKE_VERSION says otherwise,
 // whose komira_plan_stream and komira_plan_stream_run answer a few fixed texts
 // (a plan's bytes are read as text), so the package's tests reach what the
 // real engine never hands back: a stream of two batches, one of none, a batch
@@ -33,24 +33,23 @@
 // "stand-in:refuse <code> <step>" for "refuse <code> <step>", the marker's
 // text ending at the next "/" of the path.
 //
-// komira_csv_binding, komira_json_binding and komira_parquet_source (ABI
-// 1.11) answer with their arguments as text, `csv:<path>:<delimiter>:
+// komira_csv_binding, komira_json_binding and komira_parquet_source answer with their arguments as text, `csv:<path>:<delimiter>:
 // <has_header>:<all_varchar>`, `json:<path>` and `parquet:<path>:<hive>`,
 // through the two-call protocol; a path "refuse <code> <step>" refuses as a
 // query does.
 //
-// From ABI 1.10 the credential calls write to the journal: `add <kind>
+// The credential calls write to the journal: `add <kind>
 // <name> <id>;`, `set <id> <field> <length>;` (never the value) and `seal
 // <id> <scope>;`. A name "refuse <code> <step>" refuses the add, field 99
 // the set, and kind 98 the seal.
 //
-// From ABI 1.14 komira_bind_source writes `bind <name> <length> <scope>;` to
+// komira_bind_source writes `bind <name> <length> <scope>;` to
 // the journal, and refuses a source whose bytes are the text "refuse <code>
-// <step>", writing nothing. From ABI 1.15 komira_bound_source answers
+// <step>", writing nothing. komira_bound_source answers
 // `bound:<name>` through the two-call protocol, and refuses a name "refuse
 // <code> <step>".
 //
-// From ABI 1.12 the run handle calls and komira_plan_stream_run. A run
+// The run handle calls and komira_plan_stream_run. A run
 // handle is a cancel flag and the progress counts; the journal gets `run
 // made <n>;` and `run freed <n>;` with the number of the handle. A run that
 // is not refused before it runs returns -6 (FAKE_CANCELLED, step execute,
@@ -59,7 +58,7 @@
 //
 // FAKE_OMIT_PLAN_STREAM, FAKE_OMIT_PARQUET_SOURCE, FAKE_OMIT_PLAN_STREAM_RUN,
 // FAKE_OMIT_BIND_SOURCE and FAKE_OMIT_BOUND_SOURCE leave that call out, for a
-// library whose version promises a call it lacks.
+// library of major 2 that lacks a call every one has.
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdarg.h>
@@ -78,7 +77,7 @@
 #define FAKE_CANCELLED "QUERY_CANCELLED: execute: the stand-in's run was cancelled"
 
 #ifndef FAKE_VERSION
-#define FAKE_VERSION 1009
+#define FAKE_VERSION 2000
 #endif
 
 static int the_ctx;
@@ -262,8 +261,8 @@ static void release_stream(struct ArrowArrayStream *s) {
 }
 
 // Fills `out` with the stream of `text`, or sets the last error and returns
-// -3. A library built with neither plan call (FAKE_OMIT_PLAN_STREAM below ABI
-// 1.12) has no caller of it, hence `unused`.
+// -3. A library built with neither plan call has no caller of it, hence
+// `unused`.
 __attribute__((unused)) static int32_t answer(const char *text, struct ArrowArrayStream *out) {
   static const struct {
     const char *query;
@@ -295,7 +294,7 @@ static pthread_mutex_t journal_mu = PTHREAD_MUTEX_INITIALIZER;
 static char journal[4096];
 
 // The helpers below are unused in a build that leaves out every call using
-// them (FAKE_OMIT_*, or a version before the call).
+// them (FAKE_OMIT_*).
 static void note(const char *fmt, ...) __attribute__((format(printf, 1, 2), unused));
 static void note(const char *fmt, ...) {
   pthread_mutex_lock(&journal_mu);
@@ -389,7 +388,7 @@ EXPORT int32_t komira_json_binding(void *ctx, const char *path, uint8_t *b, uint
   return source_answer(path, text, b, cap, n);
 }
 
-#if FAKE_VERSION >= 1011 && !defined(FAKE_OMIT_PARQUET_SOURCE)
+#ifndef FAKE_OMIT_PARQUET_SOURCE
 EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive, uint8_t *b, uint64_t cap,
                                      uint64_t *n) {
   (void)ctx;
@@ -399,9 +398,8 @@ EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive, 
 }
 #endif
 
-// ---- the credential calls (ABI 1.10) --------------------------------------------
+// ---- the credential calls --------------------------------------------------------
 
-#if FAKE_VERSION >= 1010
 EXPORT int32_t komira_credential_add(void *ctx, int32_t kind, const char *name, int32_t *out_id) {
   (void)ctx;
   set_error("", "", 0);
@@ -434,11 +432,10 @@ EXPORT int32_t komira_credential_seal(void *ctx, int32_t id, int32_t scope) {
   note("seal %d %d;", (int)id, (int)scope);
   return 0;
 }
-#endif
 
-// ---- the source binding (ABI 1.14 and 1.15) ---------------------------------------
+// ---- the source binding ---------------------------------------------------------
 
-#if FAKE_VERSION >= 1014 && !defined(FAKE_OMIT_BIND_SOURCE)
+#ifndef FAKE_OMIT_BIND_SOURCE
 EXPORT int32_t komira_bind_source(void *ctx, const char *name, const uint8_t *src, uint64_t len, int32_t scope) {
   (void)ctx;
   set_error("", "", 0);
@@ -452,7 +449,7 @@ EXPORT int32_t komira_bind_source(void *ctx, const char *name, const uint8_t *sr
 }
 #endif
 
-#if FAKE_VERSION >= 1015 && !defined(FAKE_OMIT_BOUND_SOURCE)
+#ifndef FAKE_OMIT_BOUND_SOURCE
 EXPORT int32_t komira_bound_source(void *ctx, const char *name, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx;
   char text[512];
@@ -461,9 +458,8 @@ EXPORT int32_t komira_bound_source(void *ctx, const char *name, uint8_t *b, uint
 }
 #endif
 
-// ---- the run handle (ABI 1.12) ----------------------------------------------------
+// ---- the run handle -------------------------------------------------------------
 
-#if FAKE_VERSION >= 1012
 typedef struct {
   pthread_mutex_t mu;
   pthread_cond_t cancel;
@@ -547,5 +543,4 @@ EXPORT int32_t komira_plan_stream_run(void *ctx, const uint8_t *p, uint64_t len,
   }
   return rc;
 }
-#endif
 #endif

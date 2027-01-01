@@ -4,6 +4,11 @@ Status: design; slice 1 is built, the others are not. **EXISTS** names code on `
 is new. Statements the author deduced rather than read are marked *(inferred)*. One question is the
 owner's to decide, and it is marked **OWNER**.
 
+ABI 2.0 removed `komira_add_sql_binding` (`komira_bind_source` is the call that binds a source to a name),
+`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream`, `komira_sql_stream` and
+`komira_sql_stream_run`, and the SDKs have no `sql`; where this design names one of them, it is the
+design as written, and the SQL shell reads a URL in SQL text its own way ([sql_frontend.md](sql_frontend.md)).
+
 This document expands decision 9 of [credentials_and_writes.md](credentials_and_writes.md)
 ("`https://` reads") into a design that can be built in slices. Decision 9 stays the summary; where
 this document says more, it adds to decision 9 and does not change it, with two exceptions: the one
@@ -78,8 +83,8 @@ Checked against `main`:
     lowering (`_carried_fs` in `src/lowering/cut_scan.mojo`), `check_source_scheme`, and the
     run's file system: `StoreFs` in `src/so/store_fs.mojo` holds one `S3Fs`, one `AzureFs` or one `GcsFs`, and
     `StoreScanFs.open_scan_fs` refuses every other scheme with `SCAN_FS_UNSERVED`.
-  - `komira_add_sql_binding` (`src/so/bindings.mojo`) refuses an `https://` location with
-    `STORAGE_URL_REFUSED: add_sql_binding name=<n>: no store of this library reads 'https://'
+  - `komira_bind_source` (`src/so/bindings.mojo`; `komira_add_sql_binding` until ABI 2.0) refuses an `https://` location with
+    `STORAGE_URL_REFUSED: bind_source name=<n>: no store of this library reads 'https://'
     locations; s3://, gs:// and az:// (abfs://, abfss://) are read`.
 - **CSV reads only local files.**
   - `CsvSourceSpec` (`src/physical_plan/csv_source_spec.mojo`) carries a local `path` and no file
@@ -91,8 +96,9 @@ Checked against `main`:
   - Only the Parquet arm reads through a `FileSystem`, so CSV is not read from S3, GCS or Azure either.
 - **Python resolves every path as local.** `_local_path` (`python/komira/_session.py`) is
   `os.path.abspath(os.path.expanduser(path))`. `register_parquet`, `register_csv`,
-  `register_json` and the DataFrame readers call it, so `https://data.example.com/x.parquet` becomes
-  `<cwd>/https:/data.example.com/x.parquet`. `komira_register_parquet` takes a local path.
+  `register_json` and the DataFrame readers called it, so `https://data.example.com/x.parquet` became
+  `<cwd>/https:/data.example.com/x.parquet`. `komira_register_parquet` took a local path. (ABI 2.0
+  removed the `komira_register_*` calls and the SDKs have no `register_*`; the DataFrame readers remain.)
 - **The building blocks exist.**
   - `http_client` (`src/http_client`): HTTP/1.1 and HTTP/2 over TLS, per-host connection pools (by
     default at most 32 connections per host), `HttpClient.get_range`, which raises `HttpError[RANGE_NOT_HONORED]` on

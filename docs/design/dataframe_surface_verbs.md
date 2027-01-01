@@ -637,7 +637,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN with the `gcs` scheme.
 
-Engine today: cut, and read through `GcsScanFs` only when a Mojo caller hands `run_sql_with` or `run_plan_with` the opener; not wired from libkomira: its plan entry refuses the scan as for `scan_s3`, and `komira_add_sql_binding` refuses a `gs://` location (`STORAGE_URL_REFUSED`).
+Engine today: cut, and read through `GcsScanFs` only when a Mojo caller hands `run_plan_with` the opener; not wired from libkomira: its plan entry refuses the scan as for `scan_s3`, and `komira_bind_source` (`komira_add_sql_binding` until ABI 2.0) refuses a `gs://` location (`STORAGE_URL_REFUSED`).
 
 pandas-shaped (`km`):
 
@@ -651,7 +651,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN of a table the session registered from the Arrow C stream (rules section 4).
 
-Engine today: not wired from a skin: the plan wire has no in-memory source, and its encoder refuses one (`PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY`). A table registered with libkomira's `komira_register_arrow_stream` is read by SQL, cut as `SOURCE_BATCH`.
+Engine today: not wired from a skin: the plan wire has no in-memory source, and its encoder refuses one (`PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY`). (libkomira's `komira_register_arrow_stream`, which registered such a table for SQL, was removed in ABI 2.0.)
 
 pandas-shaped (`km`):
 
@@ -717,7 +717,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN with the `s3` scheme.
 
-Engine today: cut. The skins' plan entry (`komira_plan_stream`) reads through `LocalOnlyScanFs`, which refuses the scan at step `execute` (`SCAN_FS_UNSERVED`). SQL reads Parquet objects of a name bound with `Session.add_sql_binding` and `komira.files` (`komira_add_sql_binding`) through the session's `StoreScanFs`, and a Mojo caller of `run_sql_with` or `run_plan_with` can hand over an `S3ScanFs`.
+Engine today: cut. The skins' plan entry (`komira_plan_stream`) reads through `LocalOnlyScanFs`, which refuses the scan at step `execute` (`SCAN_FS_UNSERVED`). A plan reads Parquet objects of a name bound with `komira.files` (`komira_bind_source`; `komira_add_sql_binding` and SQL text over the name were removed in ABI 2.0) through the session's `StoreScanFs`, and a Mojo caller of `run_plan_with` can hand over an `S3ScanFs`.
 
 pandas-shaped (`km`):
 

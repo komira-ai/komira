@@ -1,14 +1,15 @@
 # =============================================================================
-# add_sql_binding over gs://: a SQL name bound to Parquet objects of a GCS
-# bucket, and read by SQL on the session, over a fake GCS store
+# bind_source over gs://: a name bound to Parquet objects of a GCS
+# bucket, and read through the plan door on the session, over a fake GCS store
 # =============================================================================
 #
 # Each test builds a Session, seals credentials on it through
 # SessionCredentials (what komira_credential_add, _set and _seal do), encodes a
 # komira.plan.v1.WireBoundSource with the generated codec and binds it with
-# add_sql_binding_with; statements run through sql_result_with over the same
-# connectors, so the file systems a statement reads through are the ones
-# store_opener builds from the session's bindings and sealed credentials. The
+# bind_source_with; a plan that scans the bound name runs through
+# plan_result_with over the same connectors, so the file systems a plan reads
+# through are the ones store_opener builds from the session's bindings and
+# sealed credentials. The
 # GCS store is objectstore_gcs's in-memory FakeGcsStorageBackend behind
 # `_Buckets` below, which StoreConnectors' GCS factory builds from a bucket's
 # GcsAccess as the production factory builds the gRPC backend: bucket `raw`
@@ -20,43 +21,43 @@
 # no name is resolved. StoreFs's GCS arm itself is test_gcs_store_fs's.
 #
 # What each test holds:
-#   * test_a_gcs_object_answers_what_the_local_file_answers: a table bound to
+#   * test_a_gcs_object_answers_what_the_local_file_answers: a source bound to
 #     gs://raw/t/a.parquet answers the rows, a filter and a count the same
-#     bytes answer as a local file.
+#     bytes answer as the same file bound from a local path.
 #   * test_a_gcs_glob_reads_every_matching_object: a glob binds the objects
 #     it matches and no other; a glob matching nothing is PARQUET_GLOB_NO_MATCH.
 #   * test_an_endpoint_of_the_sources_own_is_read: gs://emu at the emulator's
 #     endpoint answers its rows, gcs:// and GS:// read as gs://, and gs://emu at
 #     Google's endpoint is the store's NOT_FOUND at the binding.
-#   * test_one_statement_reads_gcs_and_s3: a UNION ALL of a GCS table and an
-#     S3 table answers both objects' rows.
+#   * test_one_session_reads_gcs_and_s3: a GCS source and an S3 source bound
+#     on one session each answer their object's rows.
 #   * test_the_token_sealed_now_is_the_one_read: re-sealing the name with a
-#     token the store refuses refuses the next statement at execute, and the
+#     token the store refuses refuses the next plan at execute, and the
 #     right token answers again.
 #   * test_a_refused_token_is_refused_at_the_binding: the footer is read at
 #     the binding, so a token the store refuses is PERMISSION_DENIED from
-#     add_sql_binding, holding no token, and nothing is bound.
+#     bind_source, holding no token, and nothing is bound.
 #   * test_each_gcs_refusal_is_named_word_for_word: every gs:// refusal, exact
 #     text, none holding a token, and none binds the name.
 #   * test_a_gcs_csv_or_json_object_is_refused_by_name: a gs:// location whose
 #     last segment names JSON objects is BIND_SOURCE_UNSUPPORTED naming it, and
 #     nothing is bound.
-#   * test_a_gcs_bucket_is_read_one_way_per_session: a second table with the
+#   * test_a_gcs_bucket_is_read_one_way_per_session: a second source with the
 #     same settings binds; another credential name or another endpoint is
 #     BIND_STORE_CONFLICT.
-#   * test_a_name_sealed_again_as_another_kind_refuses_the_statement: a
+#   * test_a_name_sealed_again_as_another_kind_refuses_the_plan: a
 #     BearerToken holding the right token, an AwsKeys and a GcpServiceAccount
-#     sealed under the bound name each refuse the next statement at step bind
+#     sealed under the bound name each refuse the next plan at step bind
 #     with CREDENTIAL_KIND_MISMATCH word for word; a GcpToken again answers.
 # =============================================================================
 
 from std.os import makedirs
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
-from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
+from arrow.schema import Field, RecordBatch, RecordBatchBuilder, Schema, SchemaBuilder
 from aws_core import FixedClock
 from objectstore_gcs import (
     GCS_GRPC_HOST,
@@ -69,16 +70,21 @@ from objectstore_gcs import (
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
 )
+from plan_expr.expr import BIN_AND, BIN_GE, BIN_LT, Expr
+from plan_expr.scalar_value import ScalarValue
+from plan_ir.logical_plan import LogicalPlan
 from plan_proto.bound_source import (
     AddressingStyleWire,
     WireBoundSource,
     WireFileSource,
     WireSourceAccess,
 )
+from plan_wire import plan_to_bytes
 from proto_codec import encode_proto
 from runtime_paths import test_tmpdir
+from scan_source.parquet_source import ParquetSource
+from scan_source.source_variant import SourceVariant
 from sdk_exec.arrow_result import ArrowResult
-from sdk_exec.run_control import RunControl
 
 from komira_test_fake_azure import FakeAzureConnector
 from komira_test_fake_s3 import FakeS3Connector
@@ -96,9 +102,8 @@ from so import (
     GcsAccess,
     Session,
     StoreConnectors,
-    add_sql_binding_with,
-    register_parquet,
-    sql_result_with,
+    bind_source_with,
+    plan_result_with,
 )
 
 comptime _TOKEN = "ya29.fake-token-the-store-answers"
@@ -322,27 +327,15 @@ def _source(
 
 
 def _bind(mut s: Session, name: String, var source: List[UInt8]) raises:
-    add_sql_binding_with(s, name, source^, KOMIRA_BIND_SESSION, _connectors())
+    bind_source_with(s, name, source^, KOMIRA_BIND_SESSION, _connectors())
 
 
 def _refused(mut s: Session, name: String, var source: List[UInt8]) -> String:
     try:
-        add_sql_binding_with(s, name, source^, KOMIRA_BIND_SESSION, _connectors())
+        bind_source_with(s, name, source^, KOMIRA_BIND_SESSION, _connectors())
     except e:
         return String(e)
     return String("<bound>")
-
-
-def _sql(mut s: Session, sql: String) raises -> ArrowResult:
-    return sql_result_with(s, sql, RunControl(), _connectors())
-
-
-def _sql_refusal(mut s: Session, sql: String) -> String:
-    try:
-        _ = sql_result_with(s, sql, RunControl(), _connectors())
-    except e:
-        return String(e)
-    return String("<answered>")
 
 
 def _ints(result: ArrowResult) raises -> List[Int]:
@@ -377,8 +370,65 @@ def _range(first: Int, n: Int) -> List[Int]:
     return out^
 
 
-def _count(mut s: Session, table: String) raises -> Int:
-    return _ints(_sql(s, "SELECT count(*) FROM " + table))[0]
+def _scan_schema(source: ParquetSource) -> Schema:
+    """The columns a scan of `source` yields: the files' data columns, then
+    the Hive partition columns."""
+    var data = source.schema()
+    var sb = SchemaBuilder()
+    for i in range(data.num_columns()):
+        sb.add_field(data.field_at_unchecked(i))
+    for i in range(len(source.partition_cols)):
+        sb.add_field(source.partition_cols[i].copy())
+    return sb.build()
+
+
+def _scan(s: Session, name: String) raises -> LogicalPlan:
+    """A scan of the source bound as `name`: the session's source, carrying
+    the name when it is bound to a store, as a frontend writes it."""
+    var source = s.bound_sources.source_of(name)
+    if not source.fs_descriptor.is_local():
+        source.bound_source = name
+    var schema = _scan_schema(source)
+    return LogicalPlan.scan_from_source(SourceVariant(source^), schema^)
+
+
+def _read(mut s: Session, name: String) raises -> ArrowResult:
+    """The plan of `_scan`, run through the plan door over the same fakes."""
+    return plan_result_with(s, plan_to_bytes(_scan(s, name)), _connectors())
+
+
+def _read_between(
+    mut s: Session, name: String, low: Int, high: Int
+) raises -> ArrowResult:
+    """`_scan` filtered to `low <= id < high` and sorted by `id`."""
+    var at_least = Expr.binary(
+        BIN_GE, Expr.col_ref("id"), Expr.literal(ScalarValue.from_int(low))
+    )
+    var below = Expr.binary(
+        BIN_LT, Expr.col_ref("id"), Expr.literal(ScalarValue.from_int(high))
+    )
+    var filtered = LogicalPlan.filter(
+        Expr.binary(BIN_AND, at_least^, below^), _scan(s, name)
+    )
+    var keys = List[String]()
+    keys.append(String("id"))
+    var descending = List[Bool]()
+    descending.append(False)
+    var plan = LogicalPlan.sort(keys^, descending^, filtered^)
+    return plan_result_with(s, plan_to_bytes(plan), _connectors())
+
+
+def _read_refusal(mut s: Session, name: String) -> String:
+    """The refusal text of reading the bound source `name`."""
+    try:
+        _ = _read(s, name)
+    except e:
+        return String(e)
+    return String("<answered>")
+
+
+def _count(mut s: Session, name: String) raises -> Int:
+    return len(_ints(_read(s, name)))
 
 
 def _write(dir: String, name: String, bytes: List[UInt8]) raises -> String:
@@ -390,17 +440,16 @@ def _write(dir: String, name: String, bytes: List[UInt8]) raises -> String:
     return path^
 
 
-# ---- a gs:// binding read by SQL --------------------------------------------------
+# ---- a gs:// binding read through the plan door ------------------------------
 
 
 def test_a_gcs_object_answers_what_the_local_file_answers() raises:
     var s = _session()
     var dir = test_tmpdir() + "/bind_gcs_local"
-    register_parquet(s, "local_a", _write(dir, "a.parquet", _bytes_a()))
+    _bind(s, "local_a", _source(_write(dir, "a.parquet", _bytes_a()), ""))
     _bind(s, "remote_a", _source("gs://raw/t/a.parquet"))
-    var q = " WHERE id >= 10 AND id < 31 ORDER BY id"
-    var local = _ints(_sql(s, "SELECT id FROM local_a" + q))
-    var remote = _ints(_sql(s, "SELECT id FROM remote_a" + q))
+    var local = _ints(_read_between(s, "local_a", 10, 31))
+    var remote = _ints(_read_between(s, "remote_a", 10, 31))
     _same(remote, local, "filtered ids")
     _same(remote, _range(10, 21), "the rows written")
     assert_equal(_count(s, "remote_a"), 40)
@@ -411,7 +460,7 @@ def test_a_gcs_glob_reads_every_matching_object() raises:
     _bind(s, "t_all", _source("gs://raw/t/*.parquet"))
     var want = _range(0, 40)
     want.extend(_range(100, 9))
-    _same(_sorted(_ints(_sql(s, "SELECT id FROM t_all"))), want, "t/, not u/")
+    _same(_sorted(_ints(_read(s, "t_all"))), want, "t/, not u/")
     assert_equal(
         _refused(s, "none", _source("gs://raw/v/*.parquet")),
         "PARQUET_GLOB_NO_MATCH: no file matches 'gs://raw/v/*.parquet'",
@@ -421,11 +470,11 @@ def test_a_gcs_glob_reads_every_matching_object() raises:
 def test_an_endpoint_of_the_sources_own_is_read() raises:
     var s = _session()
     _bind(s, "emu_a", _source("gs://emu/t/a.parquet", "gcs", _EMU))
-    _same(_ints(_sql(s, "SELECT id FROM emu_a ORDER BY id")), _range(500, 3), "emu")
+    _same(_sorted(_ints(_read(s, "emu_a"))), _range(500, 3), "emu")
     _bind(s, "alias_b", _source("gcs://raw/t/b.parquet"))
-    _same(_ints(_sql(s, "SELECT id FROM alias_b ORDER BY id")), _range(100, 9), "gcs://")
+    _same(_sorted(_ints(_read(s, "alias_b"))), _range(100, 9), "gcs://")
     _bind(s, "upper_b", _source("GS://raw/t/b.parquet"))
-    _same(_ints(_sql(s, "SELECT id FROM upper_b ORDER BY id")), _range(100, 9), "GS://")
+    _same(_sorted(_ints(_read(s, "upper_b"))), _range(100, 9), "GS://")
     # Google's endpoint does not serve `emu`: the endpoint reached the store.
     # A fresh session, since this one reads gs://emu at the emulator's
     # endpoint and would refuse the second way with BIND_STORE_CONFLICT.
@@ -437,7 +486,7 @@ def test_an_endpoint_of_the_sources_own_is_read() raises:
     )
 
 
-def test_one_statement_reads_gcs_and_s3() raises:
+def test_one_session_reads_gcs_and_s3() raises:
     var s = _session()
     _bind(s, "gcs_a", _source("gs://raw/t/a.parquet"))
     _bind(
@@ -445,13 +494,8 @@ def test_one_statement_reads_gcs_and_s3() raises:
         "s3_b",
         _source("s3://lake/t/b.parquet", "s3-etl", "http://127.0.0.1:9000", "us-east-1"),
     )
-    var want = _range(0, 40)
-    want.extend(_range(100, 9))
-    _same(
-        _sorted(_ints(_sql(s, "SELECT id FROM gcs_a UNION ALL SELECT id FROM s3_b"))),
-        want,
-        "both stores",
-    )
+    _same(_sorted(_ints(_read(s, "gcs_a"))), _range(0, 40), "gcs")
+    _same(_sorted(_ints(_read(s, "s3_b"))), _range(100, 9), "s3")
 
 
 def test_the_token_sealed_now_is_the_one_read() raises:
@@ -459,7 +503,7 @@ def test_the_token_sealed_now_is_the_one_read() raises:
     _bind(s, "remote_a", _source("gs://raw/t/a.parquet"))
     assert_equal(_count(s, "remote_a"), 40)
     _seal_token(s, "gcs", _WRONG_TOKEN)
-    var refused = _sql_refusal(s, "SELECT count(*) FROM remote_a")
+    var refused = _read_refusal(s, "remote_a")
     assert_true(refused.startswith("execute: "), refused)
     assert_true("StoreError[PERMISSION_DENIED]" in refused, refused)
     assert_true("gs://raw/t/a.parquet" in refused, refused)
@@ -474,14 +518,12 @@ def test_a_refused_token_is_refused_at_the_binding() raises:
     assert_true("StoreError[PERMISSION_DENIED]" in refused, refused)
     assert_true("gs://raw/t/a.parquet" in refused, refused)
     assert_true(refused.find(_WRONG_TOKEN).or_else(-1) < 0, refused)
-    assert_true(
-        _sql_refusal(s, "SELECT count(*) FROM remote_a").startswith("bind: ")
-    )
+    assert_false(s.bound_sources.has("remote_a"))
 
 
 def test_each_gcs_refusal_is_named_word_for_word() raises:
     var s = _session()
-    var at = String("add_sql_binding name=t: ")
+    var at = String("bind_source name=t: ")
     var loc = String("gs://raw/t/a.parquet")
     var no_credential = (
         "CREDENTIALS_NOT_FOUND: " + at + "the source names no credential, or"
@@ -582,19 +624,19 @@ def test_each_gcs_refusal_is_named_word_for_word() raises:
         assert_true(got[i].find(_TOKEN).or_else(-1) < 0, "case " + String(i) + " holds the token")
         assert_true(got[i].find(_WRONG_TOKEN).or_else(-1) < 0, "case " + String(i))
     # None of them bound the name.
-    assert_true(_sql_refusal(s, "SELECT * FROM t").startswith("bind: "))
+    assert_false(s.bound_sources.has("t"))
 
 
 def test_a_gcs_csv_or_json_object_is_refused_by_name() raises:
     var s = _session()
-    var at = String("add_sql_binding name=t: ")
+    var at = String("bind_source name=t: ")
     assert_equal(
         _refused(s, "t", _source("gs://ev/t/a.json")),
         "BIND_SOURCE_UNSUPPORTED: " + at + "'gs://ev/t/a.json' names JSON"
         " objects, and a files source reads Parquet objects only; CSV and"
         " JSON objects are not read from an object store yet",
     )
-    assert_true(_sql_refusal(s, "SELECT * FROM t").startswith("bind: "))
+    assert_false(s.bound_sources.has("t"))
 
 
 def test_a_gcs_bucket_is_read_one_way_per_session() raises:
@@ -603,7 +645,7 @@ def test_a_gcs_bucket_is_read_one_way_per_session() raises:
     _bind(s, "b", _source("gs://raw/t/b.parquet"))
     assert_equal(_count(s, "b"), 9)
     var conflict = String(
-        "BIND_STORE_CONFLICT: add_sql_binding name=c: gs://raw is read by table"
+        "BIND_STORE_CONFLICT: bind_source name=c: gs://raw is read by table"
         " 'a' with another credential or other settings; one session reads a"
         " bucket one way"
     )
@@ -617,7 +659,7 @@ def test_a_gcs_bucket_is_read_one_way_per_session() raises:
     assert_equal(_count(s, "c"), 3)
 
 
-def test_a_name_sealed_again_as_another_kind_refuses_the_statement() raises:
+def test_a_name_sealed_again_as_another_kind_refuses_the_plan() raises:
     var s = _session()
     _bind(s, "remote_a", _source("gs://raw/t/a.parquet"))
     var want = String(
@@ -628,14 +670,14 @@ def test_a_name_sealed_again_as_another_kind_refuses_the_statement() raises:
     # A BearerToken holding the very token the store answers is still not
     # sent to it.
     _seal_bearer(s, "gcs", _TOKEN)
-    assert_equal(_sql_refusal(s, "SELECT count(*) FROM remote_a"), want + "BearerToken")
+    assert_equal(_read_refusal(s, "remote_a"), want + "BearerToken")
     assert_equal(s.last_error_step(), KOMIRA_STEP_BIND)
     assert_equal(s.last_error_code(), String("CREDENTIAL_KIND_MISMATCH"))
     _seal_aws(s, "gcs")
-    assert_equal(_sql_refusal(s, "SELECT count(*) FROM remote_a"), want + "AwsKeys")
+    assert_equal(_read_refusal(s, "remote_a"), want + "AwsKeys")
     _seal_service_account(s, "gcs")
     assert_equal(
-        _sql_refusal(s, "SELECT count(*) FROM remote_a"), want + "GcpServiceAccount"
+        _read_refusal(s, "remote_a"), want + "GcpServiceAccount"
     )
     _seal_token(s, "gcs", _TOKEN)
     assert_equal(_count(s, "remote_a"), 40)

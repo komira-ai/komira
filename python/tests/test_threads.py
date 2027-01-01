@@ -1,10 +1,10 @@
-"""A Session used from several threads, on a stand-in (fake_threads.c built
-with FAKE_RUN and FAKE_PLAN=11, ABI 1.11) that journals each call's entry and
-exit on its context, holds a call at a gate until the test opens it, and
-counts every call that enters a context another call is inside, or one
-already freed. A frame's terminal (`DataFrame.materialize`) is the call: its
-plan runs through komira_plan_stream, which takes its command from the
-`@@command@@` in the plan's bytes, where a frame's scan path carries it:
+"""A Session used from several threads, on a stand-in (fake_threads.c) that
+journals each call's entry and exit on its context, holds a call at a gate
+until the test opens it, and counts every call that enters a context another
+call is inside, or one already freed. A frame's terminal
+(`DataFrame.materialize`) is the call: its plan runs through
+komira_plan_stream_run (journaled `plan_run`), which takes its command from
+the `@@command@@` in the plan's bytes, where a frame's scan path carries it:
 
 - a call made while another thread's call on the same session is held waits
   for it, and runs after it returns: a terminal, a terminal the library
@@ -30,7 +30,7 @@ seen too, and the test fails on the journal.
 
     test_threads.py --lib-dir <dir> --runtime-dir <dir>
 
-`<dir>/fake_plan_v1_11/libkomira.so` is the stand-in (`--runtime-dir`, which
+`<dir>/fake_plan_run/libkomira.so` is the stand-in (`--runtime-dir`, which
 the rule passes, is not read).
 """
 
@@ -180,16 +180,16 @@ def held(fake, s, k, b_call):
 def a_call_waits_for_the_call_running_on_its_session(fake, s, c):
     cred = AwsKeys("cred", key_id="k", secret="s")
     cases = [
-        (lambda: run(s, "after"), "plan after"),
-        (lambda: run(s, "fail:b refused"), "plan fail:b refused"),
-        (lambda: run(s, "fail:parse: bad"), "plan fail:parse: bad"),
-        (lambda: run(s, "answer"), "plan answer"),
+        (lambda: run(s, "after"), "plan_run after"),
+        (lambda: run(s, "fail:b refused"), "plan_run fail:b refused"),
+        (lambda: run(s, "fail:parse: bad"), "plan_run fail:parse: bad"),
+        (lambda: run(s, "answer"), "plan_run answer"),
         (lambda: s._seal_credential(cred), "credential_add cred"),
     ]
     for k, (call, entry) in enumerate(cases):
         _, b = held(fake, s, k, call)
         lines = fake.journal()
-        assert after(lines, "c%d plan gate:%d leave" % (c, k), "c%d %s enter" % (c, entry)), lines
+        assert after(lines, "c%d plan_run gate:%d leave" % (c, k), "c%d %s enter" % (c, entry)), lines
         assert fake.overlaps() == 0, lines
         kind, value = b.outcome
         if k == 0:
@@ -255,8 +255,8 @@ def two_sessions_run_at_once(fake, s, c, other, d):
         b.outcome,
     )
     lines = fake.journal()
-    assert "c%d plan gate:20 leave" % c not in lines, lines
-    assert "c%d plan meanwhile leave" % d in lines, lines
+    assert "c%d plan_run gate:20 leave" % c not in lines, lines
+    assert "c%d plan_run meanwhile leave" % d in lines, lines
     fake.open(20)
     a.join()
     assert a.outcome[0] == "ok" and type(a.outcome[1]) is Result, a.outcome
@@ -271,7 +271,7 @@ def a_result_reads_while_its_session_runs_a_call(fake, s, c):
     fake.wait_entered(30)
     table = r.to_arrow()
     assert table.num_rows == 0 and table.schema.names == ["n"], table
-    assert "c%d plan gate:30 leave" % c not in fake.journal()
+    assert "c%d plan_run gate:30 leave" % c not in fake.journal()
     fake.open(30)
     a.join()
     assert a.outcome[0] == "ok" and type(a.outcome[1]) is Result, a.outcome
@@ -337,7 +337,7 @@ def close_waits_for_the_running_call(fake, s, c):
     _, b = held(fake, s, 40, s.close)
     assert b.outcome == ("ok", None), b.outcome
     lines = fake.journal()
-    assert after(lines, "c%d plan gate:40 leave" % c, "c%d free - enter" % c), lines
+    assert after(lines, "c%d plan_run gate:40 leave" % c, "c%d free - enter" % c), lines
     assert fake.overlaps() == 0, lines
     assert s.closed
     e = raised(lambda: run(s, "late"))
@@ -368,7 +368,7 @@ def a_signal_handler_calling_its_session_during_a_call_is_refused(fake, s, c):
     for e in seen:
         assert type(e) is KomiraError and str(e) == REENTERED, repr(e)
     lines = fake.journal()
-    assert "c%d plan from handler enter" % c not in lines and "c%d free - enter" % c not in lines, lines
+    assert "c%d plan_run from handler enter" % c not in lines and "c%d free - enter" % c not in lines, lines
     assert not s.closed
     assert type(run(s, "after signal")) is Result
 
@@ -389,9 +389,9 @@ def context_number(fake):
 
 def main(args):
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
-    directory = os.path.join(lib_dir, "fake_plan_v1_11")
+    directory = os.path.join(lib_dir, "fake_plan_run")
     native = _native.load(directory)
-    assert native.abi_version == 1011, native.abi_version
+    assert native.abi_version == 2000, native.abi_version
     fake = Fake(os.path.join(directory, _native._LIB_NAME))
 
     s = komira.Session()

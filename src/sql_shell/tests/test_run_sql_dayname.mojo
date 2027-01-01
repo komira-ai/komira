@@ -23,16 +23,15 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import RecordBatch
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_BIND, run_sql
+from sql_run.sql_run import SqlEngine, STEP_BIND, run_sql
 
 
-def _new_context() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=2))
+def _new_context() raises -> SqlEngine:
+    return SqlEngine(EngineOptions(worker_count=2))
 
 
-def _run(mut ctx: EngineContext, sql: String) raises -> RecordBatch:
+def _run(mut ctx: SqlEngine, sql: String) raises -> RecordBatch:
     var out = run_sql(ctx, sql)
     if out.refusal:
         assert_true(

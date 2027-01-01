@@ -146,7 +146,7 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
     program runs a `.sql` file; SQL leaves the TypeScript package ([sql_frontend.md](sql_frontend.md)). The engine parses `COPY ... TO`
     (`src/sql/sql_parser.mojo`), and three Python examples use it to write files.
 - **The one `files` source.** Python has `komira.files(location, ...)` (`python/komira/_sources.py`),
-  which `Session.add_sql_binding` binds to a SQL name. It reads Parquet today. The Mojo SDK
+  which the session binds to a name with `komira_bind_source` (`Session.add_sql_binding` did, until SQL left the SDKs). It reads Parquet today. The Mojo SDK
   design proposes `files` for Mojo only as far as the shared library's binding call goes, so
   Parquet today.
   TypeScript has `files` and the credential classes, read by `scanParquet`. A form that runs SQL

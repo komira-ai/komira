@@ -42,7 +42,7 @@ def url_scheme(path: String) -> String:
 
 
 def _is_store_scheme(scheme: String) -> Bool:
-    """A scheme a files source of this library reads (`add_sql_binding`)."""
+    """A scheme a files source of this library reads (`bind_source`)."""
     return (
         scheme == "s3"
         or scheme == "s3a"
@@ -58,7 +58,7 @@ def refuse_url_path(path: String, format: String) raises:
     """Raise `STORAGE_URL_REFUSED` when `path` is a URL (`url_scheme`), and
     return otherwise. `format` names what the door reads (`Parquet`, `CSV`,
     `JSON`, `Avro`, `ORC`). The message names the URL and the spelling that reads
-    it: a name bound with `add_sql_binding` to a files source of the URL for
+    it: a name bound with `bind_source` to a files source of the URL for
     Parquet on a store this library reads; for any other format on such a
     store, that its objects are not read yet; for any other scheme, that no
     store reads it."""
@@ -84,6 +84,6 @@ def refuse_url_path(path: String, format: String) raises:
         )
     raise Error(
         head
-        + "bind the objects to a name with add_sql_binding and a files source"
+        + "bind the objects to a name with bind_source and a files source"
         " of this URL (komira.files in Python), then query the name"
     )
