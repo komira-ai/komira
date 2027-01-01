@@ -428,6 +428,8 @@ def _names() -> List[String]:
         "ESRCH",
         "ESTALE",
         "EXDEV",
+        "ENOSPC",
+        "EDQUOT",
     ]
 
 
@@ -451,6 +453,8 @@ def _kinds() -> List[Errno]:
         Errno.ESRCH,
         Errno.ESTALE,
         Errno.EXDEV,
+        Errno.ENOSPC,
+        Errno.EDQUOT,
     ]
 
 

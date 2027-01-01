@@ -62,7 +62,7 @@ ROWS = [(1, "ann", 2.5), (2, "bob", None), (3, None, 3.25)]
 MARKER = "marker-value-4e1f"
 
 # The reason each refusal of the engine gives after `execute: <CODE>: write sqlite:<path> table=<t>`
-# (`column=<c>` too, when it names one), as src/db_sqlite/table_writer.mojo words it.
+# (`column=<c>` too, when it names one), as src/db_sqlite/src/db_sqlite/table_writer.mojo words it.
 REASONS = {
     "DATABASE_TABLE_EXISTS": "the table already exists",
     "DATABASE_COLUMN_MISMATCH": "the table has no such column",

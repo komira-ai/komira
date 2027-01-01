@@ -97,6 +97,8 @@ int komira_libc_errno_kind(int e) {
         case ESRCH: return 15;
         case ESTALE: return 16;
         case EXDEV: return 17;
+        case ENOSPC: return 18;
+        case EDQUOT: return 19;
         default: return 0;
     }
 }
@@ -170,6 +172,14 @@ long long komira_libc_errno_name(int e, char *buf, long long cap) {
 
 // The errno of an argument the Mojo side refuses before any call.
 int komira_libc_einval(void) { return EINVAL; }
+
+// The errno of a descriptor the Mojo side knows is closed, refused before
+// any call.
+int komira_libc_ebadf(void) { return EBADF; }
+
+// The errno the Mojo side gives a write that made no progress and set no
+// errno (a write that returned 0, a writev that wrote part of its bytes).
+int komira_libc_eio(void) { return EIO; }
 
 // The directory descriptor that names the current directory.
 int komira_libc_at_fdcwd(void) { return AT_FDCWD; }

@@ -12,10 +12,11 @@ each name from its module:
   `open_create_exclusive`; `write_bytes`, `pwrite_at`, `writev_addr_len`,
   `seek_to_end`, `ftruncate_size`, `fsync`, `close`, and `raw`, which lends
   the descriptor; it closes itself when dropped), and the path helpers `fsync_path`, `fsync_dir` and
-  `prefetch_file_into_page_cache`.
+  `prefetch_file_into_page_cache`. `write_bytes`, `pwrite_at` and
+  `writev_addr_len` raise a `SysError`.
 - `libc.fd_write_all`: `write_all_fd`, which writes a whole byte span to
   a descriptor, at most `max_call_bytes` (64 MiB by default) per `write(2)`,
-  and raises rather than return after a partial write.
+  and raises a `SysError` rather than return after a partial write.
 - `libc.file_calls`: on a descriptor: `fstat` (`FileStat`), `fchown`,
   `fchmod` and `fstatfs`; `statfs` of a path. Both answer `FsType`, the
   file system's type number and whether it is a tmpfs.
@@ -115,7 +116,9 @@ each name from its module:
   `xattr_calls` and `xfs_quota` raise (and `trusted_open` carries; of
   `fd_calls`, `close_on_exec` raises one too): the call with its arguments, the errno, and its `Errno` kind, the
   same on every platform, which a caller branches on
-  (`e.errno == Errno.ELOOP`).
+  (`e.errno == Errno.ELOOP`). The writes of `fd_write_all` and `posix_io`
+  raise it too, so a caller tells a full disk (`Errno.ENOSPC`) or quota
+  (`Errno.EDQUOT`) from any other failed write.
 - `libc.udp_socket`: IPv4 UDP sockets: `udp_bind` binds one to a
   `UdpEndpoint` (an `Ipv4Address` and a port; a named port is shared with
   SO_REUSEADDR, port 0 takes a port no other socket shares), with
@@ -134,6 +137,8 @@ each name from its module:
   over the variadic and platform-width POSIX calls, including the read-only
   memory-map, `munmap` and `madvise` wrappers `byte_buffer` calls, and the
   socket, pipe and splice wrappers, which return `-errno` on failure.
+  `komira_libc_write`, `komira_libc_pwrite` and `komira_libc_writev`, the
+  writes of `fd_write_all` and `posix_io`, return `-errno` too.
   `native/komira_libc_at.c` holds the wrappers of `at_calls`,
   `file_calls`, `ioctl_calls` and `xattr_calls` and the errno names and
   kinds; `native/komira_libc_datagram.c` those of `udp_socket` and
@@ -292,13 +297,15 @@ def main() raises:
 ```
 
 `write_all_fd` issues no system call for an empty span, refuses a clamp that
-cannot make progress, and names the caller's context in every error. `OwnedFd`
-treats a negative descriptor as nothing to close:
+cannot make progress (EINVAL), and raises a `SysError` that names the caller's
+context and the errno of the failed write. `OwnedFd` treats a negative
+descriptor as nothing to close:
 
 ```mojo module
 from std.testing import assert_equal, assert_false, assert_true
 from libc.fd_write_all import write_all_fd
 from libc.owned_fd import OwnedFd
+from libc.sys_error import Errno
 
 
 def main() raises:
@@ -314,11 +321,15 @@ def main() raises:
     assert_true(clamp_error.startswith("demo: write_all_fd was given max_call_bytes=0"))
 
     var write_error = String()
+    var write_errno = Errno.OTHER
     try:
         _ = write_all_fd(nothing.raw(), "data".as_bytes(), "demo")
     except e:
         write_error = String(e)
+        write_errno = e.errno
     assert_true(write_error.startswith("demo: write(2) returned -1 for a 4-byte call"))
+    assert_true(write_error.endswith(": EBADF (errno 9)"))
+    assert_true(write_errno == Errno.EBADF)
 ```
 
 Send a descriptor over a socket pair: the receiver gets a descriptor of its

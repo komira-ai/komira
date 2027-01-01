@@ -62,14 +62,23 @@
 # rewrites the other's contract. The shared value is stated here so the
 # relationship is visible rather than accidental.
 #
-# # Why `komira_write_bytes` and not `external_call["write", ...]`
+# # Why `komira_libc_write` and not `external_call["write", ...]`
 #
 # A bare `external_call["write", Int]` collides with the stdlib's own
 # reserved `write` FFI declaration ("existing function with conflicting
 # signature") once a link unit's closure also pulls std.os's declaration in.
 # It legalizes fine in a SMALL closure, which is why it is not safe in
-# the core packages, upstream of nearly every binary. `komira_write_bytes` is a
-# C shim symbol linked into every binary and test.
+# the core packages, upstream of nearly every binary. `komira_libc_write` is a
+# C shim symbol linked into every binary and test; it returns the count
+# written or -errno, read right after the call.
+#
+# # Errors
+#
+# Every failure raises a `SysError` (`libc.sys_error`) whose `call` is the
+# caller's `context` followed by what failed, and whose `errno` tells a full
+# disk (ENOSPC), a full quota (EDQUOT) or a descriptor that is not open
+# (EBADF) from any other failure. A clamp that cannot make progress is
+# EINVAL; a `write(2)` that returns 0, which sets no errno, is EIO.
 #
 # # Encapsulation
 #
@@ -84,6 +93,8 @@
 
 from std.ffi import external_call
 
+from libc.sys_error import SysError, _eio, _einval
+
 
 # 64 MiB. See the file header for the value's rationale and for why it is a
 # separate constant from `chunked_write.CHUNK_BYTES` despite being equal to it.
@@ -95,7 +106,7 @@ def write_all_fd(
     payload: Span[UInt8, _],
     context: String,
     max_call_bytes: Int = FD_WRITE_MAX_CALL_BYTES,
-) raises -> Int:
+) raises SysError -> Int:
     """Write every byte of `payload` to `fd`, never asking `write(2)` for more
     than `max_call_bytes` in one call. Returns the number of bytes written
     (always `len(payload)` — the only other outcome is a raise).
@@ -106,16 +117,19 @@ def write_all_fd(
             returns 0 — an IPC sink calls this once per frame and a result
             with no dictionary column legitimately has no `DictionaryBatch`
             frames.
-        context: Prefixed to any error, so the raise names the CALLER's stream
-            rather than this helper.
+        context: Begins the `call` of any error, so the raise names the
+            CALLER's stream rather than this helper.
         max_call_bytes: The per-call clamp. Injectable so a test can drive the
             multi-call path over a small buffer; production callers take the
             default.
 
     Raises:
-        * If `max_call_bytes` is not positive — a zero clamp is an infinite
-          loop, which is worse than a refusal.
-        * If `write(2)` returns <= 0. **It does not `break`.** A logger loop
+        A `SysError`:
+        * EINVAL if `max_call_bytes` is not positive — a zero clamp is an
+          infinite loop, which is worse than a refusal.
+        * The errno of `write(2)` when it fails (ENOSPC for a full disk,
+          EDQUOT for a full quota, EBADF for a descriptor that is not open),
+          and EIO when it returns 0. **It does not `break`.** A logger loop
           may break, and for a logger that is right:
           losing a diagnostic beats wedging the process. A caller of THIS
           function is writing an ANSWER, and giving up on one hands its reader a
@@ -125,11 +139,12 @@ def write_all_fd(
     if total == 0:
         return 0
     if max_call_bytes <= 0:
-        raise Error(
+        raise SysError(
             context
             + ": write_all_fd was given max_call_bytes="
             + String(max_call_bytes)
-            + ", which cannot make progress. It must be > 0."
+            + ", which cannot make progress. It must be > 0",
+            _einval(),
         )
     var off = 0
     # The Span's origin pins the backing storage alive across every iteration;
@@ -145,14 +160,15 @@ def write_all_fd(
         var request = remaining
         if request > max_call_bytes:
             request = max_call_bytes
-        var n = external_call["komira_write_bytes", Int](
+        var n = external_call["komira_libc_write", Int](
             fd, base + off, UInt64(request)
         )
         if n <= 0:
-            raise Error(
+            # A failed call returns -errno; a call that returns 0 sets none.
+            raise SysError(
                 context
                 + ": write(2) returned "
-                + String(n)
+                + String(-1 if n < 0 else 0)
                 + " for a "
                 + String(request)
                 + "-byte call with "
@@ -160,7 +176,8 @@ def write_all_fd(
                 + " of "
                 + String(total)
                 + " bytes unwritten. The byte stream is TRUNCATED; refusing to"
-                " report success over a partial write."
+                " report success over a partial write",
+                Int32(-n) if n < 0 else _eio(),
             )
         off += Int(n)
     _ = base

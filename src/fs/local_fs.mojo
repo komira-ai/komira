@@ -604,7 +604,7 @@ struct LocalWriteFile(Movable, Deinitable):
 # so codec writers stop importing `chunked_write` directly.
 #
 # This helper uses `RawWriteFd.write_bytes` (POSIX write(2) via the
-# `komira_write_bytes` shim) — NOT `FileHandle.write`. RawWriteFd's
+# `komira_libc_write` shim) — NOT `FileHandle.write`. RawWriteFd's
 # `write_bytes` already uses UInt64 byte counts internally (not Int32),
 # so on most systems a single write would be fine. The chunking is
 # defense-in-depth + page-cache-friendly batch size + bounded-failure
