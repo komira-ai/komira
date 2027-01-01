@@ -55,7 +55,9 @@ DARWIN_PACKAGES = darwin_packages()
 # so a target of their closure that cannot run on a macOS worker fails there. Then
 # the aggregate of the common-task examples' macOS twins, every example and probe on the macOS
 # arm64 wheel on CPython 3.13, and one run of them all on each other supported minor
-# (python/docs/tasks/BUCK).
+# (python/docs/tasks/BUCK); and the Mojo common-task examples' macOS twins, every example and
+# probe compiled against the komira package built for darwin-arm64, with the twin of the Mojo
+# runner's passing case (src/komira/docs/tasks/BUCK).
 DARWIN_PYTHON_HARNESS = [
     "komira//tools/build/examples/python_binding:hello",
     "komira//tools/build/examples/python_binding:refuses_missing_lib",
@@ -65,6 +67,8 @@ DARWIN_PYTHON_HARNESS = [
     "komira//python/docs/tasks:examples_py311_macos_arm64",
     "komira//python/docs/tasks:examples_py312_macos_arm64",
     "komira//python/docs/tasks:examples_py314_macos_arm64",
+    "komira//src/komira/docs/tasks:examples_macos_arm64",
+    "komira//src/komira/docs/tasks:passes_example_that_prints_its_expected_output_macos_arm64",
 ]
 
 # The macOS npm targets: .github/workflows/npm.yml's macOS job (build-macos-arm64) builds the platform

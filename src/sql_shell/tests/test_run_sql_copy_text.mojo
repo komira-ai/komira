@@ -13,12 +13,12 @@
 # quoting) and for a filtered query; the format from .csv, .json, .ndjson,
 # .jsonl or FORMAT; gzip and zstd from the extension or COMPRESSION; an empty
 # result as DuckDB writes it; timestamps of every unit, a zoned one, TINYINT
-# and UBIGINT as DuckDB writes them.
+# and UBIGINT as DuckDB writes them; a query with no FROM.
 #
 # Two cases are in test_run_sql_copy_failures, a test of run_sql_tests:
 # test_refused_text_copies_touch_no_file (its TIME
 # column exists only in memory, and a linked test cannot register one) and
-# test_a_failed_write_leaves_the_old_file (it injects a full disk into the
+# test_a_failed_text_write_leaves_the_old_file (it injects a full disk into the
 # engine's own process).
 #
 # Each test writes into its own directory under test_tmpdir() and lists it
@@ -47,6 +47,11 @@
 #     decompressing to the uncompressed file's bytes; COMPRESSION gzip on a
 #     `.csv` destination is gzip and COMPRESSION none on a `.csv.gz` one is
 #     plain text.
+#   * test_a_query_with_no_from_as_csv: a COPY of a SELECT with no FROM
+#     answers `Count` 1 and writes the header and its one row, a cell holding a
+#     comma quoted (`n,s\n1,"a,b"\n`), and a TIMESTAMP literal with
+#     microseconds `.120000` as `2015-09-04 12:30:45.12`. Catches a microsecond
+#     fraction written with its trailing zeros.
 #   * test_an_empty_result: `Count` 0; the CSV file is the header row and the
 #     JSON file is empty, as DuckDB writes them.
 #   * test_timestamps_and_narrow_integers_as_csv_and_json: the table `times`
@@ -384,6 +389,20 @@ def test_compression_from_the_destination_and_the_option() raises:
     assert_equal(_text(d + "/plain.csv.gz"), String(_CSV))
     _copy(door, "COPY " + _ALL + " TO '" + d + "/z.json' (FORMAT json, COMPRESSION zstd)", 4)
     assert_equal(_unzstd(d + "/z.json", json_len), String(_JSON))
+
+
+def test_a_query_with_no_from_as_csv() raises:
+    var door = SqlDoor.open(workers=1)
+    var d = _dir("no_from")
+    _copy(door, "COPY (SELECT 1 AS n, 'a,b' AS s) TO '" + d + "/n.csv'", 1)
+    assert_equal(_text(d + "/n.csv"), String('n,s\n1,"a,b"\n'))
+    _copy(
+        door,
+        "COPY (SELECT TIMESTAMP '2015-09-04 12:30:45.120' AS at) TO '" + d + "/at.csv'",
+        1,
+    )
+    assert_equal(_text(d + "/at.csv"), String("at\n2015-09-04 12:30:45.12\n"))
+    _assert_only(d, ["at.csv", "n.csv"])
 
 
 def test_an_empty_result() raises:

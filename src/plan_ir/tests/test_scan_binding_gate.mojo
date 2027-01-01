@@ -161,6 +161,33 @@ def _bscan(
     )
 
 
+def _list_schema() -> Schema:
+    """`a` and a LIST<INT64> column `xs`, for an Unnest above the scan."""
+    var sb = SchemaBuilder()
+    sb.add_field(Field("a", ArrowType.INT64, nullable=False))
+    sb.add_field(Field.list_of("xs", ArrowType.INT64, True))
+    return sb.build()
+
+
+def _bscan_lists(h: Int) raises -> LogicalPlan:
+    """`_bscan` over `_list_schema()`: a binding-backed leaf with a list."""
+    var binding = ScanBinding(
+        kind_id=scan_kind_id(String("example.gate.kind")),
+        kind_name=String("example.gate.kind"),
+        name=String("leaf") + String(h),
+        params=ScanParams(),
+        schema=_list_schema(),
+        fingerprint=UInt64(h),
+        structural_id=UInt64(h),
+        gate=PushdownGate.reject_all(),
+        handle=h,
+        registry_epoch=GOOD,
+    )
+    return LogicalPlan.scan_from_source(
+        SourceVariant.from_binding(binding^), _list_schema()
+    )
+
+
 def _inmem_source() raises -> SourceVariant:
     var vals = List[Int64]()
     vals.append(Int64(1))
@@ -412,6 +439,14 @@ def test_single_child_nodes_without_expressions() raises:
     # leave the binding-backed leaf below it unchecked).
     var ex = LogicalPlan.exchange(_bscan(8), EXCHANGE_KIND_GATHER)
     _gate_plan(ex, 1, _hs(8))
+
+
+def test_an_unnest_checks_the_leaf_below_it() raises:
+    """The unnest arm descends to its child: a stale handle below an Unnest is
+    refused, and a clean one is counted. Catches the arm passing over its
+    child (the leaf would go unchecked and the count would be 0)."""
+    var u = LogicalPlan.unnest(_bscan_lists(9), String("xs"), False, False)
+    _gate_plan(u, 1, _hs(9))
 
 
 def test_map_batches_walks_its_group_keys_and_child_and_a_step_is_a_leaf() raises:

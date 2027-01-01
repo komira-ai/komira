@@ -9,8 +9,8 @@
 //!    name and its `run:` (`release_staged_verify expect --staged release/staged_set --expect <the expectation
 //!    built>`): no `if:`, no `continue-on-error`, no `|| true`, so a short set fails the job, and the job
 //!    itself has no `continue-on-error`;
-//!  - it is the step right after `mopm stage`, so it runs before the README e2e and before the staged set is
-//!    kept for `prod-stage`;
+//!  - it is the step right after `mopm stage`, so it runs before the staged set is kept for `mopm-try` (the
+//!    README e2e), `beta-stage` and `prod-stage`;
 //!  - `beta-stage` and `prod-stage`, the two jobs that open a group on a registry, need `mopm-stage`, so a
 //!    failed check stops the run before a group is opened on either registry.
 //! Each defect is written into the real text and must be refused with its message.
@@ -24,8 +24,8 @@ const ASSERT = "          assert-remote: ${{ steps.assert.outputs.path }}";
 const MOPM_STAGE_RUN = "        run: '\"$RUNNER_TEMP/mopm-publish/mopm\" stage --workspace-root src --artifacts \"$RUNNER_TEMP/mopm-publish/artifacts\" --compiler 1.3.0 --out release/staged_set --registry prod'";
 const EXPECT_NAME = "      - name: the staged set is every package on every platform";
 const EXPECT_RUN = "        run: '\"$RUNNER_TEMP/mopm-publish/release_staged_verify\" expect --staged release/staged_set --expect \"$RUNNER_TEMP/mopm-publish/plan_expectation.json\"'";
-const BETA_STAGE_NEEDS = "    needs: [release, mopm-stage]";
-const PROD_STAGE_NEEDS = "    needs: [release, mopm-stage, beta-commit]";
+const BETA_STAGE_NEEDS = "    needs: [release, mopm-stage, mopm-try]";
+const PROD_STAGE_NEEDS = "    needs: [release, mopm-stage, mopm-try, beta-commit]";
 const STEP_START = "      - ";
 
 /// The lines of the job `name` of the `jobs:` map (a key at two spaces of indent), without comment lines and
@@ -112,7 +112,7 @@ fn check(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     }
     if (step.len != 2 or !std.mem.eql(u8, step[1], EXPECT_RUN))
         return "the whole-set check is not exactly `release_staged_verify expect --staged release/staged_set --expect` with the expectation built in this job";
-    if (nextStep(job, stage_at) != name_at) return "the whole-set check is not the step right after mopm stage: the e2e or the kept set would come before it";
+    if (nextStep(job, stage_at) != name_at) return "the whole-set check is not the step right after mopm stage: the set would be kept before it";
 
     var bn: usize = 0;
     const beta_stage = (try jobLines(ar, text, "beta-stage", &bn)) orelse return "release.yml has no job beta-stage";
@@ -203,15 +203,15 @@ test "a whole-set step on another directory or another expectation is refused" {
     try expectRefused(ar, try std.mem.replaceOwned(u8, ar, text, "--expect \"$RUNNER_TEMP/mopm-publish/plan_expectation.json\"", "--expect release/plan.json"), want);
 }
 
-test "a whole-set step after the README e2e, or a second one, is refused" {
+test "a whole-set step after the set is kept, or a second one, is refused" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const ar = arena.allocator();
     const text = try readWorkflow(ar);
-    // after the README e2e step, before the dry-run that follows it
-    const dry_run = "      - name: mopm publish --staged --dry-run\n";
-    const moved = try replaced(ar, try replaced(ar, text, EXPECT_STEP, ""), dry_run, EXPECT_STEP ++ dry_run);
-    try expectRefused(ar, moved, "the whole-set check is not the step right after mopm stage: the e2e or the kept set would come before it");
+    // after the step that keeps the set for mopm-try, beta-stage and prod-stage
+    const keep = "      - name: keep the staged set\n        run: cp -r release/staged_set \"$RUNNER_TEMP/mopm-publish/staged\"\n";
+    const moved = try replaced(ar, try replaced(ar, text, EXPECT_STEP, ""), keep, keep ++ EXPECT_STEP);
+    try expectRefused(ar, moved, "the whole-set check is not the step right after mopm stage: the set would be kept before it");
     try expectRefused(ar, try replaced(ar, text, EXPECT_STEP, EXPECT_STEP ++ EXPECT_STEP), "mopm-stage checks the staged plan against the expectation more than once");
 }
 

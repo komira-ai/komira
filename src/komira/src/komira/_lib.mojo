@@ -46,7 +46,9 @@
 # - getcwd's buffer: a List[UInt8] this frame owns, borrowed for the one call.
 # - A run handle (`void *` from komira_run_new, never NULL): carried as an Int
 #   word by `_Running`, which makes one per plan and frees it with
-#   komira_run_free in `close`, once the call given it has returned.
+#   komira_run_free in `close`, once the call given it has returned. A
+#   query handle (query.mojo's InProcessQuery) holds one `_Running` and its
+#   Session, and closes the run before the Session frees the context.
 # - The run's job (`void *` from komira_mojo_run_start in
 #   native/komira_mojo_run.c): it holds the address of komira_plan_stream_run
 #   (looked up with `get_symbol`, valid while the library is loaded, which is
@@ -61,7 +63,8 @@ take and return Mojo values, and the checks made before the library is used.
 The library is opened by name, `libkomira.so` on Linux and `libkomira.dylib`
 on macOS, from the loader's search path: one file on both platforms, which
 the installed package puts in the environment's `lib/`. Before it is opened, on Linux x86_64,
-the CPU is checked against x86-64-v3, the level the library is built for. After
+the CPU is checked against x86-64-v3, the level the library is built for; a path
+in a directory with a `VARIANTS` manifest opens the level of it this CPU runs. After
 it is opened, its ABI version must be 1.11 or a later 1.x (`komira_parquet_source`
 is 1.11; `komira_csv_binding` and `komira_json_binding` are 1.1), and every call
 this package makes must be there.
@@ -108,6 +111,7 @@ from komira_error import (
 )
 
 from .progress import Progress
+from ._variants import variant_file
 
 comptime SONAME: StaticString = "libkomira.dylib" if CompilationTarget.is_macos() else "libkomira.so"
 """The library's file name, opened from the loader's search path."""
@@ -356,15 +360,19 @@ struct Library(Movable):
         self.handle.unsafe_free()
 
 
-def open_library(path: String) raises KomiraError -> Library:
-    """Checks the CPU, opens the library at `path` (a file name is looked up on
-    the loader's search path), checks its ABI version, and checks that every
-    call in `calls()` is there. Raises a KomiraError at stage SETUP:
+def open_library(name: String, cpuinfo_path: String = String(CPUINFO)) raises KomiraError -> Library:
+    """Checks the CPU, opens the library at `name` (a file name is looked up on
+    the loader's search path; in a directory with a `VARIANTS` manifest, the
+    variant `variant_file` picks by `cpuinfo_path`), checks its ABI version and
+    that every call in `calls()` is there. Raises a KomiraError at stage SETUP:
     CPU_UNSUPPORTED, LIBRARY_NOT_LOADED (the file cannot be opened) or
     LIBRARY_VERSION_UNSUPPORTED (no `komira_abi_version`, an ABI version this
     package cannot use, or a call missing). A library that is opened and then
     refused is left loaded."""
-    check_cpu()
+    var chosen = variant_file(name, cpuinfo_path)
+    if not chosen:
+        check_cpu()
+    var path = chosen.or_else(name.copy())
     # SAFETY: one heap slot for the handle, untracked because it outlives every
     # Mojo scope here: the Library takes it, or, when the library is refused
     # after it was opened, it is left to the process with the library in it
@@ -643,7 +651,8 @@ def _interrupted() -> KomiraError:
 
 struct _Running(Movable):
     """One plan run by komira_plan_stream_run under a new run handle, on a
-    helper thread (native/komira_mojo_run.c), with the SIGINT latch taken.
+    helper thread (native/komira_mojo_run.c), with the SIGINT latch taken
+    unless `latch` is False (a query handle's run, which only `cancel` stops).
 
     Made by `__init__`; then `step` until it answers True, `finish` once, and
     `close` once, which gives back the latch, frees the handle and reads the
@@ -667,9 +676,10 @@ struct _Running(Movable):
     var seen: _Reading
     var changed: Bool
 
-    def __init__(out self, lib: Library, ctx: Int, plan: List[UInt8]):
-        # The library refuses a NULL plan even when it is empty, and an empty
-        # list may hold no buffer: one byte is kept past the end of the bytes.
+    def __init__(out self, lib: Library, ctx: Int, plan: List[UInt8], latch: Bool = True):
+        # Without `latch` the ticket is -1, which no SIGINT reaches. The library
+        # refuses a NULL plan even when it is empty, and an empty list may hold
+        # no buffer: one byte is kept past the end of the bytes.
         self.bytes = plan.copy()
         self.bytes.append(0)
         self.run = lib.handle[].call["komira_run_new", Int]()
@@ -685,7 +695,7 @@ struct _Running(Movable):
         # stays valid. It is only handed to the job, which calls it with the C
         # signature of src/so/abi/komira.tsv.
         var call = lib.handle[].get_symbol[NoneType]("komira_plan_stream_run")
-        self.ticket = external_call["komira_mojo_sigint_take", Int64]()
+        self.ticket = external_call["komira_mojo_sigint_take", Int64]() if latch else Int64(-1)
         # SAFETY: the job borrows the bytes' buffer, the box and the handle,
         # all of which this run owns and keeps until `close`, after `finish`
         # joined the job's thread. Moving the run moves the list, not its
@@ -694,11 +704,12 @@ struct _Running(Movable):
             call, ctx, self.bytes.unsafe_ptr(), UInt64(len(plan)), self.run, self.box
         )
 
-    def step(mut self, lib: Library) -> Bool:
-        """Waits at most POLL_MS milliseconds for the call. True when it
-        returned, or when the run was stopped now (a SIGINT came), its handle
-        cancelled; else the run's progress is in `seen` and `changed`."""
-        if external_call["komira_mojo_run_wait", Int32](self.job, POLL_MS) != 0:
+    def step(mut self, lib: Library, ms: Int32 = POLL_MS) -> Bool:
+        """Waits at most `ms` milliseconds for the call. True when it
+        returned, or when the run was stopped now (a SIGINT came; never without
+        the latch), its handle cancelled; else the run's progress is in `seen`
+        and `changed`."""
+        if external_call["komira_mojo_run_wait", Int32](self.job, ms) != 0:
             return True
         var now = _reading(lib, self.run)
         self.changed = not now.same(self.seen)
