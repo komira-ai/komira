@@ -28,6 +28,9 @@
 //! read and hashed, nothing else, so `state.json`, `report.json` and any file the plan does not name never
 //! reach the README e2e, which then runs on exactly the bytes that were verified. `--out` is written whole
 //! or not at all (release_beta_fetch's writer).
+//! The job `mopm-try` runs `verify` too, before any registry is sent the set: on the set `mopm-stage` kept
+//! (the same files, with no `state.json` or `report.json`), so its README e2e runs on exactly the bytes it
+//! downloaded.
 //!
 //! `smoke` is what `prod-smoke` runs after `prod-commit`, when the group is visible. It reads the prod
 //! index (`--config-url`, whose `stage` must be `prod` and whose `channel_url` must be exactly

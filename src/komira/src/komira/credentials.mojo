@@ -13,7 +13,7 @@ secret store, as the session's value of that name, when a frame is run
 binding (`komira_bind_source`), which reads with the sealed value; the frame's
 plan carries the binding's name (`#frame-source-<n>`), the object keys and the
 schema, and neither the credential's name nor its fields. The kinds a file source takes are
-`aws_keys` (for `s3://`), `gcp_token` (for `gs://`), `azure_key` and
+`aws_keys` and `aws_profile` (for `s3://`), `gcp_token` (for `gs://`), `azure_key` and
 `azure_sas` (for `az://`, `abfs://` and `abfss://`), and the two built-in ones,
 `ambient` (the process's own identity, the default) and `anonymous` (an
 unsigned read).
@@ -31,6 +31,7 @@ from komira_error import ARGUMENT_INVALID, KomiraError, Stage
 # The kinds and the fields of ABI 2 (src/so/abi/komira.tsv) a file source
 # takes.
 comptime KOMIRA_CRED_AWS_KEYS = 1
+comptime KOMIRA_CRED_AWS_PROFILE = 2
 comptime KOMIRA_CRED_GCP_TOKEN = 4
 comptime KOMIRA_CRED_AZURE_KEY = 5
 comptime KOMIRA_CRED_AZURE_SAS = 6
@@ -38,6 +39,7 @@ comptime KOMIRA_CRED_AZURE_SAS = 6
 comptime KOMIRA_FIELD_KEY_ID = 1
 comptime KOMIRA_FIELD_SECRET = 2
 comptime KOMIRA_FIELD_SESSION_TOKEN = 3
+comptime KOMIRA_FIELD_PROFILE = 4
 comptime KOMIRA_FIELD_TOKEN = 6
 comptime KOMIRA_FIELD_ACCOUNT = 7
 comptime KOMIRA_FIELD_KEY = 8
@@ -63,7 +65,7 @@ struct _Field(Copyable, Movable):
 
 struct Credential(Copyable, Movable, Writable):
     """Who reads a source: a built-in name, or a kind with its fields. Build
-    one with `aws_keys`, `gcp_token`, `azure_key`, `azure_sas`, `ambient` or
+    one with `aws_keys`, `aws_profile`, `gcp_token`, `azure_key`, `azure_sas`, `ambient` or
     `anonymous`."""
 
     var _label: String
@@ -154,6 +156,17 @@ def aws_keys(name: String, *, key_id: String, secret: String, session_token: Opt
     if session_token:
         fields.append(_Field("session_token", KOMIRA_FIELD_SESSION_TOKEN, session_token.value().copy(), True))
     return _defined("AwsKeys", KOMIRA_CRED_AWS_KEYS, name, fields^)
+
+
+def aws_profile(name: String, *, profile: String) raises KomiraError -> Credential:
+    """A profile of the shared AWS files, `profile`, named `name`, for `s3://`
+    sources. The profile's name is not a secret, so the credential writes it.
+    The library seals it, but a frame over an `s3://` source that names one is
+    refused when the source is bound (BIND_SOURCE_UNSUPPORTED, saying to seal
+    `aws_keys`), before any request: no file of a profile is read."""
+    return _defined(
+        "AwsProfile", KOMIRA_CRED_AWS_PROFILE, name, [_Field("profile", KOMIRA_FIELD_PROFILE, profile.copy(), False)]
+    )
 
 
 def gcp_token(name: String, *, token: String) raises KomiraError -> Credential:
