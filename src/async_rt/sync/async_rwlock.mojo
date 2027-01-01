@@ -32,8 +32,11 @@
 # wakes; readers re-park because PENDING is set).
 #
 # Write-release (WriteGuard.__del__): clear WRITER_BIT (preserves
-# PENDING if another writer re-set it). wake_all — with PENDING set,
-# readers re-park and the next writer takes the lock.
+# PENDING if another writer re-set it). wake_all. With PENDING set,
+# readers re-park and the next writer takes the lock. With PENDING clear
+# (no queued writer has made a pass since the last writer took the lock),
+# a reader can get in first; the queued writer's next pass sets PENDING
+# again, and the last reader's release wakes it.
 #
 # Pointer discipline:
 #   - ZERO Pointer in any public method signature.
@@ -342,8 +345,7 @@ struct WriteGuard[
     T: Copyable & ImplicitlyCopyable & Movable & Deinitable,
 ](Movable, Deinitable):
     """RAII exclusive write access.
-    Drop sets state to 0 (unlocked) and wakes either the next writer
-    (preference) or up to N readers.
+    Drop clears WRITER_BIT and wakes every parked reader and writer.
 
     Owns an ArcPointer clone of the producing AsyncRwLock's `_shared`
     heap state. Guard lifetime is decoupled from the AsyncRwLock wrapper
@@ -362,10 +364,11 @@ struct WriteGuard[
         self._shared[]._data = value^
 
     def __deinit__(deinit self):
-        """Drop clears WRITER_BIT (preserves PENDING for queued writers)
-        + wakes all. wake_all is correct for writer-preference: the next
-        writer (queued behind PENDING) wins the CAS race; readers re-
-        park on their fresh gen snapshot.
+        """Drop clears WRITER_BIT (preserves PENDING, set when a queued
+        writer made a pass while this one held) + wakes all. With PENDING
+        set, readers re-park and the next writer's pass takes the lock;
+        with PENDING clear, see the write-release note in the module
+        docstring.
 
         SAFETY: self._shared is an ArcPointer clone — _RwLockShared[T]
         is alive until the LAST refcount holder drops.
