@@ -558,7 +558,7 @@ package's README.
   `copy_runner`, and each welded test of `sdk_exec` (the `test_srcs` of `src/sdk_exec/BUCK`): each
   file in `test_srcs` is built against the package as a program of its own
   ([tools/build/mojo/README.md](../../tools/build/mojo/README.md)), so over the same closure. A
-  test program is built at `-O1`, not the `-O3` of the measurement above, so its time differs; it is
+  test program is built at `-O0`, not the `-O3` of the measurement above, so its time differs; it is
   not measured here. They run as remote actions in parallel, and come from the cache when nothing
   in their closure changed.
 - `komira_direct` adds programs of the same kind: its welded test programs, its README examples

@@ -57,6 +57,9 @@ mojo_library(
     coverage_debug = _COV_LINK,
     lib_dirs = [":covduo[mojo_host_dist]"],
     readme = False,
+    # -O1, not the tests' default (-O0): `coverage_at_test_level` is seen to
+    # follow the tests' level only at a level that is not the coverage default.
+    test_optimization_level = "1",
     test_srcs = ["tests/test_lean_load.mojo"],
 )
 
