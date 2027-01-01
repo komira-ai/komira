@@ -33,7 +33,7 @@
 # `PLAN_WIRE_UNSUPPORTED_*` message: a scan of a table registered from memory,
 # whose rows are live data, is one.
 
-from arrow.write_target import WCOMP_SNAPPY, WFMT_CSV, WFMT_JSONL, WFMT_PARQUET, WriteTarget
+from arrow.write_target import WCOMP_SNAPPY, WFMT_PARQUET, WriteTarget
 from file_binding.parquet_footer_reader import ParquetFooterReader
 from plan_wire import plan_to_bytes, plan_to_bytes_with_write_target
 from sql.sql_ast import STMT_COPY, STMT_QUERY
@@ -126,7 +126,7 @@ def plan_statement[
         var writes = bound.kind == STMT_COPY
         var target = WriteTarget(
             bound.dest_path,
-            WFMT_CSV if bound.fmt == WFMT_JSONL else bound.fmt,
+            bound.fmt,
             bound.codec,
             bound.partition_by.copy(),
             bound.csv.copy(),
