@@ -98,24 +98,6 @@ struct S3CredentialTransport(CredentialTransport, Movable, Deinitable):
     def __init__(out self):
         pass
 
-    def send(
-        mut self, req: CredentialHttpRequest
-    ) raises -> CredentialHttpResponse:
-        """Sends `req` on a runtime the chosen transport builds for it."""
-        if req.scheme == "https":
-            var tls = AwsConnectorTransport[TlsConnector[KernelTcpConnector]](
-                build_unpinned_public_ca_tls_connector()
-            )
-            var res = tls.send(req)
-            return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
-        if req.scheme == "http":
-            var plain = AwsConnectorTransport[KernelTcpConnector](
-                KernelTcpConnector.new()
-            )
-            var res = plain.send(req)
-            return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
-        raise Error(_refused_scheme(req.scheme))
-
     def send[
         RT: Runtime
     ](
@@ -171,10 +153,12 @@ struct SharedChainCreds(AwsCredsSource, Copyable, Movable, Deinitable):
         return self._chain[].credentials[RT](reactor)
 
 
-def shared_chain_creds(region: String) raises -> SharedChainCreds:
-    """The default chain for `region`, resolved once now: raises when no
-    credential can be found (the message names the setting, never a
-    secret)."""
+def shared_chain_creds[
+    RT: Runtime
+](region: String, mut reactor: Reactor[RT.Sink]) raises -> SharedChainCreds:
+    """The default chain for `region`, resolved once now on `reactor`, the
+    reactor of the caller's runtime `RT`: raises when no credential can be
+    found (the message names the setting, never a secret)."""
     var params = AwsCredentialParams()
     params.region = region
     var chain = ChainCredsSource(
@@ -184,7 +168,7 @@ def shared_chain_creds(region: String) raises -> SharedChainCreds:
         S3CredentialTransport(),
         SystemAwsClock(),
     )
-    _ = chain.credentials()
+    _ = chain.credentials[RT](reactor)
     return SharedChainCreds(chain^)
 
 
@@ -241,13 +225,15 @@ def make_s3_store[
         config = S3Config.custom_endpoint(region, endpoint.value())
     else:
         config = S3Config.aws(region)
+    var reactor = mk_reactor()
+    var creds = shared_chain_creds[RT](region, reactor)
     return SupervisorS3Store[RT, C].built(
         String(bucket),
         config^,
         mk_connector,
         mk_reactor,
         HttpClientConfig.defaults(),
-        shared_chain_creds(region),
+        creds^,
         SystemAwsClock(),
     )
 
