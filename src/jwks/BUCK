@@ -35,9 +35,10 @@ mojo_adopted_library(
         "//src/json:json",
         "//src/secret_store:secret_store",
     ],
-    # awslc and crypto, in the closure, declare C of their own (static natives), so `lib`'s closure
-    # carries those archives and a dependent's link takes them from here. This package owns no C, so
-    # it names no `c_deps`: it takes the C toolchain's link facts directly.
+    # async_api, async_rt, awslc, crypto, libc, log and metrics, in the closure, declare C of their own
+    # (static natives), so `lib`'s closure carries those archives and a dependent's link takes them
+    # from here. This package owns no C, so it names no `c_deps`: it takes the C toolchain's link
+    # facts directly.
     cxx_toolchain = "komira//tools/build/mojo:adopt_cxx_link_facts",
     lib = ":lib",
     readme = "README.md",
@@ -62,11 +63,26 @@ mojo_conda(
     lib = ":lib",
     manifest = "mopm.toml",
     members = {
+        "../async_api": "//src/async_api:mopm.toml",
+        "../async_rt": "//src/async_rt:mopm.toml",
+        "../atomic_alias": "//src/atomic_alias:mopm.toml",
         "../awslc": "//src/awslc:mopm.toml",
+        "../clock": "//src/clock:mopm.toml",
+        "../containers": "//src/containers:mopm.toml",
         "../crypto": "//src/crypto:mopm.toml",
         "../encoding": "//src/encoding:mopm.toml",
+        "../hashing": "//src/hashing:mopm.toml",
+        "../host_probe": "//src/host_probe:mopm.toml",
         "../json": "//src/json:mopm.toml",
+        "../libc": "//src/libc:mopm.toml",
+        "../log": "//src/log:mopm.toml",
+        "../metrics": "//src/metrics:mopm.toml",
+        "../name_registry": "//src/name_registry:mopm.toml",
+        "../retry": "//src/retry:mopm.toml",
         "../secret_store": "//src/secret_store:mopm.toml",
+        "../spsc_ring": "//src/spsc_ring:mopm.toml",
+        "../sync": "//src/sync:mopm.toml",
+        "../trace": "//src/trace:mopm.toml",
     },
     mojo = "1.3.0",
     mopm = "toolchains//:mopm_0_0_173",
