@@ -104,11 +104,12 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
 | Fact (main) | Count, and how it was taken |
 |---|---|
 | Catalogue entries: `works` / `partial` / `gap` | 47 / 33 / 20, counted from `docs/tasks/catalogue.json` |
-| Python task folders | 80, `ls -d python/docs/tasks/*/`: one per non-gap entry |
-| Python examples that hold SQL text | 79 of the 80, `grep -l "sql(" python/docs/tasks/*/example.py`; rank 60's holds none |
+| Python task folders | one per non-gap entry, `ls -d python/docs/tasks/*/`; no count is written here |
+| Python examples that hold SQL text | `grep -l "sql(" python/docs/tasks/*/example.py`; no count is written here |
 | Python examples that call no frame API | 16, by a text search of `example.py` for `komira.read_`, `.pl.`, `df.`, pandas and polars (a search, not a run) |
 | SQL task folders | one per SQL example, `ls -d python/docs/sql_tasks/*/`; no count is written here |
-| Mojo task folders | 0, `src/komira/docs/tasks/` does not exist |
+| TypeScript task folders | one per TypeScript example, `ls -d node/docs/tasks/*/`; no count is written here |
+| Mojo task folders | one per Mojo example, `ls -d src/komira/docs/tasks/*/`; no count is written here |
 
 - **The Python tree** is built ([docs/tasks/README.md](../tasks/README.md)).
   - `tasks-check` of `//tools/build/readme_examples:tool` holds the catalogue against the tree.
@@ -473,10 +474,13 @@ this design relies on is:
   one probe. It runs the program with an environment of only `TMPDIR` (a folder of its own),
   `LC_ALL=C` and `TZ=UTC0`, so a result does not depend on the host. A difference is named
   `<tree>/<folder>/expected_output.txt:<line>`, as for the other forms. The rule is
-  `sql_task_examples(name, files, program, libkomira)` in `src/sql_shell/task_examples.bzl`: it
+  `sql_task_examples(name, files)` in `src/sql_shell/task_examples.bzl`: it
   makes `//python/docs/sql_tasks:<rank>-<slug>` for each folder, `__probe_<name>` for each probe,
   and `:examples`, the aggregate of them all, the shape and the names of `task_examples` in
-  `python/task_examples.bzl` and `npm_task_examples` in `node/task_examples.bzl`.
+  `python/task_examples.bzl` and `npm_task_examples` in `node/task_examples.bzl`. The program and
+  the library are attributes of the private rule behind each target, `_sql_task_example_rule`:
+  `program` defaults to `komira//src/sql_shell:komira-sql[runnable]` and `libkomira` to
+  `komira//src/so:libkomira[mojo_host_dist]`.
 - **Why `--libkomira`.** The built program is not installed where the loader finds libkomira, so the
   run names the library the same build made. A reader's `komira-sql` finds it by name from the
   loader's search path, so the page's step does not give the flag.
