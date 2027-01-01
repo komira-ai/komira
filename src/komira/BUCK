@@ -73,6 +73,11 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # - test_no_sql: no call the package makes or requires of a library is a SQL
 #   call, with no library.
 # - test_plan: a frame's plan, its types and its refusals, with no library.
+# - test_query_handle: InProcessQuery, the handle of collect_background, against
+#   the stand-ins of ABI 1.12 and 1.11 below (each way a run stops, what its
+#   fetch raises, and a handle dropped while it runs) and against libkomira
+#   itself (its progress, a cancel of a frame and of a join, and the session's
+#   next plan after a cancel).
 # - test_readers_writers: scan_csv, scan_ndjson and the three sinks against
 #   libkomira itself, and what the library refuses of them.
 # - test_refusals: each refusal of libkomira itself, with its stage, code,
@@ -142,6 +147,10 @@ mojo_package(
             "standin/not_komira.lib": ":standin_not_komira",
             "standin/old_abi.lib": ":standin_old_abi",
             "standin/partial.lib": ":standin_partial",
+        },
+        "tests/test_query_handle.mojo": {
+            "standin/modes.lib": ":standin_modes",
+            "standin/runs.lib": ":standin_runs",
         },
         "tests/test_run_handle.mojo": {
             "standin/modes.lib": ":standin_modes",
@@ -237,8 +246,8 @@ cxx_library(
 )
 
 # Stand-ins for libkomira, each a file of its own under tests/standin/ (its
-# header says what it answers), opened by test_library and test_run_handle,
-# and by the tests of the packages each one's `visibility` names.
+# header says what it answers), opened by test_library, test_query_handle and
+# test_run_handle, and by the tests of the packages each one's `visibility` names.
 mojo_shared_lib(
     name = "standin_modes",
     srcs = ["tests/standin/modes.mojo"],

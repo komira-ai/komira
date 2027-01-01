@@ -24,7 +24,9 @@
 #     the producer collected, a third segment sees the second's, and a published
 #     output nobody reads is returned.
 #   * Sources, operators and sinks the builder does not serve are refused by
-#     name, a concatenation of no segment is refused, a top-n, partition
+#     name (a sink with no row of the sink capability table by the plan's check
+#     before any segment is built, and by the builder handed the segment
+#     alone), a concatenation of no segment is refused, a top-n, partition
 #     top-n or as-of join segment naming sink data the builder does not hold is
 #     refused, a resident batch the builder does not hold is refused, and a
 #     predicate the evaluator cannot scope fails the query with the refusal.
@@ -443,13 +445,26 @@ def test_what_the_builder_does_not_serve_is_refused_by_name() raises:
     ):
         _ = run_plan(_one(probe^), builder, dispatch, 1, CancellationToken.new())
 
+    # The plan's check refuses the triple before the builder sees it; the
+    # builder, handed the segment without the check, refuses it as well.
+    var smj_plan = SegmentDescPod(
+        0, SOURCE_BATCH, SourceSpecPod.batch(handle), Slab[MorselOp](),
+        SINK_SMJ_BUILD, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR, -1, 0,
+        List[Int](), List[UInt8](),
+    )
+    with assert_raises(
+        contains="PHYSICAL_PLAN_SINK_UNSERVED: segment 0 ends in"
+        " (SINK_SMJ_BUILD, NONE, COLUMNAR)"
+    ):
+        _ = run_plan(_one(smj_plan^), builder, dispatch, 1, CancellationToken.new())
     var smj = SegmentDescPod(
         0, SOURCE_BATCH, SourceSpecPod.batch(handle), Slab[MorselOp](),
         SINK_SMJ_BUILD, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR, -1, 0,
         List[Int](), List[UInt8](),
     )
+    var smj_schema = sample_batch(0, 1).schema.copy()
     with assert_raises(contains="the sink of segment 0 is not served"):
-        _ = run_plan(_one(smj^), builder, dispatch, 1, CancellationToken.new())
+        _ = builder.build_sink(smj, smj_schema)
 
     var asof = SegmentDescPod(
         0, SOURCE_BATCH, SourceSpecPod.batch(handle), Slab[MorselOp](),

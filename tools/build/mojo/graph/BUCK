@@ -54,10 +54,7 @@ graph_source(
 # tests, in one directory. An output only; `public` below holds it to the public boundary.
 graph_repo(
     name = "repo",
-    libs = staged_inputs(lambda label: label) + [
-        "//src/scip_markdown:scip_markdown",
-        "//src/scip_mojo:scip_mojo",
-    ],
+    libs = staged_inputs(lambda label: label),
     visibility = ["PUBLIC"],
 )
 
