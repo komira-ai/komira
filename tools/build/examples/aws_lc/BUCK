@@ -8,8 +8,8 @@ mojo_binary(
     name = "test_aws_lc",
     srcs = ["test_aws_lc.mojo"],
     deps = ["//third_party/aws-lc:crypto"],
-    # A test program, not shipped: tests compile at -O1.
-    optimization_level = "1",
+    # A test program, not shipped: tests compile at -O0.
+    optimization_level = "0",
     expected_stdout = "BORINGSSL_self_test: ok\nSHA-256: ok\nAES-128: ok\nChaCha20: ok\n",
 )
 
@@ -22,19 +22,19 @@ mojo_binary(
     name = "test_aws_lc_static",
     srcs = ["test_aws_lc.mojo"],
     deps = ["//third_party/aws-lc:crypto"],
-    optimization_level = "1",
+    optimization_level = "0",
     expected_stdout = "BORINGSSL_self_test: ok\nSHA-256: ok\nAES-128: ok\nChaCha20: ok\n",
     static = True,
 )
 
 # test_aws_lc and test_aws_lc_static override the binary default: their
-# compiles are at -O1 (read at analysis from their `mojo build` command
+# compiles are at -O0 (read at analysis from their `mojo build` command
 # lines, mojo/opt_level.bzl).
 mojo_opt_level_check(
     name = "opt_levels",
     rows = [
-        (":test_aws_lc", "mojo_build", "1"),
-        (":test_aws_lc", "mojo_build_shared", "1"),
-        (":test_aws_lc_static", "mojo_build_static", "1"),
+        (":test_aws_lc", "mojo_build", "0"),
+        (":test_aws_lc", "mojo_build_shared", "0"),
+        (":test_aws_lc_static", "mojo_build_static", "0"),
     ],
 )

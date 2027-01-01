@@ -22,6 +22,8 @@ mojo_library(
         "//src/simd_ops:simd_ops",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
+    # -O1: at -O0, test_jsonl_line_validation segfaults (exit 139) in its run.
+    test_optimization_level = "1",
     test_srcs = [
         "tests/test_columnar_materializer.mojo",
         "tests/test_columnar_materializer_branches.mojo",
