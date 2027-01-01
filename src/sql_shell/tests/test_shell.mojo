@@ -104,10 +104,10 @@ def _as_duckdb(mut shell: SqlShell, sql: String, tsv: String) raises:
     assert_true(report.ok(), sql + ": " + String(report))
 
 
-def _assert_count(table: Table, n: Int64) raises:
+def _assert_count(var table: Table, n: Int64) raises:
     """`table` is a COPY's answer: one row, the BIGINT column `Count`,
     holding `n`."""
-    var batch = table.to_record_batch()
+    var batch = table^.to_record_batch()
     assert_equal(batch.num_rows(), 1)
     assert_equal(batch.num_columns(), 1)
     assert_equal(batch.schema.field_name(0), "Count")
