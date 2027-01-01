@@ -3,8 +3,8 @@
 # =============================================================================
 #
 # Covers: The pinned DuckDB reads every Parquet, CSV and JSON file a COPY
-# run through sql_run wrote for tests/copy/cases.sql (the :copy_readback_oracle action in
-# BUCK) and finds the same rows, column names and types as in the file DuckDB
+# run through the shell and libkomira wrote for tests/copy/cases.sql (the
+# :copy_readback_oracle action in BUCK) and finds the same rows, column names and types as in the file DuckDB
 # writes for the same line, and as many rows as the COPY's `Count`; an
 # uncompressed CSV or JSON file holds the same bytes as DuckDB's; a
 # partitioned COPY (PARTITION_BY) writes the same directories and files as
@@ -12,8 +12,8 @@
 # case of cases.sql is checked.
 #
 # A test of the `copy_readback` library (src/sql_shell/BUCK). `:copy_komira` ran
-# every COPY line of tests/copy/cases.sql through sql_run (SQL bound against
-# its own catalog, the plan run by sdk_exec's run_plan_with) and wrote
+# every COPY line of tests/copy/cases.sql through `SqlShell` (SQL bound and
+# encoded in its process, the plan bytes run by libkomira's plan door) and wrote
 # `counts.tsv`, each case's `Count`. `:copy_readback_oracle` ran the same lines
 # in the pinned DuckDB, which wrote its own file for each, then
 # tests/copy/readback.sql compared komira's file with DuckDB's and wrote
