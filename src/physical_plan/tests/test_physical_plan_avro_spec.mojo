@@ -10,7 +10,7 @@
 #   * test_an_empty_spec_reads_no_avro_file: the default spec names no Avro
 #     path and holds a schema of no column.
 #   * test_the_avro_kind_is_new_and_the_version_moved: SOURCE_AVRO is a value
-#     no other source kind has, and the IR version is 25, the version that
+#     no other source kind has, and the IR version is 26; 25 is the version that
 #     added it.
 # =============================================================================
 
@@ -83,7 +83,7 @@ def test_the_avro_kind_is_new_and_the_version_moved() raises:
     for i in range(len(others)):
         assert_true(others[i] != SOURCE_AVRO)
     assert_equal(Int(SOURCE_AVRO), 11)
-    assert_equal(PHYSICAL_PLAN_IR_VERSION, 25)
+    assert_equal(PHYSICAL_PLAN_IR_VERSION, 26)
 
 
 def main() raises:

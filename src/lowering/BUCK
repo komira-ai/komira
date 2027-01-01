@@ -1,7 +1,7 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # Lowering: a bound LogicalPlan, a HostProfile and the resolved inputs to the
-# PhysicalPlan IR (version 25) and the ParamTable its segments index. Pure: the
+# PhysicalPlan IR (version 26) and the ParamTable its segments index. Pure: the
 # entry opens no file, reads no clock and no environment variable and touches
 # no global (README.md).
 #
@@ -252,6 +252,7 @@ mojo_library(
         "tests/test_lower_sum_fuse.mojo",
         "tests/test_lower_topn.mojo",
         "tests/test_lower_union.mojo",
+        "tests/test_lower_unnest.mojo",
         "tests/test_lower_window.mojo",
         "tests/test_lower_window_refusals.mojo",
         "tests/test_lower_udf_nodes.mojo",
