@@ -779,8 +779,8 @@ def main() raises:
 
 `files(location, *, credential=..., endpoint=..., region=..., url_style=...)`
 says who reads the files and how to reach their store. A credential is built
-with `aws_keys(name, key_id=..., secret=..., session_token=...)` for `s3://`,
-`gcp_token(name, token=...)` for `gs://`, `azure_key(name, account=..., key=...)`
+with `aws_keys(name, key_id=..., secret=..., session_token=...)` or
+`aws_profile(name, profile=...)` for `s3://`, `gcp_token(name, token=...)` for `gs://`, `azure_key(name, account=..., key=...)`
 or `azure_sas(name, account=..., sas=...)` for Azure, `anonymous()` for an
 unsigned read and `ambient()`, the default, for the process's own identity. A
 credential does no I/O when it is built; it writes its kind and name, and each
@@ -817,6 +817,34 @@ def main() raises:
         why = String(e)
     assert_true(why != "")
     assert_false("AKIDEXAMPLE" in why or "EXAMPLESECRET" in why)
+```
+
+An AWS profile is named, not read, by the credential: `aws_profile` writes the
+profile's name, which is not a secret. The library refuses a frame over an
+`s3://` source with one when it binds the source, before any request, saying to
+seal keys instead; `ambient()` on an object store is refused the same way, as
+`CREDENTIALS_NOT_FOUND`:
+
+```mojo module
+from komira import aws_profile, files, scan_parquet
+from std.testing import assert_equal
+
+
+def main() raises:
+    var profile = aws_profile("lake", profile="analytics")
+    assert_equal(String(profile), "AwsProfile(lake, profile=analytics)")
+    var code = String("")
+    try:
+        _ = scan_parquet(files("s3://lake/trips.parquet", credential=profile.copy(), region="eu-west-1")).collect()
+    except e:
+        code = e.code.value()
+    assert_equal(code, "BIND_SOURCE_UNSUPPORTED")
+    code = String("")
+    try:
+        _ = scan_parquet(files("s3://lake/trips.parquet", region="eu-west-1")).collect()
+    except e:
+        code = e.code.value()
+    assert_equal(code, "CREDENTIALS_NOT_FOUND")
 ```
 
 A frame reads CSV and newline-delimited JSON files with `scan_csv` and

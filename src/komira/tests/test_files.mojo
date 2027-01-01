@@ -27,7 +27,7 @@ What it holds:
 from std.os import getenv
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from komira import Credential, Files, anonymous, aws_keys, azure_key, azure_sas, files, gcp_token
+from komira import Credential, Files, anonymous, aws_keys, aws_profile, azure_key, azure_sas, files, gcp_token
 from komira._lib import working_directory
 from komira.files import _absolute, _scheme_length
 from komira_error import KomiraError, Stage
@@ -164,7 +164,8 @@ def _refusal_of(which: Int) -> KomiraError:
     """The refusal of each case: a local path with a credential, with an
     endpoint, a region and a url_style; an AWS credential on gs://, a GCP one
     on s3://, an Azure one on s3://; an empty endpoint, a region with a NUL
-    byte, a url_style of neither value."""
+    byte, a url_style of neither value; a local path with anonymous(); an
+    AWS profile on gs:// and on a local path."""
     try:
         var keys = aws_keys("lake", key_id="AKIDSECRET", secret="TOPSECRET")
         if which == 0:
@@ -187,8 +188,12 @@ def _refusal_of(which: Int) -> KomiraError:
             _ = files("s3://b/t.parquet", region="eu\0-1")
         elif which == 9:
             _ = files("s3://b/t.parquet", url_style="Path")
-        else:
+        elif which == 10:
             _ = files("/data/t.parquet", credential=anonymous())
+        elif which == 11:
+            _ = files("gs://b/t.parquet", credential=aws_profile("p", profile="etl"))
+        else:
+            _ = files("/data/t.parquet", credential=aws_profile("p", profile="etl"))
     except e:
         return e^
     return KomiraError(Stage.RUNTIME, "files was not refused")
@@ -208,6 +213,8 @@ def test_a_credential_or_setting_that_does_not_fit_the_source_is_refused() raise
         "region= holds a NUL byte",
         "url_style= must be 'vhost' or 'path', not 'Path'",
         local + "anonymous",
+        "credential= is AwsProfile, which does not read gs:// locations",
+        local + "AwsProfile",
     ]
     for which in range(len(expected)):
         var e = _refusal_of(which)
@@ -233,6 +240,8 @@ def _accepted(location: String, var credential: Credential, expected_location: S
 
 def test_each_stores_own_credentials_and_unlisted_schemes_are_accepted() raises:
     _accepted("s3://b/t", aws_keys("a", key_id="k", secret="s"), "s3://b/t", "a")
+    _accepted("s3://b/t", aws_profile("p", profile="etl"), "s3://b/t", "p")
+    _accepted("S3A://b/t", aws_profile("p", profile="etl"), "s3a://b/t", "p")
     _accepted("GCS://b/t", gcp_token("g", token="t"), "gcs://b/t", "g")
     _accepted("az://c/t", azure_key("z", account="acct", key="k"), "az://c/t", "z")
     _accepted("abfss://c/t", azure_sas("s", account="acct", sas="t"), "abfss://c/t", "s")

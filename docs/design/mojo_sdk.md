@@ -196,7 +196,7 @@ call is one the C interface already has.
 | `from_epoch(column, time_unit = "s") -> Expr` | an integer column read as a count since 1970-01-01: a Datetime, or a Date for `"d"` | none |
 | `Expr.str.strip_chars`, `strip_chars_start` and `strip_chars_end`, and `+` of two Strings | polars' trims of whitespace or of the characters given, and the join of two Strings (or a String and a literal), NULL where either is; each an `Expr` | none |
 | `when(condition).then(value)...otherwise(value)`, `Expr.over(partition_by, *, order_by, ...)` and `Expr.rank(method, *, descending, seed)` | polars' CASE and windows, each an `Expr`: an aggregate inside `over` is its partition's, broadcast over its rows, and one beside a column in `select`, `with_columns` or `filter` is the whole frame's | none |
-| `files(location, *, credential, endpoint, region, url_style) -> Files`, and `Files.location()` | a source value; it does no I/O. `scan_parquet(String)` makes its location the same way; `credential` is a `Credential` (`aws_keys`, `gcp_token`, `azure_key`, `azure_sas`, `ambient`, `anonymous`) that writes `<set>` for each secret | none: it holds the location, the credential and the `WireBoundSource` bytes |
+| `files(location, *, credential, endpoint, region, url_style) -> Files`, and `Files.location()` | a source value; it does no I/O. `scan_parquet(String)` makes its location the same way; `credential` is a `Credential` (`aws_keys`, `aws_profile`, `gcp_token`, `azure_key`, `azure_sas`, `ambient`, `anonymous`) that writes `<set>` for each secret | none: it holds the location, the credential and the `WireBoundSource` bytes |
 | `scan_parquet(source: Files)`, `scan_csv(source: Files, ...)` and `scan_ndjson(source: Files)` | a Parquet frame over a local or object-store source: at `collect` or a sink its credential is sealed on the frame's private `Session`, the source bound there as `#frame-source-<n>`, and the plan built over the bound table's Parquet source. CSV and JSON take only a local source, read as a path, and refuse a URL one before the library is called (`BIND_SOURCE_UNSUPPORTED` for an object store, `STORAGE_URL_REFUSED` for any other URL) | `komira_credential_add`, `_set` and `_seal` (1.2), `komira_bind_source` (1.14), `komira_bound_source` (1.15); a library older than 1.15 is refused (`LIBRARY_VERSION_UNSUPPORTED`) before anything is sealed |
 | `Result`, and `Result(table)` | the answer of `collect`: `num_rows()`, `num_columns()`, `column_names()`, `table()` (a `ref [self] Table`), and `Writable` for `print` | the stream's batches, read once and released (§3) |
 | `KomiraError`, `Stage`, `stage_of` and the codes, from `komira_error` | what each call raises: `stage`, `code`, `step`, `status` and `message` (Errors, below) | `komira_last_error` (1.0), `komira_last_error_code` and `komira_last_error_step` (1.7) |
@@ -1218,8 +1218,8 @@ The task pages ([docs/tasks/](../tasks/README.md)) follow
 - **How many of the catalogue's tasks the Mojo form can show.** The tasks komira.pl's verbs can
   write, once slice 3 has them; task_examples_languages.md counts them per form. Ranks 22, 89 and 90
   store rows in a database with Python's `sqlite3`, and komira writes to no database. Ranks 31 and
-  93 read cloud storage with a credential, and come once their object-store source is read (slice 4). This design
-  does not count them again.
+  93 read cloud storage with a credential: a frame reads an object-store source (slice 4), and their
+  Mojo examples come with the other task examples. This design does not count them again.
 
 ## 10. Tests of `komira` itself
 
@@ -1239,11 +1239,10 @@ each holds):
   options, or after a refusal, running a frame's plan;
 - `test_refusals`: each refusal of libkomira itself, with its stage, code, step and status,
   reached through a frame or a plan the test builds, not SQL text. A URL the library does not
-  read is `STORAGE_URL_REFUSED`; `CREDENTIALS_NOT_FOUND` comes back in slice 4, through a frame
-  over a `files` value, since no frame reads a remote file until then; `test_files_sources`
+  read is `STORAGE_URL_REFUSED`; `test_files_sources`
   holds a `files` source read by the frames (the bound local source, CSV and JSON from a local
   source, the refusals of a remote one before any request) and `test_credentials` the credential
-  values;
+  values; the reads of a remote one are `src/tests/e2e/komira_objectstore_e2e`'s (below);
 - `test_no_sql`: no call the package makes or requires of a library is a SQL call;
 - `test_library`: the checks before the library is used (a missing library, an old or foreign ABI,
   a missing call, the CPU flags) and every way a refusal is read, against stand-in libraries the
@@ -1252,6 +1251,15 @@ each holds):
 - `test_working_directory`: a relative location with no working directory, and `~` with no `HOME`;
 - `test_display`: the printer's exact text, chunks, the row limit, every type name and reader, and
   a `Result` whose cell cannot be printed.
+
+`src/tests/e2e/komira_objectstore_e2e` reads `s3://` and `az://` sources through frames, from
+loopback fakes that check every signature (s3_server's `FakeS3`, komira_azure_blob_e2e's Blob
+service): one object and a glob of two give the rows and the aggregate of the local files; a wrong
+secret, an unknown key id, a wrong Shared Key and a missing key are the store's refusals word for
+word, with no credential value in the text; `ambient()` (`CREDENTIALS_NOT_FOUND`), `anonymous()` and
+`aws_profile` on S3 (`BIND_SOURCE_UNSUPPORTED`) are refused before any request. A `gs://` source is
+read over TLS only, so `test_files_sources` holds its plaintext endpoint's refusal before any dial,
+and no test reads one.
 
 `src/komira_error/tests/test_komira_error.mojo` holds the step-to-stage table, the fields, and typed
 and plain catches, and `tools/build/examples/typed_raises` holds the compiler's typed raises with no
@@ -1337,7 +1345,7 @@ The gate question, what the gate means for a task a language cannot show, is ask
 [task_examples_languages.md](task_examples_languages.md), with its table of ranks per language. The
 gate counts four languages, SQL, Python, TypeScript and Mojo, where Mojo is the untyped SDK
 `komira`, and the Mojo direct tab is outside it. For `komira` the answer decides whether ranks 22,
-89, 90 (and 31 and 93 until slice 4) and its missing linux-arm64 build are listed exceptions or
+89, 90 (and 31 and 93 until their Mojo examples are written) and its missing linux-arm64 build are listed exceptions or
 must be done first.
 
 ## What the design decides, and why
@@ -1374,8 +1382,12 @@ These are engineering choices, not the owner's. Each says what the design does a
   `#frame-source-<n>` through `komira_bind_source` and reads its source with
   `komira_bound_source` (ABI 1.15). The calls are optional by minor version: a library of ABI 1.11
   to 1.14 still runs frames over String paths and refuses a `files` source by naming
-  `komira_bound_source`. CSV and JSON take a local source only. Not done: an AWS profile, a Google
-  service account and the catalog credentials (`BearerToken`, OAuth) as Mojo values.
+  `komira_bound_source`. CSV and JSON take a local source only. `aws_profile` is a Mojo value as Python's `AwsProfile`
+  is, and libkomira refuses it by name when the source is bound (it reads no profile files).
+  The reads are tested against loopback fakes of S3 and Azure Blob
+  (`src/tests/e2e/komira_objectstore_e2e`). Not done: a Google service account and the catalog
+  credentials (`BearerToken`, OAuth) as Mojo values, and a `gs://` read in a test (it needs a TLS
+  store).
 - **The SDK-removal step also made `Session` private, and `files` stays for slice 4.** Without
   `sql` and `add_sql_binding` a user has nothing to call on a `Session`; `collect` opens its own.
   Engine options on a frame wait for a change that needs them (B20).
