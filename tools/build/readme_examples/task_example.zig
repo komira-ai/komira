@@ -28,8 +28,9 @@
 //! (`<work>/root/share`) and starts the store as
 //! `<words> --root <that folder, absolute>`, with its standard error in
 //! `<work>/store.log`. The store prints one line, the endpoints separated by
-//! spaces, and serves until it is killed; the tool reads that line (for at
-//! most `store_start_s` seconds) and gives each endpoint to the gate as one
+//! spaces, and serves until it is killed; the tool reads that line (for as
+//! long as the store is never silent for `store_start_s` seconds, and at
+//! most `store_line_max` bytes) and gives each endpoint to the gate as one
 //! `--arg`, last, so the program receives them as its arguments in order. The
 //! store is killed (SIGKILL) and reaped once the gate returns, on every path.
 //! A store that cannot be run, exits, prints an empty line or prints no line
@@ -279,28 +280,33 @@ pub const Wait = union(enum) {
     line: []const u8,
     /// The pipe closed before a line feed.
     eof,
-    /// No line feed within the budget.
+    /// No byte within the budget of one wait.
     timeout,
 };
 
-/// Reads `fd` until its first line feed, for at most `budget_ms` in all.
+/// The most the store may print before its first line feed: more is read
+/// as a line without one, which `storeArgs` refuses.
+pub const store_line_max: usize = 4096;
+
+/// Reads `fd` until its first line feed. Each wait for more bytes is at most
+/// `budget_ms`, so a store silent that long is a timeout, and one that prints
+/// `store_line_max` bytes with no line feed ends the read: no clock is read.
 pub fn awaitLine(a: Allocator, fd: std.posix.fd_t, budget_ms: u64) Allocator.Error!Wait {
     var got = std.ArrayList(u8).empty;
-    const start = std.time.milliTimestamp();
     while (true) {
-        const spent: u64 = @intCast(@max(0, std.time.milliTimestamp() - start));
-        const left: u64 = if (spent >= budget_ms) 0 else budget_ms - spent;
         var fds = [1]std.posix.pollfd{.{ .fd = fd, .events = std.posix.POLL.IN, .revents = 0 }};
-        const ready = std.posix.poll(&fds, @intCast(@min(left, std.math.maxInt(i32)))) catch return .eof;
+        const ready = std.posix.poll(&fds, @intCast(@min(budget_ms, std.math.maxInt(i32)))) catch return .eof;
         if (ready == 0) return .timeout;
         var buf: [1024]u8 = undefined;
-        const n = std.posix.read(fd, &buf) catch return .eof;
+        const room = store_line_max - got.items.len;
+        const n = std.posix.read(fd, buf[0..@min(buf.len, room)]) catch return .eof;
         if (n == 0) return .eof;
         if (std.mem.indexOfScalar(u8, buf[0..n], '\n')) |at| {
             try got.appendSlice(a, buf[0 .. at + 1]);
             return .{ .line = try got.toOwnedSlice(a) };
         }
         try got.appendSlice(a, buf[0..n]);
+        if (got.items.len == store_line_max) return .{ .line = try got.toOwnedSlice(a) };
     }
 }
 
@@ -580,7 +586,7 @@ pub fn command(a: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome 
                 if (store.?.failed) |why| break :eof std.fmt.allocPrint(a, "it could not be run ({s})", .{why}) catch return refused(a, "out of memory", .{});
                 break :eof std.fmt.allocPrint(a, "it exited (exit {d}) before printing its endpoints", .{code}) catch return refused(a, "out of memory", .{});
             },
-            .timeout => std.fmt.allocPrint(a, "it printed no endpoints within {d} s", .{store_start_s}) catch return refused(a, "out of memory", .{}),
+            .timeout => std.fmt.allocPrint(a, "it printed no endpoints, and nothing for {d} s", .{store_start_s}) catch return refused(a, "out of memory", .{}),
         };
         if (reason.len > 0) {
             _ = store.?.stop();

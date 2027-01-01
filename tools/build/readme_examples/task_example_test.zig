@@ -488,6 +488,19 @@ test "a pipe with nothing in it within a budget of zero gives a timeout" {
     try t.expect((try te.awaitLine(arena.allocator(), fds[0], 0)) == .timeout);
 }
 
+test "a pipe that holds more than the line's bound with no line feed gives the bound's bytes, a line with no line feed" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const fds = try std.posix.pipe();
+    defer std.posix.close(fds[0]);
+    defer std.posix.close(fds[1]);
+    const text = [_]u8{'x'} ** (te.store_line_max + 100);
+    _ = try std.posix.write(fds[1], &text);
+    const got = try te.awaitLine(arena.allocator(), fds[0], 0);
+    try t.expectEqualStrings(text[0..te.store_line_max], got.line);
+    try t.expectError(error.NoLineFeed, te.storeArgs(arena.allocator(), got.line));
+}
+
 test "a store that exits before printing is refused by name with its status, and its folder and log exist" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
