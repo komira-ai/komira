@@ -1,4 +1,4 @@
-//! Stand-ins for the programs `readme_e2e verify` runs, for the scenarios
+//! Stand-ins for the programs the steps of the README e2e (`readme_e2e prepare`, `example`, `scenario`) run, for the scenarios
 //! (scenario.zig) and for the one target that runs the real compiler over a
 //! real package before the pinned mopm has `--overlay` (tools/build/tests,
 //! functional/readme_e2e).
