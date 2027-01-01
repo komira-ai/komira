@@ -144,7 +144,7 @@ It replaces the spellings that earlier drafts proposed for the same thing:
 The ABI design for running a query hands credentials to this design
 ([libkomira_run_abi.md §10](libkomira_run_abi.md#10-new-relative-to-the-earlier-abi)). It also leaves
 statements that are not queries refused "until writes have their own design"
-([§3](libkomira_run_abi.md#what-komira_sql_stream-runs), a call removed in ABI 2.0, 2027-01-01). The Python package design promises a
+([§3](libkomira_run_abi.md#what-komira_sql_stream-ran-removed-in-abi-20-2027-01-01), a call removed in ABI 2.0, 2027-01-01). The Python package design promises a
 `KomiraError` with `code` and `step` ([decision 9](python_package.md#9-errors)), and the ABI gives no
 source for either. This design settles both.
 
