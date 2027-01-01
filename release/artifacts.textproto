@@ -7,10 +7,11 @@
 # nothing reads them to build. Changing it changes what is released: CODEOWNERS
 # requires the release approver's review for everything under release/.
 #
-# The release is the libraries below and their metapackage, in THIS ORDER (each
-# library after the libraries it depends on), each built into its own empty
-# directory under the release directory R (`{release_dir}`: the platform's
-# directory, <--release-dir>/<platform>), with the git-derived stamp S:
+# The release is the libraries below, the programs and their metapackage, in
+# THIS ORDER (each library after the libraries it depends on), each built into
+# its own empty directory under the release directory R (`{release_dir}`: the
+# platform's directory, <--release-dir>/<platform>), with the git-derived
+# stamp S:
 #
 #   buck2 build -c komira.package_stamp=<N> -c komira.package_commit=<C> \
 #     -c komira.package_timestamp_ms=<T> \
@@ -22,6 +23,15 @@
 # `{timestamp_ms}` are placeholders filled from git. A library built
 # without them has no `[release]` sub-target, so an artifact that forgets
 # the stamp fails at build rather than shipping.
+#
+# THE PROGRAMS follow the libraries and precede the metapackage. A program is
+# an artifact of its own, not a member of the metapackage (`komira_all` takes
+# no `--member-manifest` of one). Each is built into its own directory of the
+# release directory R like a library, and holds a manifest.json, the file and
+# a metadata.json; the archive's file name carries the platform. Adding a
+# program is its entry here above the metapackage, its entry in the `programs`
+# of release_set in release/BUCK, and its `program` line in
+# tools/build/package/release_set.txt.
 #
 # THE METAPACKAGE `komira_all` is the LAST artifact: `{release_dir}` holds
 # every artifact above it, already built and verified. Its members are every
@@ -845,6 +855,24 @@ artifacts {
   args: "--out"
   args: "{out_dir}"
   targets: "//src/bench_corpus:bench_corpus_conda"
+}
+
+artifacts {
+  name: "komira-sql"
+  build_system: "buck2"
+  args: "//src/sql_shell:komira_sql_archive[release]"
+  args: "--out"
+  args: "{out_dir}"
+  targets: "//src/sql_shell:komira_sql_archive"
+}
+
+artifacts {
+  name: "komira_sql"
+  build_system: "buck2"
+  args: "//src/sql_shell:komira_sql_conda[release]"
+  args: "--out"
+  args: "{out_dir}"
+  targets: "//src/sql_shell:komira_sql_conda"
 }
 
 artifacts {

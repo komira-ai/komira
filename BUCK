@@ -40,6 +40,19 @@ export_file(
     visibility = ["//python/smoke:"],
 )
 
+# The SQL shell's page: the README its release artifacts install
+# (//src/sql_shell:komira_sql_archive, :komira_sql_conda), and the console
+# examples //src/tests/e2e/komira_sql_install_e2e runs with the installed
+# program.
+export_file(
+    name = "docs/sql_shell.md",
+    src = "docs/sql_shell.md",
+    visibility = [
+        "//src/sql_shell:",
+        "//src/tests/e2e/komira_sql_install_e2e:",
+    ],
+)
+
 # The files under .github/, which the root doc_tree's glob skips, at their
 # paths, for the interpreter list (//tools/build/lint:interpreter_budget).
 doc_tree(

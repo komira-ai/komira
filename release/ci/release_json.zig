@@ -9,10 +9,11 @@
 //!
 //!   release_json names --artifacts <file> --out <file> --metapackage <name>
 //!       --license <v> --summary <v> --home <v> --extra-file <v> --label-prefix <v>
-//!       -- <library name>...
-//!       Red unless the artifacts file declares exactly these libraries and
-//!       the metapackage, in this order, and gives the metapackage the
-//!       arguments the release set gives it (release_lib/artifacts.zig).
+//!       [--program <name>]... -- <library name>...
+//!       Red unless the artifacts file declares exactly these libraries, then
+//!       the --program names (in the order given), then the metapackage, in
+//!       this order, and gives the metapackage the arguments the release set
+//!       gives it, which do not take the programs (release_lib/artifacts.zig).
 //!       Run as a build action of //release:release_set; writes --out.
 //!
 //!   release_json write --release-dir <dir> --artifacts <file> --revision <id>
@@ -37,7 +38,7 @@ const set_json = lib.set_json;
 const USAGE =
     \\usage: release_json stamp --revision <id> [--work-dir <dir>] [--github-output <file>]
     \\       release_json names --artifacts <file> --out <file> --metapackage <name> --license <v>
-    \\                          --summary <v> --home <v> --extra-file <v> --label-prefix <v> -- <name>...
+    \\                          --summary <v> --home <v> --extra-file <v> --label-prefix <v> [--program <name>]... -- <name>...
     \\       release_json write --release-dir <dir> --artifacts <file> --revision <id> --platform <platform>
     \\                          --run-id <id> --attempt <n> --out <file> [--hash-file <file>]
     \\                          [--summary-file <file>] [--github-output <file>] [--require-stamped <true|false>]
@@ -110,11 +111,25 @@ fn namesCmd(a: std.mem.Allocator, argv: []const []const u8) !void {
         }
     }
     const flag_names = [_][]const u8{ "--artifacts", "--out", "--metapackage", "--license", "--summary", "--home", "--extra-file", "--label-prefix" };
-    const flags = parseFlags(a, argv[0..split], &flag_names, &flag_names);
+    // `--program <name>` may repeat; the other flags are given once.
+    var programs = std.ArrayList([]const u8).empty;
+    var single = std.ArrayList([]const u8).empty;
+    var k: usize = 0;
+    while (k < split) : (k += 1) {
+        if (std.mem.eql(u8, argv[k], "--program")) {
+            if (k + 1 >= split) usage("--program needs a value", .{});
+            try programs.append(a, argv[k + 1]);
+            k += 1;
+        } else {
+            try single.append(a, argv[k]);
+        }
+    }
+    const flags = parseFlags(a, single.items, &flag_names, &flag_names);
     const members = if (split < argv.len) argv[split + 1 ..] else argv[0..0];
     const text = try readFile(a, flags.get("--artifacts").?);
     const why = try lib.artifacts.disagreement(a, text, .{
         .members = members,
+        .programs = programs.items,
         .metapackage = flags.get("--metapackage").?,
         .license = flags.get("--license").?,
         .summary = flags.get("--summary").?,
@@ -124,7 +139,7 @@ fn namesCmd(a: std.mem.Allocator, argv: []const []const u8) !void {
     });
     if (why) |w| die(1, "the release set is not the artifacts file's: {s}", .{w});
     const out = flags.get("--out").?;
-    try std.fs.cwd().writeFile(.{ .sub_path = out, .data = try std.fmt.allocPrint(a, "{d} artifacts\n", .{members.len + 1}) });
+    try std.fs.cwd().writeFile(.{ .sub_path = out, .data = try std.fmt.allocPrint(a, "{d} artifacts\n", .{members.len + programs.items.len + 1}) });
 }
 
 fn writeCmd(a: std.mem.Allocator, argv: []const []const u8) !void {

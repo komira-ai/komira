@@ -1,5 +1,6 @@
 //! release/artifacts.textproto, read for what the release set must be: the
-//! artifact names in order, and the arguments of the metapackage.
+//! artifact names in order (the libraries, the programs, the metapackage), and
+//! the arguments of the metapackage.
 //!
 //! The file is a textproto the build never parses (the release set is a
 //! Buck2 target, //release:release_set); this reader holds the set to it. It
@@ -79,6 +80,9 @@ pub fn parse(a: std.mem.Allocator, text: []const u8) ![]Artifact {
 pub const Expect = struct {
     /// The library packages, in order (the artifact names).
     members: []const []const u8,
+    /// The programs, in order: they follow the libraries and precede the
+    /// metapackage, and the metapackage does not take them.
+    programs: []const []const u8 = &.{},
     metapackage: []const u8,
     license: []const u8,
     summary: []const u8,
@@ -106,25 +110,34 @@ pub fn metapackageArgs(a: std.mem.Allocator, e: Expect) ![]const []const u8 {
     return v.items;
 }
 
+/// The name of artifact `i` (from 0) of the release set: the libraries, the
+/// programs, then the metapackage.
+fn wantedName(e: Expect, i: usize) []const u8 {
+    if (i < e.members.len) return e.members[i];
+    if (i < e.members.len + e.programs.len) return e.programs[i - e.members.len];
+    return e.metapackage;
+}
+
 /// Why the set `e` is not the file's, or null when it is: the artifact names
-/// (and so the packages) are the file's, in its order, and the metapackage
+/// (and so the packages) are the file's, in its order (the libraries, then
+/// the programs, then the metapackage), and the metapackage
 /// is built with the arguments the file gives.
 pub fn disagreement(a: std.mem.Allocator, text: []const u8, e: Expect) !?[]const u8 {
     const arts = try parse(a, text);
-    const want_n = e.members.len + 1;
+    const want_n = e.members.len + e.programs.len + 1;
     const common = @min(arts.len, want_n);
     var i: usize = 0;
     while (i < common) : (i += 1) {
-        const want = if (i < e.members.len) e.members[i] else e.metapackage;
+        const want = wantedName(e, i);
         if (!std.mem.eql(u8, arts[i].name, want)) {
-            return try std.fmt.allocPrint(a, "artifact {d} of the artifacts file is '{s}', and the release set's is '{s}' (the file's order is the release order, the metapackage last)", .{ i + 1, arts[i].name, want });
+            return try std.fmt.allocPrint(a, "artifact {d} of the artifacts file is '{s}', and the release set's is '{s}' (the file's order is the release order: the libraries, the programs, the metapackage last)", .{ i + 1, arts[i].name, want });
         }
     }
     if (arts.len > want_n) {
         return try std.fmt.allocPrint(a, "the artifacts file declares '{s}', which the release set does not build", .{arts[want_n].name});
     }
     if (arts.len < want_n) {
-        const want = if (arts.len < e.members.len) e.members[arts.len] else e.metapackage;
+        const want = wantedName(e, arts.len);
         return try std.fmt.allocPrint(a, "the release set builds '{s}', which the artifacts file does not declare", .{want});
     }
     const have = arts[arts.len - 1].args;

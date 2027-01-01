@@ -4,6 +4,7 @@ load(":q6_probe.bzl", "q6_phase_probe")
 load("@komira//src/tests/conformance/komira_sql_conformance:tables.bzl", "CORPUS_TABLES")
 load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library", "mojo_test")
+load("@komira//tools/build/package:program.bzl", "program_archive", "program_conda")
 load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 
 # The SQL shell's library (docs/design/sql_frontend.md, section 2.4): what the
@@ -2104,11 +2105,47 @@ mojo_library(
 )
 
 # The program. It finds libkomira as the package's tests do not: by its file
-# name from the loader's search path, or at `--libkomira PATH`.
+# name from the loader's search path, or at `--libkomira PATH`. Its run path
+# is `$ORIGIN/lib` (the runnable directory) and, through `extra_runpath`,
+# `$ORIGIN/../lib/komira-sql`: installed as bin/komira-sql it finds the Mojo
+# runtime and libkomira in lib/komira-sql/, where its release artifacts below
+# put them.
 mojo_binary(
     name = "komira-sql",
     srcs = ["main/komira_sql.mojo"],
     deps = [":sql_shell"] + _DEPS,
+    extra_runpath = select({
+        "DEFAULT": ["$ORIGIN/../lib/komira-sql"],
+        "prelude//os/constraints:macos": ["@loader_path/../lib/komira-sql"],
+    }),
+    visibility = ["PUBLIC"],
+)
+
+# The program's release artifacts (release/artifacts.textproto: `komira-sql`
+# and `komira_sql`, built into the platform's release directory; not members
+# of komira_all). Each holds one tree (tools/build/package/program.bzl):
+# bin/komira-sql and lib/komira-sql/ with the Mojo runtime and libkomira, so
+# it runs with nothing else installed, and the user's page of the shell,
+# docs/sql_shell.md, as its README. The archive is the tree under
+# komira-sql/ in `komira-sql-<version>-<build>-linux-x86_64.tar.gz`; the
+# conda package is the tree at the prefix. Neither is published from here.
+# //src/tests/e2e/komira_sql_install_e2e installs each into an empty prefix
+# and runs queries with the installed program.
+program_archive(
+    name = "komira_sql_archive",
+    program = ":komira-sql",
+    libs = ["//src/so:libkomira"],
+    doc_files = {"README.md": "//:docs/sql_shell.md"},
+    visibility = ["PUBLIC"],
+)
+
+program_conda(
+    name = "komira_sql_conda",
+    conda_name = "komira_sql",
+    program = ":komira-sql",
+    libs = ["//src/so:libkomira"],
+    doc_files = {"README.md": "//:docs/sql_shell.md"},
+    summary = "komira-sql, the SQL shell of komira: SQL text run through libkomira's plan door.",
     visibility = ["PUBLIC"],
 )
 
