@@ -31,12 +31,13 @@ grep -c '^| \[`[a-z0-9_]*`\](../src/[a-z0-9_]*/) | none |' release/UNPUBLISHED.m
 | test-only | it exists only to test or benchmark komira itself; nobody would depend on it |
 | internal | it belongs to a hosted service and is not meant to be a public package |
 | native dependency pending | it owns C, or links a vendored library, through a native shared library; a mopm package declares its native code as a static archive, and that move is not made yet |
+| build option pending | its BUCK target takes an option buildrules' `mojo_package` does not take yet, so it keeps its `mojo_library` |
 | renamed or superseded | another library replaces it |
 | depends on an unpublished library | its own sources and README are ready, and it imports a library that is not published (named in the detail) |
 | none | nothing holds it back: every library it imports is published and its README has examples |
 
 A library is given the first reason of this order that applies to it: test-only, native dependency
-pending, no README example, depends on an unpublished library, none. The imports counted are those of
+pending, build option pending, no README example, depends on an unpublished library, none. The imports counted are those of
 the library's own sources, not of its tests, docstrings or comments. "internal" and "renamed or
 superseded" are read from the code by hand, and no library has either today. In the detail of a
 "depends on an unpublished library" row, only library names are in backticks.

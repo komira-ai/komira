@@ -116,9 +116,9 @@ def main() raises:
     assert_equal(get[0].value, "GET")
 ```
 
-A TLS client connection over s2n-tls, the C this package links (its shared
-library, from an installed package). The first `TlsConfig` initialises
-s2n-tls once for the process; nothing is sent before `handshake`:
+A TLS client connection over s2n-tls, the C this package links (the static archives
+`libkomira_s2n.a` and `libkomira_http_core_peer_chain.a` it ships). The first
+`TlsConfig` initialises s2n-tls once for the process; nothing is sent before `handshake`:
 
 ```mojo module
 from std.testing import assert_equal

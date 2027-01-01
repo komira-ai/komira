@@ -46,7 +46,7 @@ The spin limit starts at 8,192 turns. `_tier_for_spin` maps a moving average of 
 
 A producer calls the worker's `WorkerWakeHandle` (`src/async_rt/src/async_rt/runtime/wake_primitives.mojo`). On a kernel backend each reactor owns a wake channel, an eventfd on Linux or an `EVFILT_USER` event on macOS. `wake()` always writes it. `wake_with_elision()` issues a full memory fence, reads the sleeping flag, and writes only if it is set; with the re-check in loop step 3, either the worker sees the new entry or the producer sees the flag. On the mock backend there is no channel, both calls do nothing, and the worker finds the entry after its park sleep.
 
-Threads that wait outside a reactor (`JoinHandle.join()`, the dispatch barrier, the locks in `src/async_rt/sync/`) wait on a 32-bit word through `wait_on_address`: `futex` on Linux, `__ulock_wait` on macOS.
+Threads that wait outside a reactor (`JoinHandle.join()`, the dispatch barrier, the locks in `src/async_rt/src/async_rt/sync/`) wait on a 32-bit word through `wait_on_address`: `futex` on Linux, `__ulock_wait` on macOS.
 
 ### How does fork-join dispatch work?
 
@@ -102,7 +102,7 @@ The last three each own one `Reactor` by value, drive it on the calling thread, 
 ### How do threads exchange data and cancel work?
 
 - **Channels** (`src/async_rt/src/async_rt/channel/`): `mpsc`, `spsc`, `oneshot`, `broadcast`. An `mpsc` ring's capacity must be a power of two; `unbounded()` is a 4,096-slot ring.
-- **Locks** (`src/async_rt/sync/`) block the calling thread on a wake word.
+- **Locks** (`src/async_rt/src/async_rt/sync/`) block the calling thread on a wake word.
 - **Cancellation.** A `CancellationToken` is a chain of shared atomic flags. `child()` extends the chain, and `is_cancelled()` reads all of it, so a parent's cancellation reaches its descendants and not the reverse. It is cooperative: a shard checks before each task id, a spawned task once before it runs. `ExecutionBudget.check()` cancels its token and raises `CancelledError` when its work units run out.
 
 ## Why is it built this way?
