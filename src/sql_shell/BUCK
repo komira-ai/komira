@@ -238,10 +238,10 @@ _CSV_TEST_DATA.update({c + ".tsv": ":csv_oracle[" + c + ".tsv]" for c in _CSV_CA
 # DuckDB reading back the Parquet, CSV and JSON files COPY writes, for
 # test_copy_readback_duckdb (the `copy_readback` library at the end of this
 # file). Each line of tests/copy/cases.sql is one case, named by its file up
-# to the first `.`: `:copy_komira` runs every line through run_sql
-# (copy_runner below) and `:copy_readback_oracle` runs the same lines in the
-# pinned DuckDB, then tests/copy/readback.sql compares the two files of each
-# case.
+# to the first `.`: `:copy_komira` runs every line through the shell and
+# libkomira (`:copy_runner_main` below) and `:copy_readback_oracle` runs the same
+# lines in the pinned DuckDB, then tests/copy/readback.sql compares the two
+# files of each case.
 _COPY_FILES = [
     "typed_default.parquet",
     "typed_zstd.parquet",
@@ -310,25 +310,48 @@ _COPY_INPUTS["times.parquet"] = ":copy_times_input[times.parquet]"
 
 _COPY_INPUTS["typed_decimal.parquet"] = ":copy_typed_decimal_input[typed_decimal.parquet]"
 
-# The program that runs each COPY line of a cases file through `sql_run`'s
-# `run_sql`: bound in process, the plan run by sdk_exec's plan door
-# (copy_runner/main.mojo says how).
-mojo_binary(
+# The library behind `:copy_komira`: `run_copy_cases` runs each COPY line of
+# a cases file through `SqlShell`, bound and encoded in process, the plan
+# bytes run by libkomira, so it compiles none of the engine
+# (copy_runner/__init__.mojo says how). Test-only: no package, no README.
+#
+# The welded test (its header says what each test proves):
+# - test_copy_runner: the COPY lines of a cases text run in order and counted,
+#   a refused COPY naming its case with the shell's whole refusal, and a
+#   destination with no extension refused naming its line.
+mojo_library(
     name = "copy_runner",
-    srcs = ["copy_runner/main.mojo"],
-    main = "copy_runner/main.mojo",
+    srcs = glob(["copy_runner/*.mojo"]),
+    conda = False,
+    readme = False,
+    deps = [":sql_shell"] + _DEPS,
+    test_deps = ["//tools/build/mojo/runtime_paths:runtime_paths"],
+    test_srcs = ["copy_runner/tests/test_copy_runner.mojo"],
+    visibility = ["PUBLIC"],
+)
+
+# The program `:copy_komira` runs: it forwards its flags to
+# `copy_runner.run_copy_cases` (copy_runner/main/copy_runner_main.mojo). It
+# makes test data and runs once per change, so it is compiled at the tests'
+# level (tools/build/mojo/README.md, "Optimization levels").
+mojo_binary(
+    name = "copy_runner_main",
+    srcs = ["copy_runner/main/copy_runner_main.mojo"],
+    main = "copy_runner/main/copy_runner_main.mojo",
     deps = [
-        ":sql_run",
-        "//src/sdk_exec:sdk_exec",
-    ],
+        ":copy_runner",
+        ":sql_shell",
+    ] + _DEPS,
+    optimization_level = "1",
 )
 
 copy_cases(
     name = "copy_komira",
     cases = "tests/copy/cases.sql",
     inputs = _COPY_INPUTS,
+    libkomira = "//src/so:libkomira[mojo_host_dist]",
     outputs = _COPY_FILES + _COPY_DIRS + ["counts.tsv"],
-    runner = ":copy_runner",
+    runner = ":copy_runner_main",
 )
 
 _COPY_READBACK_INPUTS = dict(_COPY_INPUTS)
@@ -2017,8 +2040,9 @@ mojo_library(
 # (`[coverage][linked][<test>]`, tools/build/mojo/coverage_linked.bzl), which
 # counts the engine lines it runs inside libkomira's coverage build. The
 # library has no code of its own, so each test's coverage binary is compiled
-# at the tests' level, as its plain build is, not at -O0
-# (`coverage_at_test_level`, tools/build/mojo/coverage.bzl).
+# at the tests' level, as its plain build is (`coverage_at_test_level`,
+# tools/build/mojo/coverage.bzl); at the tests' default level, -O0, that is
+# the coverage default too.
 mojo_library(
     name = "sql_linked_tests",
     srcs = glob(["sql_linked_tests/*.mojo"]),
@@ -2249,9 +2273,13 @@ mojo_binary(
 # render, the statistics, the command line) and two programs: the probe
 # (`komira_bench_q6_phases_main`) and the staging of TPC-H scale factor 1
 # (`komira_bench_q6_stage_main`). `q6_phase_probe` below runs both on the
-# build farm. The phase timers it reads (phase_timers) are compiled in
-# only by -D KOMIRA_PHASE_TIMERS=1, which the probe program and this
-# library's tests are built with; no other target has them.
+# build farm. The probe program and the three probe targets are a
+# measurement of the engine in process, so the pull request's check leaves
+# them out (tools/build/ci/rules.bzl `EXCLUDED`) and they are built by name;
+# the library's welded tests below stay in the check. The phase timers it
+# reads (phase_timers) are compiled in only by -D KOMIRA_PHASE_TIMERS=1, which
+# the probe program and this library's tests are built with; no other target
+# has them.
 #
 # The welded tests are built with the timers on (each file's header says what
 # it proves):
@@ -2420,12 +2448,20 @@ mojo_library(
     visibility = ["PUBLIC"],
 )
 
+# The two programs make test data, not a measurement: each runs once per
+# change, in `bench_plan_files`, so each is compiled at the tests' level, as a
+# test program declared as a `mojo_binary` is (tools/build/mojo/README.md,
+# "Optimization levels"), not at a shipped program's -O3. They link no engine
+# (neither depends on `bench_runner`), but each compiles the SQL library, the
+# Parquet footers and the benchmark data it reaches.
+#
 # The plan writer: `bench_plan_writer --tpch-data DIR --out DIR`.
 mojo_binary(
     name = "bench_plan_writer",
     srcs = ["bench_plans/main/bench_plan_writer.mojo"],
     main = "bench_plans/main/bench_plan_writer.mojo",
     deps = [":bench_plans"],
+    optimization_level = "1",
     visibility = ["PUBLIC"],
 )
 
@@ -2436,6 +2472,7 @@ mojo_binary(
     srcs = ["bench_plans/main/bench_h2o_answers.mojo"],
     main = "bench_plans/main/bench_h2o_answers.mojo",
     deps = [":bench_plans"],
+    optimization_level = "1",
     visibility = ["PUBLIC"],
 )
 

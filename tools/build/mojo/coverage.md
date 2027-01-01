@@ -37,13 +37,15 @@ it feeds is [The build gate](../coverage/README.md#the-build-gate).
   ([The linked census](../coverage/README.md#the-linked-census)). A library
   whose tests are there to run such a shared library sets
   `coverage_at_test_level = True`: each test's coverage binary is then
-  compiled at the level of its plain build (`test_optimization_level`, `-O1`
-  by default), with line tables, not at `-O0`, and its compile records that
-  level (`MojoOptLevelInfo`, [opt_level.bzl](opt_level.bzl)). The binary is
+  compiled at the level of its plain build (`test_optimization_level`), with
+  line tables, not at `-O0`, and its compile records that level
+  (`MojoOptLevelInfo`, [opt_level.bzl](opt_level.bzl)). With the tests'
+  default level, `-O0`, the two are the same level; the attribute changes the
+  coverage binary only for a library whose tests set another. The binary is
   compiled against the closure the plain build uses either way: a Mojo
   package holds no machine code, so each compile compiles every function the
   test reaches in its dependencies, and at `-O0` with line tables that takes
-  about three times the memory of the plain compile. What the test runs in
+  about three times the memory of an `-O1` compile. What the test runs in
   the shared library is measured by the shared library's coverage build,
   whose level the test's does not change. A library that loads no shared
   library with a coverage build is refused it at analysis, when coverage is

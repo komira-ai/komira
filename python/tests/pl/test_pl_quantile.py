@@ -10,12 +10,18 @@ here and whose terminals record the plan bytes they are given. Checked:
 - in `group_by().agg(...)` it is the grouped aggregate, and
   `group_by().quantile(q, "linear")` reduces every column that is not a key,
   each under its own name, refusing a column that is not numeric by name;
+- each of polars' other methods, "nearest" (polars' default, so also
+  `quantile(q)`), "lower", "higher" and "midpoint", is a third argument of the
+  aggregate, a string literal of its name, in `select`, in
+  `group_by().agg(...)` and in `group_by().quantile`; "linear" has none, so
+  its plan is SQL's quantile_cont; encoded, the name is the aggregate's slot 2
+  and "linear" populates no slot 2;
 - over rows (a window, in `with_columns`) it is refused by name, as the plan
   has no window function for it;
-- each refusal by its class and full message: polars' default interpolation
-  "nearest" and its other methods, a fraction outside 0 to 1, a fraction that
-  is not a number, and a fraction given as an expression; a refused
-  `group_by().quantile` refuses before it reads a column.
+- each refusal by its class and full message: an interpolation that is none
+  of polars' five methods (naming them), a fraction outside 0 to 1, a
+  fraction that is not a number, and a fraction given as an expression; a
+  refused `group_by().quantile` refuses before it reads a column.
 
 The test loads no library and is of the `pl/` family (python/tests/BUCK).
 
@@ -43,6 +49,7 @@ from komira._plan._wire import (
     arrow_id,
     field,
     pb,
+    vocab,
 )
 
 # Never opened: the stand-in answers its schema.
@@ -102,8 +109,13 @@ def c(name):
     return ColRef(name)
 
 
-def quantile(arg, q):
-    return Agg("quantile_cont", (arg, Lit(q)))
+def quantile(arg, q, method=None):
+    if method is None:
+        return Agg("quantile_cont", (arg, Lit(q)))
+    return Agg("quantile_cont", (arg, Lit(q), Lit(method)))
+
+
+METHODS = ("nearest", "lower", "higher", "midpoint")
 
 
 def test_a_quantile_in_select_is_one_aggregate_of_quantile_cont_with_its_fraction():
@@ -166,21 +178,70 @@ def test_over_rows_it_is_refused_by_name():
     )
 
 
-def test_an_interpolation_other_than_linear_is_refused_by_name():
-    for how in ("nearest", "lower", "higher", "midpoint", "equiprobable"):
+def test_each_method_but_linear_is_a_third_argument_of_its_name():
+    for how in METHODS:
+        lf = frame().select(kpl.col("y").quantile(0.25, interpolation=how))
+        assert lf._plan == Aggregate(T, (), (("y", quantile(c("y"), 0.25, how)),)), lf._plan
+        assert lf.schema == {"y": pa.float64()}
+        agg = frame().group_by("k").agg(kpl.col("x").quantile(0.9, how))
+        assert agg._plan == Aggregate(T, ("k",), (("x", quantile(c("x"), 0.9, how)),)), agg._plan
+        short = frame().select("k", "x", "y").group_by("k").quantile(0.5, how)
+        picked = frame().select("k", "x", "y")._plan
+        assert short._plan == Aggregate(
+            picked, ("k",), (("x", quantile(c("x"), 0.5, how)), ("y", quantile(c("y"), 0.5, how)))
+        ), short._plan
+    # polars' default is "nearest", for the expression and the shortcut.
+    lf = frame().select(kpl.col("y").quantile(0.5))
+    assert lf._plan == Aggregate(T, (), (("y", quantile(c("y"), 0.5, "nearest")),)), lf._plan
+    short = frame().select("k", "x").group_by("k").quantile(0.5)
+    assert short._plan == Aggregate(
+        frame().select("k", "x")._plan, ("k",), (("x", quantile(c("x"), 0.5, "nearest")),)
+    ), short._plan
+    # A Float32 column is read as Float64 and its answer cast back, by any method.
+    f32 = frame().select(kpl.col("f32").quantile(0.5, "lower"))
+    assert f32._plan == Project(
+        Aggregate(T, (), (("__komira_agg_0", quantile(Cast(c("f32"), "float64"), 0.5, "lower")),)),
+        (("f32", Cast(c("__komira_agg_0"), "float32")),),
+    ), f32._plan
+    assert f32.schema == {"f32": pa.float32()}
+    assert SESSION.ran == []
+
+
+def test_the_encoded_method_is_slot_two_and_linear_has_none():
+    lf = frame().select(
+        kpl.col("y").quantile(0.25, "nearest").alias("n"),
+        kpl.col("y").quantile(0.25, "midpoint").alias("m"),
+        kpl.col("y").quantile(0.25, "linear").alias("l"),
+    )
+    lf.collect()
+    envelope = pb.WirePlanEnvelope()
+    envelope.ParseFromString(SESSION.ran.pop())
+    plan = envelope.plan
+    assert SESSION.ran == []
+    aggs = plan.aggregate.agg_exprs
+    assert [a.alias_name for a in aggs] == ["n", "m", "l"]
+    for a, how in zip(aggs, ("nearest", "midpoint", None)):
+        assert a.func == vocab.AGG_QUANTILE_CONT, a
+        assert a.has_child0 and a.has_child1 and not a.has_child3, a
+        assert a.child1.literal.float_val == 0.25, a
+        if how is None:
+            assert not a.has_child2, a
+        else:
+            assert a.has_child2, a
+            assert a.child2.literal.kind == vocab.SCALAR_KIND_STRING, a
+            assert a.child2.literal.string_val == how, a
+
+
+def test_an_interpolation_that_is_not_one_of_polars_methods_is_refused_by_name():
+    # polars' "equiprobable" is not served; the names are polars' own, in
+    # lower case, and must be strings.
+    for how in ("equiprobable", "Nearest", "", "linear ", None, 1):
         message = (
-            f"quantile: interpolation={how!r} is not supported; only 'linear' is, SQL's "
-            f"quantile_cont: write quantile(0.5, interpolation='linear')"
+            f"quantile: interpolation={how!r} is not supported; use 'nearest', 'lower', 'higher', "
+            f"'midpoint' or 'linear'"
         )
         refused(lambda: kpl.col("y").quantile(0.5, interpolation=how), UnsupportedOperation, message)
         refused(lambda: frame().group_by("k").quantile(0.5, how), UnsupportedOperation, message)
-    # polars' default is "nearest".
-    refused(
-        lambda: kpl.col("y").quantile(0.5),
-        UnsupportedOperation,
-        "quantile: interpolation='nearest' is not supported; only 'linear' is, SQL's "
-        "quantile_cont: write quantile(0.5, interpolation='linear')",
-    )
 
 
 def test_a_fraction_outside_zero_to_one_or_not_a_number_is_refused():

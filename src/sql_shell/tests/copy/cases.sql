@@ -1,8 +1,8 @@
 -- The COPY cases DuckDB reads back. Each line is one COPY ... TO a Parquet,
 -- CSV or newline-delimited JSON file; a case's name is its file name up to
--- the first `.`. komira runs every line through run_sql (the `:copy_komira`
--- build action, with each read_csv file name and the destination replaced by
--- their paths), and DuckDB runs the same lines in `:copy_readback_oracle`
+-- the first `.`. komira runs every line through the shell and libkomira (the
+-- `:copy_komira` build action, with each read_csv file name and the
+-- destination replaced by their paths), and DuckDB runs the same lines in `:copy_readback_oracle`
 -- before readback.sql reads both files. The CSV and JSON cases sort their
 -- rows, so the two files of an uncompressed case can be compared byte for
 -- byte. The inputs are the read_csv fixtures of tests/csv (their header says

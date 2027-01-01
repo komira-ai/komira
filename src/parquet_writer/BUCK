@@ -113,6 +113,10 @@ mojo_library(
             for f in _SRCS
         },
     },
+    # -O1: at -O0, Float64(i) * 1.37 + 0.001 computed by a test differs from the
+    # value read back by one ulp (0.9100000000000001 against 0.91), and
+    # test_advanced_writer_roundtrip and test_record_batch_writer compare exactly.
+    test_optimization_level = "1",
     test_srcs = [
         "tests/test_advanced_writer_index_bloom.mojo",
         "tests/test_advanced_writer_roundtrip.mojo",
