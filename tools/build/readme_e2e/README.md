@@ -161,8 +161,9 @@ that set, the one it publishes, and nothing else changes. There are three source
   offline, so the real stage cannot run inside the build.
 * **`stage`**: `//release/staged_set:taken`, one action's copy of `//release/staged_set:set`.
   `:set` is the files of the directory of that package,
-  where the release workflow's job `mopm-stage` has had `mopm stage --out` write the set
-  that `publish --staged` will publish, or where `beta-test` and `prod-test` have written the files they checked
+  where the release workflow's job `mopm-try` has written the set that `mopm-stage`'s
+  `mopm stage --out` wrote and kept, checked against its plan (`release_staged_verify verify`),
+  the set that `publish --staged` will publish, or where `beta-test` and `prod-test` have written the files they checked
   against the plan (the ones the registry holds in quarantine), or where `beta-served-readmes` and
   `prod-served-readmes` have written, after each commit, the files and READMEs the registry serves
   (`release_staged_verify served`; below). Those files are an input of the build (uploaded to
@@ -191,7 +192,7 @@ which has no network:
 
 | job | the set | the README the examples come from |
 |---|---|---|
-| `mopm-stage` | the set `mopm stage` wrote, before anything is sent to a registry | the one `mopm stage` packed |
+| `mopm-try` | the set `mopm stage` wrote in `mopm-stage`, kept as `mopm-staged-<sha>` and checked against `plan.json` (`release_staged_verify verify`), before anything is sent to a registry | the one `mopm stage` packed |
 | `beta-test`, `prod-test` | the files that registry holds in quarantine after `--no-commit`, each checked against `plan.json` (`release_staged_verify verify`) | the one in the staged directory the registry was sent |
 | `beta-served-readmes`, `prod-served-readmes` | after `beta-commit` and `prod-commit`: every file downloaded from that registry's channel, checked against `plan.json` (sha256 and size) | the one that registry's API serves for the version (`getVersion`), which must be the plan's byte for byte (`release_staged_verify served`) |
 
