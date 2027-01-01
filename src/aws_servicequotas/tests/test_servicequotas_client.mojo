@@ -22,6 +22,13 @@
 # Last, the client's two accessors: region() is the region it was built with,
 # and into_creds_source() consumes the client and hands back the credential
 # source that was moved in, which then builds a second client.
+#
+# Each call is made on a BlockingRuntime the test builds, naming its type and
+# passing its reactor.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_servicequotas.aws_servicequotas import (
     ServiceQuotasClient,
     ServiceQuotasEndpointConfig,
@@ -47,6 +54,8 @@ from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from retry import ManualClock, RecordingSleeper, RetryLoop, SplitMix64Rng
 from std.testing import assert_equal, assert_raises, assert_true
 
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 def _bytes(s: String) -> List[UInt8]:
     var out = List[UInt8]()
@@ -129,8 +138,9 @@ def _on_demand() -> ServiceQuotasGetServiceQuotaRequest:
 
 
 def test_get_service_quota() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_ok)
-    var out = client.get_service_quota(_on_demand())
+    var out = client.get_service_quota[_Rt](_on_demand(), rt.reactor())
     var q = out.quota.value().copy()
     assert_equal(q.service_code.value(), "ec2")
     assert_equal(q.quota_code.value(), "L-1216C47A")
@@ -139,32 +149,35 @@ def test_get_service_quota() raises:
 
 
 def test_an_error_is_raised_under_its_code() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_err)
     with assert_raises(
         contains="ServiceQuotas.GetServiceQuota failed: HTTP 400 NoSuchResourceException The requested resource does not exist."
     ):
-        _ = client.get_service_quota(_on_demand())
+        _ = client.get_service_quota[_Rt](_on_demand(), rt.reactor())
 
 
 def test_an_error_does_not_carry_the_body() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_canary)
     var text = String("")
     try:
-        _ = client.get_service_quota(_on_demand())
+        _ = client.get_service_quota[_Rt](_on_demand(), rt.reactor())
     except e:
         text = String(e)
     assert_true(
-        text.find("GetServiceQuota failed: HTTP 400 IllegalArgumentException The quota code is not valid.") >= 0,
+        text.find("GetServiceQuota failed: HTTP 400 IllegalArgumentException The quota code is not valid.").or_else(-1) >= 0,
         text,
     )
-    assert_true(text.find("leak-canary") < 0, text)
-    assert_true(text.find("Detail") < 0, text)
+    assert_true(text.find("leak-canary").or_else(-1) < 0, text)
+    assert_true(text.find("Detail").or_else(-1) < 0, text)
 
 
 def test_an_empty_code_is_refused_before_a_send() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_ok)
     with assert_raises(contains="QuotaCode: the model states min length 1"):
-        _ = client.get_service_quota(ServiceQuotasGetServiceQuotaRequest(String("ec2"), String("")))
+        _ = client.get_service_quota[_Rt](ServiceQuotasGetServiceQuotaRequest(String("ec2"), String("")), rt.reactor())
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -172,14 +185,15 @@ def _mk_echo() raises -> AwsEchoConnector:
 
 
 def test_get_service_quota_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_echo)
     var wire = String("")
     try:
-        _ = client.get_service_quota(_on_demand())
+        _ = client.get_service_quota[_Rt](_on_demand(), rt.reactor())
     except e:
         var text = String(e)
         var marker = String("GetServiceQuota failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-        var at = text.find(marker)
+        var at = text.find(marker).or_else(-1)
         assert_true(at >= 0, text)
         wire = String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
     assert_true(wire.startswith("post / http/1.1 | "), wire)
@@ -189,9 +203,9 @@ def test_get_service_quota_on_the_wire() raises:
         "content-type: application/x-amz-json-1.1",
         "/us-east-1/servicequotas/aws4_request, signedheaders=",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
     # awsJson 1.1 sends no query-mode header: only SQS asks for one.
-    assert_true(wire.find("x-amzn-query-mode") < 0, wire)
+    assert_true(wire.find("x-amzn-query-mode").or_else(-1) < 0, wire)
 
 
 struct _Clock(AwsClock, Movable):
@@ -212,9 +226,9 @@ struct _Recording(AwsHttpTransport, Movable, Deinitable):
         self.inner = AwsConnectorTransport[ScriptedConnector](c^)
         self.sent = List[CredentialHttpRequest]()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
         self.sent.append(req.copy())
-        return self.inner.send(req)
+        return self.inner.send[RT](req, reactor)
 
 
 def _loop() raises -> RetryLoop[ManualClock, RecordingSleeper, SplitMix64Rng]:
@@ -224,6 +238,7 @@ def _loop() raises -> RetryLoop[ManualClock, RecordingSleeper, SplitMix64Rng]:
 
 
 def test_too_many_requests_is_resent_after_one_backoff() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var c = ScriptedConnector.with_stream(
         _answer(
             400,
@@ -245,7 +260,7 @@ def test_too_many_requests_is_resent_after_one_backoff() raises:
     var loop = _loop()
     var quota = AwsRetryQuota()
     var client = _client(_mk_ok)
-    var res = client.get_service_quota_with(_on_demand(), t, clock, loop, quota)
+    var res = client.get_service_quota_with[_Rt](_on_demand(), t, clock, loop, quota, rt.reactor())
     assert_equal(res.status, 200)
     var out = parse_get_service_quota_response(res^.into_response())
     assert_equal(out.quota.value().value.value(), 256.0)
@@ -257,6 +272,7 @@ def test_too_many_requests_is_resent_after_one_backoff() raises:
 
 
 def test_access_denied_is_not_resent() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var t = _Recording(
         ScriptedConnector.with_stream(
             _answer(
@@ -271,7 +287,7 @@ def test_access_denied_is_not_resent() raises:
     var loop = _loop()
     var quota = AwsRetryQuota()
     var client = _client(_mk_ok)
-    var res = client.get_service_quota_with(_on_demand(), t, clock, loop, quota)
+    var res = client.get_service_quota_with[_Rt](_on_demand(), t, clock, loop, quota, rt.reactor())
     assert_equal(res.status, 400)
     assert_equal(len(t.sent), 1)
     assert_equal(len(loop.sleeper().slept), 0)

@@ -17,6 +17,10 @@
 # request and answers it, a fixed signing clock), so no TLS connection is
 # needed, and the signature is the one test_iam_endpoints states for the
 # same request, computed independently.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_iam.aws_iam import (
     IAMCreateUserRequest,
     IAMEndpointConfig,
@@ -40,6 +44,8 @@ from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from retry import ManualClock, NoBudget, RecordingSleeper, RetryLoop, SplitMix64Rng
 from std.testing import assert_equal, assert_raises, assert_true
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -118,20 +124,22 @@ def _client[C: Connector](
 
 def test_get_role() raises:
     var client = _client(_mk_found)
-    var out = client.get_role(IAMGetRoleRequest(String("deploy")))
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var out = client.get_role[_Rt](IAMGetRoleRequest(String("deploy")), rt.reactor())
     assert_equal(out.role.role_name, "deploy")
     assert_equal(out.role.arn, "arn:aws:iam::123456789012:role/deploy")
 
 
 def test_a_missing_role_is_raised_under_its_code() raises:
     var client = _client(_mk_missing)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(
         contains=(
             "IAM.GetRole failed: HTTP 404 NoSuchEntity"
             " The role with name gone cannot be found."
         )
     ):
-        _ = client.get_role(IAMGetRoleRequest(String("gone")))
+        _ = client.get_role[_Rt](IAMGetRoleRequest(String("gone")), rt.reactor())
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -140,13 +148,14 @@ def _mk_echo() raises -> AwsEchoConnector:
 
 def test_get_role_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var wire = String("")
     try:
-        _ = client.get_role(IAMGetRoleRequest(String("deploy")))
+        _ = client.get_role[_Rt](IAMGetRoleRequest(String("deploy")), rt.reactor())
     except e:
         var text = String(e)
         var marker = String("GetRole failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-        var at = text.find(marker)
+        var at = text.find(marker).or_else(-1)
         assert_true(at >= 0, text)
         wire = String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
     assert_true(wire.startswith("post / http/1.1 | "), wire)
@@ -155,7 +164,7 @@ def test_get_role_on_the_wire() raises:
         "content-type: application/x-www-form-urlencoded; charset=utf-8",
         "/us-east-1/iam/aws4_request, signedheaders=content-type;host;x-amz-date,",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
 
 
 struct Answering(AwsHttpTransport, Movable, Deinitable):
@@ -168,7 +177,8 @@ struct Answering(AwsHttpTransport, Movable, Deinitable):
         self.sent = List[CredentialHttpRequest]()
         self.body = body
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
+        _ = reactor
         self.sent.append(req.copy())
         return HttpResult(200, _bytes(self.body))
 
@@ -194,8 +204,9 @@ def test_a_regional_client_reaches_the_global_endpoint() raises:
         aws_standard_retry_policy(), ManualClock(), RecordingSleeper(), SplitMix64Rng(7)
     )
     var budget = NoBudget()
-    var res = client.create_user_with(
-        IAMCreateUserRequest(String("smtp-relay")), transport, clock, retry, budget
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var res = client.create_user_with[_Rt](
+        IAMCreateUserRequest(String("smtp-relay")), transport, clock, retry, budget, rt.reactor()
     )
     assert_equal(res.status, 200)
     var out = parse_create_user_response(res^.into_response())

@@ -52,10 +52,13 @@ mojo_library(
         "tests/test_plan_wire_udf_ref.mojo",
         "tests/test_plan_wire_udf_walk.mojo",
         "tests/test_plan_wire_union_nullability.mojo",
+        "tests/test_plan_wire_unnest.mojo",
         "tests/test_plan_wire_values_gate_arms.mojo",
         "tests/test_plan_wire_vocabulary.mojo",
         "tests/test_plan_wire_vocabulary_names.mojo",
+        "tests/test_plan_wire_write_csv_options.mojo",
         "tests/test_plan_wire_write_partition.mojo",
+        "tests/test_plan_wire_zone_convert.mojo",
     ],
     # Declared data is staged at its repository path, and each test opens it
     # by that path: the test runs with the staged data as its current

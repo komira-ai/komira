@@ -82,7 +82,7 @@ Where the two documents differ on `komira_direct`, this one is its design.
 - **pipeline**: a run of operators over morsels of rows that ends in one **sink**, the step that
   gathers its rows (aggregate, sort, collect, hash build). The engine's word is *segment*.
 - **physical plan**: the pipelines, their operators and sinks, and the edges between them, as the
-  executor runs them (`physical_plan`, IR version 25).
+  executor runs them (`physical_plan`, IR version 26).
 - **lowering**: the engine step that turns a logical plan, the output of SQL's binder, into a
   physical plan (`lowering.lower`).
 - **typed value**: a `komira_direct` value whose Mojo type names a schema struct or a column type, so
@@ -383,7 +383,7 @@ at stage `PHYSICAL_PLAN` naming the file, the column and both types:
 |---|---|
 | a Parquet file's footer schema has each field of `S` by name, with that Arrow type (`parquet_footers.ParquetFooters.footer_schema`, **EXISTS**) | `PHYSICAL_PLAN_SCHEMA_MISMATCH` |
 | a CSV file's header names `S`'s fields in order. The reader refuses that today with `CSV_SOURCE_SCHEMA_MISMATCH` (`pipeline_exec/source_csv.mojo`, **EXISTS**) | that code, at stage `RUNTIME`, because the CSV reader finds it while reading |
-| the sink of each pipeline is one the executor serves (the capability table, which the Mojo SDK design's slice 8 moves into `physical_plan` and makes `check_plan` run) | `PHYSICAL_PLAN_SINK_UNSERVED` |
+| the sink of each pipeline is one the executor serves (the capability table, `physical_plan.sink_capability`, which `check_plan` runs on every segment since the Mojo SDK design's slice 8) | `PHYSICAL_PLAN_SINK_UNSERVED` |
 | the result pipeline is the plan's one root | `PHYSICAL_PLAN_RESULT_NOT_ROOT` |
 | a schema field of type `Int128` reads a Parquet `DECIMAL(38, 0)` column; a decimal column with another precision or a scale has no field type in this design, and reading one is refused by name | `PHYSICAL_PLAN_SCHEMA_MISMATCH` |
 
@@ -671,9 +671,9 @@ gets no promise.
 
   Some of those private values hold owned pointers inside (`Expr`'s children are `OwnedPointer`s,
   and `ParamTable`'s resident batches hold an `ArcPointer`). No public field or signature of
-  `komira_direct` names them, which is what M1 asks. `komira_direct` adds no `UnsafePointer` and no
+  `komira_direct` names them, which is what M1 asks. `komira_direct` adds no `Pointer` and no
   pointer of its own.
-- **No FFI.** `komira_direct` calls no foreign function and has no `UnsafePointer`, so it needs no
+- **No FFI.** `komira_direct` calls no foreign function and has no `Pointer`, so it needs no
   `# SAFETY:` or `# FFI-BOUNDARY:` comment and no row in `tests/pointer_lint_ffi.tsv`. Native code
   stays in the engine libraries that own it. `//:pointer_lint` runs over it like every library.
 - **Packaging (M11).** It is a `mojo_package` from its first commit: one `.mojoc`, `deps` naming

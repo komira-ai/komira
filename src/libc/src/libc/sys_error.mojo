@@ -3,9 +3,10 @@
 # =============================================================================
 #
 # Every call of `at_calls`, `file_calls`, `process_calls`, `namespaces`,
-# `mount_calls` and `xfs_quota` raises a `SysError`, and so do the writes of
-# `fd_write_all` (`write_all_fd`) and `posix_io` (`RawWriteFd`'s
-# `write_bytes`, `pwrite_at` and `writev_addr_len`): `call`
+# `mount_calls` and `xfs_quota`, and `fd_calls.close_on_exec`, raises a
+# `SysError`, and so do the writes of `fd_write_all` (`write_all_fd`) and
+# `posix_io` (`RawWriteFd`'s `write_bytes`, `pwrite_at` and
+# `writev_addr_len`): `call`
 # names the call and its arguments, `code` is the platform's errno and
 # `errno` its `Errno`, the same on every platform, which a caller compares
 # to tell the answers it acts on apart (a missing name, a link refused, a

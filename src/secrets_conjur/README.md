@@ -15,9 +15,9 @@ envelope and no base64, goes into a zeroizing, redacted `SecretValue` (see
 The package starts no runtime: `resolve` and `access_token` are generic over
 `[RT: Runtime]` and drive the `Reactor[RT.Sink]` their caller passes in, so they
 can be called from a task of any runtime. A synchronous program passes the
-reactor of the `BlockingRuntime` it built. Because `resolve` takes the reactor,
-the store does not conform to secret_store's `SecretStore`, whose `resolve`
-takes none. Any other
+reactor of the `BlockingRuntime` it built. secret_store's `SecretStore.resolve`
+takes the caller's reactor the same way, so the store is a `SecretStore` and
+code generic over `[S: SecretStore]` takes it. Any other
 status raises with the status and a hint (404 variable missing, 403 role lacks
 `execute`, 401 token rejected), never the response body or the token. A 200 with
 an empty body raises rather than yielding an empty value.
@@ -65,11 +65,8 @@ Resolve a variable over a scripted connector (no socket), on the reactor of
 the `BlockingRuntime` the program built, and see the request shape and a
 refusal:
 
-<!-- mojo-hidden
-from std.testing import assert_equal, assert_true
--->
 ```mojo module
-from std.testing import assert_raises
+from std.testing import assert_equal, assert_raises, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream

@@ -3,49 +3,43 @@
 # =============================================================================
 #
 # ★ WHAT THIS GUARDS IS A MEMORY PROPERTY — A VALUE TEST CANNOT SEE IT. The
-#   mixed off-cell fold (`agg_mixed_cd_fold.fold_mixed_count_distinct_over_batch`)
-#   answers a `min(<varchar>)` beside another aggregate. A fold that took a
-#   STAGING COPY before folding,
+#   mixed off-cell fold (`agg_mixed_cd_fold.fold_mixed_count_distinct_over_batch`
+#   and its batch-list spelling) answers a `min(<varchar>)` beside another
+#   aggregate. A fold that kept every string it saw — a STAGING COPY before
+#   folding,
 #
 #       var svals = List[String](capacity=max(n_rows, 1))
 #       for r in range(n_rows): svals.append(sa_in.get(r))
 #
-#   would give the same answers and would not answer at benchmark scale:
-#   `StringArray.get` returns an OWNED `String` — 24 B of struct (Mojo 1.0.0 has
-#   no small-string optimisation) plus its own heap allocation — so it would
-#   materialise ONE HEAP STRING PER INPUT ROW, per string aggregate, before
-#   folding down to the groups it needs: tens of millions of Strings for a few
-#   million groups on a large leaf. On top of it,
-#   `RecordBatch.column_as_string` COPIES the column's offsets and data buffers
-#   (`Column.as_string`: "The data is COPIED"), a second full copy of a column
-#   that is read once.
+#   or a per-group list of the values met — would give the same answers and
+#   would not answer at benchmark scale: `StringArray.get` returns an OWNED
+#   `String` (24 B of struct plus its own heap payload), so it would hold ONE
+#   HEAP STRING PER INPUT ROW per string aggregate: tens of millions of Strings
+#   for a few million groups on a large leaf.
 #
 #   The per-GROUP accumulator is the cheap half, and it is all the fold keeps:
 #   a RETAINED ROW INDEX per (group, agg), 8 B, rendered to a `String` exactly
-#   once per group at emit. That is the same shape `_cd_extract_native_key_col`
-#   uses for the GROUP KEY column (keep the Arrow `StringArray`, reach each
-#   cell through the zero-copy `get_span`, keep one representative ROW per
-#   group).
+#   once per group at emit, read in place through the zero-copy shared column.
 #
 # ============================ WHAT PROVES WHAT ===============================
 #
-# ⭐ §1 IS THE ONE THAT SEES PER-ROW STAGING, AND IT IS A MEMORY ASSERTION.
-#   Every value in §2 is answered identically by a staging fold; the only
-#   observable that separates them is peak RSS. §1 holds the ROW COUNT and the
-#   GROUP COUNT fixed and varies ONLY whether the node carries a STRING
-#   MIN/MAX, then asserts that adding it costs a small fraction of what a
-#   single known-9-B/row accumulator costs.
+# ⭐ §1 IS THE ONE THAT SEES PER-ROW STATE, AND IT IS A MEMORY ASSERTION.
+#   Every value in §2 is answered identically by a fold that keeps every
+#   string; the only observable that separates them is the process's peak RSS
+#   (komira has no allocation counter for the fold's buffers, and the Mojo
+#   runtime's allocator exports none a test could read). §1 folds the SAME
+#   node over 1, 2 and 4 copies of one resident batch and
+#   asserts that the peak grows by less than one machine word per ADDED row —
+#   a SLOPE, not a ratio between two different nodes. Why a slope over a node
+#   that allocates nothing per row cannot flip on allocator noise is derived
+#   in §1's header.
 #
-# ⛔ ORDER IS THE MEASUREMENT. `getrusage`'s `ru_maxrss` is a MONOTONE
-#   high-water mark, so an arm's growth is visible only if nothing before it
-#   already raised the mark past it. §1 therefore runs the arms CHEAPEST FIRST
-#   and the CONTROL LAST. Reversed, the subject arm would read a growth of zero
-#   for the wrong reason and the test would pass having measured nothing.
-#
-# ⛔ AND `0 < 0` IS A PASSING COMPARISON, so the control's OWN growth is
-#   asserted separately. If the fixture is ever shrunk below what this platform's
-#   allocator makes visible, THAT assertion fails — §1 does not quietly degrade
-#   into a vacuous pass. A mis-sized fixture turns this test RED, never green.
+# ⛔ AND A FLAT READING IS NOT A PASS BY ITSELF. `0 < bound` holds on a
+#   platform whose `ru_maxrss` never moves, so §1 ends with a CALIBRATOR that
+#   keeps one `String` per row — the per-row state the subject must not have —
+#   and asserts the same instrument sees it ABOVE the bound. A fixture too
+#   small for this platform, or a reading that does not move, turns this test
+#   RED, never green.
 #
 # ⚠ §2 IS NOT A DUPLICATE OF THE VALUE COVERAGE. It pins the four cases a
 #   BYTE-SPAN compare gets wrong if written carelessly, which a
@@ -70,14 +64,15 @@
 #   scale, and it makes no statement about a benchmark corpus or its coverage
 #   verdict. It measures ONE process's peak RSS over in-memory batches.
 #
-# ============================ WHICH MUTANT TURNS IT RED ======================
+# ============================ WHAT EACH PART CATCHES =========================
 #
-# This file names no symbol a staging fold would lack. Put the per-row
-# `List[String]` staging (and an 8,000,000 ceiling for a string node) back in
-# the fold and §1's flatness assertion and §3 both go RED; §2 stays green by
-# construction, because staging never changes an answer.
+# This file names no symbol a staging fold would lack. A fold that keeps an
+# owned `String` per row it reads (staged before the fold, or kept per group)
+# fails §1's slope assertion: it adds at least 2 x 56 B per row against a bound
+# of 8. An 8,000,000 ceiling for a string node fails §3. §2 cannot see either,
+# by construction: keeping strings never changes an answer.
 #
-# Encapsulation (pointer rules): the ONE `UnsafePointer` here is the
+# Encapsulation (pointer rules): the ONE `Pointer` here is the
 #   `getrusage` FFI scratch buffer in `_peak_rss_units`, module-internal, never
 #   in a public signature, with its own SAFETY comment. No wildcard-origin
 #   FIELD, no `unsafe_from_address`, no `take_pointee`.
@@ -85,19 +80,21 @@
 
 from std.collections import List, Optional
 from std.ffi import external_call
-from std.time import perf_counter_ns
-from std.memory import UnsafePointer, alloc
+from std.memory.alloc import unsafe_alloc
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.bitmap import Bitmap
 from byte_buffer.heap_region import HeapRegion
+from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.string_array import StringArray
 from arrow.schema import (
     Field, RecordBatch, RecordBatchBuilder, Schema, SchemaBuilder,
 )
+from containers.slab import Slab
 from plan_expr.expr import Expr
 from plan_expr.agg_expr import (
     AggExpr, AGG_COUNT, AGG_COUNT_DISTINCT, AGG_MAX, AGG_MIN,
@@ -109,6 +106,7 @@ from plan_ir.logical_plan_variants import AggregateData
 
 from dispatch_agg_folds.agg_mixed_cd_fold import (
     fold_mixed_count_distinct_over_batch,
+    fold_mixed_count_distinct_over_batches,
     mixed_offcell_row_ceiling_for_schema,
     mixed_offcell_servable_for_schema,
 )
@@ -119,12 +117,8 @@ from dispatch_agg_folds.agg_mixed_cd_fold import (
 # =============================================================================
 def _peak_rss_units() -> Int:
     """The process's peak resident-set high-water mark, in whatever unit this
-    platform's `ru_maxrss` uses (BYTES on Darwin, KILOBYTES on Linux).
-
-    ⭐ THE UNIT IS DELIBERATELY NOT NORMALISED: every assertion built on it is a
-    COMPARISON BETWEEN TWO READINGS TAKEN IN ONE PROCESS, and a ratio does not
-    care what the unit is. A normalisation constant is one more thing that can
-    be wrong on the platform nobody ran.
+    platform's `ru_maxrss` uses (BYTES on Darwin, KILOBYTES on Linux);
+    `_peak_rss_bytes` converts it.
 
     Field offset: `struct rusage` opens with two `struct timeval` (two 64-bit
     words each on every 64-bit target here), so `ru_maxrss` — a `long` — sits at
@@ -138,7 +132,7 @@ def _peak_rss_units() -> Int:
     # on both platforms) owned for the duration of this call, written only by
     # the kernel, read at ONE fixed offset, and freed before return. The pointer
     # does not escape and appears in no signature.
-    var buf = alloc[UInt8](256)
+    var buf = unsafe_alloc[UInt8](256)
     for i in range(256):
         buf[i] = UInt8(0)
     var rc = external_call["getrusage", Int32](
@@ -149,6 +143,17 @@ def _peak_rss_units() -> Int:
         out = Int(buf.unsafe_bitcast[Int64]()[4])
     buf.unsafe_free()
     return out
+
+
+def _peak_rss_bytes() -> Int:
+    """`_peak_rss_units` in BYTES. §1's bound is a number of bytes per row, so
+    unlike a ratio of two readings it needs the unit: Darwin reports bytes,
+    Linux (glibc) kilobytes."""
+    var units = _peak_rss_units()
+    comptime if CompilationTarget.is_macos():
+        return units
+    else:
+        return units * 1024
 
 
 # =============================================================================
@@ -179,229 +184,282 @@ def _count_star(name: String) raises -> AggExpr:
 
 
 # =============================================================================
-# §1 — THE MEMORY OBSERVABLE.
+# §1 — THE MEMORY OBSERVABLE: THE PEAK'S SLOPE IN ROWS.
 # =============================================================================
 #
-# ⚠ NONE OF THESE THREE CONSTANTS IS ARBITRARY, AND SHRINKING ANY OF THEM
-# WEAKENS THE MEASUREMENT RATHER THAN SPEEDING IT UP.
+# THE SUBJECT is `SELECT count(*), min(s), max(s) FROM t` — the mixed fold's
+# string MIN/MAX beside a fixed-cell COUNT(*), with NO GROUP BY, folded over a
+# batch list of 1, then 2, then 4 Arc-shared copies of ONE resident batch of
+# `_BATCH_ROWS` rows. The rows grow; the resident bytes do not (a shared copy
+# is a refcount bump, `Column.share`).
 #
-#   `_BIG_ROWS`  — the per-row terms are what §1 measures, so the control arm's
-#      side tables must clear the high-water mark the FIXTURE's own construction
-#      leaves behind. The control's 16 COUNT(DISTINCT) pre-extractions alone
-#      are 16 x 9 B per row, ~72 MB at 500,000 rows, against ~26 MB of
-#      fixture buffers (`k`, `w`, the string offsets and data).
-#   `_BIG_GROUPS` — deliberately TINY. §1 is about the per-ROW cost; a large
-#      group count would add a per-GROUP term to every arm alike and only blur
-#      the comparison. The group-table growth path is covered by
-#      `test_mixed_cd_fold_row_ceiling_is_derived` §1 (6,000 groups).
-#   `_CONTROL_CDS` — the control arm's aggregate count. Each COUNT(DISTINCT)
-#      pre-extracts an Int64 key + a null flag per row = 9 B/row, which is the
-#      known, small, per-row cost the string aggregate is compared AGAINST.
-comptime _BIG_ROWS: Int = 500_000
-comptime _BIG_GROUPS: Int = 64
-comptime _BASELINE_CDS: Int = 2
-comptime _CONTROL_CDS: Int = 16
-
-# 32 ASCII bytes per value. ⚠ NOT SHORTER: the per-row cost a staging fold pays
-# is `size_of[String]()` (24 B, no small-string optimisation on Mojo 1.0.0) PLUS
-# the value's own heap payload PLUS the column copy, so a very short value makes
-# the cost it is aimed at small enough to hide inside allocator noise.
+# ⭐ WHY THIS CANNOT FLIP ON ALLOCATOR NOISE. Between two readings of the
+# monotone high-water mark, the mark can rise by at most the bytes the process
+# newly touches in that interval, and those are at most the bytes it newly
+# allocates (plus page rounding). So:
+#
+#   * A CORRECT FOLD of this node allocates NOTHING PER ROW. `COUNT(*)` reads no
+#     column; each string aggregate shares the column (`share_as_string`) and
+#     keeps one packed row per (group, aggregate); with no GROUP BY there is no
+#     key column to extract. What it allocates per call — the plan and slot
+#     lists, a 1,024-slot probe table (8 KiB), one group's slot entries, the
+#     one-row output — is tens of KiB and does not depend on the row count.
+#     Its rise between two readings is therefore a CONSTANT, however the
+#     allocator places its arenas, pages and caches. (A GROUP BY node would
+#     not do: its key extraction costs 25 B per row on a correct fold — an
+#     8 B copy of the key column, then an 8 B value, an 8 B hash and a 1 B
+#     null flag per row (`_cd_extract_native_key_col`) — the same order as
+#     what is being caught, and its allocator-dependent placement
+#     is exactly the noise a ratio between two such nodes missed by.)
+#
+#   * A FOLD THAT KEEPS EVERY STRING IT SAW holds, at its peak, one owned
+#     `String` per row per string aggregate: 24 B of struct in a `List` plus
+#     the heap payload of a `_STR_LEN`-byte value (at least 32 B) — at least
+#     56 B per row per aggregate, 112 B per row for this node's two. The
+#     high-water after a k-batch fold is at least the resident fixture plus
+#     that live set, and the high-water before it is at most the fixture plus
+#     the previous fold's live set plus the constant above, so its rise per
+#     ADDED row is at least 112 B less the constant spread over the added rows.
+#     Nothing large is freed before the first reading (the fixture is written
+#     straight into its Arrow buffers and wrapped without a copy,
+#     `Column.from_string_shared`), so no freed-but-resident memory can
+#     absorb the kept strings unseen.
+#
+# THE BOUND, `_BOUND_BYTES_PER_ROW` = 8: ONE MACHINE WORD PER ADDED ROW, the
+# cheapest per-row state there is (a row index). It sits 14x under the cost it
+# is aimed at (112 B/row), and over the smallest step (1 -> 2 batches,
+# `_BATCH_ROWS` added rows) it allows a constant of 8 MB — four 2 MiB huge
+# pages, against the correct fold's tens of KiB. The kept strings' rise over
+# that step is about 112 MB, fifty-odd huge pages: many times the allocator's
+# page granularity.
+#
+# ⚠ `_BATCH_ROWS` IS NOT ARBITRARY. Shrinking it shrinks the step's allowance
+# for the constant (`_BOUND_BYTES_PER_ROW * _BATCH_ROWS`) toward page
+# granularity; growing it only costs memory (the calibrator's peak is about
+# 2 x `_BATCH_ROWS` x 56 B over the 36 B/row fixture).
+#
+# 32 ASCII bytes per value. ⚠ NOT SHORTER: the payload is part of the per-row
+# cost the bound is aimed at, and a value short enough to live inline in the
+# `String` would remove it.
+comptime _BATCH_ROWS: Int = 1_000_000
 comptime _STR_LEN: Int = 32
+comptime _BOUND_BYTES_PER_ROW: Int = 8
 
 
-def _big_fixture() raises -> RecordBatch:
-    """`k` INT64 (non-null, `_BIG_GROUPS` groups), `s` STRING (non-null,
-    `_STR_LEN` bytes per value, varied so a per-group min/max is a real fold),
-    `w` INT64 nullable.
+def _scrambled(r: Int) -> Int:
+    """Row `r`'s 7-digit value: a scrambled row index, so the min and max are
+    a real fold rather than the first and last row."""
+    return (r * 7919) % 10_000_000
 
-    ⛔ THE STRING COLUMN IS BUILT THROUGH `StringArray.from_buffers`, NOT
-    `from_strings`, AND THAT IS PART OF THE INSTRUMENT. `from_strings` takes a
-    `List[String]` of N owned Strings and then frees it — leaving the allocator
-    holding exactly N String-shaped free chunks. A staging fold's per-row
-    Strings would then be satisfied out of that free list WITHOUT growing RSS,
-    and §1 would measure only a fraction of the real cost. The offsets+data
-    form allocates two flat buffers and nothing String-shaped.
 
-    ⚠ `w` IS NULL ON 999 ROWS IN 1,000. The control arm's cost that §1 measures
-    is its per-row PRE-EXTRACTION (`cd_distinct_keys_for_column` — 9 B/row, and
-    allocated whether or not the row is null), NOT its per-group `Set[Int64]`.
-    Keeping the sets near-empty removes tens of millions of hash inserts from
-    the wall without touching the byte count the assertion reads."""
-    var karr = PrimitiveArray[DType.int64].allocate(_BIG_ROWS)
-    var warr = PrimitiveArray[DType.int64].allocate_nullable(_BIG_ROWS)
-    if True:
-        # SAFETY: two pointers into two DISTINCT arrays of length `_BIG_ROWS`,
-        # both alive for the whole of this function, every index below
-        # `_BIG_ROWS`. Neither leaves this scope.
-        var kptr = karr._typed_ptr_mut()
-        var wptr = warr._typed_ptr_mut()
-        for r in range(_BIG_ROWS):
-            kptr[r] = Int64(r % _BIG_GROUPS)
-            wptr[r] = Int64(r % 97)
-    var w_nulls = 0
-    if True:
-        ref wbits = warr.validity.value()
-        for r in range(_BIG_ROWS):
-            if r % 1000 != 0:
-                wbits.clear(r)
-                w_nulls += 1
-    warr.null_count = w_nulls
+def _expected_value(x: Int) -> String:
+    """The fixture's value for digits `x`, built the way the fixture writes
+    it: 'v', 7 decimal digits, then '.' to `_STR_LEN` bytes. The ORACLE for
+    §1's min and max — it does not go through the engine."""
+    var s = String("v")
+    var d = 1_000_000
+    for _p in range(7):
+        s += String((x // d) % 10)
+        d //= 10
+    for _q in range(_STR_LEN - 8):
+        s += String(".")
+    return s
 
-    # Arrow-native (offsets, data): `_STR_LEN` bytes per value — 'v', 7 decimal
-    # digits of a scrambled row index, then a constant tail. The digits make the
-    # per-group min/max a real fold rather than a constant.
-    var offs = List[Int32](capacity=_BIG_ROWS + 1)
-    var data = List[UInt8](capacity=_BIG_ROWS * _STR_LEN)
-    offs.append(Int32(0))
-    for r in range(_BIG_ROWS):
-        data.append(UInt8(118))  # 'v'
-        var x = (r * 7919) % 10_000_000
-        var d = 1_000_000
-        for _p in range(7):
-            data.append(UInt8(48 + (x // d) % 10))
-            d //= 10
-        for _q in range(_STR_LEN - 8):
-            data.append(UInt8(46))  # '.'
-        offs.append(Int32((r + 1) * _STR_LEN))
-    var sarr = StringArray.from_buffers(
-        offs, data, Optional[Bitmap[HeapRegion]](None), 0
-    )
 
-    var rbb = RecordBatchBuilder.with_capacity(3)
-    rbb.add_column(Column.from_primitive[DType.int64](karr^))
-    rbb.add_column(Column.from_string(sarr^))
-    rbb.add_column(Column.from_primitive[DType.int64](warr^))
+def _string_schema() raises -> Schema:
     var sb = SchemaBuilder()
-    sb.add_field(Field(String("k"), ArrowType.INT64, False))
     sb.add_field(Field(String("s"), ArrowType.STRING, False))
-    sb.add_field(Field(String("w"), ArrowType.INT64, True))
-    return rbb.build(sb.build())
+    return sb.build()
 
 
-def _cd_node(imm schema: Schema, n_cds: Int) raises -> AggregateData:
-    """`count(*)` plus `n_cds` COUNT(DISTINCT w) — no string aggregate at all."""
+def _string_batch_fixture() raises -> RecordBatch:
+    """One `s` STRING column (non-null) of `_BATCH_ROWS` values, `_STR_LEN`
+    bytes each.
+
+    ⛔ WRITTEN STRAIGHT INTO THE TWO ARROW BUFFERS, AND THAT IS PART OF THE
+    INSTRUMENT. A `List[String]` (`from_strings`) or a pair of `List`s
+    (`from_buffers`, which copies them) would be FREED here, and freed memory
+    the allocator keeps resident can take a later allocation without raising
+    the high-water mark — the kept strings §1 is aimed at would be partly
+    absorbed. `from_string_shared` adopts the buffers without a copy, so the
+    only bytes resident at §1's first reading are the ones that stay live."""
+    var data_len = _BATCH_ROWS * _STR_LEN
+    var offs = OwnedAlignedBuffer((_BATCH_ROWS + 1) * 4)
+    var data = OwnedAlignedBuffer(data_len)
+    offs.write_i32_le_at(0, Int32(0))
+    for r in range(_BATCH_ROWS):
+        var base = r * _STR_LEN
+        var x = _scrambled(r)
+        data.write_u8_at(base, UInt8(118))  # 'v'
+        var d = 1_000_000
+        for p in range(7):
+            data.write_u8_at(base + 1 + p, UInt8(48 + (x // d) % 10))
+            d //= 10
+        for q in range(8, _STR_LEN):
+            data.write_u8_at(base + q, UInt8(46))  # '.'
+        offs.write_i32_le_at((r + 1) * 4, Int32((r + 1) * _STR_LEN))
+    var sarr = StringArray[HeapRegion](
+        offsets=offs^,
+        data=data^,
+        validity=Optional[Bitmap[HeapRegion]](None),
+        length=_BATCH_ROWS,
+        data_length=data_len,
+        null_count=0,
+    )
+    var rbb = RecordBatchBuilder.with_capacity(1)
+    rbb.add_column(Column.from_string_shared(sarr^))
+    return rbb.build(_string_schema())
+
+
+def _shared_copies(imm src: RecordBatch, n: Int) raises -> Slab[RecordBatch]:
+    """A batch list of `n` batches, each Arc-SHARING `src`'s one column: `n` x
+    `_BATCH_ROWS` rows to fold, over the bytes of ONE batch."""
+    var out = Slab[RecordBatch]()
+    for _ in range(n):
+        var rbb = RecordBatchBuilder.with_capacity(1)
+        rbb.add_column(src.column_at(0).share())
+        var b = rbb.build(_string_schema())
+        out.append(b^)
+    return out^
+
+
+def _string_minmax_node(imm schema: Schema) raises -> AggregateData:
+    """`SELECT count(*), min(s), max(s) FROM t` — no GROUP BY, so the fold has
+    no key column to extract and a correct one allocates nothing per row."""
     var aggs = AggExprArray()
     aggs.append(_count_star(String("c")))
-    for i in range(n_cds):
-        aggs.append(_one(AGG_COUNT_DISTINCT, String("w"), String("cd") + String(i)))
-    return _agg(aggs^, schema)
+    aggs.append(_one(AGG_MIN, String("s"), String("mn")))
+    aggs.append(_one(AGG_MAX, String("s"), String("mx")))
+    var child = _placeholder_child(schema)
+    return AggregateData(ExprArray(), aggs^, child^)
 
 
-def _cd_plus_string_node(imm schema: Schema, n_cds: Int) raises -> AggregateData:
-    """`_cd_node` EXACTLY, plus one `min(s)` over the STRING column. The only
-    difference between this node and `_cd_node(n_cds)` is the string
-    aggregate — which is what makes the growth between the two arms attributable
-    to it and to nothing else."""
-    var aggs = AggExprArray()
-    aggs.append(_count_star(String("c")))
-    for i in range(n_cds):
-        aggs.append(_one(AGG_COUNT_DISTINCT, String("w"), String("cd") + String(i)))
-    aggs.append(_one(AGG_MIN, String("s"), String("min_s")))
-    return _agg(aggs^, schema)
+def _fold_and_check(
+    imm node: AggregateData,
+    imm batches: Slab[RecordBatch],
+    imm want_min: String,
+    imm want_max: String,
+) raises:
+    """Fold `node` over `batches` and check the one row it answers: every row
+    of every batch counted (a declined or short fold measured nothing), and the
+    min and max the generator's own oracle gives."""
+    var out_opt = fold_mixed_count_distinct_over_batches(node, batches)
+    assert_true(out_opt.__bool__(), "the string MIN/MAX node must be served")
+    var out = out_opt.take()
+    assert_equal(out.num_rows(), 1)
+    assert_equal(
+        Int64(out.column_as_primitive_int64(0).get(0)),
+        Int64(len(batches) * _BATCH_ROWS),
+        "count(*) counts every row of every batch",
+    )
+    assert_equal(out.column_as_string(1).get(0), want_min)
+    assert_equal(out.column_as_string(2).get(0), want_max)
 
 
-def test_peak_rss_of_a_string_minmax_is_flat_in_rows() raises:
-    """⭐ THE RED. Adding a `min(<varchar>)` to a node must not multiply the
-    fold's peak RSS — it stages NOTHING per row, so its marginal cost is a small
-    fraction of ONE 9-B/row accumulator's.
+def _keep_every_string(imm batches: Slab[RecordBatch]) raises -> Int:
+    """THE CALIBRATOR: one owned `String` per row of `batches`, all alive at
+    once — the per-row state of ONE string aggregate that kept every value it
+    saw. Returns how many it kept."""
+    var kept = List[String]()
+    for b in range(len(batches)):
+        var sa = batches[b].column_at(0).share_as_string()
+        for r in range(len(sa)):
+            kept.append(sa.get(r))
+    return len(kept)
 
-    A string arm that staged an owned `String` per row plus a full copy of the
-    column fails this assertion by a wide margin.
 
-    ⛔ ORDER: `ru_maxrss` is a monotone high-water, so the arms run
-    cheapest-first and the control LAST. ⛔ The control's own growth is asserted
-    separately, so a fixture too small to be visible REDS rather than passing
-    `0 < 0`."""
-    var t0 = perf_counter_ns()
-    var batch = _big_fixture()
-    var t_fix = perf_counter_ns()
+def test_a_string_minmax_adds_no_peak_rss_per_row() raises:
+    """⭐ THE FLATNESS ASSERTION. Folding `count(*), min(s), max(s)` over 2x
+    and then 4x the rows must raise the peak by less than
+    `_BOUND_BYTES_PER_ROW` per added row.
+    A fold that keeps every string it saw adds at least 112 B per row here.
 
-    var rss0 = _peak_rss_units()
-    assert_true(rss0 > 0, "the getrusage read must work on this platform")
+    ⛔ ORDER: `ru_maxrss` is a monotone high-water, so the subject runs first,
+    in growing row counts, and the calibrator — which raises the mark by far
+    the most — runs last. And this test stays FIRST in the file: a larger
+    test before it would leave a mark the calibrator might not clear, which
+    fails the anti-vacuity guard (red, never a silent pass)."""
+    var fixture = _string_batch_fixture()
+    var node = _string_minmax_node(fixture.schema)
+    assert_true(
+        mixed_offcell_servable_for_schema(node, fixture.schema),
+        "precondition: a 0-key STRING MIN/MAX beside count(*) IS served here",
+    )
 
-    # ARM A — the BASELINE: no string aggregate at all. Establishes the mark a
-    # node of this shape reaches without one.
-    var base_node = _cd_node(batch.schema, _BASELINE_CDS)
-    var base_out = fold_mixed_count_distinct_over_batch(base_node, batch)
-    assert_true(base_out.__bool__(), "the baseline node must be served")
-    var base_rows = base_out.value().num_rows()
-    _ = base_out^
-    var rss1 = _peak_rss_units()
-    var t_a = perf_counter_ns()
+    # The oracle, from the generator's formula: values are fixed-width, so
+    # their byte order is the order of their digits.
+    var lo = _scrambled(0)
+    var hi = _scrambled(0)
+    for r in range(_BATCH_ROWS):
+        var x = _scrambled(r)
+        if x < lo:
+            lo = x
+        if x > hi:
+            hi = x
+    var want_min = _expected_value(lo)
+    var want_max = _expected_value(hi)
 
-    # ARM B — THE SUBJECT: the SAME node plus `min(s)`. Its growth above ARM A's
-    # mark is the marginal peak cost of the string aggregate, and nothing else
-    # differs between the two nodes.
-    var str_node = _cd_plus_string_node(batch.schema, _BASELINE_CDS)
-    var str_out = fold_mixed_count_distinct_over_batch(str_node, batch)
-    assert_true(str_out.__bool__(), "the string node must be served")
-    var str_rows = str_out.value().num_rows()
-    _ = str_out^
-    var rss2 = _peak_rss_units()
-    var t_b = perf_counter_ns()
+    var one = _shared_copies(fixture, 1)
+    var two = _shared_copies(fixture, 2)
+    var four = _shared_copies(fixture, 4)
 
-    # ARM C — THE CONTROL, and the most expensive arm, so it runs last. 14 MORE
-    # COUNT(DISTINCT)s over the same rows: a KNOWN 9 B/row/aggregate of
-    # pre-extracted side table, i.e. the scale at which this instrument can see
-    # a per-row allocation on this platform.
-    var ctl_node = _cd_node(batch.schema, _CONTROL_CDS)
-    var ctl_out = fold_mixed_count_distinct_over_batch(ctl_node, batch)
-    assert_true(ctl_out.__bool__(), "the control node must be served")
-    var ctl_rows = ctl_out.value().num_rows()
-    _ = ctl_out^
-    var rss3 = _peak_rss_units()
-    var t_c = perf_counter_ns()
+    var h0 = _peak_rss_bytes()
+    assert_true(h0 > 0, "the getrusage read must work on this platform")
+
+    # THE SUBJECT, at three row counts. The 1-batch fold also takes every
+    # first-call cost; the slopes are read from its mark onward.
+    _fold_and_check(node, one, want_min, want_max)
+    var h1 = _peak_rss_bytes()
+    _fold_and_check(node, two, want_min, want_max)
+    var h2 = _peak_rss_bytes()
+    _fold_and_check(node, four, want_min, want_max)
+    var h4 = _peak_rss_bytes()
+
+    # THE CALIBRATOR, last: one kept String per row at 1 and then 2 batches.
+    assert_equal(_keep_every_string(one), _BATCH_ROWS)
+    var c1 = _peak_rss_bytes()
+    assert_equal(_keep_every_string(two), 2 * _BATCH_ROWS)
+    var c2 = _peak_rss_bytes()
 
     print(
-        "[string-minmax-flat] phase ms: fixture=", (t_fix - t0) // 1_000_000,
-        " armA=", (t_a - t_fix) // 1_000_000,
-        " armB=", (t_b - t_a) // 1_000_000,
-        " armC=", (t_c - t_b) // 1_000_000,
+        "[string-minmax-flat] rows per batch=", _BATCH_ROWS,
+        " peak bytes: start=", h0, " 1 batch=", h1, " 2 batches=", h2,
+        " 4 batches=", h4, " | calibrator 1 batch=", c1, " 2 batches=", c2,
+        " | rise per added row (B): subject 1->2=",
+        (h2 - h1) // _BATCH_ROWS, " subject 2->4=",
+        (h4 - h2) // (2 * _BATCH_ROWS), " calibrator 1->2=",
+        (c2 - c1) // _BATCH_ROWS,
         sep="",
     )
 
-    var g_base = rss1 - rss0
-    var g_str = rss2 - rss1
-    var g_ctl = rss3 - rss2
-
-    print(
-        "[string-minmax-flat] rows=", _BIG_ROWS, " groups=", _BIG_GROUPS,
-        " ru_maxrss units: base0=", rss0,
-        " after_baseline=", rss1, " after_string=", rss2,
-        " after_control=", rss3,
-        " | growth baseline=", g_base, " string=", g_str, " control=", g_ctl,
-        sep="",
-    )
-
-    # Every arm actually folded the same groups — a declined arm would have
-    # measured nothing.
-    assert_equal(base_rows, _BIG_GROUPS)
-    assert_equal(str_rows, _BIG_GROUPS)
-    assert_equal(ctl_rows, _BIG_GROUPS)
-
-    # ⭐ THE FLATNESS ASSERTION — the one a staging fold fails. The string
-    # aggregate's marginal peak must be under a QUARTER of what 14 additional
-    # 9-B/row accumulators cost. Generous on purpose: this is a live allocator
-    # on a shared box, not a calibrated instrument, and the staging cost it is
-    # aimed at is on the order of 100 B/row against 0.
+    # ⭐ THE FLATNESS ASSERTIONS — the ones a fold keeping strings fails. Each
+    # step's rise stays under one machine word per added row.
     assert_true(
-        g_str * 4 < g_ctl,
+        h2 - h1 < _BOUND_BYTES_PER_ROW * _BATCH_ROWS,
         (
-            "a STRING MIN/MAX must not stage per-row state: its marginal peak"
-            " RSS must stay far under a known 9-B/row/aggregate control"
+            "a STRING MIN/MAX must not keep per-row state: 1 -> 2 batches"
+            " raised the peak by 8 B or more per added row"
+        ),
+    )
+    assert_true(
+        h4 - h2 < _BOUND_BYTES_PER_ROW * 2 * _BATCH_ROWS,
+        (
+            "a STRING MIN/MAX must not keep per-row state: 2 -> 4 batches"
+            " raised the peak by 8 B or more per added row"
         ),
     )
 
-    # ⭐ THE ANTI-VACUITY GUARD. The control MUST move the high-water mark, or
-    # the assertion above discriminates nothing. `0 < 0` passes; this does not.
+    # ⭐ THE ANTI-VACUITY GUARD. The same instrument, over the same added rows,
+    # must see one kept String per row ABOVE the bound — or the assertions
+    # above discriminate nothing on this platform.
     assert_true(
-        g_ctl > 0,
+        c2 - c1 >= _BOUND_BYTES_PER_ROW * _BATCH_ROWS,
         (
-            "the control arm must raise the peak, or the fixture is too small"
-            " for this platform's allocator and §1 measured nothing"
+            "one kept String per row must raise the peak by at least the"
+            " bound per added row, or this platform's peak RSS cannot see"
+            " what §1 is aimed at"
         ),
     )
-
 
 # =============================================================================
 # §2 — THE VALUES A BYTE-SPAN COMPARE CAN GET WRONG.

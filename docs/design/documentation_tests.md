@@ -48,7 +48,7 @@ These mechanisms exist in this repository.
   [docs.toml](../../docs.toml) as its manifest, and runs each ```mojo block as the README gate's own
   build of that example, so it compiles nothing itself. It then holds the blocks docblocks finds,
   and the result of each, to what the README examples tool finds and did. A disagreement fails the
-  target, naming the README and the line, unless `tools/build/docs_readmes/allow.bzl` waives it with
+  target, naming the README and the line, unless the package's `docs_readmes_allow.tsv` waives it with
   a reason. The pull request's check runs README blocks through docblocks only.
 - **Task pages that link their files** ([docs/tasks/README.md](../tasks/README.md)). A task
   directory of `python/docs/tasks`, `python/docs/sql_tasks` or `node/docs/tasks` holds the example

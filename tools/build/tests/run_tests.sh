@@ -245,7 +245,8 @@
 #      client adds a hand_srcs module and the overrides manifest naming it:
 #      the module is copied into the package, the header names its owner,
 #      and a caller test imports it. A client-mode client (tests//functional/aws_client_mode)
-#      carries the signed-send surface, the http_core and
+#      carries the signed-send surface (each send takes the caller's
+#      runtime and reactor, from a stub async_rt), the http_core and
 #      http_client imports, the constructor's HttpClientConfig and
 #      the error builder, and builds against the same stubs with their client
 #      half, once its layout probe and a caller test of what its send hands
@@ -1172,7 +1173,7 @@ for want in \
     "wildcard_origin|$S:2: wildcard_origin: " \
     "from_address|$S:3: from_address: " \
     "partial_move|$S:3: partial_move: " \
-    "partial_move_two|$S:4: partial_move: var v = p.take_pointee() (bound to a field's address at line 3)" \
+    "partial_move_two|$S:4: partial_move: var v = p.unsafe_take_pointee() (bound to a field's address at line 3)" \
     "parallelize|$S:3: parallelize: " \
     "libc_read|$S:3: libc_redeclare: " \
     "libc_open|$S:3: libc_redeclare: " \

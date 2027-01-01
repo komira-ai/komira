@@ -58,7 +58,7 @@ from containers.slab import Slab
 # results ride a `Slab[SearchResult]` — the project's canonical Movable-only
 # container, already used for the Movable-only `_SearchState` of the former
 # search source. Slab's `__getitem__` returns a TIGHT-origin
-# `ref [self._bytes] T` — NOT a wildcard
+# `ref [type_of(Span(self._bytes)).origin] T` — NOT a wildcard
 # `MutExternalOrigin` cast — so this is NOT a byte-slab+wildcard trap (the
 # heap-owning inner fields' liveness is tracked through the tight origin, exactly
 # as `_SearchState`'s `SearchCore`/`QueryIR` heap fields are today). Intent is

@@ -84,8 +84,8 @@ comptime _BOTH = (
     "E\tc//tools/defs.bzl\tdeclares\tc//tools/defs.bzl%mojo_test\n"
 )
 
-comptime _P = "komira//src/kg_code/tests/fixtures/repo/"
-comptime _DIR = "src/kg_code/tests/fixtures/"
+comptime _P = "komira//src/kg_code/fixtures/repo/"
+comptime _DIR = "src/kg_code/fixtures/"
 
 
 def _read(path: String) raises -> String:
@@ -178,7 +178,7 @@ def _fixture(with_buck: Bool) raises -> CodeGraph:
     with `with_buck` its BUCK file too."""
     var b = CodeGraphBuilder()
     b.add_uquery_json(_read(String(_DIR) + "kgfix_uquery.json"))
-    b.add_mojo_doc_json(String("komira//src/kg_code/tests/fixtures/repo:kgfix"), _read("kgfix_doc.json"))
+    b.add_mojo_doc_json(String("komira//src/kg_code/fixtures/repo:kgfix"), _read("kgfix_doc.json"))
     var srcs: List[String] = [
         "kgfix/__init__.mojo",
         "kgfix/shapes.mojo",
@@ -210,13 +210,13 @@ def test_kg_code_golden_unchanged() raises:
     var lines = golden.split("\n")
     for i in range(len(lines)):
         if lines[i].byte_length() > 0:
-            assert_true(got.find("\n" + lines[i] + "\n") >= 0, "the golden line is gone: " + lines[i])
+            assert_true(got.find("\n" + lines[i] + "\n").or_else(-1) >= 0, "the golden line is gone: " + lines[i])
     var declared = g.targets_of(String(_P) + "BUCK", EDGE_DECLARES)
     assert_equal(len(declared), 4)
-    assert_equal(declared[0], "komira//src/kg_code/tests/fixtures/repo:files")
-    assert_equal(declared[1], "komira//src/kg_code/tests/fixtures/repo:kgfix")
-    assert_equal(declared[2], "komira//src/kg_code/tests/fixtures/repo:kgfix_doc")
-    assert_equal(declared[3], "komira//src/kg_code/tests/fixtures/repo:kgfix_dot_test")
+    assert_equal(declared[0], "komira//src/kg_code/fixtures/repo:files")
+    assert_equal(declared[1], "komira//src/kg_code/fixtures/repo:kgfix")
+    assert_equal(declared[2], "komira//src/kg_code/fixtures/repo:kgfix_doc")
+    assert_equal(declared[3], "komira//src/kg_code/fixtures/repo:kgfix_dot_test")
     assert_true(g.has_edge(String(_P) + "BUCK", EDGE_LOADS, "komira//tools/build/mojo/defs.bzl"))
     assert_true(g.has_edge(String(_P) + "BUCK", EDGE_LOADS, "komira//tools/build/mojo/doc.bzl"))
 

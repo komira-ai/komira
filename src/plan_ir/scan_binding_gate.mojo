@@ -111,6 +111,7 @@ from plan_expr.expr import (
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_ir.logical_plan import (
@@ -134,6 +135,7 @@ from plan_ir.logical_plan import (
     PLAN_EXCHANGE,
     PLAN_MAP_BATCHES,
     PLAN_STEP,
+    PLAN_UNNEST,
     plan_tag_name,
 )
 from plan_ir.corr_subquery import corr_subq_inner_plan_ref
@@ -343,6 +345,13 @@ def check_plan_scan_bindings[
         # A source with no child; its arguments are literals, no expression
         # site and no scan.
         return 0
+    if tag == PLAN_UNNEST:
+        # The column is a name; no expression site.
+        if not plan._unnest:
+            return 0
+        return check_plan_scan_bindings(
+            resolver, plan.unnest_data_ref().child[]
+        )
 
     # ---- TWO-CHILD ---------------------------------------------------------
     # BOTH sides, always. A join whose RIGHT side carries the stale handle is
@@ -493,6 +502,12 @@ def check_expr_scan_bindings[
         if not expr._date_add:
             return 0
         return check_expr_scan_bindings(resolver, expr.date_add_child_ref())
+    if tag == EXPR_ZONE_CONVERT:
+        if not expr._zone_convert:
+            return 0
+        return check_expr_scan_bindings(
+            resolver, expr.zone_convert_child_ref()
+        )
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:
             return 0

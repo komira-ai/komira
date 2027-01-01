@@ -60,7 +60,7 @@
 # OutboundDriver fast-path branch is a follow-up.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * OwnedByteBody owns its `_buf: List[UInt8]`. Movable, NOT

@@ -352,7 +352,7 @@ def test_replay_retries_transient_and_fails_fatal() raises:
         _ = _open(backing)
     except e:
         err = String(e)
-    assert_true(err.find("injected boom: fatal read") >= 0, "fatal replay: " + err)
+    assert_true(err.find("injected boom: fatal read").or_else(-1) >= 0, "fatal replay: " + err)
 
 
 def test_sync_occ_scan_read_failure_is_redriven() raises:
@@ -381,7 +381,7 @@ def test_sync_head_listing_failure_ends_commit() raises:
         _ = ts.commit(t^)
     except e:
         err = String(e)
-    assert_true(err.find("injected boom: fatal read") >= 0, "listing failure: " + err)
+    assert_true(err.find("injected boom: fatal read").or_else(-1) >= 0, "listing failure: " + err)
     assert_equal(ts.wal_head_seq(), Int64(-1), "nothing was committed")
 
 
@@ -421,7 +421,7 @@ def test_async_start_raised_transport_errors() raises:
     var op = _async_with_start_fault(_MODE_RAISE_TRANSPORT)
     assert_true(op.is_error(), "errored")
     assert_true(
-        op.err_text().find("commit_async: create-CAS start: injected transport failure")
+        op.err_text().find("commit_async: create-CAS start: injected transport failure").or_else(-1)
         >= 0,
         op.err_text(),
     )
@@ -432,7 +432,7 @@ def test_async_start_err_transport_errors() raises:
     var op = _async_with_start_fault(_MODE_ERR_TRANSPORT)
     assert_true(op.is_error(), "errored")
     assert_true(
-        op.err_text().find("commit_async: create-CAS start: injected transport failure")
+        op.err_text().find("commit_async: create-CAS start: injected transport failure").or_else(-1)
         >= 0,
         op.err_text(),
     )
@@ -462,7 +462,7 @@ def test_async_412_past_the_bound_is_exhausted() raises:
     assert_equal(_left(backing, "start"), 300 - 256, "256 attempts, not 255 or 257")
     assert_true(op.is_error(), "errored")
     assert_true(is_commit_retryable(op.err_text()), op.err_text())
-    assert_true(op.err_text().find("commit_async exhausted 256") >= 0, op.err_text())
+    assert_true(op.err_text().find("commit_async exhausted 256").or_else(-1) >= 0, op.err_text())
 
 
 def test_async_412_deferred_to_take_reruns() raises:
@@ -492,7 +492,7 @@ def test_async_poll_transport_err_errors() raises:
     assert_equal(commit_async_poll[_FaultStore, NoopSink](ts, op, reactor), Int64(0))
     assert_true(op.is_error(), "errored")
     assert_true(
-        op.err_text().find("commit_async: create-CAS poll: injected transport failure")
+        op.err_text().find("commit_async: create-CAS poll: injected transport failure").or_else(-1)
         >= 0,
         op.err_text(),
     )
@@ -555,7 +555,7 @@ def test_register_index_catch_up_read_failure() raises:
         ts.register_index(Int32(5))
     except e:
         err = String(e)
-    assert_true(err.find("injected boom: fatal read") >= 0, "fatal catch-up: " + err)
+    assert_true(err.find("injected boom: fatal read").or_else(-1) >= 0, "fatal catch-up: " + err)
     assert_equal(len(ts._idx_lineage_ords), 1, "a failed catch-up registers nothing")
     ts.register_index(Int32(5))
     assert_equal(len(ts._idx_lineage_ords), 2, "a retried register completes")

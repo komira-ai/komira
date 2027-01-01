@@ -192,15 +192,15 @@ struct DbRegistryStore[DB: Database](RegistryStore):
             conflict.append(String("environment_id"))
             conflict.append(String("name"))
             return self._db.create_if_absent_composite[RT](reactor, String(HEADS), conflict^, head_cols(), vals^)
-        var guard = _key_filter(key)
-        guard.append(Pred.eq(String("version"), DbValue.int8(seen.value().version)))
-        guard.append(Pred.eq(String("retired"), DbValue.int8(0)))
+        var `guard` = _key_filter(key)
+        `guard`.append(Pred.eq(String("version"), DbValue.int8(seen.value().version)))
+        `guard`.append(Pred.eq(String("retired"), DbValue.int8(0)))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("version"), DbValue.int8(next.version)))
         updates.append(DbColVal.bind(String("retired"), _flag(next.retired)))
         updates.append(DbColVal.bind(String("retire_pending"), _flag(next.retired)))
         var n = self._db.conditional_update[RT](
-            reactor, String(HEADS), Filter.all_of(guard^), updates^, False, Optional[String](), List[String]()
+            reactor, String(HEADS), Filter.all_of(`guard`^), updates^, False, Optional[String](), List[String]()
         )
         return n > 0
 
@@ -275,12 +275,12 @@ struct DbRegistryStore[DB: Database](RegistryStore):
         return Optional[WriteResult]()
 
     def _clear_pending[RT: Runtime](mut self, mut reactor: Reactor[RT.Sink], key: AppKey) raises:
-        var guard = _key_filter(key)
-        guard.append(Pred.eq(String("retire_pending"), DbValue.int8(1)))
+        var `guard` = _key_filter(key)
+        `guard`.append(Pred.eq(String("retire_pending"), DbValue.int8(1)))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("retire_pending"), DbValue.int8(0)))
         _ = self._db.conditional_update[RT](
-            reactor, String(HEADS), Filter.all_of(guard^), updates^, False, Optional[String](), List[String]()
+            reactor, String(HEADS), Filter.all_of(`guard`^), updates^, False, Optional[String](), List[String]()
         )
 
     def _retire[

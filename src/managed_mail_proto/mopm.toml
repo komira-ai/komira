@@ -5,7 +5,7 @@ description = "The managed mail API (komira.managed_mail.v1) as Mojo structs gen
 license = "Apache-2.0"
 repository = "https://github.com/komira-ai/komira"
 readme = "README.md"
-mojo = ["1.1.0"]
+mojo = ["1.3.0"]
 
 [dependencies]
 "komira-ai/proto_codec" = { path = "../proto_codec", version = "0.1" }
@@ -13,3 +13,10 @@ mojo = ["1.1.0"]
 [targets]
 lib = { path = "generated/managed_mail_proto" }
 tests = ["tests"]
+
+# The library is protoc-gen-mojo's output for the `.proto` files, written by the build
+# (`:komira_managed_mail_proto_generated_gen`) and never committed: `out` is the whole library directory.
+[generated.managed_mail_proto]
+generator = "protoc-gen-mojo 2"
+inputs = ["mail.proto"]
+out = "generated/managed_mail_proto"

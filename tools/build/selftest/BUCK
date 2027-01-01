@@ -117,6 +117,8 @@ selftest_scenario(
 # (tests//functional/proto/messages_only:svc_full_proto_client).
 selftest_scenario(name = "red_builds_proto")
 
+selftest_scenario(name = "red_builds_s2n_probes_musl")
+
 selftest_scenario(name = "analysis_refusals_readme")
 
 selftest_scenario(name = "analysis_refusals_lint")
@@ -140,6 +142,8 @@ selftest_scenario(name = "planted_red_builds_mojo_hang")
 selftest_scenario(name = "planted_red_builds_abi_golden")
 
 selftest_scenario(name = "red_builds_mojo_compile_refusals")
+
+selftest_scenario(name = "red_builds_separate_compile")
 
 selftest_scenario(name = "red_builds_mopm_build_parity")
 

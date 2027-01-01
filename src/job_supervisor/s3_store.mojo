@@ -19,7 +19,10 @@
 #   --s3-region=REGION       the signing region (default us-east-1)
 #
 # `run_job_supervisor_on_s3` builds the stores the flags name over the
-# transport the endpoint selects and runs `run_job_supervisor`.
+# transport the endpoint selects and runs `run_job_supervisor`, its beats on
+# the reactor of the caller's runtime. Each store's own requests are sent on a
+# reactor of that runtime's sink, which the store's factory (`_s3_reactor`)
+# opens on the host's backend.
 #
 # The credential chain's own inputs (AWS_ACCESS_KEY_ID and the rest) stay on
 # the environment and the filesystem, where the AWS SDKs put them: they are
@@ -30,7 +33,13 @@
 # cached credential.
 # =============================================================================
 
+from std.builtin.rebind import rebind_var
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from aws_core.aws_send import AwsConnectorTransport
 from aws_core.credential import AwsCredential
@@ -89,26 +98,34 @@ struct S3CredentialTransport(CredentialTransport, Movable, Deinitable):
     def __init__(out self):
         pass
 
-    def send(
-        mut self, req: CredentialHttpRequest
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
+        """Sends `req` on `reactor`, the reactor of the caller's runtime
+        `RT`; it starts no runtime."""
         if req.scheme == "https":
             var tls = AwsConnectorTransport[TlsConnector[KernelTcpConnector]](
                 build_unpinned_public_ca_tls_connector()
             )
-            var res = tls.send(req)
+            var res = tls.send[RT](req, reactor)
             return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
         if req.scheme == "http":
             var plain = AwsConnectorTransport[KernelTcpConnector](
                 KernelTcpConnector.new()
             )
-            var res = plain.send(req)
+            var res = plain.send[RT](req, reactor)
             return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
-        raise Error(
-            "job supervisor credentials: a provider asked for scheme "
-            + req.scheme
-            + ", not http or https"
-        )
+        raise Error(_refused_scheme(req.scheme))
+
+
+def _refused_scheme(scheme: String) -> String:
+    return (
+        "job supervisor credentials: a provider asked for scheme "
+        + scheme
+        + ", not http or https"
+    )
 
 
 comptime ChainCredsSource = DefaultChainCredsSource[
@@ -128,11 +145,20 @@ struct SharedChainCreds(AwsCredsSource, Copyable, Movable, Deinitable):
     def credentials(mut self) raises -> AwsCredential:
         return self._chain[].credentials()
 
+    def credentials[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> AwsCredential:
+        """The shared chain's credential, a refresh's requests sent on
+        `reactor`, the reactor of the caller's runtime `RT`."""
+        return self._chain[].credentials[RT](reactor)
 
-def shared_chain_creds(region: String) raises -> SharedChainCreds:
-    """The default chain for `region`, resolved once now: raises when no
-    credential can be found (the message names the setting, never a
-    secret)."""
+
+def shared_chain_creds[
+    RT: Runtime
+](region: String, mut reactor: Reactor[RT.Sink]) raises -> SharedChainCreds:
+    """The default chain for `region`, resolved once now on `reactor`, the
+    reactor of the caller's runtime `RT`: raises when no credential can be
+    found (the message names the setting, never a secret)."""
     var params = AwsCredentialParams()
     params.region = region
     var chain = ChainCredsSource(
@@ -142,17 +168,18 @@ def shared_chain_creds(region: String) raises -> SharedChainCreds:
         S3CredentialTransport(),
         SystemAwsClock(),
     )
-    _ = chain.credentials()
+    _ = chain.credentials[RT](reactor)
     return SharedChainCreds(chain^)
 
 
 # =============================================================================
 # §2: the stores.
 # =============================================================================
-comptime SupervisorS3Store[C: Connector] = S3ConditionalStore[
-    C, SharedChainCreds, SystemAwsClock
+comptime SupervisorS3Store[RT: Runtime, C: Connector] = S3ConditionalStore[
+    RT, C, SharedChainCreds, SystemAwsClock
 ]
-"""A supervisor object store: one S3 bucket over transport `C`."""
+"""A supervisor object store: one S3 bucket over transport `C`, its requests
+sent on a reactor of runtime `RT`'s sink."""
 
 
 def s3_plain_connector() raises -> KernelTcpConnector:
@@ -167,14 +194,29 @@ def s3_tls_connector() raises -> TlsConnector[KernelTcpConnector]:
     return build_unpinned_public_ca_tls_connector()
 
 
+def _s3_reactor[RT: Runtime]() raises -> Reactor[RT.Sink]:
+    """A reactor of `RT`'s sink, on the host's own backend, for a store to
+    send its requests on."""
+    comptime assert RT.Sink == NoopSink, (
+        "job_supervisor: the runtime's sink must be NoopSink (a store's"
+        " reactor is a Reactor[NoopSink])"
+    )
+    var backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    return rebind_var[Reactor[RT.Sink]](
+        Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), backend)
+    )
+
+
 def make_s3_store[
+    RT: Runtime,
     C: Connector,
 ](
     mk_connector: def () raises thin -> C,
+    mk_reactor: def () raises thin -> Reactor[RT.Sink],
     bucket: String,
     region: String,
     endpoint: Optional[String],
-) raises -> SupervisorS3Store[C]:
+) raises -> SupervisorS3Store[RT, C]:
     """A store on `bucket`: AWS's regional endpoint when `endpoint` is None,
     else that S3-compatible endpoint. Built now, so a bad endpoint or a
     missing credential raises here."""
@@ -183,12 +225,15 @@ def make_s3_store[
         config = S3Config.custom_endpoint(region, endpoint.value())
     else:
         config = S3Config.aws(region)
-    return SupervisorS3Store[C].built(
+    var reactor = mk_reactor()
+    var creds = shared_chain_creds[RT](region, reactor)
+    return SupervisorS3Store[RT, C].built(
         String(bucket),
         config^,
         mk_connector,
+        mk_reactor,
         HttpClientConfig.defaults(),
-        shared_chain_creds(region),
+        creds^,
         SystemAwsClock(),
     )
 
@@ -249,39 +294,53 @@ struct S3StoreFlags(Movable):
 
 
 def _store_or_none[
+    RT: Runtime,
     C: Connector,
 ](
     mk_connector: def () raises thin -> C,
     bucket: Optional[String],
     s3: S3StoreFlags,
-) raises -> Optional[SupervisorS3Store[C]]:
+) raises -> Optional[SupervisorS3Store[RT, C]]:
     if not bucket:
         return None
-    return Optional[SupervisorS3Store[C]](
-        make_s3_store[C](mk_connector, bucket.value(), s3.region, s3.endpoint)
+    return Optional[SupervisorS3Store[RT, C]](
+        make_s3_store[RT, C](
+            mk_connector,
+            _s3_reactor[RT],
+            bucket.value(),
+            s3.region,
+            s3.endpoint,
+        )
     )
 
 
 def run_job_supervisor_on_s3[
+    RT: Runtime,
     R: HeartbeatReporter,
 ](
-    var config: JobSupervisorConfig, var reporter: R, s3: S3StoreFlags
+    var config: JobSupervisorConfig,
+    var reporter: R,
+    s3: S3StoreFlags,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> JobSupervisorPhase:
     """`run_job_supervisor` with the S3 stores `s3` names, over the transport
     its endpoint selects (the branch monomorphises the whole run, so no path
-    can mix the two)."""
+    can mix the two), every beat's I/O on the caller's `reactor` of its
+    runtime `RT`."""
     if s3.uses_tls():
         comptime T = TlsConnector[KernelTcpConnector]
-        return run_job_supervisor[R, SupervisorS3Store[T]](
+        return run_job_supervisor[RT, R, SupervisorS3Store[RT, T]](
             config^,
             reporter^,
-            _store_or_none[T](s3_tls_connector, s3.binary_bucket, s3),
-            _store_or_none[T](s3_tls_connector, s3.log_bucket, s3),
+            _store_or_none[RT, T](s3_tls_connector, s3.binary_bucket, s3),
+            _store_or_none[RT, T](s3_tls_connector, s3.log_bucket, s3),
+            reactor,
         )
     comptime P = KernelTcpConnector
-    return run_job_supervisor[R, SupervisorS3Store[P]](
+    return run_job_supervisor[RT, R, SupervisorS3Store[RT, P]](
         config^,
         reporter^,
-        _store_or_none[P](s3_plain_connector, s3.binary_bucket, s3),
-        _store_or_none[P](s3_plain_connector, s3.log_bucket, s3),
+        _store_or_none[RT, P](s3_plain_connector, s3.binary_bucket, s3),
+        _store_or_none[RT, P](s3_plain_connector, s3.log_bucket, s3),
+        reactor,
     )

@@ -10,7 +10,8 @@
 # and the statements_parsed count of each; a statement the parser refuses; the
 # registration of an Iceberg table on the catalog; the scalar_fn conformance
 # cases of codec_refused.tsv, whose plans cannot travel to libkomira, run
-# through run_sql; and SQL COPY's partition tree beside a plan's.
+# through run_sql; and SQL COPY's partition tree, and its CSV options, beside
+# a plan's.
 #
 # What each test proves:
 #   * test_run_plan_answers_what_run_sql_answers: a filter with a sort and an
@@ -34,18 +35,47 @@
 #     tables T and E and ends as its line says, compared with DuckDB's answer
 #     as the function coverage table compares it; the failure names each case
 #     that does not.
+#   * test_the_shells_gap_cases_end_as_the_lists_hold: each case of
+#     src/sql_shell/tests/corpus_gaps.tsv (the corpus cases the shell cannot
+#     run, because their plan does not travel to libkomira) runs through
+#     run_sql over its corpus's tables, its answer written as the corpus
+#     writes DuckDB's (komira_corpus_answer); its line is exactly the line
+#     the corpus's refusals.tsv or differences.tsv holds for it, or a line of
+#     neither when it answers as DuckDB, under the host's rule; the failure
+#     names each case that does not, with the line to change. Catches an
+#     engine change to the answer of a case no other test runs, and a gap
+#     line naming no case of the corpus.
 #   * test_a_plan_writes_the_bytes_copy_writes: a plan's partition tree and SQL
 #     COPY's hold the same files with the same bytes.
+#   * test_a_plan_writes_the_csv_dialect_copy_writes: a plan whose target
+#     carries CSV options (one file, and a partitioned tree) writes the bytes
+#     SQL COPY writes with the same options, not DuckDB's default dialect.
+from std.collections import Dict
 from std.os import listdir, makedirs
 from std.os.path import isdir
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
+from arrow.csv_write_dialect import make_csv_write_dialect
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
-from arrow.write_target import WCOMP_GZIP, WFMT_CSV, WriteTarget
+from arrow.write_target import (
+    WCOMP_GZIP,
+    WCOMP_UNCOMPRESSED,
+    WFMT_CSV,
+    WriteTarget,
+)
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from iceberg_catalog import StorageBasedCatalog
+from komira_corpus_answer import (
+    AnswerRule,
+    answer_difference,
+    answer_text_of_batches,
+    is_reference_host,
+    listed_difference_holds,
+)
 from komira_sql_conformance.function_coverage import (
     answer_outcome,
     case_from_text,
@@ -122,7 +152,7 @@ def _three_row_parquet(path: String) raises -> String:
     var bytes = write_record_batch_to_parquet_bytes(rbb.build(sb.build()))
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path
 
 
@@ -164,7 +194,7 @@ def _dir(name: String) raises -> String:
 def _write_text(path: String, text: String) raises:
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
 
 
 def _answer(mut ctx: EngineContext, var plan: LogicalPlan) raises -> RecordBatch:
@@ -270,8 +300,8 @@ def test_an_iceberg_table_has_its_schema_and_no_rows() raises:
     catalog.register("db", "bare", dir + "/metadata/v1.metadata.json")
     catalog.register("db", "uri", "file://" + dir + "/metadata/v1.metadata.json")
     var authoring = SqlEngine(_options())
-    register_iceberg_table(authoring, "Orders", catalog, "db", "bare")
-    register_iceberg_table(authoring, "orders_uri", catalog, "db", "uri")
+    _register_iceberg(authoring, "Orders", catalog, "db", "bare")
+    _register_iceberg(authoring, "orders_uri", catalog, "db", "uri")
     assert_true(authoring.catalog.has("orders"))
     assert_equal(len(authoring.engine.tables), 0)
     var fresh = EngineContext(_options())
@@ -302,11 +332,30 @@ def test_an_iceberg_table_has_its_schema_and_no_rows() raises:
     _expect_orders_schema(scanned)
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _register_iceberg(
+    mut sql: SqlEngine,
+    name: String,
+    mut catalog: StorageBasedCatalog,
+    namespace: String,
+    table: String,
+    allow_moved_paths: Bool = False,
+) raises:
+    """`register_iceberg_table` on the reactor of a runtime of the call."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    register_iceberg_table[_RT, StorageBasedCatalog](
+        sql, name, catalog, reactor, namespace, table, allow_moved_paths
+    )
+
+
 def _registration_error(
     mut ctx: SqlEngine, mut catalog: StorageBasedCatalog, table: String
 ) raises -> String:
     try:
-        register_iceberg_table(ctx, table, catalog, "db", table)
+        _register_iceberg(ctx, table, catalog, "db", table)
     except e:
         return String(e)
     assert_true(False, "registration of " + table + " was accepted")
@@ -322,8 +371,8 @@ def test_iceberg_registration_refusals_register_nothing() raises:
     )
     catalog.register("db", "host", "file://example/db/host/v1.metadata.json")
     var ctx = SqlEngine(_options())
-    register_iceberg_table(ctx, "plain", catalog, "db", "t")
-    register_iceberg_table(ctx, "moved", catalog, "db", "t", True)
+    _register_iceberg(ctx, "plain", catalog, "db", "t")
+    _register_iceberg(ctx, "moved", catalog, "db", "t", True)
     assert_false(
         ctx.catalog.table_of("plain").source.binding_ref().params.get_bool(
             String("allow_moved_paths")
@@ -391,6 +440,181 @@ def test_the_cases_the_codec_refuses_answer_as_their_line_says() raises:
 
 
 # ---------------------------------------------------------------------------
+# The shell's gap cases through run_sql
+# ---------------------------------------------------------------------------
+
+comptime _REFUSALS = "refusals.tsv"
+comptime _DIFFERENCES = "differences.tsv"
+comptime _GAPS = "corpus_gaps.tsv"
+
+
+def _corpus_list(file: String) raises -> Dict[String, String]:
+    """A list of the corpus (`<corpus>/<case>` TAB its text, `#` comment
+    lines): case to text, in the file's order. A line with no TAB, an empty
+    text and a case listed twice are refused."""
+    var out = Dict[String, String]()
+    for line in read_data(file).split("\n"):
+        var l = String(line)
+        if l == "" or l.startswith("#"):
+            continue
+        var tab = l.find("\t").or_else(-1)
+        if tab <= 0 or tab == l.byte_length() - 1:
+            raise Error(file + ": not `<corpus>/<case>` TAB a text: " + l)
+        var key = String(l[byte = 0 : tab])
+        if key in out:
+            raise Error(file + ": " + key + " is listed twice")
+        out[key] = String(l[byte = tab + 1 : l.byte_length()])
+    return out^
+
+
+def _query_of(text: String) -> String:
+    """A case's query: its lines but the comment lines, trimmed, joined with
+    a space (the corpus runners' rule)."""
+    var out = String("")
+    for line in text.split("\n"):
+        var l = String(String(line).strip())
+        if l == "" or l.startswith("--"):
+            continue
+        if out != "":
+            out += " "
+        out += l
+    return out^
+
+
+struct _ListLine(Movable):
+    """What run_sql did with a case, as a line of the corpus's lists: the
+    file (empty for an answer alike DuckDB's under the host's rule,
+    `unwritable` for an answer the corpus spelling cannot write) and the
+    text. `folded` is an answer alike DuckDB's under the host's rule that is
+    not equal to it byte for byte (never on the reference host)."""
+
+    var file: String
+    var line: String
+    var folded: Bool
+
+    def __init__(out self, var file: String, var line: String, folded: Bool = False):
+        self.file = file^
+        self.line = line^
+        self.folded = folded
+
+    def says(self) -> String:
+        """What run_sql did, in a few words, for a problem line."""
+        if self.file == _REFUSALS:
+            return "refuses it: " + self.line
+        if self.file == _DIFFERENCES:
+            return "answers it, differing: " + self.line
+        if self.file == "":
+            return "answers it as DuckDB"
+        return "gives an answer the corpus spelling cannot write: " + self.line
+
+
+def _run_sql_line(mut ctx: SqlEngine, query: String, ordered: Bool, want: String, rule: AnswerRule) raises -> _ListLine:
+    """The case through `run_sql`, as its line of the corpus's lists."""
+    var out = run_sql(ctx, query)
+    if out.refusal:
+        ref r = out.refusal.value()
+        var reason = r.reason
+        if r.position:
+            reason += " at " + String(r.position.value())
+        return _ListLine(String(_REFUSALS), r.step + ": " + reason)
+    var corpus_text: String
+    try:
+        corpus_text = answer_text_of_batches(out.batches, not ordered)
+    except e:
+        return _ListLine(String("unwritable"), String(e))
+    var d = answer_difference(corpus_text, want, rule)
+    if d:
+        return _ListLine(String(_DIFFERENCES), d.value())
+    return _ListLine(String(""), String(""), Bool(answer_difference(corpus_text, want)))
+
+
+def _held_problem(
+    name: String,
+    got: _ListLine,
+    refusals: Dict[String, String],
+    differences: Dict[String, String],
+    rule: AnswerRule,
+) raises -> Optional[String]:
+    """`got` against the lines the corpus's lists hold for `name`: exactly
+    its line, in its file, and no other, under the host's `rule`; none when
+    it holds, else the problem with the line to change."""
+    var listed = List[String]()
+    var held = False
+    var r = refusals.get(name)
+    if r:
+        listed.append(String(_REFUSALS) + " lists " + r.value())
+        held = got.file == _REFUSALS and got.line == r.value()
+    var d = differences.get(name)
+    if d:
+        listed.append(String(_DIFFERENCES) + " lists " + d.value())
+        # Off the reference host a listed case whose answer is alike DuckDB's
+        # only under the host's rule holds, and so does one whose listed row
+        # line the rule makes alike: the listed line is the reference host's.
+        held = got.folded or (
+            (got.file == _DIFFERENCES or got.file == "")
+            and listed_difference_holds(got.line, d.value(), rule)
+        )
+    if len(listed) > 1:
+        held = False
+    elif len(listed) == 0:
+        held = got.file == ""
+    if held:
+        return None
+    var holds = String("no list holds it")
+    if len(listed) > 0:
+        holds = listed[0]
+        for i in range(1, len(listed)):
+            holds += "; " + listed[i]
+    var change = String("")
+    if got.file == _REFUSALS or got.file == _DIFFERENCES:
+        change = " (" + got.file + ": + " + name + "\t" + got.line + ")"
+    return name + ": run_sql " + got.says() + "; " + holds + change
+
+
+def test_the_shells_gap_cases_end_as_the_lists_hold() raises:
+    var gaps = _corpus_list(_GAPS)
+    var refusals = _corpus_list(_REFUSALS)
+    var differences = _corpus_list(_DIFFERENCES)
+    assert_true(len(gaps) > 0, "corpus_gaps.tsv lists the cases the shell cannot run")
+    var problems = String("")
+    var held = 0
+    for entry in gaps.items():
+        var name = entry.key
+        var corpus = String(name.split("/")[0])
+        var file = "cases/" + name + ".sql"
+        var known = False
+        for e in listdir(data_path("cases/" + corpus)):
+            if corpus + "/" + String(e) == name + ".sql":
+                known = True
+        if not known:
+            problems += "\n  " + name + ": " + _GAPS + " lists it, and the corpus has no such case"
+            continue
+        var ctx = SqlEngine(_options())
+        for t in listdir(data_path("tables/" + corpus)):
+            var table = String(t)
+            if table.endswith(".parquet"):
+                register_parquet(
+                    ctx,
+                    String(table[byte = 0 : table.byte_length() - 8]),
+                    data_path("tables/" + corpus + "/" + table),
+                )
+        var text = read_data(file)
+        var query = _query_of(text)
+        var rule = AnswerRule.of_case(query, is_reference_host())
+        var got = _run_sql_line(
+            ctx, query, text.startswith("-- order: query\n"), read_data("cases/" + name + ".tsv"), rule
+        )
+        var problem = _held_problem(name, got, refusals, differences, rule)
+        if problem:
+            problems += "\n  " + problem.value()
+        else:
+            held += 1
+    if problems.byte_length() > 0:
+        assert_true(False, "the shell's gap cases do not end as the corpus's lists hold:" + problems)
+    assert_equal(held, len(gaps))
+
+
+# ---------------------------------------------------------------------------
 # Writes
 # ---------------------------------------------------------------------------
 
@@ -431,7 +655,7 @@ def _files(root: String) raises -> String:
 def _read(path: String) raises -> List[UInt8]:
     var fh = open(path, "r")
     var bytes = fh.read_bytes()
-    fh.close()
+    fh^.close()
     return bytes^
 
 
@@ -486,6 +710,68 @@ def test_a_plan_writes_the_bytes_copy_writes() raises:
         var name = "/region=" + regions[i] + "/data_0.csv.gz"
         assert_true(
             _read(d + "/by_plan" + name) == _read(d + "/by_sql" + name),
+            "the plan and SQL COPY wrote different bytes for " + name,
+        )
+
+
+def test_a_plan_writes_the_csv_dialect_copy_writes() raises:
+    var ctx = SqlEngine(_options())
+    var d = _sales_dir("dialect")
+    var query = "SELECT id, region FROM " + _sales(d) + " ORDER BY id"
+    var options = String("DELIMITER ';', QUOTE '''', NULL 'NA', HEADER false")
+    var dialect = make_csv_write_dialect(
+        Optional[String](";"), Optional[String]("'"), Optional[String](),
+        Optional[String]("NA"), False, Optional[String](), Optional[String](),
+    )
+    var one = _envelope(
+        ctx,
+        query,
+        WriteTarget(
+            d + "/plan.csv", WFMT_CSV, WCOMP_UNCOMPRESSED, List[String](),
+            dialect.copy(),
+        ),
+    )
+    assert_equal(_count(_run(ctx.engine, one^)), 5)
+    assert_equal(
+        _count(run_sql(
+            ctx, "COPY (" + query + ") TO '" + d + "/sql.csv' (" + options + ")"
+        )),
+        5,
+    )
+    assert_equal(
+        String(unsafe_from_utf8=Span(_read(d + "/plan.csv"))),
+        "1;east\n2;west\n3;east\n4;west\n5;east\n",
+    )
+    assert_true(
+        _read(d + "/plan.csv") == _read(d + "/sql.csv"),
+        "the plan and SQL COPY wrote different bytes for one CSV file",
+    )
+    var tree = _envelope(
+        ctx,
+        query,
+        WriteTarget(
+            d + "/plan_tree", WFMT_CSV, WCOMP_UNCOMPRESSED, [String("region")],
+            dialect.copy(),
+        ),
+    )
+    assert_equal(_count(_run(ctx.engine, tree^)), 5)
+    assert_equal(
+        _count(run_sql(
+            ctx,
+            "COPY (" + query + ") TO '" + d + "/sql_tree' (FORMAT csv, "
+            + options + ", PARTITION_BY (region))",
+        )),
+        5,
+    )
+    assert_equal(
+        String(unsafe_from_utf8=Span(_read(d + "/plan_tree/region=east/data_0.csv"))),
+        "1\n3\n5\n",
+    )
+    var regions: List[String] = [String("east"), String("west")]
+    for i in range(len(regions)):
+        var name = "/region=" + regions[i] + "/data_0.csv"
+        assert_true(
+            _read(d + "/plan_tree" + name) == _read(d + "/sql_tree" + name),
             "the plan and SQL COPY wrote different bytes for " + name,
         )
 

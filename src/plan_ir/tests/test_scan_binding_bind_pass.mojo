@@ -44,7 +44,9 @@ from std.testing import (
 
 from arrow.arrow_types import ArrowType
 from arrow.primitive_array import PrimitiveArray
-from arrow.schema import Field, RecordBatch, Schema, SchemaBuilder
+from arrow.column import Column
+from arrow.list_array import ListArray
+from arrow.schema import Field, RecordBatch, RecordBatchBuilder, Schema, SchemaBuilder
 from containers.slab import Slab
 from plan_expr.agg_expr import AggExpr, AGG_COUNT, AGG_SUM
 from plan_expr.corr_subquery_data import CORR_KIND_EXISTS
@@ -112,6 +114,27 @@ def _inmem(rows: Int) raises -> LogicalPlan:
     )
     return LogicalPlan.scan_from_source(
         SourceVariant(InMemorySource.from_record_batch(rb^)), _schema()
+    )
+
+
+def _inmem_lists(rows: Int) raises -> LogicalPlan:
+    """An unbound in-memory scan of `rows` rows of `a` and a LIST<INT64>
+    column `xs` (row i holds [i]), for an Unnest above it."""
+    var sb = SchemaBuilder()
+    sb.add_field(Field("a", ArrowType.INT64, nullable=False))
+    sb.add_field(Field.list_of("xs", ArrowType.INT64, True))
+    var vals = List[Int64]()
+    var lists = List[List[Int]]()
+    for i in range(rows):
+        vals.append(Int64(i))
+        lists.append([i])
+    var b = RecordBatchBuilder()
+    b.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(vals)))
+    b.add_column(Column.from_list(ListArray.from_int_lists(lists)))
+    var schema = sb.build()
+    var rb = b.build(schema.copy())
+    return LogicalPlan.scan_from_source(
+        SourceVariant(InMemorySource.from_record_batch(rb^)), schema^
     )
 
 
@@ -391,6 +414,14 @@ def test_single_child_nodes_without_expressions() raises:
     _walk_plan(ex, 1, 128)
 
 
+def test_an_unnest_binds_the_leaf_below_it() raises:
+    """The unnest arm descends to its child: the in-memory leaf below an
+    Unnest is bound (one handle, its rows resident). Catches the arm passing
+    over its child (nothing would be minted)."""
+    var u = LogicalPlan.unnest(_inmem_lists(4), String("xs"), False, False)
+    _walk_plan(u, 1, 4)
+
+
 def test_map_batches_binds_its_group_keys_and_child_and_a_step_binds_nothing() raises:
     """The frame UDF node descends its `group_by` (a subquery there holds an
     in-memory leaf) and its child; a step has neither. Catches a frame arm
@@ -632,6 +663,11 @@ def test_two_child_expressions_descend_both_sides() raises:
     _walk_expr(g, 2, 48)
     var lg = Expr.list_get(_subq(64), _subq(128))
     _walk_expr(lg, 2, 192)
+
+
+def test_zone_convert_descends_its_child() raises:
+    var e = Expr.zone_convert(_subq(4), String("UTC"), String("UTC"))
+    _walk_expr(e, 1, 4)
 
 
 def test_when_walks_every_condition_result_and_default() raises:

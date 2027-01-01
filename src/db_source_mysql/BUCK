@@ -1,0 +1,153 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+
+# The `komira.mysql.table` and `komira.mysql.query` scan kinds: a MySQL table,
+# or one statement's result, read as a scan. Their descriptors, typed and
+# validating binding builders, identity corpora, the type table (a column from
+# `information_schema` or from a column definition to an Arrow field), the
+# conversion of a text resultset to Arrow batches, the pushdown of a request's
+# filter and limit into a table's SELECT, and the tier-2 resolvers an engine
+# registers. The build learns the columns from `information_schema` (a table)
+# or COM_STMT_PREPARE (a query) and runs no statement of the query; an open
+# reads inside one consistent-snapshot, read-only transaction, after checking
+# the columns have not changed. It sits above mysql_wire (the wire client) and
+# db_source (the codes, param keys, fingerprint, location and schema checks,
+# the login seam) and implements morsel's resolver contract, so neither
+# depends on an engine.
+#
+# The welded tests that run the real wire client against a fake MySQL server
+# use //src/tests/helpers/komira_test_fake_mysql (loopback, port 0, TLS with
+# http_core's throwaway certificate and root staged below). That helper is a
+# `test_deps` package: it reaches the tests only and ships in no package.
+# - test_mysql_scan_binding: the kind ids and names, descriptors, golden
+#   fingerprints, canonical bindings, that the only params are the typed keys
+#   (a free-form key, an `arg.<i>`, a partition key, a bad host, port,
+#   database, tls, a wrong tag and an empty name are each refused by full
+#   message), and that an encoded binding holds the typed params and the
+#   credential name and no user, password or connection string.
+# - test_mysql_scan_errors: each refusal of a read by full message against the
+#   fake server, none holding the password, the user or the server's text.
+# - test_mysql_scan_identity: both corpora pass core's identity audit, and the
+#   credential's name moves the identity and not the fingerprint.
+# - test_mysql_scan_on_work_stealing: a table read, from a task on a worker of
+#   WorkStealingRuntime with a reactor the task made, ends with its rows and
+#   statements and no NestedRuntimeError.
+# - test_mysql_scan_read: the probe and the open end to end through the fake
+#   (TLS verified against the staged root): the statements each connection
+#   sent, the values, projection, limit, the pushed WHERE, a FLOAT selected
+#   as DOUBLE and a query read.
+# - test_mysql_types: every row of the type table from `information_schema`
+#   and from a column definition, and every refused type by name (a FLOAT
+#   in a query's result among them).
+# - test_mysql_values: every type's text as Arrow values, their limits and each
+#   refused text.
+# - test_mysql_pushdown: the WHERE and LIMIT written for each pushed shape and
+#   every shape that is not.
+_TLS_FIXTURES = {
+    "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+    "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+    "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
+}
+
+mojo_library(
+    name = "db_source_mysql",
+    srcs = glob(["**/*.mojo"], exclude = ["integration/**/*.mojo", "tests/**/*.mojo"]),
+    deps = [
+        "//src/arrow:arrow",
+        "//src/async_rt:async_rt",
+        "//src/byte_buffer:byte_buffer",
+        "//src/containers:containers",
+        "//src/db_source:db_source",
+        "//src/morsel:morsel",
+        "//src/mysql_wire:mysql_wire",
+        "//src/net:net",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_wire:plan_wire",
+        "//src/scan_source:scan_source",
+        "//src/secret_store:secret_store",
+    ],
+    test_deps = [
+        "//src/tests/helpers/komira_test_fake_mysql:komira_test_fake_mysql",
+    ],
+    test_srcs = [
+        "tests/test_mysql_pushdown.mojo",
+        "tests/test_mysql_scan_binding.mojo",
+        "tests/test_mysql_scan_errors.mojo",
+        "tests/test_mysql_scan_identity.mojo",
+        "tests/test_mysql_scan_on_work_stealing.mojo",
+        "tests/test_mysql_scan_read.mojo",
+        "tests/test_mysql_types.mojo",
+        "tests/test_mysql_values.mojo",
+    ],
+    test_data = {
+        "tests/test_mysql_scan_errors.mojo": _TLS_FIXTURES,
+        "tests/test_mysql_scan_on_work_stealing.mojo": _TLS_FIXTURES,
+        "tests/test_mysql_scan_read.mojo": _TLS_FIXTURES,
+    },
+    visibility = ["PUBLIC"],
+)
+
+# db_source_mysql_integration: both scan kinds against a real server, held to
+# DuckDB's answers (integration/test_mysql_integration.mojo says what each
+# test holds). It starts the pinned MySQL 9.7 server (//third_party/mysql) in
+# its scratch directory with TLS required on a loopback port, makes the
+# tables of integration/setup.sql, runs the pinned DuckDB with its mysql
+# extension (//third_party/duckdb) over integration/duckdb_answers.sql against
+# it, and reads the same tables through the scan kinds. It runs on the build
+# farm by `./buck2 test` of this target and never in the pull request's check
+# (rule B9; tools/build/ci/rules.bzl EXCLUDED names it).
+# The packages of //third_party/mysql whose lib/ the server loads from (its
+# _LIBS), one per line in name order.
+_SERVER_LIB_PACKAGES = [
+    "icu",
+    "libabseil",
+    "libprotobuf",
+    "libzlib",
+    "lz4-c",
+    "openssl",
+    "zstd",
+]
+
+mojo_test(
+    name = "db_source_mysql_integration",
+    srcs = [
+        "integration/my_server.mojo",
+        "integration/test_mysql_integration.mojo",
+    ],
+    main = "integration/test_mysql_integration.mojo",
+    args = [
+        "--duckdb=$(location //third_party/duckdb:duckdb)",
+        "--duckdb-libs=$(location //third_party/duckdb:native_libs)/lib",
+        "--duckdb-mysql=$(location //third_party/duckdb:mysql_scanner_extension[mysql_scanner.duckdb_extension])",
+        "--server-bin=$(location //third_party/mysql:server_bin)",
+        "--server-libs=" + ":".join([
+            "$(location //third_party/mysql:{}_lib[lib])".format(name)
+            for name in _SERVER_LIB_PACKAGES
+        ] + ["$(location //third_party/duckdb:native_libs)/lib"]),
+        "--server-share=$(location //third_party/mysql:server_share[share])",
+    ],
+    data = {
+        "src/db_source_mysql/integration/duckdb_answers.sql": "integration/duckdb_answers.sql",
+        "src/db_source_mysql/integration/setup.sql": "integration/setup.sql",
+        "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+        "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+        "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
+    },
+    # The server, its libraries and the DuckDB binary are linux-64 builds.
+    target_compatible_with = LINUX_X86_64,  # komira-limit:mysql-oracle-linux-x86-64
+    deps = [
+        ":db_source_mysql",
+        "//src/arrow:arrow",
+        "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/db_source:db_source",
+        "//src/libc:libc",
+        "//src/morsel:morsel",
+        "//src/plan_expr:plan_expr",
+        "//src/scan_source:scan_source",
+        "//src/secret_store:secret_store",
+        "//src/supervisor:supervisor",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+)

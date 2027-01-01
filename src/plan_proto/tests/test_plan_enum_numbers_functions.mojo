@@ -6,9 +6,10 @@
 # part 2 of 2: the function, type and option enums: StringOp, StringFn, StringFnN, ColSide,
 # MathFn1, MathFn2, RoundDigitsOp, RowSampleOp, ExtractField, RegexpOp, ArrowType, WriteFormat,
 # WriteCompression, ScalarKind, ScalarTimeUnit, ParamTag,
-# PushdownGateMode, SnapshotPolicy, DTypeCode, and the three enums plan.proto
-# declares for a database write target: DatabaseKind, DatabaseTlsMode and
-# DatabaseWriteMode. The other part is test_plan_enum_numbers_nodes.mojo.
+# PushdownGateMode, SnapshotPolicy, DTypeCode, the two time zone policies
+# ZoneGapPolicy and ZoneFoldPolicy, and the three enums plan.proto declares for
+# a database write target: DatabaseKind, DatabaseTlsMode and DatabaseWriteMode.
+# The other part is test_plan_enum_numbers_nodes.mojo.
 #
 # An enum value's number is what is stored, like a field's: renumbering
 # `COL_SIDE_LEFT = 2` in the .proto moves the generated encoder and decoder
@@ -49,6 +50,9 @@ from plan_proto.plan import (
     WireStringFnN,
     WireStringOp,
     WireWriteTarget,
+    WireZoneConvert,
+    ZoneFoldPolicy,
+    ZoneGapPolicy,
 )
 from plan_proto.plan_vocabulary import (
     ArrowType,
@@ -469,6 +473,16 @@ def _check(enum_name: String, v: String, n: Int) raises:
         var b = _rec(3, n)  # WireField.dtype_code
         var m = decode_proto[WireField](b.copy())
         _host(m.dtype_code.json_name(), encode_proto(m), b, v, q)
+    elif enum_name == "ZoneGapPolicy":
+        _names_agree[ZoneGapPolicy](v, n, q)
+        var b = _rec(4, n)  # WireZoneConvert.gap
+        var m = decode_proto[WireZoneConvert](b.copy())
+        _host(m.gap.json_name(), encode_proto(m), b, v, q)
+    elif enum_name == "ZoneFoldPolicy":
+        _names_agree[ZoneFoldPolicy](v, n, q)
+        var b = _rec(5, n)  # WireZoneConvert.fold
+        var m = decode_proto[WireZoneConvert](b.copy())
+        _host(m.fold.json_name(), encode_proto(m), b, v, q)
     else:
         raise Error("no check for enum " + enum_name + ": add it to `_check`")
 
@@ -479,7 +493,7 @@ def main() raises:
     var last = String("")
     for i in range(len(L.names)):
         var row = L.names[i]
-        var dot = row.find(".")
+        var dot = row.find(".").or_else(-1)
         var enum_name = String(row[byte=0:dot])
         var value = String(row[byte = dot + 1 : row.byte_length()])
         if enum_name != last:
@@ -535,6 +549,9 @@ StringFnN.STRFNN_TRANSLATE 11
 StringFnN.STRFNN_JARO 12
 StringFnN.STRFNN_JARO_WINKLER 13
 StringFnN.STRFNN_JACCARD 14
+StringFnN.STRFNN_TRIM 15
+StringFnN.STRFNN_LTRIM 16
+StringFnN.STRFNN_RTRIM 17
 ColSide.COL_SIDE_WIRE_UNSPECIFIED 0
 ColSide.COL_SIDE_NONE 1
 ColSide.COL_SIDE_LEFT 2
@@ -706,6 +723,17 @@ ScalarTimeUnit.SCALAR_TIME_UNIT_SECOND 1
 ScalarTimeUnit.SCALAR_TIME_UNIT_MILLI 2
 ScalarTimeUnit.SCALAR_TIME_UNIT_MICRO 3
 ScalarTimeUnit.SCALAR_TIME_UNIT_NANO 4
+ZoneGapPolicy.GAP_WIRE_UNSPECIFIED 0
+ZoneGapPolicy.GAP_ERROR 1
+ZoneGapPolicy.GAP_NULL 2
+ZoneGapPolicy.GAP_OFFSET_BEFORE 3
+ZoneGapPolicy.GAP_TRANSITION 4
+ZoneGapPolicy.GAP_BEFORE_TRANSITION 5
+ZoneFoldPolicy.FOLD_WIRE_UNSPECIFIED 0
+ZoneFoldPolicy.FOLD_ERROR 1
+ZoneFoldPolicy.FOLD_NULL 2
+ZoneFoldPolicy.FOLD_EARLIER 3
+ZoneFoldPolicy.FOLD_LATER 4
 ParamTag.PARAM_WIRE_UNSPECIFIED 0
 ParamTag.PARAM_STR 1
 ParamTag.PARAM_I64 2

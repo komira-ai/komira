@@ -7,7 +7,8 @@
 # each attempt's signed request as it reached the HTTP client.
 #
 # `Wire.send` does what the generated client's `send` does with a resolved
-# target, `s3_200_error` included: the client passes it for the operations
+# target, `s3_200_error` included, on the reactor of a BlockingRuntime it
+# builds for the call: the client passes it for the operations
 # that can answer a 200 with an <Error> (aws-client-gen's s3
 # customization), here CopyObject and CompleteMultipartUpload.
 # test_s3_client drives the generated client itself.
@@ -23,6 +24,10 @@
 # on CreateMultipartUpload (a POST) is resent too. A PutObject with
 # If-None-Match: * (a conditional write) is sent once after a 500, the 500
 # returned, and resent after a throttle.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_s3.aws_s3 import (
     S3CompleteMultipartUploadRequest,
     S3CopyObjectRequest,
@@ -65,6 +70,7 @@ from retry import ManualClock, NoBudget, RecordingSleeper, RetryLoop, SplitMix64
 from std.testing import assert_equal, assert_raises, assert_true
 
 
+comptime _Rt = BlockingRuntime[NoopSink]
 comptime _T0 = 1_790_000_000  # 2026-09-21T14:13:20Z
 
 
@@ -129,9 +135,9 @@ struct Recording[X: AwsHttpTransport](AwsHttpTransport, Movable, Deinitable):
         self.inner = inner^
         self.sent = List[CredentialHttpRequest]()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
         self.sent.append(req.copy())
-        return self.inner.send(req)
+        return self.inner.send[RT](req, reactor)
 
 
 struct Wire(Movable):
@@ -162,7 +168,8 @@ struct Wire(Movable):
             else:
                 extra.append(Header(req.header_names[i].copy(), req.header_values[i].copy()))
         var budget = NoBudget()
-        return send_sigv4_signed_request_with(
+        var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+        return send_sigv4_signed_request_with[_Rt](
             self.t,
             self.clock,
             self.loop,
@@ -180,6 +187,7 @@ struct Wire(Movable):
             content_type,
             req.body,
             extra,
+            rt.reactor(),
             s3_200_error=s3_200_error,
         )
 
@@ -224,7 +232,7 @@ def test_a_retry_is_signed_again() raises:
         assert_equal(r.target, "/lake/data/a.parquet")
         assert_equal(_header(r, "Host"), "127.0.0.1:9000")
         assert_equal(_header(r, "x-amz-checksum-crc32"), _header(w.t.sent[0], "x-amz-checksum-crc32"))
-        assert_true(_header(r, "Authorization").find("/us-east-1/s3/aws4_request") > 0)
+        assert_true(_header(r, "Authorization").find("/us-east-1/s3/aws4_request").or_else(-1) > 0)
     assert_equal(_header(w.t.sent[0], "X-Amz-Date"), "20260921T141320Z")
     assert_equal(_header(w.t.sent[1], "X-Amz-Date"), "20260921T141325Z")
     assert_true(

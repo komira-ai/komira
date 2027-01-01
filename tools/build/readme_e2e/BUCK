@@ -10,10 +10,14 @@ load(":defs.bzl", "readme_e2e_scenario", "readme_e2e_standin")
 _ZIG = "komira//tools/build/toolchains:zig_next"
 _ZIG_VERSION = "komira//tools/build/toolchains:zig_next_version"
 
+# What verify.zig imports: the exact output compare of the README examples tool.
+_DEPS = ["komira//tools/build/readme_examples:output"]
+
 _SRCS = [
     "assemble.zig",
     "cli.zig",
     "conda.zig",
+    "example.zig",
     "main.zig",
     "native.zig",
     "offline.zig",
@@ -28,7 +32,11 @@ zig_test(
     name = "unit",
     exec_compatible_with = LINUX_X86_64,
     src = "unit_test.zig",
-    imports = _SRCS + ["fixture.zig"],
+    imports = _SRCS + [
+        "example_test.zig",
+        "fixture.zig",
+    ],
+    deps = _DEPS,
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,
 )
@@ -40,6 +48,7 @@ zig_exe(
     exec_compatible_with = LINUX_X86_64,
     src = "main.zig",
     imports = _SRCS,
+    deps = _DEPS,
     unit_tests = [":unit", _ZIG_VERSION],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,
@@ -61,7 +70,11 @@ zig_exe(
     name = "scenario",
     exec_compatible_with = LINUX_X86_64,
     src = "scenario.zig",
-    imports = ["fixture.zig", "plan.zig"],
+    imports = [
+        "fixture.zig",
+        "plan.zig",
+        "scenario_env.zig",
+    ],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,
 )
@@ -75,6 +88,7 @@ _SCENARIOS = [
     "closure_member_missing",
     "compile_error",
     "dependency",
+    "example_fails_others_pass",
     "import_outside_closure",
     "lock_without_compiler_build",
     "missing_file",
@@ -82,6 +96,11 @@ _SCENARIOS = [
     "native",
     "native_dependency",
     "native_missing_archive",
+    "native_shared",
+    "native_shared_link",
+    "native_shared_load_unlinked",
+    "native_shared_missing",
+    "native_shared_unlinked",
     "native_undefined_symbol",
     "native_unlinked",
     "no_example",
@@ -93,6 +112,18 @@ _SCENARIOS = [
     "refused_readme",
     "relative_link",
     "run_error",
+    "scenario_compile_error",
+    "scenario_differs",
+    "scenario_first_differs",
+    "scenario_lib_dir",
+    "scenario_missing_expected",
+    "scenario_missing_program",
+    "scenario_no_lib_dir",
+    "scenario_no_stdout",
+    "scenario_passes",
+    "scenario_run_error",
+    "scenario_trailing_line",
+    "scenario_two_pass",
     "skipped_member",
     "swallowed_refusal",
     "tampered_file",
@@ -119,6 +150,7 @@ zig_exe(
     exec_compatible_with = LINUX_X86_64,
     src = "main.zig",
     imports = _SRCS,
+    deps = _DEPS,
     unit_tests = [":unit"] + [":" + s for s in _SCENARIOS] + [_ZIG_VERSION],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,

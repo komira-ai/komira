@@ -47,21 +47,23 @@ package; it depends on this one.
 
 ## Examples
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from op_typed_source_api.typed_source import FlatContribution, _leaf_agg_radix_by_rows_decision
 
-# RADIX by rows: 6M rows with an unknown group count (-1) engage; 10 provable
-# groups decline; below the rows threshold stays FLAT.
-assert_true(_leaf_agg_radix_by_rows_decision(6_000_000, -1))
-assert_false(_leaf_agg_radix_by_rows_decision(6_000_000, 10))
-assert_false(_leaf_agg_radix_by_rows_decision(499_999, -1))
-# The thresholds are parameters.
-assert_true(_leaf_agg_radix_by_rows_decision(1_000, -1, min_rows=1_000))
-assert_true(_leaf_agg_radix_by_rows_decision(6_000_000, 10, min_groups=5))
 
-# A source that cannot be flattened declines, with a reason.
-var c = FlatContribution.decline("residual SEMI join")
-assert_true(c.is_declined())
-assert_equal(c.reason(), "residual SEMI join")
+def main() raises:
+    # RADIX by rows: 6M rows with an unknown group count (-1) engage; 10 provable
+    # groups decline; below the rows threshold stays FLAT.
+    assert_true(_leaf_agg_radix_by_rows_decision(6_000_000, -1))
+    assert_false(_leaf_agg_radix_by_rows_decision(6_000_000, 10))
+    assert_false(_leaf_agg_radix_by_rows_decision(499_999, -1))
+    # The thresholds are parameters.
+    assert_true(_leaf_agg_radix_by_rows_decision(1_000, -1, min_rows=1_000))
+    assert_true(_leaf_agg_radix_by_rows_decision(6_000_000, 10, min_groups=5))
+
+    # A source that cannot be flattened declines, with a reason.
+    var c = FlatContribution.decline("residual SEMI join")
+    assert_true(c.is_declined())
+    assert_equal(c.reason(), "residual SEMI join")
 ```

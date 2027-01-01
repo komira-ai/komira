@@ -18,6 +18,8 @@
 from std.os import setenv
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_client.client import HttpClientConfig
 
 from aws_core import (
@@ -29,6 +31,14 @@ from aws_core import (
     process_credential_transport,
     process_creds_source,
 )
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+"""The runtime of each test: a synchronous caller's."""
+
+
+def _runtime() raises -> _RT:
+    return _RT.new(NoopSink(_placeholder=UInt8(0)))
 
 
 comptime _FIX = "src/aws_core/tests/fixtures/"
@@ -45,7 +55,8 @@ def test_stated_keys() raises:
         AwsCredential(String("AKIDPROCESS"), String("FAKEprocessSecret"), String("tok"))
     )
     var src = process_creds_source(params, HttpClientConfig.defaults())
-    var c = src.credentials()
+    var rt = _runtime()
+    var c = src.credentials[_RT](rt.reactor())
     assert_equal(c.access_key_id, "AKIDPROCESS")
     assert_equal(c.secret_access_key, "FAKEprocessSecret")
     assert_equal(c.session_token, "tok")
@@ -55,8 +66,12 @@ def test_stated_keys() raises:
 
 def test_transport_scheme_split() raises:
     var t = process_credential_transport(HttpClientConfig.defaults())
+    var rt = _runtime()
     try:
-        _ = t.send(CredentialHttpRequest("GET", "ftp", "example.com", 21, "/"))
+        _ = t.send[_RT](
+            CredentialHttpRequest("GET", "ftp", "example.com", 21, "/"),
+            rt.reactor(),
+        )
         raise Error("an ftp credential request was sent")
     except e:
         assert_equal(
@@ -76,7 +91,7 @@ def test_process_files() raises:
     var files = ProcessFiles()
     var path = String(_FIX) + "container.response.json"
     assert_true(files.exists(path))
-    assert_true(files.read(path).find('"AccessKeyId": "ASIACONTAINEREXAMPLE"') >= 0)
+    assert_true(files.read(path).find('"AccessKeyId": "ASIACONTAINEREXAMPLE"').or_else(-1) >= 0)
     # A directory is not a file.
     assert_false(files.exists(String(_FIX)))
     var absent = String(_FIX) + "no-such-file"

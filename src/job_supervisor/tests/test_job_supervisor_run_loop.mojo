@@ -41,6 +41,10 @@ from std.memory import ArcPointer
 from std.os.path import exists
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from libc.posix import _read_env
 from objectstore import (
     InMemoryConditionalStore,
@@ -62,6 +66,7 @@ from job_supervisor import (
 )
 
 
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _CLOCK_START_NS: Int = 7_000_000_000
 """Where the manual clock stands when a run starts."""
 comptime _SEC_NS: Int = 1_000_000_000
@@ -78,7 +83,9 @@ struct Recorder(HeartbeatReporter):
     def __init__(out self, beats: ArcPointer[List[String]]):
         self.beats = beats
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         var line = String(hb.phase.wire_str()) + String("|")
         if hb.message:
             line += hb.message.value()
@@ -107,7 +114,9 @@ struct ReleasingRecorder(HeartbeatReporter):
         self.clock = clock
         self.release = release
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         var line = String(hb.phase.wire_str()) + String("|")
         if hb.message:
             line += hb.message.value()
@@ -196,6 +205,8 @@ def _text_at(store: SharedInMemoryConditionalStore, key: String) -> String:
 
 def test_a_job_that_ends_between_beats_is_noticed_within_seconds() raises:
     comptime INTERVAL = 3600
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var release = _tmp(String("between-beats-release"))
     assert_false(exists(release), "the release file exists before the run")
     var beats = ArcPointer[List[String]](List[String]())
@@ -205,7 +216,7 @@ def test_a_job_that_ends_between_beats_is_noticed_within_seconds() raises:
     # The job waits for the file the reporter creates with the beat after the
     # spawn, then exits: it is gated on that event, not on time.
     var phase = run_job_supervisor_with_clock[
-        ReleasingRecorder, InMemoryConditionalStore, ManualLoopClock
+        _RT, ReleasingRecorder, InMemoryConditionalStore, ManualLoopClock
     ](
         _shell(
             String("mid-interval"),
@@ -216,6 +227,7 @@ def test_a_job_that_ends_between_beats_is_noticed_within_seconds() raises:
         None,
         None,
         clock,
+        reactor,
     )
     assert_true(phase == JobSupervisorPhase.completed(), "COMPLETED")
     assert_equal(_count(beats[], String("RUNNING|")), 2, "the first two beats only")
@@ -243,6 +255,8 @@ def test_a_job_that_ends_between_beats_is_noticed_within_seconds() raises:
 
 
 def test_a_stop_signal_between_beats_stops_the_job_before_its_next_wait() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     _ = take_stop_signal()  # nothing left over from before
     var ready = _tmp(String("stop-mid-interval-ready"))
     assert_false(exists(ready), "the ready file exists before the run")
@@ -253,7 +267,7 @@ def test_a_stop_signal_between_beats_stops_the_job_before_its_next_wait() raises
     var clock = StopWhenReadyClock(cell, ready)
     # The job prints a line, says so, and waits to be killed.
     var phase = run_job_supervisor_with_clock[
-        Recorder, SharedInMemoryConditionalStore, StopWhenReadyClock
+        _RT, Recorder, SharedInMemoryConditionalStore, StopWhenReadyClock
     ](
         _shell(
             String("stop-mid-interval"),
@@ -266,6 +280,7 @@ def test_a_stop_signal_between_beats_stops_the_job_before_its_next_wait() raises
         None,
         Optional[SharedInMemoryConditionalStore](store^),
         clock,
+        reactor,
     )
     # The stop came before the job's own end, which never comes.
     assert_true(phase == JobSupervisorPhase.cancelled(), "CANCELLED")

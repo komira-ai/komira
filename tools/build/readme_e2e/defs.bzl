@@ -2,8 +2,9 @@
 
 `readme_e2e_staged` writes a release's staged set from the packages the build made.
 `readme_e2e_take` copies a staged set the build did not make into one action's output.
-`readme_e2e` installs one package from a staged set into a fresh project and runs
-its README examples against the installed copy, as one build action.
+`readme_e2e` installs one package from a staged set into a fresh project (one build action) and
+compiles and runs each of its README examples, and each of its scenarios, against the installed
+copy, one build action each, so they run at once.
 `readme_e2e_scenario` is one scenario of the tool's own tests.
 
 `readme_e2e`, `readme_e2e_all` and `readme_e2e_complete` build only for linux x86_64
@@ -39,7 +40,7 @@ _readme_e2e_staged = rule(
     doc = "The staged set of a release (mopm's spec/staged-set.md): `plan.json`, each member's `.conda` under its subdir, each README at `<name>/README.md`. `members` is {name: (version, the package's `.conda` target, its README target)}, written in dependency order with the sha256 and size of each file. A member whose package does not hold the name, version and file name given, or that needs a package the set lacks, fails the build. This is the hermetic stand-in for `mopm stage`, which asks the registry and so cannot be a build action: the pull request check uses it, and the release workflow tries the set `mopm stage` wrote (README.md, \"The staged set\"). Any target whose output is a directory in that layout is a `staged` of `readme_e2e`.",
     attrs = {
         "members": attrs.dict(attrs.string(), attrs.tuple(attrs.string(), attrs.dep(), attrs.dep())),
-        "mojo": attrs.string(default = "1.1.0"),
+        "mojo": attrs.string(default = "1.3.0"),
         "_tool": attrs.exec_dep(providers = [RunInfo], default = _TOOL),
     },
 )
@@ -75,9 +76,97 @@ readme_e2e_take = declares_docs(readme_e2e_take)
 
 # ---- one package ------------------------------------------------------------
 
+def _steps_impl(actions, examples, examples_file, prepared, package, version, tool, readme, compile, run, hidden, scenarios, marker):
+    """One `example` action for each README line `prepare` listed and one `scenario` action for each
+    scenario, none depending on another, so the farm runs them at once and caches each by itself;
+    then `join`, which writes the target's marker once every one of them passed."""
+    lines = [x.strip() for x in examples.read_string().split("\n") if x.strip()]
+    join = cmd_args(tool, "join", "--package", package, "--version", version, "--examples", examples_file, "--marker", marker)
+    for line in lines:
+        work = actions.declare_output("examples/" + line, dir = True)
+        passed = actions.declare_output("examples/{}.passed".format(line))
+        actions.run(
+            cmd_args(
+                tool,
+                "example",
+                "--package",
+                package,
+                "--prepared",
+                prepared,
+                "--line",
+                line,
+                "--work",
+                work.as_output(),
+                "--marker",
+                passed.as_output(),
+                "--readme-tool",
+                readme,
+                "--compile",
+                compile,
+                "--run",
+                run,
+                hidden = hidden,
+            ),
+            category = "readme_e2e_example",
+            identifier = "README.md:" + line,
+        )
+        join.add("--example", line, passed)
+    for name, (program, expected) in sorted(scenarios.items()):
+        work = actions.declare_output("scenarios/" + name, dir = True)
+        passed = actions.declare_output("scenarios/{}.passed".format(name))
+        actions.run(
+            cmd_args(
+                tool,
+                "scenario",
+                "--package",
+                package,
+                "--prepared",
+                prepared,
+                "--name",
+                name,
+                "--program",
+                program,
+                "--expected",
+                expected,
+                "--work",
+                work.as_output(),
+                "--marker",
+                passed.as_output(),
+                "--compile",
+                compile,
+                "--run",
+                run,
+                hidden = hidden,
+            ),
+            category = "readme_e2e_scenario_run",
+            identifier = name,
+        )
+        join.add("--scenario", name, passed)
+    actions.run(join, category = "readme_e2e_join", identifier = package)
+    return []
+
+_steps = dynamic_actions(
+    impl = _steps_impl,
+    attrs = {
+        "compile": dynattrs.value(Artifact),
+        "examples": dynattrs.artifact_value(),
+        "examples_file": dynattrs.value(Artifact),
+        "hidden": dynattrs.value(typing.Any),
+        "marker": dynattrs.output(),
+        "package": dynattrs.value(str),
+        "prepared": dynattrs.value(Artifact),
+        "readme": dynattrs.value(Artifact),
+        "run": dynattrs.value(Artifact),
+        "scenarios": dynattrs.value(dict[str, typing.Any]),
+        "tool": dynattrs.value(typing.Any),
+        "version": dynattrs.value(str),
+    },
+)
+
 def _e2e_impl(ctx):
     tc = ctx.attrs.toolchain[MojoToolchainInfo]
-    work = ctx.actions.declare_output("work", dir = True)
+    prepared = ctx.actions.declare_output("prepared", dir = True)
+    examples = ctx.actions.declare_output("examples.list")
     marker = ctx.actions.declare_output(ctx.label.name + ".passed")
 
     # Each command is written one word per line (the tool adds the arguments),
@@ -95,10 +184,11 @@ def _e2e_impl(ctx):
     gate = cmd_args(tc.gate, "mojo", "--busybox", tc.busybox, "--runtime-lib", cmd_args(tc.compiler, format = "{}/lib"))
     run, run_in = ctx.actions.write("run.cmd", gate, allow_args = True, with_inputs = True)
 
+    tool = ctx.attrs.tool[RunInfo]
     ctx.actions.run(
         cmd_args(
-            ctx.attrs.tool[RunInfo],
-            "verify",
+            tool,
+            "prepare",
             "--package",
             ctx.attrs.package,
             "--version",
@@ -108,32 +198,43 @@ def _e2e_impl(ctx):
             "--staged",
             _out(ctx.attrs.staged),
             "--work",
-            work.as_output(),
-            "--marker",
-            marker.as_output(),
+            prepared.as_output(),
+            "--examples",
+            examples.as_output(),
             "--mopm",
             mopm,
             "--readme-tool",
             readme,
-            "--compile",
-            compile,
-            "--run",
-            run,
-            hidden = [mopm_in, readme_in, compile_in, run_in],
+            hidden = [mopm_in, readme_in],
         ),
-        category = "readme_e2e",
+        category = "readme_e2e_prepare",
         identifier = ctx.attrs.package,
     )
-    return [DefaultInfo(default_output = marker, sub_targets = {"work": [DefaultInfo(default_output = work)]})]
+    ctx.actions.dynamic_output_new(_steps(
+        examples = examples,
+        examples_file = examples,
+        prepared = prepared,
+        package = ctx.attrs.package,
+        version = ctx.attrs.version,
+        tool = tool,
+        readme = readme,
+        compile = compile,
+        run = run,
+        hidden = [readme_in, compile_in, run_in],
+        scenarios = ctx.attrs.scenarios,
+        marker = marker.as_output(),
+    ))
+    return [DefaultInfo(default_output = marker, sub_targets = {"prepared": [DefaultInfo(default_output = prepared)]})]
 
 _readme_e2e = rule(
     impl = _e2e_impl,
-    doc = "One package of a staged set, tried as a user of it: a fresh project runs `mopm add <package>@=<version> --overlay <staged set>`, the locked closure is unpacked into a prefix, and the README the set holds is compiled and run example by example against that prefix, with nothing of the source tree on the path. The target exists (its marker) only when every example passed. See README.md.",
+    doc = "One package of a staged set, tried as a user of it: a fresh project runs `mopm add <package>@=<version> --overlay <staged set>`, the locked closure is unpacked into a prefix, and the README the set holds is cut into one program per example (one action, `readme_e2e_prepare`; its directory is `[prepared]`). Each example is then compiled and run against that prefix in an action of its own (`readme_e2e_example`), with nothing of the source tree on the path; a closure that ships a shared native library has its directory given to every run. Each of `scenarios` (a program and the text it must print) is compiled and run the same way, in an action of its own (`readme_e2e_scenario_run`), and what it printed is held to the text byte for byte. The target exists (its marker, written by `readme_e2e_join`) only when every example and scenario passed. See README.md.",
     attrs = {
-        "mojo": attrs.string(default = "1.1.0", doc = "The compiler version the packages are built for."),
+        "mojo": attrs.string(default = "1.3.0", doc = "The compiler version the packages are built for."),
         "mopm": attrs.exec_dep(providers = [RunInfo], doc = "The mopm that installs. It must have `--overlay`: one that lacks it fails the target, naming the option."),
         "package": attrs.string(),
         "readme_tool": attrs.exec_dep(providers = [RunInfo], default = _README_TOOL),
+        "scenarios": attrs.dict(attrs.string(), attrs.tuple(attrs.source(), attrs.source()), default = {}, doc = "{name: (a Mojo program, the file of what it prints to stdout)}, each compiled and run in an action of its own beside the README examples (README.md, \"Scenarios\"). A name is letters, digits and underscores."),
         "staged": attrs.dep(doc = "A target whose output is a staged set: `readme_e2e_staged`, or `mopm stage`'s directory."),
         "tool": attrs.exec_dep(providers = [RunInfo], default = _TOOL),
         "toolchain": attrs.toolchain_dep(default = "toolchains//:mojo", providers = [MojoToolchainInfo]),

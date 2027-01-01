@@ -216,10 +216,24 @@ Each path (`covcheck/paths.mojo`), in this order:
 3. A relative path that is a repository file is that file.
 4. With `PKGDIR=`, a relative path that is not a repository file is tried as
    `PKGDIR/path` (kcov writes a test's own sources package-relative:
-   `tests/test_decide.mojo`). If that is not a file either, the path is
-   unmapped when `PKGDIR/<first segment>` is a repository directory, or when
-   it has no `/` (a source directly in the package) and `PKGDIR` is a
-   repository directory.
+   `tests/test_decide.mojo`). If that is a repository file, it is that file.
+   If it is a generated source the build wrote (step 4b), it is outside.
+4b. With or without `PKGDIR=`, a path that is not a repository file and is a
+   **generated source the build wrote** is outside the repository: it is under
+   `<package>/generated/<name>/` with a file name after it, `<package>` a
+   directory holding a BUCK file (the top directory included) and `<name>` not
+   empty
+   (`src/plan_proto/generated/plan_proto/plan.mojo`). That is where a generated
+   library's sources are written by the build, never a file of the checkout
+   (`GENERATED_DIR` and `generated_target` in `tools/build/gen/defs.bzl`), and
+   generated code is not measured (`docs/design/generated_sources.md`,
+   "Coverage"): its line records, branch records and mutants are dropped and
+   counted with the other files outside the repository. A misspelt
+   `generated`, a file directly in `generated/`, or a `generated/` of a
+   directory with no BUCK file stays unmapped.
+4c. Otherwise, with `PKGDIR=`, the path is unmapped when
+   `PKGDIR/<first segment>` is a repository directory, or when it has no `/`
+   (a source directly in the package) and `PKGDIR` is a repository directory.
 5. What is left: an absolute path is outside the repository; a relative path
    whose first segment is a top-level directory of the repository
    (`src/...`) is **unmapped**, an error (exit 1) naming every such path; any
@@ -255,7 +269,9 @@ generated paths into its committed `coverage_census.tsv`, one
 `generated<TAB><path>` line after the rows (`census.md`), so a hand-written
 file that gains the header shows as a diff of that file when the census is
 refreshed. A generated source that is not a committed file (a build output)
-is not staged for the gate at all (below).
+is not staged for the gate at all (below), and a report record of one (a
+`mojo_package`'s reports name its generated library at
+`<package>/generated/<name>/`) is outside the repository (step 4b above).
 
 A file's package is the nearest directory above it holding a `BUCK` file
 (`src/m/x/y.mojo` is in `src/m`); `(root)` when only the top directory holds
@@ -640,8 +656,10 @@ directories (`COVERAGE_INFO_ONLY_DIRS`, The build gate).
 
 With `-c komira.coverage=true`, every `mojo_library` on linux-x86_64 has a
 coverage build (`tools/build/mojo/README.md`, "Coverage builds"):
-each test's -O0 binary is run under kcov and gives a Cobertura report in
-repository paths (`kcov/README.md`, "cov_run"). The gate is one more
+each test's coverage binary (at -O0, or at the tests' own level for a library
+with `coverage_at_test_level`, whose tests run a shared library of this build)
+is run under kcov and gives a Cobertura report in repository paths
+(`kcov/README.md`, "cov_run"). The gate is one more
 action per library, `mojo_cov_gate` (`cov_gate`, run from
 `:cov_gate`):
 

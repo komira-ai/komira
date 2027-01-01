@@ -4,7 +4,7 @@ The resolve seam over AWS Secrets Manager, on the generated
 `aws_secretsmanager` client, and the handle grammar.
 
 - `AwsSecretsManagerStore[C, T]` is a `secret_store.SecretStore`.
-  `resolve(secret_ref)` sends one GetSecretValue and returns the version's
+  `resolve[RT](secret_ref, reactor)` sends one GetSecretValue and returns the version's
   SecretString bytes (or its SecretBinary bytes) as a zeroizing
   `SecretValue`. Bound in a `secret_registry.SecretRegistry`, it is
   what a connector's `CredentialConsumer` receives the bytes through.
@@ -17,6 +17,11 @@ The resolve seam over AWS Secrets Manager, on the generated
   letters, digits and hyphens. Anything else is refused, so a value pasted
   into a handle field is refused rather than sent, and the refusal does not
   quote it.
+
+`resolve` takes the caller's runtime and reactor, as the trait says, and
+passes them to the generated client, which drives the call on that reactor.
+The store starts no runtime, so it can be called from a task on any runtime,
+`WorkStealingRuntime` included.
 
 The package has no write verb, so a target that only resolves has none in its
 closure.
@@ -67,6 +72,8 @@ credential source, and the store owns its client:
 
 ```mojo module
 from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource
 from aws_secret_store import AwsSecretsManagerStore
 from aws_secretsmanager.aws_secretsmanager import SecretsManagerClient, SecretsManagerEndpointConfig
@@ -103,8 +110,10 @@ def _client[C: Connector](mk: def () raises thin -> C) raises -> SecretsManagerC
 
 
 def main() raises:
+    comptime Blocking = BlockingRuntime[NoopSink]
+    var rt = Blocking.new(NoopSink(_placeholder=UInt8(0)))
     var store = AwsSecretsManagerStore(_client(_value))
-    var value = store.resolve("app/db")
+    var value = store.resolve[Blocking]("app/db", rt.reactor())
     assert_equal(value.len(), 7)
     assert_equal(String(value), "SecretValue(<redacted:7B>)")
 ```

@@ -64,10 +64,10 @@
 # know that the part of it protecting the process is one layer down, on the
 # recursion itself, where nothing has to agree with it.
 #
-# --- PLAN TAGS: 18 of 21 modelled --------------------------------------------
+# --- PLAN TAGS: 19 of 22 modelled --------------------------------------------
 #   MODELLED   SCAN, FILTER, PROJECT, AGGREGATE, JOIN, SORT, LIMIT, DISTINCT,
 #              TOPN, UNION, PARTITION_BY, PARTITION_TOPN, ASOF_JOIN, VIEW_REF,
-#              CSE_REF, CAST_TO_VARCHAR, MAP_BATCHES, STEP
+#              CSE_REF, CAST_TO_VARCHAR, MAP_BATCHES, STEP, UNNEST
 #   REFUSED    EXCHANGE (no message arm until optimized_plan.md §12 stage 3)
 #
 #   ★ THE UDF ARMS (optimized_plan_udfs.md §10.4): MAP_BATCHES, STEP and the
@@ -163,7 +163,7 @@
 #              MATH_FN2, SUBSTRING, STRING_OP, STRING_FN, STRING_FN_N, REGEXP,
 #              STRUCT_FIELD, STRUCT_FIELD_IDX, MAP_GET, LIST_GET, JSON_EXTRACT,
 #              WINDOW_FN, UDF_CALL, UDF_APPLY, ROUND_DIGITS, DATE_ADD,
-#              ROW_SAMPLE
+#              ROW_SAMPLE, ZONE_CONVERT
 #   REFUSED    the other two — BETWEEN and SORT_KEY. They are tags NO factory
 #              builds a payload for: `Expr` declares no `_between` /
 #              `_sort_key` field, so the only way to construct one is the bare
@@ -462,8 +462,10 @@ from plan_proto.plan import (
     WireUdfApply,
     WireRoundDigits,
     WireRowSample,
+    WireZoneConvert,
     WireMapBatchesNode,
     WireStepNode,
+    WireUnnestNode,
     UdfRef as WireUdfRef,
     WirePlan,
     WirePlanEnvelope,
@@ -551,6 +553,9 @@ from plan_expr.expr import (
     RSM_IN_RANGE,
     RSM_KEY,
     RSM_MIX,
+    # A timestamp read or written in a time zone: one child, two zone names
+    # and the two policies of `plan_wire_zone.mojo`.
+    EXPR_ZONE_CONVERT,
     string_fn_n_arity,
     string_fn_n_arity_ok,
     string_fn_n_name,
@@ -586,6 +591,7 @@ from plan_ir.logical_plan import (
     PLAN_CAST_TO_VARCHAR,
     PLAN_MAP_BATCHES,
     PLAN_STEP,
+    PLAN_UNNEST,
     AsofTolerance,
     CORR_KIND_IN_CORRELATED,
     JOIN_BUILD_SIDE_UNSET,
@@ -624,6 +630,7 @@ from plan_wire.plan_wire_vocabulary import (
     row_sample_op_to_wire,
     row_sample_op_wire_name,
     expr_tag_wire_name,
+    scalar_kind_wire_name,
     regexp_op_to_wire,
     regexp_op_from_wire,
     string_op_to_wire,
@@ -691,6 +698,7 @@ from .plan_wire_admit import (
     plan_wire_apparent_depth,
     PlanWireVersionSet,
     PLAN_WIRE_ACCESS_MIN_VERSION,
+    PLAN_WIRE_CSV_OPTIONS_MIN_VERSION,
     PLAN_WIRE_MAX_DEPTH,
     PLAN_WIRE_MAX_NODES,
     PLAN_WIRE_MAX_BYTES,
@@ -705,6 +713,11 @@ from .plan_wire_admit import (
     _walk,
 )
 from .plan_wire_bound import PlanBoundSources
+from .plan_wire_csv_options import (
+    check_csv_options_floor,
+    csv_options_from_wire,
+    csv_options_to_wire,
+)
 from .plan_wire_write_database import (
     DatabaseTableTarget,
     database_arm_target,
@@ -733,6 +746,12 @@ from .plan_wire_optimized import (
     raw_row_sample_refusal,
 )
 from .plan_wire_udf import _check_udf_ref, _udf_ref_from_wire, _udf_ref_to_wire
+from .plan_wire_zone import (
+    zone_fold_from_wire,
+    zone_fold_to_wire,
+    zone_gap_from_wire,
+    zone_gap_to_wire,
+)
 from .plan_wire_udf_check import (
     check_udf_output_schema,
     legacy_form_error,
@@ -746,6 +765,7 @@ from plan_expr.scalar_value import (
     ScalarValue,
     SCALAR_KIND_DTYPE,
     SCALAR_KIND_STRING,
+    SCALAR_KIND_TIMESTAMP,
 )
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
@@ -769,7 +789,8 @@ comptime PLAN_WIRE_FORMAT_VERSION: UInt32 = 4
 """THE VERSION A PLAIN (non-write) ENVELOPE DECLARES.
 
 ⚠ THIS IS NO LONGER "THE" VERSION — it is the FLOOR, and reading it as the only
-one is now a bug. A database write target declares
+one is now a bug. A write with CSV options declares
+`PLAN_WIRE_CSV_OPTIONS_MIN_VERSION` (9), a database write target declares
 `PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (8), a write with partition columns
 `PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION` (7), an envelope whose scan carries a
 credential name `PLAN_WIRE_ACCESS_MIN_VERSION` (6), and any other write-carrying
@@ -862,13 +883,21 @@ a scan carries an access, and a file target still declares 5 (6 with an access,
 7 with partition columns). A database target carries no partition columns: one
 that does is refused by `PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED`. A reader of
 `{4, 5, 6, 7}` refuses a version-8 envelope by `PLAN_WIRE_VERSION_MISMATCH`, and
-a database arm under a version below 8 is refused as understated. This build
-reads `{4, 5, 6, 7, 8}`.
+a database arm under a version below 8 is refused as understated.
+
+VERSION 9 IS THE CSV OPTIONS OF A WRITE (`WireWriteTarget.csv`, field 6), by
+the rule of version 7: a reader of `{4, 5, 6, 7, 8}` that skips the field writes
+the file in DuckDB's default CSV dialect where the producer asked for another,
+and raises nothing. An envelope whose target carries the field declares
+`PLAN_WIRE_CSV_OPTIONS_MIN_VERSION` (9), the highest floor, and the field under
+a lower version is refused as understated. A target in the default dialect
+carries no field 6 and declares what it declared before. This build reads
+`{4, 5, 6, 7, 8, 9}`.
 """
 
 
 def plan_wire_supported_versions() raises -> PlanWireVersionSet:
-    """THE VERSIONS THIS BUILD READS. `{4, 5, 6, 7, 8}`.
+    """THE VERSIONS THIS BUILD READS. `{4, 5, 6, 7, 8, 9}`.
 
     ⚠ A FUNCTION AND NOT A `comptime`, because `PlanWireVersionSet` construction
     is `raises` (it refuses a version >= 32 rather than shifting past the end of
@@ -878,7 +907,7 @@ def plan_wire_supported_versions() raises -> PlanWireVersionSet:
     ⚠ AND IT IS A SET, WHICH IS THE WHOLE POINT. `>=` would claim that any
     reader speaking a lower version can read a higher one, which is precisely
     false for the CHANGE-A-MEANING case this format's version field exists for.
-    A DELETE-a-field bump needs the same: this build reads `{4, 5, 6, 7, 8}` and
+    A DELETE-a-field bump needs the same: this build reads `{4, 5, 6, 7, 8, 9}` and
     refuses 2 and 3, which an ordering could not express.
     """
     return (
@@ -887,15 +916,20 @@ def plan_wire_supported_versions() raises -> PlanWireVersionSet:
         .plus(PLAN_WIRE_ACCESS_MIN_VERSION)
         .plus(PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION)
         .plus(PLAN_WIRE_DATABASE_WRITE_MIN_VERSION)
+        .plus(PLAN_WIRE_CSV_OPTIONS_MIN_VERSION)
     )
 
 
 def _envelope_version_for(
-    has_write_target: Bool, has_access: Bool, partitioned: Bool = False
+    has_write_target: Bool,
+    has_access: Bool,
+    partitioned: Bool = False,
+    csv_options: Bool = False,
 ) -> UInt32:
     """The version an envelope of this SHAPE must declare: the highest floor of
-    what it carries, 7 for a write target with partition columns, else 6 for a
-    scan binding with an access, else 5 for a write target, else 4.
+    what it carries, 9 for a write target with CSV options, else 7 for one with
+    partition columns, else 6 for a scan binding with an access, else 5 for a
+    write target, else 4.
 
     ★ DERIVED FROM THE CONTENT, NEVER PASSED IN. The writer cannot choose a
     version, so the writer cannot get it wrong — and the reader's
@@ -903,7 +937,11 @@ def _envelope_version_for(
     read in the other direction. Two independent statements of one rule is how
     the rule rots; one function used by both sides is how it does not.
     `partitioned` (the target carries `partition_by`) raises the floor to
-    `PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`, above the access floor."""
+    `PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`, above the access floor, and
+    `csv_options` (the target carries `csv`) to
+    `PLAN_WIRE_CSV_OPTIONS_MIN_VERSION`, above both."""
+    if csv_options:
+        return PLAN_WIRE_CSV_OPTIONS_MIN_VERSION
     if partitioned:
         return PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION
     if has_access:
@@ -1457,9 +1495,11 @@ def _opt_schema_from_wire(
 
 
 def _scalar_to_wire(v: ScalarValue) raises -> WireScalar:
-    """TOTAL: 20 `var`s, 20 slots. The struct is a flat union whose live arm is
-    (`_kind`, `dtype`); every other slot is zero, and proto3 omits zeros, so
-    totality is free on the wire.
+    """TOTAL: every `var` has its slot. The struct is a flat union whose live
+    arm is (`_kind`, `dtype`); every other slot is zero, and proto3 omits
+    zeros, so totality is free on the wire. `ts_tz` is an `optional` field,
+    written only for a zoned timestamp, so a naive scalar's bytes are the ones
+    a plan written before the field had.
 
     `null_kind` is written only for `ScalarValue.null_string()`, as the
     string kind; it is absent for every other scalar, so a plan with no
@@ -1489,6 +1529,7 @@ def _scalar_to_wire(v: ScalarValue) raises -> WireScalar:
         v.dec256_high_lo,
         v.dec256_high_hi,
         _null_kind_to_wire(v.null_kind),
+        Optional[String](v.ts_tz) if v.ts_tz.byte_length() > 0 else None,
     )
 
 
@@ -1525,11 +1566,15 @@ def _scalar_from_wire(w: WireScalar) raises -> ScalarValue:
     """⚠ `kind` IS A DISCRIMINATOR, SO IT IS NEVER ASSIGNED UNCHECKED
     (`v._kind = UInt8(Int(w.kind))` would be the bug).
 
-    `_kind` selects which of the struct's 17 payload fields is live, so an
+    `_kind` selects which of the struct's payload fields is live, so an
     out-of-vocabulary kind would produce a ScalarValue that reads a field
     nothing wrote, with no arm-presence check to turn a perturbation into a
     refusal. Both enum slots go through the derived vocabulary, which
-    validates the RANGE BEFORE the narrowing rather than after it."""
+    validates the RANGE BEFORE the narrowing rather than after it.
+
+    `ts_tz` absent or empty is a naive timestamp, which is what a plan written
+    before the field meant. A zone tag on a scalar that is not a TIMESTAMP is
+    refused: it would be a second spelling of the same scalar."""
     var v = ScalarValue()
     v.dtype = _dtype_from_wire(w.dtype_code)
     v.int_val = w.int_val
@@ -1550,6 +1595,14 @@ def _scalar_from_wire(w: WireScalar) raises -> ScalarValue:
     v.time_unit = scalar_time_unit_from_wire(Int32(w.time_unit.number()))
     v.dec256_high_lo = w.dec256_high_lo
     v.dec256_high_hi = w.dec256_high_hi
+    if w.ts_tz and w.ts_tz.value().byte_length() > 0:
+        if v._kind != SCALAR_KIND_TIMESTAMP:
+            raise _malformed(
+                "WireScalar.ts_tz on a scalar of kind "
+                + scalar_kind_wire_name(Int32(w.kind.number()))
+                + ": only a TIMESTAMP carries a zone"
+            )
+        v.ts_tz = String(w.ts_tz.value())
     v.null_kind = _null_kind_from_wire(w.null_kind)
     if v.null_kind != SCALAR_KIND_DTYPE and not (
         v.is_null() and v.null_dtype == DTYPE_NONE
@@ -1691,6 +1744,7 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
     var round_digits = List[WireRoundDigits]()
     var date_add = List[WireDateAdd]()
     var row_sample = List[WireRowSample]()
+    var zone_convert = List[WireZoneConvert]()
     var regexp = List[WireRegexp]()
     var struct_field = List[WireStructField]()
     var struct_field_idx = List[WireStructFieldIdx]()
@@ -2177,6 +2231,23 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
                 rs_args^,
             )
         )
+    elif tag == EXPR_ZONE_CONVERT:
+        # Arm ordinal, not field number — `zone_convert` is field 32, arm 31.
+        arm = 31
+        # The policies go through `plan_wire_zone`, which refuses an engine
+        # value no ZONE_GAP_* / ZONE_FOLD_* names. The shape is not checked
+        # here: it needs the child's type (`plan_wire_values._check_expr`).
+        var zk = List[WireExpr]()
+        zk.append(_expr_to_wire(e.zone_convert_child_ref(), optimized, has_access))
+        zone_convert.append(
+            WireZoneConvert(
+                zk^,
+                e.zone_convert_zone(),
+                e.zone_convert_result_tz(),
+                zone_gap_to_wire(e.zone_convert_gap()),
+                zone_fold_to_wire(e.zone_convert_fold()),
+            )
+        )
     else:
         raise Error(
             PLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": '"
@@ -2194,6 +2265,7 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         string_fn^, string_fn_n^, udf_call^, udf_apply^, round_digits^, date_add^,
         list_get^,
         row_sample^,
+        zone_convert^,
     )
 
 
@@ -2316,6 +2388,8 @@ def _expr_tag_of_arm(arm: Int) raises -> UInt8:
         return EXPR_LIST_GET
     if arm == 30:
         return EXPR_ROW_SAMPLE
+    if arm == 31:
+        return EXPR_ZONE_CONVERT
     if arm == 0:
         raise _malformed(
             "a WireExpr with NO `node` arm set. The arm IS the node kind — the"
@@ -2888,6 +2962,20 @@ def _expr_from_wire(w: WireExpr, mut ctx: _DecodeCtx) raises -> Expr:
         ctx.sample_expansion = True
         return Expr.row_sample(
             rs_op, rs.seed, rs.lo, rs.hi, rs.has_hi, rs.sample_version, rs_args^
+        )
+    if tag == EXPR_ZONE_CONVERT:
+        if not w.zone_convert:
+            raise _malformed("EXPR_ZONE_CONVERT with no zone_convert payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
+        var zc = w.zone_convert[0].copy()
+        # Both policies refuse UNSPECIFIED and every undeclared number
+        # (`plan_wire_zone`). The zone names are carried as written; an engine
+        # refuses one it does not serve when it lowers the plan.
+        return Expr.zone_convert(
+            _one_expr(zc.child, "WireZoneConvert.child", ctx),
+            String(zc.zone),
+            String(zc.result_tz),
+            zone_gap_from_wire(zc.gap),
+            zone_fold_from_wire(zc.fold),
         )
     # UNREACHABLE BY CONSTRUCTION and kept anyway: `_expr_tag_of_arm` returns
     # only the tags the ladder above handles and raises on everything else,
@@ -3518,6 +3606,7 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool, mut has_access: Bool) raises 
     var cast_to_varchar = List[WireCastToVarcharNode]()
     var map_batches = List[WireMapBatchesNode]()
     var step: Optional[WireStepNode] = None
+    var unnest = List[WireUnnestNode]()
     # Same as `_expr_to_wire`: every branch assigns or raises.
     var arm: Int
 
@@ -3857,6 +3946,18 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool, mut has_access: Bool) raises 
         for i in range(len(d.args)):
             args.append(_scalar_to_wire(d.args[i]))
         step = Optional(WireStepNode(UInt32(d.udf_index), args^))
+    elif tag == PLAN_UNNEST:
+        # Arm ordinal, not field number — `unnest` is field 23, arm 19.
+        # The node's meaning beyond the child is the column and the flag; its
+        # output schema is derived from them, which `_check_output_schema`
+        # holds the wire's to on decode.
+        arm = 19
+        ref d = p.unnest_data_ref()
+        var kid = List[WirePlan]()
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
+        unnest.append(
+            WireUnnestNode(kid^, d.column.copy(), d.keep_empty, d.keep_null)
+        )
     else:
         # ⚠ REACHABLE ONLY THROUGH THE BARE `LogicalPlan(tag, schema)` CTOR.
         # Every materializable tag now has an arm; the two that do not —
@@ -3877,7 +3978,7 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool, mut has_access: Bool) raises 
         out_schema^, arm, scan^, filter^, project^, aggregate^,
         join^, sort^, limit^, distinct^, topn^, union_all^, partition_by^,
         partition_topn^, asof_join^, view_ref^, cse_ref^, cast_to_varchar^,
-        map_batches^, step^,
+        map_batches^, step^, unnest^,
     )
 
 
@@ -4241,6 +4342,8 @@ def _plan_tag_of_arm(arm: Int) raises -> UInt8:
         return PLAN_MAP_BATCHES
     if arm == 18:
         return PLAN_STEP
+    if arm == 19:
+        return PLAN_UNNEST
     if arm == 0:
         raise _malformed(
             "a WirePlan with NO `node` arm set. The arm IS the node kind — the"
@@ -4627,6 +4730,18 @@ def _plan_from_wire(w: WirePlan, mut ctx: _DecodeCtx) raises -> LogicalPlan:
             args^,
             udf_frame_schema(ctx.udfs[index], index, "a WireStepNode"),
         )
+    elif tag == PLAN_UNNEST:
+        if not w.unnest:
+            raise _malformed("PLAN_UNNEST with no unnest payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
+        ref d = w.unnest[0]
+        # Built through the factory, so a column the child lacks or one that
+        # is not a list is refused here by name.
+        out = LogicalPlan.unnest(
+            _one_child(d.child, "WireUnnestNode.child", ctx),
+            d.column.copy(),
+            d.keep_empty,
+            d.keep_null,
+        )
     else:
         # UNREACHABLE BY CONSTRUCTION — `_plan_tag_of_arm` returns only the 16
         # tags the ladder handles. Kept for the same reason as its expr twin.
@@ -4713,7 +4828,8 @@ def plan_to_bytes_with_write_target(
     """Encode a plan AND A DESTINATION — `COPY <plan> TO <target>` on the wire.
 
     The envelope declares `format_version = 5` (6 when a scan of the plan also
-    carries a credential name, 7 when the target carries partition columns),
+    carries a credential name, 7 when the target carries partition columns, 9
+    when it carries CSV options that are not DuckDB's defaults),
     which is not decoration: it is
     what makes a reader that does not know field 3 REFUSE these bytes instead of
     skipping the field, running the query, returning rows and writing nothing.
@@ -4733,7 +4849,12 @@ def plan_to_bytes_with_write_target(
     var wire_plan = _plan_to_wire(p, False, has_access)
     return encode_proto[WirePlanEnvelope](
         WirePlanEnvelope(
-            _envelope_version_for(True, has_access, len(target.partition_by) > 0),
+            _envelope_version_for(
+                True,
+                has_access,
+                len(target.partition_by) > 0,
+                not target.csv.is_default(),
+            ),
             Optional(wire_plan^),
             Optional(_write_target_to_wire(target)),
             List[WireUdfRef](),
@@ -4756,9 +4877,10 @@ def plan_to_bytes_with_database_target(
 def _check_write_target(target: WriteTarget) raises:
     """The things about a destination that are wrong REGARDLESS of the
     receiver's filesystem and of the plan: an empty path, a (format, codec)
-    pair no sink writes, and partition columns with JSON or with a name given
-    twice. Everything else — does the directory exist, is it writable, is it
-    already a file — is a question only the receiver can answer and is
+    pair no sink writes, partition columns with JSON or with a name given
+    twice, and CSV options on a file that is not CSV. Everything else — does
+    the directory exist, is it writable, is it already a file — is a
+    question only the receiver can answer and is
     deliberately not asked here; whether each partition column is a column of
     the plan's output is `_check_partition_columns`."""
     if target.path.byte_length() == 0:
@@ -4780,6 +4902,8 @@ def _check_write_target(target: WriteTarget) raises:
             " usual cause is snappy, which is a Parquet PAGE codec and not a"
             " whole-file wrapper, so it pairs with parquet and nothing else."
         )
+    if target.fmt != WFMT_CSV and not target.csv.is_default():
+        raise _csv_options_not_csv(target)
     if len(target.partition_by) == 0:
         return
     if target.fmt != WFMT_PARQUET and target.fmt != WFMT_CSV:
@@ -4796,6 +4920,14 @@ def _check_write_target(target: WriteTarget) raises:
                     + target.describe() + ": the partition column '"
                     + target.partition_by[i] + "' is named twice"
                 )
+
+
+def _csv_options_not_csv(target: WriteTarget) -> Error:
+    return Error(
+        PLAN_WIRE_UNSUPPORTED_WRITE_TARGET + ": " + target.describe()
+        + ": CSV options are written for FORMAT 'csv', not '"
+        + String(write_format_name(target.fmt)) + "'"
+    )
 
 
 def _check_partition_columns(target: WriteTarget, schema: Schema) raises:
@@ -4834,6 +4966,7 @@ def _write_target_to_wire(target: WriteTarget) raises -> WireWriteTarget:
         WriteFormat(Int(write_format_to_wire(target.fmt))),
         WriteCompression(Int(write_compression_to_wire(target.codec))),
         target.partition_by.copy(),
+        csv_options_to_wire(target.csv),
         1,
         Optional(target.path),
         None,
@@ -4845,7 +4978,9 @@ def _write_target_from_wire(w: WireWriteTarget) raises -> WriteTarget:
     `write_compression_from_wire` raise on wire 0 and on any value the space
     does not publish — which is the `_params_from_wire` lesson (a wire tag of
     256 narrowed to 0 and decoded as a VALID member). Then the PAIR is checked,
-    because the two spaces are independent and their product is not."""
+    because the two spaces are independent and their product is not. The CSV
+    options are checked as they are read (`csv_options_from_wire`), and are
+    refused on a file that is not CSV even when the message is empty."""
     # A target with neither arm set is refused as the empty path it always was.
     var path = w.path.value() if w.path else String("")
     var target = WriteTarget(
@@ -4853,8 +4988,11 @@ def _write_target_from_wire(w: WireWriteTarget) raises -> WriteTarget:
         write_format_from_wire(Int32(w.format.number())),
         write_compression_from_wire(Int32(w.codec.number())),
         w.partition_by.copy(),
+        csv_options_from_wire(w.csv),
     )
     _check_write_target(target)
+    if w.csv and target.fmt != WFMT_CSV:
+        raise _csv_options_not_csv(target)
     return target^
 
 
@@ -5049,8 +5187,9 @@ def _decode_envelope(
             + String(Int(PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION))
             + " on the envelope."
         )
-    # Field 14 is inside field 3, where the prescan does not look: its floor
-    # is checked on what the decoder bound (`database_arm_target`).
+    # Fields 6 and 14 are inside field 3, where the prescan does not look:
+    # their floors are checked on what the decoder bound.
+    check_csv_options_floor(env.write_target, env.format_version)
     var database_target = database_arm_target(env.write_target, env.format_version)
     var write_target = Optional[WriteTarget](None)
     if not database_target and env.write_target:

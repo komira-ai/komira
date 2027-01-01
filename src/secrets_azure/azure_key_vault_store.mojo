@@ -1,9 +1,9 @@
 # =============================================================================
-# azure_key_vault_store.mojo: `AzureKeyVaultStore`, a `SecretStore` over the
+# azure_key_vault_store.mojo: `AzureKeyVaultStore`, a secret store over the
 #   Azure Key Vault data plane.
 # =============================================================================
 #
-# `resolve(secret_ref)` takes a secret identifier URI,
+# `resolve[RT](secret_ref, reactor)` takes a secret identifier URI,
 #
 #     https://{vault}.vault.azure.net/secrets/{name}[/{version}]
 #
@@ -12,7 +12,10 @@
 #     GET /secrets/{name}[/{version}]?api-version=7.4
 #     Authorization: Bearer <token>
 #
-# over a fresh connector. The `value` field of the JSON answer (the plaintext,
+# over a fresh connector and `reactor`, the caller's: a library never starts a
+# runtime of its own (docs/design/work_stealing_runtime.md, "A library never
+# picks or starts a runtime"). A synchronous program passes the reactor of the
+# runtime it built. The `value` field of the JSON answer (the plaintext,
 # JSON-unescaped, not base64) goes into a zeroizing `SecretValue` and every
 # transient that held it is dropped or wiped. Any other status raises with the
 # status and a hint, never the body or the token; a 200 with no `value`
@@ -24,10 +27,14 @@
 # `127.0.0.1` in a test) while the handle's vault stays the logical identity.
 #
 # The connector factory is a non-capturing `def () thin -> C`.
+#
+# The store conforms to `SecretStore` (secret_store): that trait's
+# `resolve[RT](secret_ref, reactor)` takes the caller's reactor, as this
+# store's call does.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from http_client.body import EmptyBody
 from http_client.client import HttpClient, build_request_with_body
@@ -183,23 +190,24 @@ def build_kv_request_headers(var token: String) raises -> HeaderMap:
 
 
 # =============================================================================
-# §1 — AzureKeyVaultStore[C, T] — the SecretStore conformer.
+# §1 — AzureKeyVaultStore[C, T] — the store.
 # =============================================================================
 struct AzureKeyVaultStore[C: Connector, T: AzureTokenSource](
     SecretStore, Movable, Deinitable
 ):
-    """The Azure Key Vault `SecretStore` conformer.
-    `resolve(secret_ref)` GETs
+    """The Azure Key Vault secret store.
+    `resolve[RT](secret_ref, reactor)` GETs
     `https://{vault}.vault.azure.net/secrets/{name}[/{version}]?api-version=7.4`
     with the runtime-identity AAD `Bearer` token, extracts the `value` field
     (the plaintext directly — NOT base64), and lands the bytes in a zeroizing
-    `SecretValue`. A non-200 status RAISES (fail fast and loud). Parametric over
+    `SecretValue`, over the caller's `reactor`. A non-200 status RAISES (fail
+    fast and loud). Parametric over
     the HTTP connector `C` (TLS against a real vault, scripted in test) + the token
     source `T` (live service principal or managed identity, static in test).
 
     Fields are a `def () thin -> C` fn-ptr (a code pointer, no heap), the
     moved-in token source `T` and an optional dial host. No wildcard-origin
-    field, no UnsafePointer field; no secret is ever a struct field (the
+    field, no Pointer field; no secret is ever a struct field (the
     resolved value is built in the frame and returned)."""
 
     # The connector factory — a `thin` (non-raising, non-capturing) fn-ptr.
@@ -247,16 +255,20 @@ struct AzureKeyVaultStore[C: Connector, T: AzureTokenSource](
         store._dial_host_override = dial_host
         return store^
 
-    def build_request(mut self, secret_ref: String) raises -> ClientRequest[EmptyBody]:
-        """The request `resolve(secret_ref)` sends, without sending it: parse
-        and validate the handle up-front (a refusal builds nothing and mints no
-        token), mint the runtime-identity token (the auth seam), and build the
-        GET with `build_kv_request`. The DIAL host is the handle's vault host in
+    def build_request[
+        RT: Runtime
+    ](
+        mut self, secret_ref: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> ClientRequest[EmptyBody]:
+        """The request `resolve(secret_ref, reactor)` sends, without sending
+        it: parse and validate the handle up-front (a refusal builds nothing and
+        mints no token), mint the runtime-identity token (the auth seam, over
+        the caller's `reactor`), and build the GET with `build_kv_request`. The DIAL host is the handle's vault host in
         production; a test or private endpoint overrides it (`with_dial_host`)
         while the logical handle and path stay the real vault identity. `resolve`
         calls this, so a test that reads the bytes sees what `resolve` sends."""
         var kv = parse_key_vault_ref(secret_ref)
-        var token = self._token_source.access_token()
+        var token = self._token_source.access_token[RT](reactor)
         var dial_host = kv.host.copy()
         if self._dial_host_override.byte_length() > 0:
             dial_host = self._dial_host_override.copy()
@@ -265,29 +277,31 @@ struct AzureKeyVaultStore[C: Connector, T: AzureTokenSource](
         return build_kv_request(dial_host^, kv.path.copy(), token^)
 
     # -------------------------------------------------------------------------
-    # The SecretStore trait method — handle in, zeroizing value out.
+    # The resolve — handle in, zeroizing value out.
     # -------------------------------------------------------------------------
-    def resolve(mut self, secret_ref: String) raises -> SecretValue:
+    def resolve[
+        RT: Runtime
+    ](
+        mut self, secret_ref: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> SecretValue:
         """Resolve `secret_ref` (a Key Vault secret URI
         `https://{vault}.vault.azure.net/secrets/{name}[/{version}]`) to its
         value by GETting the Key Vault data plane with the runtime-identity AAD
-        Bearer token. A non-200 status (404 missing / 403 denied / any other)
+        Bearer token. The token and the GET run on `reactor`, the caller's;
+        no runtime is started. A non-200 status (404 missing / 403 denied / any other)
         RAISES (fail fast and loud — never a silent stale / empty value). A
         malformed ref RAISES up-front. The `value` field is the plaintext; it
         lands directly in a zeroizing `SecretValue`, and every transient that
         held it is WIPED before return. The error NEVER carries the secret body
         or the Bearer token."""
         # --- 1-3. Parse the handle, mint the token, build the request. ---
-        var req = self.build_request(secret_ref)
+        var req = self.build_request[RT](secret_ref, reactor)
 
-        # --- 4. Dial a fresh connector + drive one synchronous GET. ---
+        # --- 4. Dial a fresh connector + drive one GET on the caller's
+        #        reactor. ---
         var connector = self._mk_connector()
         var client = HttpClient[Self.C].with_defaults(connector^)
-        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-        ref reactor = rt.reactor()
-        var cr = client.send_buffered[BlockingRuntime[NoopSink], EmptyBody](
-            req^, reactor
-        )
+        var cr = client.send_buffered[RT, EmptyBody](req^, reactor)
         var status = Int(cr.status)
         var resp_bytes = cr.body.take_bytes()
 

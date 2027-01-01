@@ -81,7 +81,7 @@ def _client(capture: ArcPointer[List[UInt8]], body: String) raises -> _Client:
 
 def _request_line(capture: ArcPointer[List[UInt8]]) raises -> String:
     var wire = String(unsafe_from_utf8=Span(capture[]))
-    var end = wire.find("\r\n")
+    var end = wire.find("\r\n").or_else(-1)
     return String(wire[byte=0:end]) if end >= 0 else wire
 
 

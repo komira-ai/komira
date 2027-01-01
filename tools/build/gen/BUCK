@@ -1,84 +1,24 @@
-load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
 load("@komira//tools/build/gen:built_checks.bzl", "built_from_generator")
-load("@komira//tools/build/gen:defs.bzl", "gen_transition")
-load("@komira//tools/build/gen:form_cases.bzl", "library_form_cases")
+load("@komira//tools/build/gen:generated_paths.bzl", "generated_paths")
+load("@komira//tools/build/gen:library_cases.bzl", "library_cases")
+load("@komira//tools/build/gen:mopm_generated.bzl", "mopm_generated_cases")
+load("@komira//tools/build/lint:doc_tree.bzl", "docs_checked")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 
 # Generated sources (README.md, defs.bzl): the checks of the libraries built from their
-# generator's output (`built_from_generator`), and, for a library that still
-# commits its sources, the freshness check it runs first (`fresh`), the verb that
-# regenerates the committed directory (`regen`), and the checks of the pieces that
-# name them. The process cases of both tools are tests//functional/gen_tools.
+# generator's output (`built_from_generator`), and the check that no generated source is
+# committed (`no_committed_generated`).
 
-# Fails loading this package when `library_form` (defs.bzl) does not answer as
-# form_cases.bzl says.
-library_form_cases()
+# Fails loading this package when `library_form` (defs.bzl) accepts a committed generated
+# directory in any cell, or does not answer as library_cases.bzl says.
+library_cases()
+
+# Fails loading this package when a library of a mopm package in a directory named `generated` is not
+# its generator's output in the package's unit graph (mopm_generated.bzl).
+mopm_generated_cases()
 
 _ZIG = "komira//tools/build/toolchains:zig_next"
-
-_ZIG_VERSION = "komira//tools/build/toolchains:zig_next_version"
-
-zig_test(
-    name = "fresh_unit",
-    exec_compatible_with = LINUX_X86_64,
-    imports = ["fresh.zig"],
-    src = "fresh_test.zig",
-    deps = ["//tools/build/act_util:act_util"],
-    busybox = "komira//tools/build/toolchains:busybox",
-    zig = _ZIG,
-)
-
-# The action of every `<name>_fresh` (defs.bzl), behind its unit tests.
-zig_exe(
-    name = "fresh",
-    exec_compatible_with = LINUX_X86_64,
-    src = "fresh.zig",
-    deps = ["//tools/build/act_util:act_util"],
-    unit_tests = [":fresh_unit", _ZIG_VERSION],
-    busybox = "komira//tools/build/toolchains:busybox",
-    zig = _ZIG,
-    visibility = ["PUBLIC"],
-)
-
-zig_test(
-    name = "regen_unit",
-    exec_compatible_with = LINUX_X86_64,
-    imports = ["regen.zig"],
-    src = "regen_test.zig",
-    deps = ["//tools/build/act_util:act_util"],
-    busybox = "komira//tools/build/toolchains:busybox",
-    zig = _ZIG,
-)
-
-# `./buck2 run komira//tools/build/gen:regen -- <target>`.
-zig_exe(
-    name = "regen",
-    exec_compatible_with = LINUX_X86_64,
-    src = "regen.zig",
-    deps = ["//tools/build/act_util:act_util"],
-    unit_tests = [":regen_unit", _ZIG_VERSION],
-    busybox = "komira//tools/build/toolchains:busybox",
-    zig = _ZIG,
-    visibility = ["PUBLIC"],
-)
-
-# The regenerate command is spelled in the header of every generated file (the
-# Rust crate and the two Zig rule actions) and in the failure message of
-# `<name>_fresh` (defs.bzl): one text, so a file never sends its reader to a
-# command that does not exist.
-zig_test(
-    name = "command_agreement",
-    exec_compatible_with = LINUX_X86_64,
-    data = {
-        "cloud": "//tools/build/cloud:doc_tree",
-        "gen": ":doc_tree",
-        "mojo": "//tools/build/mojo:doc_tree",
-        "proto-codegen": "//tools/build/proto-codegen:doc_tree",
-    },
-    src = "command_agreement_test.zig",
-    busybox = "komira//tools/build/toolchains:busybox",
-    zig = _ZIG,
-)
 
 # Every library of BUILT (built.bzl) is built from its generator's output: its compiled
 # sources are that output, which pins the bytes of the inputs the build has now and is the
@@ -94,15 +34,26 @@ built_from_generator(
     zig = _ZIG,
 )
 
-# The list of the libraries whose sources are still committed (transition.bzl) as a
-# file, and the lint that holds it (README.md, "Libraries that still commit").
-gen_transition(name = "transition")
+# No file of the cell, nor of the `tests` cell, is under a directory named `generated`:
+# generated sources are build outputs, and a generated directory committed again fails
+# here, naming each file (no_committed_generated_test.zig). The paths are read from the
+# root doc_trees of both cells, which only komira's own checkout declares (a repository
+# using komira as a cell has no `tests` cell to name); `[read]` says how many paths each
+# tree holds, so a test over no paths is not a pass.
+generated_paths(
+    name = "generated_paths",
+    cells = {"tools/build/tests": "tests//:doc_tree"} if docs_checked() else {},
+    tree = "//:doc_tree",
+)
 
 zig_test(
-    name = "transition_lint",
+    name = "no_committed_generated",
     exec_compatible_with = LINUX_X86_64,
-    data = {"committed.txt": ":transition"},
-    src = "transition_test.zig",
+    data = {
+        "paths.txt": ":generated_paths",
+        "read.txt": ":generated_paths[read]",
+    },
+    src = "no_committed_generated_test.zig",
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,
 )

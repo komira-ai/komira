@@ -31,7 +31,7 @@
 #      re-insert every interval and would churn the probe.
 #
 # Encapsulation: `SeriesTables` owns a `Slab`; every value here is POD
-# and stack-local. No `UnsafePointer` anywhere in this file.
+# and stack-local. No `Pointer` anywhere in this file.
 # =============================================================================
 
 from std.sys import size_of

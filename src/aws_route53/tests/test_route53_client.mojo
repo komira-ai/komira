@@ -1,5 +1,6 @@
 # The generated Route 53 client (`Route53Client`) end to end, with
-# no socket.
+# no socket. Each test builds a BlockingRuntime and passes its reactor to
+# every call of the client.
 #
 # Over http_client and http_core's ScriptedConnector, to a
 # custom endpoint: a ListHostedZonesByName answered, and a
@@ -23,6 +24,10 @@
 # PriorRequestNotComplete (Route 53's throttle while an earlier change to
 # the zone is still being applied) is resent after a backoff, as botocore's
 # standard mode resends it, and its answer parsed.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_route53.aws_route53 import (
     ROUTE53_CHANGE_ACTION_UPSERT,
     ROUTE53_RRTYPE_CNAME,
@@ -64,6 +69,7 @@ from retry import (
 from std.testing import assert_equal, assert_raises, assert_true
 
 
+comptime _Rt = BlockingRuntime[NoopSink]
 comptime _NS = 'xmlns="https://route53.amazonaws.com/doc/2013-04-01/"'
 comptime _ZONE = "Z1D633PJN98FT9"
 
@@ -166,19 +172,23 @@ def _change() -> Route53ChangeResourceRecordSetsRequest:
 
 
 def test_list_hosted_zones_by_name() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _local(_mk_zones)
-    var out = client.list_hosted_zones_by_name(_zones_request())
+    var out = client.list_hosted_zones_by_name[_Rt](_zones_request(), rt.reactor())
     assert_equal(len(out.hosted_zones), 1)
     assert_equal(out.hosted_zones[0].id, "/hostedzone/Z1D633PJN98FT9")
     assert_equal(out.hosted_zones[0].name, "example.com.")
 
 
 def test_a_missing_zone_is_raised_under_its_code() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _local(_mk_no_zone)
     with assert_raises(
         contains="ListResourceRecordSets failed: HTTP 404 NoSuchHostedZone No hosted zone found with ID: ZNOTTHERE"
     ):
-        _ = client.list_resource_record_sets(Route53ListResourceRecordSetsRequest(String("ZNOTTHERE")))
+        _ = client.list_resource_record_sets[_Rt](
+            Route53ListResourceRecordSetsRequest(String("ZNOTTHERE")), rt.reactor()
+        )
 
 
 # ---- on the wire ---------------------------------------------------------------
@@ -191,7 +201,7 @@ def _mk_echo() raises -> AwsEchoConnector:
 def _wire(e: Error, op: String) raises -> String:
     var text = String(e)
     var marker = op + " failed: HTTP 400 " + AWS_ECHO_CODE + " "
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     assert_true(at >= 0, text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
 
@@ -205,13 +215,14 @@ def _check(wire: String, request_line: String, extra: String = "") raises:
     if extra.byte_length() > 0:
         want.append(extra.lower())
     for i in range(len(want)):
-        assert_true(wire.find(want[i]) >= 0, want[i] + " is not in " + wire)
+        assert_true(wire.find(want[i]).or_else(-1) >= 0, want[i] + " is not in " + wire)
 
 
 def test_each_verb_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _local(_mk_echo)
     try:
-        _ = client.list_hosted_zones_by_name(_zones_request())
+        _ = client.list_hosted_zones_by_name[_Rt](_zones_request(), rt.reactor())
         raise Error("the echo answered ListHostedZonesByName with a success")
     except e:
         _check(
@@ -223,7 +234,7 @@ def test_each_verb_on_the_wire() raises:
     rr.set_start_record_type(String(ROUTE53_RRTYPE_CNAME))
     rr.set_max_items(String("1"))
     try:
-        _ = client.list_resource_record_sets(rr)
+        _ = client.list_resource_record_sets[_Rt](rr, rt.reactor())
         raise Error("the echo answered ListResourceRecordSets with a success")
     except e:
         _check(
@@ -234,7 +245,7 @@ def test_each_verb_on_the_wire() raises:
             ),
         )
     try:
-        _ = client.change_resource_record_sets(_change())
+        _ = client.change_resource_record_sets[_Rt](_change(), rt.reactor())
         raise Error("the echo answered ChangeResourceRecordSets with a success")
     except e:
         _check(
@@ -248,13 +259,16 @@ def test_a_found_zone_id_is_passed_back_as_it_came() raises:
     # Find a zone, then read and change its records: the Id the answer
     # carries (`/hostedzone/Z…`) goes back into the next calls unchanged,
     # and each reaches the wire with the bare Id.
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var finder = _local(_mk_zones)
-    var found = finder.list_hosted_zones_by_name(_zones_request())
+    var found = finder.list_hosted_zones_by_name[_Rt](_zones_request(), rt.reactor())
     var zone_id = found.hosted_zones[0].id.copy()
     assert_equal(zone_id, "/hostedzone/Z1D633PJN98FT9")
     var client = _local(_mk_echo)
     try:
-        _ = client.list_resource_record_sets(Route53ListResourceRecordSetsRequest(zone_id))
+        _ = client.list_resource_record_sets[_Rt](
+            Route53ListResourceRecordSetsRequest(zone_id), rt.reactor()
+        )
         raise Error("the echo answered ListResourceRecordSets with a success")
     except e:
         _check(
@@ -264,7 +278,7 @@ def test_a_found_zone_id_is_passed_back_as_it_came() raises:
     var change = _change()
     change.hosted_zone_id = zone_id
     try:
-        _ = client.change_resource_record_sets(change)
+        _ = client.change_resource_record_sets[_Rt](change, rt.reactor())
         raise Error("the echo answered ChangeResourceRecordSets with a success")
     except e:
         _check(
@@ -294,7 +308,8 @@ struct Answering(AwsHttpTransport, Movable, Deinitable):
         self.statuses.append(status)
         self.bodies.append(body)
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
+        _ = reactor
         var n = len(self.sent)
         self.sent.append(req.copy())
         if n >= len(self.statuses):
@@ -336,12 +351,13 @@ def _check_global(req: CredentialHttpRequest) raises:
     assert_equal(req.header("Host"), "route53.amazonaws.com")
     var auth = req.header("Authorization")
     assert_true(
-        auth.find("Credential=AKIDEXAMPLE/20260921/us-east-1/route53/aws4_request,") >= 0,
+        auth.find("Credential=AKIDEXAMPLE/20260921/us-east-1/route53/aws4_request,").or_else(-1) >= 0,
         auth,
     )
 
 
 def test_a_regional_client_signs_for_the_global_endpoint() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var t = Answering()
     t.then(200, _zones_body())
     var clock = FixedClock(1790000000)
@@ -349,7 +365,9 @@ def test_a_regional_client_signs_for_the_global_endpoint() raises:
     var loop = _loop()
     var client = _global()
     assert_equal(client.region(), "eu-west-1")
-    var res = client.list_hosted_zones_by_name_with(_zones_request(), t, clock, loop, budget)
+    var res = client.list_hosted_zones_by_name_with[_Rt](
+        _zones_request(), t, clock, loop, budget, rt.reactor()
+    )
     assert_equal(res.status, 200)
     assert_equal(len(t.sent), 1)
     _check_global(t.sent[0])
@@ -360,6 +378,7 @@ def test_a_regional_client_signs_for_the_global_endpoint() raises:
 
 
 def test_prior_request_not_complete_is_resent() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var t = Answering()
     t.then(
         400,
@@ -382,7 +401,9 @@ def test_prior_request_not_complete_is_resent() raises:
     var budget = AwsRetryQuota()
     var loop = _loop()
     var client = _global()
-    var res = client.change_resource_record_sets_with(_change(), t, clock, loop, budget)
+    var res = client.change_resource_record_sets_with[_Rt](
+        _change(), t, clock, loop, budget, rt.reactor()
+    )
     assert_equal(res.status, 200)
     assert_equal(len(t.sent), 2)
     assert_equal(len(loop.sleeper().slept), 1)

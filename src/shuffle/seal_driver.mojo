@@ -31,7 +31,7 @@
 # `SOURCE_SHUFFLE_READ`, which internally calls `read_seal`. The reduce path can
 # NOT read the `_entries` manifest tail directly.
 #
-# Pointer discipline: ZERO UnsafePointer. The driver constructs CasManifestStore
+# Pointer discipline: ZERO Pointer. The driver constructs CasManifestStore
 # handles over CLONED backend stores (sharing the same backing —
 # CAS-on-S3). heap-reuse N/A (transient values + by-value store handles, no
 # wildcard origins).

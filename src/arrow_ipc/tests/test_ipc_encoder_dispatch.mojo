@@ -49,7 +49,7 @@ def _build_int32_column(values: List[Int32]) raises -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.int32].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int32](values[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int32](values[i]))
     return Column.from_primitive[DType.int32](arr^)
 
 
@@ -227,9 +227,9 @@ def test_int64_round_trip() raises:
     """INT64 arm wired."""
     var arr = PrimitiveArray[DType.int64].allocate(3)
     var p = arr._typed_ptr_mut()
-    p.store[width=1](0, Int64(1000000))
-    p.store[width=1](1, Int64(-999999))
-    p.store[width=1](2, Int64(0))
+    p.unsafe_store[width=1](0, Int64(1000000))
+    p.unsafe_store[width=1](1, Int64(-999999))
+    p.unsafe_store[width=1](2, Int64(0))
     var col = Column.from_primitive[DType.int64](arr^)
     var cols = Slab[Column[HeapRegion]]()
     cols.append(col^)
@@ -251,10 +251,10 @@ def test_uint32_round_trip() raises:
     """UINT32 arm wired."""
     var arr = PrimitiveArray[DType.uint32].allocate(4)
     var p = arr._typed_ptr_mut()
-    p.store[width=1](0, UInt32(0))
-    p.store[width=1](1, UInt32(100))
-    p.store[width=1](2, UInt32(4294967295))  # UINT32_MAX
-    p.store[width=1](3, UInt32(12345))
+    p.unsafe_store[width=1](0, UInt32(0))
+    p.unsafe_store[width=1](1, UInt32(100))
+    p.unsafe_store[width=1](2, UInt32(4294967295))  # UINT32_MAX
+    p.unsafe_store[width=1](3, UInt32(12345))
     var col = Column.from_primitive[DType.uint32](arr^)
     var cols = Slab[Column[HeapRegion]]()
     cols.append(col^)
@@ -279,12 +279,12 @@ def test_int8_round_trip_single_byte_elements() raises:
     """INT8 with 1-byte-per-element layout."""
     var arr = PrimitiveArray[DType.int8].allocate(6)
     var p = arr._typed_ptr_mut()
-    p.store[width=1](0, Int8(-128))  # INT8_MIN
-    p.store[width=1](1, Int8(0))
-    p.store[width=1](2, Int8(127))  # INT8_MAX
-    p.store[width=1](3, Int8(-1))
-    p.store[width=1](4, Int8(1))
-    p.store[width=1](5, Int8(42))
+    p.unsafe_store[width=1](0, Int8(-128))  # INT8_MIN
+    p.unsafe_store[width=1](1, Int8(0))
+    p.unsafe_store[width=1](2, Int8(127))  # INT8_MAX
+    p.unsafe_store[width=1](3, Int8(-1))
+    p.unsafe_store[width=1](4, Int8(1))
+    p.unsafe_store[width=1](5, Int8(42))
     var col = Column.from_primitive[DType.int8](arr^)
     var cols = Slab[Column[HeapRegion]]()
     cols.append(col^)
@@ -389,9 +389,9 @@ def test_date32_round_trip() raises:
     """DATE32 column (Int32 storage) round-trips via shared primitive body."""
     var arr = PrimitiveArray[DType.int32].allocate(3)
     var p = arr._typed_ptr_mut()
-    p.store[width=1](0, Int32(19000))  # days since the epoch
-    p.store[width=1](1, Int32(20000))
-    p.store[width=1](2, Int32(0))     # epoch
+    p.unsafe_store[width=1](0, Int32(19000))  # days since the epoch
+    p.unsafe_store[width=1](1, Int32(20000))
+    p.unsafe_store[width=1](2, Int32(0))     # epoch
     var col = Column.from_primitive_with_arrow_type[DType.int32](
         arr^, ArrowType.DATE32
     )
@@ -414,8 +414,8 @@ def test_timestamp_us_round_trip() raises:
     """TIMESTAMP_US column (Int64 storage) round-trips."""
     var arr = PrimitiveArray[DType.int64].allocate(2)
     var p = arr._typed_ptr_mut()
-    p.store[width=1](0, Int64(1700000000000000))
-    p.store[width=1](1, Int64(0))
+    p.unsafe_store[width=1](0, Int64(1700000000000000))
+    p.unsafe_store[width=1](1, Int64(0))
     var col = Column.from_primitive_with_arrow_type[DType.int64](
         arr^, ArrowType.TIMESTAMP_US
     )
@@ -452,14 +452,14 @@ def test_struct_round_trip_pre_order_field_nodes() raises:
     # Build two Int32 child columns.
     var a_arr = PrimitiveArray[DType.int32].allocate(3)
     var ap = a_arr._typed_ptr_mut()
-    ap.store[width=1](0, Int32(10))
-    ap.store[width=1](1, Int32(20))
-    ap.store[width=1](2, Int32(30))
+    ap.unsafe_store[width=1](0, Int32(10))
+    ap.unsafe_store[width=1](1, Int32(20))
+    ap.unsafe_store[width=1](2, Int32(30))
     var b_arr = PrimitiveArray[DType.int32].allocate(3)
     var bp = b_arr._typed_ptr_mut()
-    bp.store[width=1](0, Int32(100))
-    bp.store[width=1](1, Int32(200))
-    bp.store[width=1](2, Int32(300))
+    bp.unsafe_store[width=1](0, Int32(100))
+    bp.unsafe_store[width=1](1, Int32(200))
+    bp.unsafe_store[width=1](2, Int32(300))
     var a_col = Column.from_primitive[DType.int32](a_arr^)
     var b_col = Column.from_primitive[DType.int32](b_arr^)
 
@@ -602,16 +602,16 @@ def test_round_trip_multi_column() raises:
     # Column 0: Int64 [10, 20, 30]
     var iarr = PrimitiveArray[DType.int64].allocate(3)
     var ip = iarr._typed_ptr_mut()
-    ip.store[width=1](0, Int64(10))
-    ip.store[width=1](1, Int64(20))
-    ip.store[width=1](2, Int64(30))
+    ip.unsafe_store[width=1](0, Int64(10))
+    ip.unsafe_store[width=1](1, Int64(20))
+    ip.unsafe_store[width=1](2, Int64(30))
     var c0 = Column.from_primitive[DType.int64](iarr^)
     # Column 1: Float64 [1.5, 2.5, 3.5]
     var farr = PrimitiveArray[DType.float64].allocate(3)
     var fp = farr._typed_ptr_mut()
-    fp.store[width=1](0, Float64(1.5))
-    fp.store[width=1](1, Float64(2.5))
-    fp.store[width=1](2, Float64(3.5))
+    fp.unsafe_store[width=1](0, Float64(1.5))
+    fp.unsafe_store[width=1](1, Float64(2.5))
+    fp.unsafe_store[width=1](2, Float64(3.5))
     var c1 = Column.from_primitive[DType.float64](farr^)
     var cols = Slab[Column[HeapRegion]]()
     cols.append(c0^)
@@ -724,16 +724,16 @@ def test_zerocopy_multi_column_decode() raises:
     """
     var iarr = PrimitiveArray[DType.int64].allocate(3)
     var ip = iarr._typed_ptr_mut()
-    ip.store[width=1](0, Int64(100))
-    ip.store[width=1](1, Int64(200))
-    ip.store[width=1](2, Int64(300))
+    ip.unsafe_store[width=1](0, Int64(100))
+    ip.unsafe_store[width=1](1, Int64(200))
+    ip.unsafe_store[width=1](2, Int64(300))
     var c0 = Column.from_primitive[DType.int64](iarr^)
 
     var farr = PrimitiveArray[DType.float64].allocate(3)
     var fp = farr._typed_ptr_mut()
-    fp.store[width=1](0, Float64(1.5))
-    fp.store[width=1](1, Float64(2.5))
-    fp.store[width=1](2, Float64(3.5))
+    fp.unsafe_store[width=1](0, Float64(1.5))
+    fp.unsafe_store[width=1](1, Float64(2.5))
+    fp.unsafe_store[width=1](2, Float64(3.5))
     var c1 = Column.from_primitive[DType.float64](farr^)
 
     var cols = Slab[Column[HeapRegion]]()
@@ -784,11 +784,11 @@ def test_dictionary_two_message_round_trip() raises:
     # into dict ["alpha", "beta", "gamma"].
     var indices = PrimitiveArray[DType.int32].allocate(5)
     var ip = indices._typed_ptr_mut()
-    ip.store[width=1](0, Int32(0))
-    ip.store[width=1](1, Int32(1))
-    ip.store[width=1](2, Int32(2))
-    ip.store[width=1](3, Int32(0))
-    ip.store[width=1](4, Int32(1))
+    ip.unsafe_store[width=1](0, Int32(0))
+    ip.unsafe_store[width=1](1, Int32(1))
+    ip.unsafe_store[width=1](2, Int32(2))
+    ip.unsafe_store[width=1](3, Int32(0))
+    ip.unsafe_store[width=1](4, Int32(1))
     var dict_strings: List[String] = [
         String("alpha"),
         String("beta"),
@@ -856,7 +856,7 @@ def test_fixed_size_list_int32_round_trip() raises:
     var inner_arr = PrimitiveArray[DType.int32].allocate(12)
     var ip = inner_arr._typed_ptr_mut()
     for i in range(12):
-        ip.store[width=1](i, Int32(i + 1))
+        ip.unsafe_store[width=1](i, Int32(i + 1))
     var inner_col = Column.from_primitive[DType.int32](inner_arr^)
     var fsl_col = Column.from_fixed_size_list(
         inner_col^, list_size=4, length=3
@@ -934,7 +934,7 @@ def test_nested_large_list_int32_round_trip() raises:
     var inner_arr = PrimitiveArray[DType.int32].allocate(5)
     var ip = inner_arr._typed_ptr_mut()
     for i in range(5):
-        ip.store[width=1](i, Int32((i + 1) * 10))
+        ip.unsafe_store[width=1](i, Int32((i + 1) * 10))
     var inner_col = Column.from_primitive[DType.int32](inner_arr^)
 
     # Build the outer LARGE_LIST: 3 lists of lengths 2 + 1 + 2 = 5 total.
@@ -995,14 +995,14 @@ def test_nested_struct_round_trip() raises:
     # Build STRUCT<a, b> with 3 rows.
     var a_arr = PrimitiveArray[DType.int32].allocate(3)
     var ap = a_arr._typed_ptr_mut()
-    ap.store[width=1](0, Int32(10))
-    ap.store[width=1](1, Int32(20))
-    ap.store[width=1](2, Int32(30))
+    ap.unsafe_store[width=1](0, Int32(10))
+    ap.unsafe_store[width=1](1, Int32(20))
+    ap.unsafe_store[width=1](2, Int32(30))
     var b_arr = PrimitiveArray[DType.int32].allocate(3)
     var bp = b_arr._typed_ptr_mut()
-    bp.store[width=1](0, Int32(100))
-    bp.store[width=1](1, Int32(200))
-    bp.store[width=1](2, Int32(300))
+    bp.unsafe_store[width=1](0, Int32(100))
+    bp.unsafe_store[width=1](1, Int32(200))
+    bp.unsafe_store[width=1](2, Int32(300))
     var a_col = Column.from_primitive[DType.int32](a_arr^)
     var b_col = Column.from_primitive[DType.int32](b_arr^)
     var fields = List[String]()
@@ -1140,14 +1140,14 @@ def test_zerocopy_nested_struct_round_trip() raises:
     from arrow.struct_array import StructArray
     var a_arr = PrimitiveArray[DType.int32].allocate(3)
     var ap = a_arr._typed_ptr_mut()
-    ap.store[width=1](0, Int32(7))
-    ap.store[width=1](1, Int32(8))
-    ap.store[width=1](2, Int32(9))
+    ap.unsafe_store[width=1](0, Int32(7))
+    ap.unsafe_store[width=1](1, Int32(8))
+    ap.unsafe_store[width=1](2, Int32(9))
     var b_arr = PrimitiveArray[DType.int32].allocate(3)
     var bp = b_arr._typed_ptr_mut()
-    bp.store[width=1](0, Int32(70))
-    bp.store[width=1](1, Int32(80))
-    bp.store[width=1](2, Int32(90))
+    bp.unsafe_store[width=1](0, Int32(70))
+    bp.unsafe_store[width=1](1, Int32(80))
+    bp.unsafe_store[width=1](2, Int32(90))
     var a_col = Column.from_primitive[DType.int32](a_arr^)
     var b_col = Column.from_primitive[DType.int32](b_arr^)
     var fields = List[String]()
@@ -1286,7 +1286,7 @@ def _load_arrow_stream(name: String) raises -> SharedAlignedBuffer[HeapRegion]:
     var file_size = Int(f.seek(0, 1))
     _ = f.seek(0, 0)
     var raw = f.read_bytes(file_size)
-    f.close()
+    f^.close()
     var out = SharedAlignedBuffer[HeapRegion].heap_owned(file_size)
     for i in range(file_size):
         out.write_u8_at(i, raw[i])

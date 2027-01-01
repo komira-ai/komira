@@ -32,14 +32,18 @@
 # whether to send again (the retry classifier and loop of aws_retry.mojo and
 # retry take an `AwsAttempt` read from `error_result()`).
 #
-# The HTTP client runs on a `BlockingRuntime`: each call blocks its thread.
-# The request deadline of the caller's config (`request_timeout_us`) bounds
-# the whole exchange, the last piece of the body included.
+# WHOSE REACTOR. `send`, `next_piece` and `send_sigv4_signed_streaming_request`
+# take `[RT: Runtime]` and `mut reactor: Reactor[RT.Sink]`, the caller's, and
+# start no runtime; none has a form without a reactor (aws_send.mojo's module
+# header). A body is read on the reactor its send ran on. Each call blocks its
+# thread until its bytes arrive. The request deadline of the caller's config
+# (`request_timeout_us`) bounds the whole exchange, the last piece of the body
+# included.
 # =============================================================================
 
 from async_rt.cancellation.token import CancellationToken
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.body import RequestBody
 from http_client.body_pieces import (
     BODY_PIECES_NO_TOTAL_CAP,
@@ -116,11 +120,10 @@ struct AwsStreamingResponse[S: IoStream](Movable, Deinitable):
 
 struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
     """The streaming transport over http_client: one `HttpClient` on the
-    connector it is given, driven on its own `BlockingRuntime` (module
-    header)."""
+    connector it is given, every send and read on the caller's reactor
+    (module header). It starts no runtime."""
 
     var _client: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
     var _error_cap: Int
     var _outcome: UInt8
 
@@ -131,7 +134,6 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
         var streaming = config
         streaming.max_response_body_bytes = BODY_PIECES_NO_TOTAL_CAP
         self._client = HttpClient[Self.C](streaming, connector^)
-        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
         self._outcome = HTTP_ERROR_NONE
 
     def set_test_clock(mut self, clock_cell: ArcPointer[Int]):
@@ -149,13 +151,20 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
         any other way, an error answer cut short included."""
         return self._outcome
 
-    def send[B: RequestBody](
-        mut self, req: CredentialHttpRequest, var body: B
+    def send[
+        B: RequestBody, //, RT: Runtime
+    ](
+        mut self,
+        req: CredentialHttpRequest,
+        var body: B,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> AwsStreamingResponse[Self.C.Stream]:
-        """Send `req`, its body drawn from `body` in pieces, and return the
-        answer once its head arrives (module header). Refuses a request
-        that carries bytes of its own and a body of unknown length. Raises
-        when no answer arrives (`last_outcome` says how)."""
+        """Send `req` on `reactor`, the reactor of the caller's runtime `RT`,
+        its body drawn from `body` in pieces, and return the answer once its
+        head arrives (module header). Read the body with `next_piece[RT]` on
+        the same reactor. Refuses a request that carries bytes of its own
+        and a body of unknown length. Raises when no answer arrives
+        (`last_outcome` says how)."""
         self._outcome = HTTP_ERROR_NONE
         if len(req.body) > 0:
             raise Error(
@@ -177,8 +186,7 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
         )
         var answered = False
         try:
-            ref reactor = self._rt.reactor()
-            var resp = self._client.send[BlockingRuntime[NoopSink], B](creq^, reactor)
+            var resp = self._client.send[RT, B](creq^, reactor)
             answered = True
             var status = Int(resp.status)
             var entries = resp.headers.entries()
@@ -187,7 +195,7 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
             if aws_is_error_status(status):
                 resp.body.set_max_body_bytes(self._error_cap)
                 var tok = CancellationToken.never()
-                error_body = collect_body[BlockingRuntime[NoopSink], Self.C.Stream](
+                error_body = collect_body[RT, Self.C.Stream](
                     resp.body, reactor, tok
                 )
             else:
@@ -206,26 +214,27 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
                 self._outcome = self._client.last_send_outcome()
             raise e^
 
-    def next_piece(
+    def next_piece[
+        RT: Runtime
+    ](
         mut self,
         mut resp: AwsStreamingResponse[Self.C.Stream],
         mut window: BodyPieceWindow,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[BodyPiece]:
-        """The next piece of `resp`'s body, lent from `window`, or None at
-        its end (and at once for an error answer, whose body was read
-        whole). Raises, reading nothing, when every piece of `window` is
-        held; raises the body's error when a read fails."""
+        """The next piece of `resp`'s body, lent from `window`, read on
+        `reactor`, the reactor its send ran on, or None at its end (and at
+        once for an error answer, whose body was read whole). Raises,
+        reading nothing, when every piece of `window` is held; raises the
+        body's error when a read fails."""
         if not resp._reader:
             return None
-        ref reactor = self._rt.reactor()
         var tok = CancellationToken.never()
-        return resp._reader.value().next_piece[BlockingRuntime[NoopSink]](
-            window, reactor, tok
-        )
+        return resp._reader.value().next_piece[RT](window, reactor, tok)
 
 
 def send_sigv4_signed_streaming_request[
-    C: Connector, K: AwsClock, B: RequestBody
+    C: Connector, K: AwsClock, B: RequestBody, //, RT: Runtime
 ](
     mut transport: AwsStreamingTransport[C],
     mut clock: K,
@@ -239,23 +248,60 @@ def send_sigv4_signed_streaming_request[
     var body: B,
     extra: List[Header],
     payload: AwsPayloadSigning,
+    mut reactor: Reactor[RT.Sink],
     s3express_session: Bool = False,
 ) raises -> AwsStreamingResponse[C.Stream]:
     """Sign `method uri` for (`region`, `service`) with `cred` at `clock`'s
     time, with `payload` as its payload hash, and send it once through
-    `transport`, its body drawn from `body` (module header).
-    `s3express_session` states that `cred` is an S3 Express One Zone
-    session, whose token is sent as `x-amz-s3session-token` rather than
-    `X-Amz-Security-Token`, as `build_sigv4_signed_request` signs it. Refuses
-    `.hashed()` for a body that is not empty, and what
-    `AwsStreamingTransport.send` refuses."""
-    if payload.is_hashed() and body.content_length() != 0:
+    `transport` on `reactor`, the reactor of the caller's runtime `RT`
+    (`AwsStreamingTransport.send[RT]`), its body drawn from `body` (module
+    header); read the body with `next_piece[RT]` on the same reactor. It
+    starts no runtime. `s3express_session` states that `cred` is an S3
+    Express One Zone session, whose token is sent as
+    `x-amz-s3session-token` rather than `X-Amz-Security-Token`, as
+    `build_sigv4_signed_request` signs it. Refuses `.hashed()` for a body
+    that is not empty, and what `AwsStreamingTransport.send` refuses."""
+    var req = _streaming_request(
+        clock,
+        method,
+        cred,
+        region,
+        service,
+        endpoint,
+        uri,
+        content_type,
+        body.content_length(),
+        extra,
+        payload,
+        s3express_session,
+    )
+    return transport.send[RT](req, body^, reactor)
+
+
+def _streaming_request[K: AwsClock](
+    mut clock: K,
+    method: String,
+    cred: AwsCredential,
+    region: String,
+    service: String,
+    endpoint: AwsEndpoint,
+    uri: String,
+    content_type: String,
+    body_length: Int,
+    extra: List[Header],
+    payload: AwsPayloadSigning,
+    s3express_session: Bool,
+) raises -> CredentialHttpRequest:
+    """The signed head of a streamed request whose body is `body_length`
+    bytes, its payload hash `payload`. Refuses `.hashed()` for a body that
+    is not empty."""
+    if payload.is_hashed() and body_length != 0:
         raise Error(
             "a streamed request body is signed .unsigned() or .precomputed(),"
             " never .hashed(): the request builder never holds its bytes"
         )
     var none = List[UInt8]()
-    var req = build_sigv4_signed_request(
+    return build_sigv4_signed_request(
         method,
         cred,
         region,
@@ -269,4 +315,3 @@ def send_sigv4_signed_streaming_request[
         payload,
         s3express_session,
     )
-    return transport.send(req, body^)

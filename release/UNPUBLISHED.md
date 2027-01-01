@@ -58,29 +58,29 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`authz_api`](../src/authz_api/) | depends on an unpublished library | imports `async_rt`, `http_server` |
 | [`authz_live`](../src/authz_live/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_server`, `identity_token` |
 | [`avro`](../src/avro/) | depends on an unpublished library | imports `async_rt`, `fs`, `row_format` |
-| [`aws_apigatewayv2`](../src/aws_apigatewayv2/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_apigatewayv2`](../src/aws_apigatewayv2/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_core`](../src/aws_core/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core` |
 | [`aws_dynamodb`](../src/aws_dynamodb/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
-| [`aws_dynamodbstreams`](../src/aws_dynamodbstreams/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_ec2`](../src/aws_ec2/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_ecr`](../src/aws_ecr/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_ecs`](../src/aws_ecs/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_iam`](../src/aws_iam/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_lambda`](../src/aws_lambda/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_dynamodbstreams`](../src/aws_dynamodbstreams/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_ec2`](../src/aws_ec2/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_ecr`](../src/aws_ecr/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_ecs`](../src/aws_ecs/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_iam`](../src/aws_iam/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_lambda`](../src/aws_lambda/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_lambda_http`](../src/aws_lambda_http/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `http_server`, `net` |
 | [`aws_logs`](../src/aws_logs/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
-| [`aws_metrics`](../src/aws_metrics/) | depends on an unpublished library | imports `aws_core`, `metrics_reader` |
+| [`aws_metrics`](../src/aws_metrics/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `metrics_reader` |
 | [`aws_pricing`](../src/aws_pricing/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
-| [`aws_route53`](../src/aws_route53/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_s3`](../src/aws_s3/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_scheduler`](../src/aws_scheduler/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_route53`](../src/aws_route53/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_s3`](../src/aws_s3/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_scheduler`](../src/aws_scheduler/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_secret_store`](../src/aws_secret_store/) | depends on an unpublished library | imports `aws_core`, `aws_secretsmanager`, `http_core`, `secret_store` |
-| [`aws_secretsmanager`](../src/aws_secretsmanager/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_servicequotas`](../src/aws_servicequotas/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_ses`](../src/aws_ses/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_sesv2`](../src/aws_sesv2/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_sns`](../src/aws_sns/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_sqs`](../src/aws_sqs/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_secretsmanager`](../src/aws_secretsmanager/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_servicequotas`](../src/aws_servicequotas/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_ses`](../src/aws_ses/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_sesv2`](../src/aws_sesv2/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_sns`](../src/aws_sns/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_sqs`](../src/aws_sqs/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`azure_blob`](../src/azure_blob/) | depends on an unpublished library | imports `async_rt`, `azure_core`, `fs`, `http_client`, `http_core`, `objectstore`, `plan_expr` |
 | [`azure_core`](../src/azure_core/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core` |
 | [`batch_eval`](../src/batch_eval/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -105,6 +105,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`db`](../src/db/) | depends on an unpublished library | imports `async_rt` |
 | [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `async_rt`, `db`, `http_core`, `net` |
 | [`db_source`](../src/db_source/) | depends on an unpublished library | imports `scan_source` |
+| [`db_source_mysql`](../src/db_source_mysql/) | depends on an unpublished library | imports `async_rt`, `db_source`, `morsel`, `mysql_wire`, `net`, `plan_expr`, `scan_source` |
 | [`db_source_postgres`](../src/db_source_postgres/) | depends on an unpublished library | imports `db_postgres`, `db_source`, `morsel`, `scan_source` |
 | [`db_source_sqlite`](../src/db_source_sqlite/) | depends on an unpublished library | imports `db_source`, `db_sqlite`, `morsel`, `scan_source` |
 | [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite; its conda package ships it as a static archive (`native_static`), and no mopm package declares that archive yet |
@@ -171,14 +172,11 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`kernels`](../src/kernels/) | depends on an unpublished library | imports `column_kernels`, `plan_expr`, `udf` |
 | [`kg`](../src/kg/) | depends on an unpublished library | imports `kg_format`, `objectstore`, `parquet` |
 | [`kg_capture`](../src/kg_capture/) | depends on an unpublished library | imports `async_rt`, `http_core`, `http_server`, `kg`, `kg_format`, `kg_sources`, `objectstore` |
-| [`kg_code`](../src/kg_code/) | none | every library it imports is published, and its README.md holds 1 example |
 | [`kg_enrich`](../src/kg_enrich/) | depends on an unpublished library | imports `objectstore` |
-| [`kg_fileindex`](../src/kg_fileindex/) | depends on an unpublished library | imports `kg_scip` |
+| [`kg_fileindex`](../src/kg_fileindex/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`kg_format`](../src/kg_format/) | depends on an unpublished library | imports `objectstore`, `parquet`, `parquet_writer` |
 | [`kg_llm`](../src/kg_llm/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `kg`, `kg_format` |
-| [`kg_scip`](../src/kg_scip/) | none | every library it imports is published, and its README.md holds 4 examples |
 | [`kg_sources`](../src/kg_sources/) | depends on an unpublished library | imports `kg`, `kg_format`, `objectstore` |
-| [`komira`](../src/komira/) | native dependency pending | opens libkomira, the engine built as a shared library, which a mopm package cannot carry yet (mopm packs only static archives) |
 | [`log_index`](../src/log_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`log_query`](../src/log_query/) | depends on an unpublished library | imports `http_core` |
 | [`login_tokens`](../src/login_tokens/) | none | every library it imports is published, and its README.md holds 3 examples |
@@ -249,10 +247,8 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`scan_planning`](../src/scan_planning/) | depends on an unpublished library | imports `fs`, `plan_expr` |
 | [`scan_resolver`](../src/scan_resolver/) | depends on an unpublished library | imports `plan_expr`, `scan_source` |
 | [`scan_source`](../src/scan_source/) | native dependency pending | owns C (native/komira_scan_source_inmem_id.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
-| [`scip_markdown`](../src/scip_markdown/) | depends on an unpublished library | imports `kg_scip` |
-| [`scip_mojo`](../src/scip_mojo/) | depends on an unpublished library | imports `kg_scip` |
-| [`scip_proto`](../src/scip_proto/) | depends on an unpublished library | imports `kg_scip` |
-| [`scip_zig`](../src/scip_zig/) | depends on an unpublished library | imports `kg_scip` |
+| [`scip_proto`](../src/scip_proto/) | none | every library it imports is published, and its README.md holds 4 examples |
+| [`scip_zig`](../src/scip_zig/) | none | every library it imports is published, and its README.md holds 4 examples |
 | [`sdk`](../src/sdk/) | depends on an unpublished library | imports `async_rt`, `fs`, `parquet`, `plan_expr`, `plan_ir`, `scan_source`, `udf` |
 | [`sdk_exec`](../src/sdk_exec/) | depends on an unpublished library | imports `async_rt`, `column_kernels`, `engine_runtime`, `fs`, `host_profile`, `iceberg_catalog`, `iceberg_scan`, `lowering`, `optimizer`, `parquet`, `parquet_footers`, `parquet_writer`, `phase_timers`, `physical_plan`, `pipeline_exec`, `plan_expr`, `plan_ir`, `plan_wire`, `scan_source`, `sdk`, `secret_registry`, `secret_store`, `sql` |
 | [`search`](../src/search/) | depends on an unpublished library | imports `plan_expr`, `scan_source` |

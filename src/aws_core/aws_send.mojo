@@ -53,8 +53,12 @@
 # body. A process serving requests under a platform deadline passes
 # `HttpClientConfig.for_serving_ceiling(ceiling_us)`; clamping to that
 # ceiling is the caller's job, not this function's.
-# The HTTP client runs on a `BlockingRuntime`: the call blocks its thread.
-# Nothing is pooled across calls.
+# WHOSE REACTOR. Every send takes `[RT: Runtime]` and `mut reactor:
+# Reactor[RT.Sink]`, and runs every attempt on that reactor, the caller's: a
+# task passes a reactor of its step, a synchronous program the reactor of the
+# runtime it built. No send starts a runtime, and none has a form without a
+# reactor. The call blocks its thread until the answer arrives. Nothing is
+# pooled across calls.
 #
 # A RESPONSE BODY IS BUFFERED WHOLE, up to http_client's default cap
 # of 100 MiB (`HttpClientConfig.max_response_body_bytes`). A larger body,
@@ -63,6 +67,9 @@
 # resend changes the size (botocore has no cap). Read such an object in
 # ranges.
 #
+# `AwsHttpTransport` has one method, `send[RT]`: a double that never touches
+# a socket implements it and leaves the reactor untouched.
+#
 # The retry loop is retry's `system_retry_loop`: the process's
 # monotonic clock and a blocking `std.time.sleep`, which a binary holding
 # the HTTP client can call (async_rt declares no `nanosleep` of its own).
@@ -70,8 +77,8 @@
 
 from std.memory import ArcPointer
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_client.body import BytesBody
 from http_client.client import (
     HttpClient,
@@ -124,7 +131,15 @@ trait AwsHttpTransport(Movable, Deinitable):
     response arrives; the message of a http_client failure starts
     `HttpError[<kind>]`, which `AwsRetryClassifier` reads."""
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> HttpResult:
+        """Send `req` on `reactor`, the reactor of the caller's runtime
+        `RT`, borrowed for the call. A transport that sends over a
+        connection does the I/O on `reactor`; one that opens no connection
+        (a test double) leaves it untouched."""
         ...
 
 
@@ -155,7 +170,7 @@ def _url_of(req: CredentialHttpRequest) -> Url:
         host = sub(req.host, 1, n - 1)
     var path = req.target.copy()
     var query = String("")
-    var q = req.target.find("?")
+    var q = req.target.find("?").or_else(-1)
     if q >= 0:
         path = sub(req.target, 0, q)
         query = sub(req.target, q + 1, req.target.byte_length())
@@ -168,10 +183,10 @@ def _url_of(req: CredentialHttpRequest) -> Url:
 
 struct AwsConnectorTransport[C: Connector](AwsHttpTransport, Movable, Deinitable):
     """`AwsHttpTransport` over http_client: one `HttpClient` on the
-    connector it is given, driven on its own `BlockingRuntime`."""
+    connector it is given, every send on the caller's reactor. It starts no
+    runtime."""
 
     var _client: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
     # What the sends since `begin_request` came to (`request_outcome`).
     var _stalled: Bool
     var _maybe_reached: Bool
@@ -181,7 +196,6 @@ struct AwsConnectorTransport[C: Connector](AwsHttpTransport, Movable, Deinitable
         """A client from `HttpClientConfig.defaults()`: for a process with
         no containing request deadline (a job, a CLI, a test)."""
         self._client = HttpClient[Self.C].with_defaults(connector^)
-        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
         self._stalled = False
         self._maybe_reached = False
         self._not_sent = HTTP_ERROR_NONE
@@ -189,7 +203,6 @@ struct AwsConnectorTransport[C: Connector](AwsHttpTransport, Movable, Deinitable
     def __init__(out self, config: HttpClientConfig, var connector: Self.C) raises:
         """A client from the caller's `config`."""
         self._client = HttpClient[Self.C](config, connector^)
-        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
         self._stalled = False
         self._maybe_reached = False
         self._not_sent = HTTP_ERROR_NONE
@@ -240,9 +253,14 @@ struct AwsConnectorTransport[C: Connector](AwsHttpTransport, Movable, Deinitable
         """The config this transport's HTTP client was built from."""
         return self._client.config()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
-        """Send `req`; a failure is folded into `request_outcome`, a request
-        refused before the client sends it as one that may have reached."""
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> HttpResult:
+        """Send `req` on `reactor`, the reactor of the caller's runtime
+        `RT`; a failure is folded into `request_outcome`, a request refused
+        before the client sends it as one that may have reached."""
         var sending = False
         try:
             var headers = HeaderMap()
@@ -255,10 +273,7 @@ struct AwsConnectorTransport[C: Connector](AwsHttpTransport, Movable, Deinitable
                 BytesBody.from_bytes(req.body.copy()),
             )
             sending = True
-            ref reactor = self._rt.reactor()
-            var resp = self._client.send_buffered[BlockingRuntime[NoopSink], BytesBody](
-                creq^, reactor
-            )
+            var resp = self._client.send_buffered[RT, BytesBody](creq^, reactor)
             self._maybe_reached = True
             var entries = resp.headers.entries()
             var out = HttpResult(Int(resp.status), resp.body.take_bytes())
@@ -308,11 +323,16 @@ def _attempt_of(
     return None
 
 
-def _send_once[X: AwsHttpTransport](
-    mut transport: X, req: CredentialHttpRequest, mut error: String
-) -> Optional[HttpResult]:
+def _send_once[X: AwsHttpTransport, RT: Runtime](
+    mut transport: X,
+    req: CredentialHttpRequest,
+    mut error: String,
+    mut reactor: Reactor[RT.Sink],
+) raises -> Optional[HttpResult]:
+    """One attempt on `reactor`: its response, or None with `error` set
+    when none arrived."""
     try:
-        return transport.send(req)
+        return transport.send[RT](req, reactor)
     except e:
         error = String(e)
         return None
@@ -325,6 +345,7 @@ def _send_with_retries[
     S: Sleeper,
     R: RetryRng,
     B: RetryBudget,
+    RT: Runtime,
 ](
     mut transport: X,
     mut clock: K,
@@ -341,14 +362,15 @@ def _send_with_retries[
     extra: List[Header],
     s3_200_error: Bool,
     payload: AwsPayloadSigning,
-    s3express_session: Bool = False,
+    s3express_session: Bool,
+    mut reactor: Reactor[RT.Sink],
 ) raises -> HttpResult:
     """The attempts of every send: each one signed with `cred` at `clock`'s
     time (`build_sigv4_signed_request`, as an S3 Express session when
     `s3express_session`) or, with no `cred`, unsigned
     (`build_unsigned_request`), which reads neither `clock`, `region` nor
-    `payload`; sent through `transport` and retried as the module header
-    says."""
+    `payload`; sent through `transport` on `reactor` and retried as the
+    module header says."""
     var classifier = AwsRetryClassifier(
         service.copy(), conditional=aws_request_is_conditional(method, extra)
     )
@@ -375,7 +397,7 @@ def _send_with_retries[
                 method, endpoint, uri, content_type, Span(body), extra
             )
         var error = String("")
-        var got = _send_once(transport, req, error)
+        var got = _send_once[X, RT](transport, req, error, reactor)
         if not got:
             var d = retry.after_outcome(
                 classifier, AwsAttempt.transport(error^), budget
@@ -405,6 +427,8 @@ def send_sigv4_signed_request_with[
     S: Sleeper,
     R: RetryRng,
     B: RetryBudget,
+    //,
+    RT: Runtime,
 ](
     mut transport: X,
     mut clock: K,
@@ -419,25 +443,27 @@ def send_sigv4_signed_request_with[
     content_type: String,
     body: List[UInt8],
     extra: List[Header],
+    mut reactor: Reactor[RT.Sink],
     s3_200_error: Bool = False,
     payload: AwsPayloadSigning = AwsPayloadSigning.hashed(),
     s3express_session: Bool = False,
 ) raises -> HttpResult:
-    """`send_sigv4_signed_request` over the given seams (module header).
+    """`send_sigv4_signed_request` over the given seams (module header),
+    every attempt sent through `transport.send[RT]` on `reactor`, the
+    reactor of the caller's runtime `RT`. It starts no runtime.
 
     Each attempt is built by `build_sigv4_signed_request` at `clock`'s
-    time and sent through `transport`; a failed one is read by
-    `AwsRetryClassifier` and `retry` decides, sleeps and counts. Returns
-    the first successful response, or the last failed one once no retry
-    follows. Raises when the last attempt got no response, naming the
-    transport's error and why it was not retried. `s3_200_error` states
-    that a 200 whose body is an <Error> is S3's error (the module
-    header). A conditional write (`aws_request_is_conditional` over
-    `method` and `extra`) is not resent once the service may have acted on
-    it. `s3express_session` states that `cred` is an S3 Express One Zone
-    session: every attempt sends and signs its token as
-    x-amz-s3session-token (`build_sigv4_signed_request`)."""
-    return _send_with_retries(
+    time; a failed one is read by `AwsRetryClassifier` and `retry` decides,
+    sleeps and counts. Returns the first successful response, or the last
+    failed one once no retry follows. Raises when the last attempt got no
+    response, naming the transport's error and why it was not retried.
+    `s3_200_error` states that a 200 whose body is an <Error> is S3's
+    error (the module header). A conditional write
+    (`aws_request_is_conditional` over `method` and `extra`) is not resent
+    once the service may have acted on it. `s3express_session` states that
+    `cred` is an S3 Express One Zone session: every attempt sends and signs
+    its token as x-amz-s3session-token (`build_sigv4_signed_request`)."""
+    return _send_with_retries[X, K, L, S, R, B, RT](
         transport,
         clock,
         retry,
@@ -454,10 +480,13 @@ def send_sigv4_signed_request_with[
         s3_200_error,
         payload,
         s3express_session,
+        reactor,
     )
 
 
-def send_sigv4_signed_request[C: Connector](
+def send_sigv4_signed_request[
+    C: Connector, //, RT: Runtime
+](
     mk_connector: def () raises thin -> C,
     http_config: HttpClientConfig,
     mut retry_quota: AwsRetryQuota,
@@ -470,6 +499,7 @@ def send_sigv4_signed_request[C: Connector](
     content_type: String,
     body: List[UInt8],
     extra: List[Header],
+    mut reactor: Reactor[RT.Sink],
     s3_200_error: Bool = False,
 ) raises -> HttpResult:
     """Sign `method uri` for (`region`, `service`) with `cred`, send it to
@@ -481,12 +511,17 @@ def send_sigv4_signed_request[C: Connector](
     client's; a conditional write is not resent once the service may have
     acted on it. The content type and every `extra` header are signed
     (signed_request.mojo). `s3_200_error` is
-    `send_sigv4_signed_request_with`'s. Returns the last response; raises
-    when the last attempt got none."""
+    `send_sigv4_signed_request_with`'s.
+
+    Every attempt is sent on `reactor`, the reactor of the caller's runtime
+    `RT`, borrowed for the call: a task passes a reactor of its step, a
+    synchronous program the reactor of the runtime it built. It starts no
+    runtime. Returns the last response; raises when the last attempt got
+    none."""
     var transport = AwsConnectorTransport[C](http_config, mk_connector())
     var clock = SystemAwsClock()
     var loop = system_retry_loop(aws_standard_retry_policy())
-    return send_sigv4_signed_request_with(
+    return send_sigv4_signed_request_with[RT](
         transport,
         clock,
         loop,
@@ -500,6 +535,7 @@ def send_sigv4_signed_request[C: Connector](
         content_type,
         body,
         extra,
+        reactor,
         s3_200_error=s3_200_error,
     )
 
@@ -510,6 +546,8 @@ def send_unsigned_request_with[
     S: Sleeper,
     R: RetryRng,
     B: RetryBudget,
+    //,
+    RT: Runtime,
 ](
     mut transport: X,
     mut retry: RetryLoop[L, S, R],
@@ -521,17 +559,19 @@ def send_unsigned_request_with[
     content_type: String,
     body: List[UInt8],
     extra: List[Header],
+    mut reactor: Reactor[RT.Sink],
     s3_200_error: Bool = False,
 ) raises -> HttpResult:
     """`send_sigv4_signed_request_with` for an anonymous operation: each
     attempt is `build_unsigned_request`, with no signature, so no
     credential, region or signing clock is taken. `service` names the
     service the retry classifier reads (DynamoDB's checksum, S3's
-    200-with-<Error>). Retried, returned and raised exactly as the signed
-    send is."""
+    200-with-<Error>). Every attempt is sent through `transport.send[RT]`
+    on `reactor`; it starts no runtime. Retried, returned and raised
+    exactly as the signed send is."""
     # Never read: an unsigned attempt carries no date.
     var clock = SystemAwsClock()
-    return _send_with_retries(
+    return _send_with_retries[X, SystemAwsClock, L, S, R, B, RT](
         transport,
         clock,
         retry,
@@ -547,10 +587,14 @@ def send_unsigned_request_with[
         extra,
         s3_200_error,
         AwsPayloadSigning.hashed(),
+        False,
+        reactor,
     )
 
 
-def send_unsigned_request[C: Connector](
+def send_unsigned_request[
+    C: Connector, //, RT: Runtime
+](
     mk_connector: def () raises thin -> C,
     http_config: HttpClientConfig,
     mut retry_quota: AwsRetryQuota,
@@ -561,17 +605,19 @@ def send_unsigned_request[C: Connector](
     content_type: String,
     body: List[UInt8],
     extra: List[Header],
+    mut reactor: Reactor[RT.Sink],
     s3_200_error: Bool = False,
 ) raises -> HttpResult:
     """`send_sigv4_signed_request` for an anonymous operation: `method uri`
     sent UNSIGNED to `endpoint` (`build_unsigned_request`), over a
     connector `mk_connector` makes, through an HTTP client built from
-    `http_config`, and retried as the signed send is, each retry paid for
-    from `retry_quota`. Returns the last response; raises when the last
-    attempt got none."""
+    `http_config`, on `reactor`, the reactor of the caller's runtime `RT`,
+    and retried as the signed send is, each retry paid for from
+    `retry_quota`. It starts no runtime. Returns the last response; raises
+    when the last attempt got none."""
     var transport = AwsConnectorTransport[C](http_config, mk_connector())
     var loop = system_retry_loop(aws_standard_retry_policy())
-    return send_unsigned_request_with(
+    return send_unsigned_request_with[RT](
         transport,
         loop,
         retry_quota,
@@ -582,5 +628,6 @@ def send_unsigned_request[C: Connector](
         content_type,
         body,
         extra,
+        reactor,
         s3_200_error=s3_200_error,
     )

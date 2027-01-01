@@ -2,8 +2,10 @@
 # test_proc_probe.mojo — the memory-basis probe and its text primitives.
 # =============================================================================
 #
-# The primitives (`_parse_decimal_int`, `_find_substring_bytes`,
-# `_parent_cgroup_path`) are pure and are asserted from literals. The reader is
+# The primitives (`_parse_decimal_int`, `_find_substring_bytes`) are pure and
+# are asserted from literals. (The cgroup name and parent primitives moved to
+# the `cgroup` package with their tests; the cgroup cap reader is asserted on a
+# scratch tree in test_cgroup_limits.mojo.) The reader is
 # asserted against files written under a fresh temporary directory: missing, empty, a lone
 # newline, the trailing-newline strip, both sides of the 4 KiB cap, and bytes >= 0x80 coming
 # back unchanged. The
@@ -18,13 +20,10 @@ from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
 from host_probe.proc_probe import (
-    _cgroup_v2_rel_path_of,
-    _cgroup_v2_self_rel_path,
     _find_substring_bytes,
     _linux_read_cgroup_v2_mem_max_bytes,
     _linux_read_meminfo_available_bytes,
     _min_of_readable,
-    _parent_cgroup_path,
     _parse_decimal_int,
     _read_small_file_to_string,
     detect_scan_cache_ram_basis_bytes,
@@ -80,40 +79,6 @@ def test_find_substring_bytes() raises:
     assert_equal(_find_substring_bytes(short.as_bytes(), "0::"), -1)
     var exact = String("0::")
     assert_equal(_find_substring_bytes(exact.as_bytes(), "0::"), 0)
-
-
-def test_parent_cgroup_path() raises:
-    assert_equal(_parent_cgroup_path(""), "/")
-    assert_equal(_parent_cgroup_path("/"), "/")
-    assert_equal(_parent_cgroup_path("/a"), "/")
-    assert_equal(_parent_cgroup_path("/a/b"), "/a")
-    assert_equal(_parent_cgroup_path("/user.slice/u.slice/s.scope"), "/user.slice/u.slice")
-    # No slash at all: the walk goes straight to the root.
-    assert_equal(_parent_cgroup_path("ab"), "/")
-
-
-def test_parent_cgroup_path_keeps_bytes_above_0x7f() raises:
-    # "/a/é" is 5 bytes (é is C3 A9). Copying with `chr(byte)` would give 7.
-    var parent = _parent_cgroup_path("/a/é/b")
-    assert_equal(parent.byte_length(), 5, "one byte out per byte in")
-    assert_equal(parent, "/a/é")
-
-
-def test_cgroup_rel_path_of_the_unified_line() raises:
-    assert_equal(_cgroup_v2_rel_path_of(""), "")
-    assert_equal(_cgroup_v2_rel_path_of("1:cpu:/x\n"), "", "no 0:: line")
-    assert_equal(_cgroup_v2_rel_path_of("0::/a/b\n"), "/a/b")
-    assert_equal(_cgroup_v2_rel_path_of("0::/a/b"), "/a/b", "no newline")
-    assert_equal(_cgroup_v2_rel_path_of("0::/a\r\n"), "/a", "stops at CR")
-    assert_equal(
-        _cgroup_v2_rel_path_of("1:cpu:/x\n0::/user.slice/s.scope\n"),
-        "/user.slice/s.scope",
-        "hybrid file",
-    )
-    # "/é" is 3 bytes (é is C3 A9); `chr(byte)` per byte would give 5.
-    var got = _cgroup_v2_rel_path_of("0::/é\n")
-    assert_equal(got.byte_length(), 3, "one byte out per byte in")
-    assert_equal(got, "/é")
 
 
 # -----------------------------------------------------------------------------
@@ -206,19 +171,6 @@ def test_basis_on_this_host_is_bounded_by_the_signals() raises:
         assert_true(avail > 0, "/proc/meminfo has MemAvailable on Linux")
         assert_equal(avail % 1024, 0, "kibibytes are scaled to bytes")
         assert_true(basis > 0, "MemAvailable is readable, so the basis is")
-
-
-def test_cgroup_path_is_the_unified_line() raises:
-    var rel = _cgroup_v2_self_rel_path()
-    var raw = _read_small_file_to_string("/proc/self/cgroup")
-    var at = raw.find("0::")
-    if at < 0:
-        assert_equal(rel, "")
-    else:
-        var rest = String(raw[byte = at + 3 :])
-        var nl = rest.find("\n")
-        var want = rest if nl < 0 else String(rest[byte = 0:nl])
-        assert_equal(rel, want)
 
 
 def test_public_reader_matches_the_private_one() raises:

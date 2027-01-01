@@ -1,7 +1,7 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # Lowering: a bound LogicalPlan, a HostProfile and the resolved inputs to the
-# PhysicalPlan IR (version 25) and the ParamTable its segments index. Pure: the
+# PhysicalPlan IR (version 26) and the ParamTable its segments index. Pure: the
 # entry opens no file, reads no clock and no environment variable and touches
 # no global (README.md).
 #
@@ -172,9 +172,12 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                        fixed order, and the windows that lower beside each:
 #                        every frame SQL allows, for every function that reads
 #                        it.
-# test_sink_capability   the capability table's rows (the partition top-n's
-#                        among them), which triples are not served, and
-#                        admission of hand-built segments.
+# test_sink_capability   admission of hand-built segments against the
+#                        capability table (physical_plan.sink_capability,
+#                        whose own tests state its rows): a served segment
+#                        passes, an unserved one is LOWERING_SINK_UNSERVED
+#                        naming the segment and the triple, and a plan stops
+#                        at its first unserved segment.
 # test_lower_udf_nodes   the rendered physical plan of user-function plans: an
 #                        ungrouped frame as an OP_UDF_FRAME over its read set,
 #                        a step as a SOURCE_UDF_STEP segment, a projection
@@ -191,6 +194,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                        set columns, a grouped frame, a call inside an
 #                        expression, a filter or an aggregation), each beside a
 #                        plan that lowers.
+# test_lower_zone_convert
+#                        a zone conversion over "UTC" lowers, and one naming
+#                        any other zone, as its zone or its result zone, in a
+#                        projection, a filter or an aggregate argument is refused
+#                        with ZONE_CONVERT_NOT_SERVED.
 #
 # NO IMPURE PACKAGE IN THE CLOSURE. A lowering step must not reach a package
 # that opens files, talks to an object store, runs a worker pool, measures the
@@ -244,10 +252,12 @@ mojo_library(
         "tests/test_lower_sum_fuse.mojo",
         "tests/test_lower_topn.mojo",
         "tests/test_lower_union.mojo",
+        "tests/test_lower_unnest.mojo",
         "tests/test_lower_window.mojo",
         "tests/test_lower_window_refusals.mojo",
         "tests/test_lower_udf_nodes.mojo",
         "tests/test_lower_udf_refusals.mojo",
+        "tests/test_lower_zone_convert.mojo",
         "tests/test_sink_capability.mojo",
     ],
     visibility = ["PUBLIC"],

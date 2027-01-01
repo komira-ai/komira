@@ -31,7 +31,11 @@
 from std.testing import assert_equal, assert_raises, assert_true
 from std.ffi import _Global
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
 from byte_buffer.heap_region import HeapRegion
@@ -48,9 +52,18 @@ from objectstore_s3 import (
 from retry import Backoff, Jitter, RetryPolicy
 
 
-comptime _Store = S3Store[ScriptedConnector, StaticCredsSource, FixedClock]
-comptime _Fs = S3Fs[ScriptedConnector, StaticCredsSource, FixedClock]
-comptime _Cond = S3ConditionalStore[ScriptedConnector, StaticCredsSource, FixedClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
+
+
+comptime _Store = S3Store[_RT, ScriptedConnector, StaticCredsSource, FixedClock]
+comptime _Fs = S3Fs[_RT, ScriptedConnector, StaticCredsSource, FixedClock]
+comptime _Cond = S3ConditionalStore[_RT, ScriptedConnector, StaticCredsSource, FixedClock]
 
 comptime _STUCK_BUDGET_US: Int = 150_000
 """The request budget of the stuck-server row (150 ms)."""
@@ -160,15 +173,15 @@ def _mk_stuck() raises -> ScriptedConnector:
 
 
 def test_s3store_reads_through_the_callers_body_cap() raises:
-    var small = _Store(_config(), _mk_one_range, _capped(3), _creds(), FixedClock(1790000000))
+    var small = _Store(_config(), _mk_one_range, _reactor, _capped(3), _creds(), FixedClock(1790000000))
     with assert_raises(contains="BODY_TOO_LARGE"):
         _ = small.get_range("lake", "k", 0, 4)
-    var exact = _Store(_config(), _mk_one_range, _capped(4), _creds(), FixedClock(1790000000))
+    var exact = _Store(_config(), _mk_one_range, _reactor, _capped(4), _creds(), FixedClock(1790000000))
     assert_equal(_text(exact.get_range("lake", "k", 0, 4)), "abcd")
 
 
 def test_s3fs_and_its_clone_read_through_the_callers_body_cap() raises:
-    var fs = _Fs("lake", _config(), _mk_one_range, _capped(3), _creds(), FixedClock(1790000000))
+    var fs = _Fs("lake", _config(), _mk_one_range, _reactor, _capped(3), _creds(), FixedClock(1790000000))
     var clone_fs = fs.clone()
     var file_a = fs.open("data/a.parquet")
     with assert_raises(contains="BODY_TOO_LARGE"):
@@ -176,7 +189,7 @@ def test_s3fs_and_its_clone_read_through_the_callers_body_cap() raises:
     var file_b = clone_fs.open("data/b.parquet")
     with assert_raises(contains="BODY_TOO_LARGE"):
         _ = clone_fs.read_at(file_b, 0, 4)
-    var exact = _Fs("lake", _config(), _mk_one_range, _capped(4), _creds(), FixedClock(1790000000))
+    var exact = _Fs("lake", _config(), _mk_one_range, _reactor, _capped(4), _creds(), FixedClock(1790000000))
     var exact_clone = exact.clone()
     var file_c = exact.open("data/c.parquet")
     assert_equal(_buf_text(exact.read_at(file_c, 0, 4)), "abcd")
@@ -185,13 +198,13 @@ def test_s3fs_and_its_clone_read_through_the_callers_body_cap() raises:
 
 
 def test_s3_conditional_store_and_its_clone_read_through_the_callers_body_cap() raises:
-    var store = _Cond("lake", _config(), _mk_one_range, _capped(3), _creds(), FixedClock(1790000000))
+    var store = _Cond("lake", _config(), _mk_one_range, _reactor, _capped(3), _creds(), FixedClock(1790000000))
     var clone_store = store.clone()
     with assert_raises(contains="BODY_TOO_LARGE"):
         _ = store.get_range(Path.parse("k"), 0, 4)
     with assert_raises(contains="BODY_TOO_LARGE"):
         _ = clone_store.get_range(Path.parse("k"), 0, 4)
-    var exact = _Cond("lake", _config(), _mk_one_range, _capped(4), _creds(), FixedClock(1790000000))
+    var exact = _Cond("lake", _config(), _mk_one_range, _reactor, _capped(4), _creds(), FixedClock(1790000000))
     var exact_clone = exact.clone()
     assert_equal(_text(exact.get_range(Path.parse("k"), 0, 4)), "abcd")
     assert_equal(_text(exact_clone.get_range(Path.parse("k"), 0, 4)), "abcd")
@@ -216,7 +229,7 @@ def _assert_ends_at_the_budget(fs: _Fs, who: String) raises:
     except e:
         raised = String(e)
     var elapsed_us = clock[] - _CLOCK_START_US
-    assert_true(raised.find(_REQUEST_DEADLINE) >= 0, who + " got: " + raised)
+    assert_true(raised.find(_REQUEST_DEADLINE).or_else(-1) >= 0, who + " got: " + raised)
     assert_true(
         elapsed_us >= _STUCK_BUDGET_US,
         who + " ended after " + String(elapsed_us) + " us of manual time",
@@ -232,7 +245,7 @@ def test_s3fs_and_its_clone_end_a_stuck_read_at_the_callers_budget() raises:
     # error at 150 ms of manual time ended at the budget the caller configured.
     var cfg = HttpClientConfig.defaults()
     cfg.request_timeout_us = _STUCK_BUDGET_US
-    var fs = _Fs("lake", _config(), _mk_stuck, cfg, _creds(), FixedClock(1790000000))
+    var fs = _Fs("lake", _config(), _mk_stuck, _reactor, cfg, _creds(), FixedClock(1790000000))
     fs.set_test_clock(_clock())
     var clone_fs = fs.clone()
     _assert_ends_at_the_budget(fs, "the original")

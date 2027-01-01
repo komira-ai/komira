@@ -26,6 +26,11 @@ from std.memory import ArcPointer
 from std.os import setenv
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+
 from job_supervisor import (
     HeartbeatOutcome,
     HeartbeatReporter,
@@ -36,6 +41,8 @@ from job_supervisor import (
     run_job_supervisor_on_s3,
 )
 
+comptime _RT = BlockingRuntime[NoopSink]
+
 
 struct Recorder(HeartbeatReporter):
     var beats: ArcPointer[List[String]]
@@ -43,7 +50,11 @@ struct Recorder(HeartbeatReporter):
     def __init__(out self, beats: ArcPointer[List[String]]):
         self.beats = beats
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[
+        RT: Runtime
+    ](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         var line = String(hb.phase.wire_str()) + String("|")
         if hb.message:
             line += hb.message.value()
@@ -76,11 +87,13 @@ def _no_bucket_flags(var endpoint: Optional[String]) -> S3StoreFlags:
 
 
 def test_the_s3_entry_point_runs_without_stores() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var tls_flags = _no_bucket_flags(None)
     assert_true(tls_flags.uses_tls())
     var beats = ArcPointer[List[String]](List[String]())
-    var phase = run_job_supervisor_on_s3[Recorder](
-        _true_job(String("s3-none-tls")), Recorder(beats), tls_flags
+    var phase = run_job_supervisor_on_s3[_RT, Recorder](
+        _true_job(String("s3-none-tls")), Recorder(beats), tls_flags, reactor
     )
     assert_true(phase == JobSupervisorPhase.completed(), "TLS arm: COMPLETED")
     assert_equal(beats[][len(beats[]) - 1], String("COMPLETED|"))
@@ -88,8 +101,8 @@ def test_the_s3_entry_point_runs_without_stores() raises:
     var plain_flags = _no_bucket_flags(Optional[String](String("http://127.0.0.1:1")))
     assert_false(plain_flags.uses_tls())
     var pbeats = ArcPointer[List[String]](List[String]())
-    var pphase = run_job_supervisor_on_s3[Recorder](
-        _true_job(String("s3-none-plain")), Recorder(pbeats), plain_flags
+    var pphase = run_job_supervisor_on_s3[_RT, Recorder](
+        _true_job(String("s3-none-plain")), Recorder(pbeats), plain_flags, reactor
     )
     assert_true(pphase == JobSupervisorPhase.completed(), "plain arm: COMPLETED")
     assert_equal(pbeats[][len(pbeats[]) - 1], String("COMPLETED|"))
@@ -97,6 +110,8 @@ def test_the_s3_entry_point_runs_without_stores() raises:
 
 
 def test_the_s3_entry_point_builds_the_stores_it_is_given() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     # Worthless static values for the default chain's environment arm.
     _ = setenv(String("AWS_ACCESS_KEY_ID"), String("AKIAIOSFODNN7EXAMPLE"), True)
     _ = setenv(
@@ -106,17 +121,18 @@ def test_the_s3_entry_point_builds_the_stores_it_is_given() raises:
     )
     # TLS: a binary bucket only, and no --binary-key: built, never used.
     var beats = ArcPointer[List[String]](List[String]())
-    var phase = run_job_supervisor_on_s3[Recorder](
+    var phase = run_job_supervisor_on_s3[_RT, Recorder](
         _true_job(String("s3-bin-tls")),
         Recorder(beats),
         S3StoreFlags(Optional[String](String("bin")), None, None, String("us-east-1")),
+        reactor,
     )
     assert_true(phase == JobSupervisorPhase.completed(), "TLS store: COMPLETED")
 
     # Plain: a log bucket on a closed loopback port: the write fails, the
     # result stands.
     var pbeats = ArcPointer[List[String]](List[String]())
-    var pphase = run_job_supervisor_on_s3[Recorder](
+    var pphase = run_job_supervisor_on_s3[_RT, Recorder](
         _true_job(String("s3-log-plain")),
         Recorder(pbeats),
         S3StoreFlags(
@@ -125,6 +141,7 @@ def test_the_s3_entry_point_builds_the_stores_it_is_given() raises:
             Optional[String](String("http://127.0.0.1:1")),
             String("us-east-1"),
         ),
+        reactor,
     )
     assert_true(pphase == JobSupervisorPhase.completed(), "plain store: COMPLETED")
     assert_equal(pbeats[][len(pbeats[]) - 1], String("COMPLETED|"))
@@ -136,7 +153,7 @@ def test_the_s3_entry_point_builds_the_stores_it_is_given() raises:
     var fbeats = ArcPointer[List[String]](List[String]())
     var r = String("")
     try:
-        _ = run_job_supervisor_on_s3[Recorder](
+        _ = run_job_supervisor_on_s3[_RT, Recorder](
             fetch^,
             Recorder(fbeats),
             S3StoreFlags(
@@ -145,11 +162,12 @@ def test_the_s3_entry_point_builds_the_stores_it_is_given() raises:
                 Optional[String](String("http://127.0.0.1:1")),
                 String("us-east-1"),
             ),
+            reactor,
         )
     except e:
         r = String(e)
     assert_true(r.byte_length() > 0, "an unreachable binary store refuses the run")
-    assert_false(r.find(String("no binary store")) >= 0, "the store was given: " + r)
+    assert_false(r.find(String("no binary store")).or_else(-1) >= 0, "the store was given: " + r)
     assert_equal(len(fbeats[]), 0, "refused before the first beat")
     print("  test_the_s3_entry_point_builds_the_stores_it_is_given: PASS")
 

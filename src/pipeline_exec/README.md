@@ -42,7 +42,10 @@ Import each module by name; the package root exports nothing.
   recorded in the pipeline's first-error slot, which keeps the first error, and
   cancels the pipeline so the other workers stop at their next boundary.
 - `plan_check`: `check_plan` refuses, by name and before any segment is built,
-  a plan the driver cannot run; `ready_set` lists the segments that may start.
+  a plan the driver cannot run; among its checks, a segment whose sink triple
+  has no row of the sink capability table (`physical_plan.sink_capability`)
+  is refused with `PHYSICAL_PLAN_SINK_UNSERVED`, after that segment's other
+  checks. `ready_set` lists the segments that may start.
 - `edge_policy`: what the driver does with each edge tag and order key. E1, E2
   and E3 make a consumer wait for its producer, E5 does not, E4 is refused;
   ORDER_NONE, ORDER_PARTITION_ID and ORDER_ROW_RANGE are served, and
@@ -502,7 +505,8 @@ Import each module by name; the package root exports nothing.
   refused), OP_FILTER,
   OP_PROJECT, OP_LIMIT, OP_UDF_APPLY (an `op_udf_apply` over the UDFs of the
   run's `UdfBinding`, which `set_udfs` gives the builder; a plan with the
-  operator and no binding is refused), OP_JOIN_PROBE (a `HashProbeOp`, whose index
+  operator and no binding is refused), OP_UNNEST (an `UnnestOp`), OP_JOIN_PROBE
+  (a `HashProbeOp`, whose index
   `build_source` makes from the rows the build segment published; a build
   segment that is not among the segment's dependencies is refused; for a RIGHT
   or FULL probe `op_tail` gives the unmatched build rows, probe columns NULL at
@@ -534,6 +538,16 @@ Import each module by name; the package root exports nothing.
   opener (`RealBuilder(cache, pool, opener)`) reads a spec on a bucket through
   the file system the opener opens on it, beside the local ones, with one
   footer cache keyed per file system.
+- `op_unnest`: `UnnestShared` and `UnnestOp`, OP_UNNEST. The operator finds the
+  LIST column of its spec by name in each morsel, replaces it in place by the
+  element column and repeats every other column once per element. An empty
+  list gives no row, or with `keep_empty` one row whose element is NULL; a
+  NULL list likewise with `keep_null`.
+  A morsel with a selection mask is gathered first; the output is emitted in
+  chunks of whole input rows (about `UNNEST_CHUNK_ROWS` output rows) across
+  HAVE_MORE_OUTPUT. `unnest_output_schema` gives the output schema (the element
+  field is nullable when the list's child is or either flag is set); the real
+  builder uses it for the schema of a segment with no row.
 - `op_hash_probe`: `HashProbeShared` and `HashProbeOp`, OP_JOIN_PROBE for
   INNER, LEFT, RIGHT, FULL, SEMI, ANTI and CROSS joins, the join type being the
   probe's view (probe left, build right; `lowering` exchanges LEFT and RIGHT
@@ -640,8 +654,8 @@ Two segments over fake members. The first produces twelve rows; the second reads
 them back and counts them. The workers run one after another, so the result does
 not depend on a schedule.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from async_api.token import CancellationToken
 from physical_plan.physical_plan import (
     EDGE_E3_PUBLISH_WAIT,
@@ -659,31 +673,33 @@ from pipeline_exec.fake_dispatch import InlineDispatch
 from pipeline_exec.fake_support import batch_values
 from pipeline_exec.run_plan import run_plan
 
-var descs = List[SegmentDescPod]()
-descs.append(fake_desc(0))
-var deps = List[Int]()
-deps.append(0)
-var tags = List[UInt8]()
-tags.append(EDGE_E3_PUBLISH_WAIT)
-descs.append(fake_desc(1, deps^, tags^))
 
-var builder = FakeBuilder()
-_ = builder.add(FakeScript(FROM_CURSOR, n_morsels=4, rows=3))
-_ = builder.add(FakeScript(FROM_DEP, rows=5, dep=0, to_kind=TO_COUNT))
+def main() raises:
+    var descs = List[SegmentDescPod]()
+    descs.append(fake_desc(0))
+    var deps = List[Int]()
+    deps.append(0)
+    var tags = List[UInt8]()
+    tags.append(EDGE_E3_PUBLISH_WAIT)
+    descs.append(fake_desc(1, deps^, tags^))
 
-var dispatch = InlineDispatch()
-var out = run_plan(descs, builder, dispatch, 2, CancellationToken.new())
-assert_false(out.has(0))  # the consumer took it
-var counted = batch_values(out.take(1))
-assert_equal(counted[0], Int64(12))
+    var builder = FakeBuilder()
+    _ = builder.add(FakeScript(FROM_CURSOR, n_morsels=4, rows=3))
+    _ = builder.add(FakeScript(FROM_DEP, rows=5, dep=0, to_kind=TO_COUNT))
+
+    var dispatch = InlineDispatch()
+    var out = run_plan(descs, builder, dispatch, 2, CancellationToken.new())
+    assert_false(out.has(0))  # the consumer took it
+    var counted = batch_values(out.take(1))
+    assert_equal(counted[0], Int64(12))
 ```
 
 The aggregates the sinks serve, the variance state a cell folds and merges,
 and the quantile of a group's kept values. Every value here is exact in
 doubles, so the answers compare exactly:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from pipeline_exec.agg_fold import (
     AggCell,
     is_welford,
@@ -703,44 +719,46 @@ from plan_expr.agg_expr import (
     AGG_VAR_SAMP,
 )
 
-assert_true(sink_serves(AGG_QUANTILE_CONT))
-assert_false(sink_serves(AGG_CORR))
-assert_true(is_welford(AGG_STDDEV_POP))  # folded into the cell
-assert_true(keeps_values(AGG_MEDIAN))  # every value kept beside the cell
-assert_false(keeps_values(AGG_VAR_POP))
 
-# Two workers' cells, 1 and 3 and 5 and 7, merged: the mean is 4 and the sum
-# of squared distances 20.
-var left = AggCell()
-welford_step(left, 1.0)
-welford_step(left, 3.0)
-var right = AggCell()
-welford_step(right, 5.0)
-welford_step(right, 7.0)
-welford_merge(left, right)
-var label = String("VAR_POP(x)")
-assert_equal(left.count, 4)
-assert_equal(left.mean, 4.0)
-assert_equal(welford_answer(AGG_VAR_POP, left, label), 5.0)
-assert_equal(welford_answer(AGG_VAR_SAMP, left, label), 20.0 / 3.0)
+def main() raises:
+    assert_true(sink_serves(AGG_QUANTILE_CONT))
+    assert_false(sink_serves(AGG_CORR))
+    assert_true(is_welford(AGG_STDDEV_POP))  # folded into the cell
+    assert_true(keeps_values(AGG_MEDIAN))  # every value kept beside the cell
+    assert_false(keeps_values(AGG_VAR_POP))
 
-# DuckDB's quantile_cont: the values at floor and ceil of (n - 1) * q of the
-# sorted values, interpolated between.
-var values = List[Float64]()
-values.append(50.0)
-values.append(10.0)
-values.append(30.0)
-values.append(20.0)
-values.append(20.0)
-assert_equal(quantile_cont(values.copy(), 0.25), 20.0)
-assert_equal(quantile_cont(values.copy(), 0.5), 20.0)
-assert_equal(quantile_cont(values.copy(), 0.875), 40.0)
+    # Two workers' cells, 1 and 3 and 5 and 7, merged: the mean is 4 and the sum
+    # of squared distances 20.
+    var left = AggCell()
+    welford_step(left, 1.0)
+    welford_step(left, 3.0)
+    var right = AggCell()
+    welford_step(right, 5.0)
+    welford_step(right, 7.0)
+    welford_merge(left, right)
+    var label = String("VAR_POP(x)")
+    assert_equal(left.count, 4)
+    assert_equal(left.mean, 4.0)
+    assert_equal(welford_answer(AGG_VAR_POP, left, label), 5.0)
+    assert_equal(welford_answer(AGG_VAR_SAMP, left, label), 20.0 / 3.0)
+
+    # DuckDB's quantile_cont: the values at floor and ceil of (n - 1) * q of the
+    # sorted values, interpolated between.
+    var values = List[Float64]()
+    values.append(50.0)
+    values.append(10.0)
+    values.append(30.0)
+    values.append(20.0)
+    values.append(20.0)
+    assert_equal(quantile_cont(values.copy(), 0.25), 20.0)
+    assert_equal(quantile_cont(values.copy(), 0.5), 20.0)
+    assert_equal(quantile_cont(values.copy(), 0.875), 40.0)
 ```
 
 A SOURCE_CSV spec through `source_csv` and `plan_harness`; reading a file is
 in the welded tests (`test_source_csv`):
 
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -753,40 +771,42 @@ from pipeline_exec.source_csv import (
     read_csv_spec,
 )
 
-var names = List[String]()
-names.append("code")
-var types = List[ArrowType]()
-types.append(ArrowType.STRING)
-var spec = SourceSpecPod.csv(
-    CsvSourceSpec("codes.csv", UInt8(ord(";")), True, 0, names^, types^)
-)
-# The reader gets the spec's dialect and parses each column at its bound
-# type, so a cell `0001` of this column stays the string `0001`.
-var options = csv_read_options(spec)
-assert_equal(Int(options.delimiter), ord(";"))
-assert_true(options.declared_column_types[0] == ArrowType.STRING)
-# A segment that reads the file and collects (plan_harness).
-var seg = csv_segment(0, spec^)
-assert_equal(seg.source_kind, SOURCE_CSV)
-# A spec that names no file is refused before anything is read.
-var refused = String("")
-try:
-    _ = read_csv_spec(SourceSpecPod())
-except e:
-    refused = String(e)
-assert_equal(refused, "pipeline_exec: a SOURCE_CSV spec names no file")
-refused = String("")
-try:
-    _ = build_csv_source(SourceSpecPod(), 1024)
-except e:
-    refused = String(e)
-assert_equal(refused, "pipeline_exec: a SOURCE_CSV spec names no file")
+
+def main() raises:
+    var names = List[String]()
+    names.append("code")
+    var types = List[ArrowType]()
+    types.append(ArrowType.STRING)
+    var spec = SourceSpecPod.csv(
+        CsvSourceSpec("codes.csv", UInt8(ord(";")), True, 0, names^, types^)
+    )
+    # The reader gets the spec's dialect and parses each column at its bound
+    # type, so a cell `0001` of this column stays the string `0001`.
+    var options = csv_read_options(spec)
+    assert_equal(Int(options.delimiter), ord(";"))
+    assert_true(options.declared_column_types[0] == ArrowType.STRING)
+    # A segment that reads the file and collects (plan_harness).
+    var seg = csv_segment(0, spec^)
+    assert_equal(seg.source_kind, SOURCE_CSV)
+    # A spec that names no file is refused before anything is read.
+    var refused = String("")
+    try:
+        _ = read_csv_spec(SourceSpecPod())
+    except e:
+        refused = String(e)
+    assert_equal(refused, "pipeline_exec: a SOURCE_CSV spec names no file")
+    refused = String("")
+    try:
+        _ = build_csv_source(SourceSpecPod(), 1024)
+    except e:
+        refused = String(e)
+    assert_equal(refused, "pipeline_exec: a SOURCE_CSV spec names no file")
 ```
 
 A SOURCE_ICEBERG spec through `source_iceberg` and `plan_harness`; reading the
 files is in the welded tests (`test_source_iceberg`):
 
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -799,34 +819,36 @@ from physical_plan.physical_plan import SOURCE_ICEBERG, SourceSpecPod
 from pipeline_exec.plan_harness import iceberg_segment
 from pipeline_exec.source_iceberg import build_iceberg_source
 
-var names = List[String]()
-names.append("id")
-var types = List[ArrowType]()
-types.append(ArrowType.INT64)
-var ids = List[Int]()
-ids.append(1)
-var files = List[IcebergDataFileSpec]()
-files.append(
-    IcebergDataFileSpec(
-        "no_such_dir/a.parquet",
-        "file:///warehouse/orders/a.parquet",
-        List[Int](),
-        List[Int](),
+
+def main() raises:
+    var names = List[String]()
+    names.append("id")
+    var types = List[ArrowType]()
+    types.append(ArrowType.INT64)
+    var ids = List[Int]()
+    ids.append(1)
+    var files = List[IcebergDataFileSpec]()
+    files.append(
+        IcebergDataFileSpec(
+            "no_such_dir/a.parquet",
+            "file:///warehouse/orders/a.parquet",
+            List[Int](),
+            List[Int](),
+        )
     )
-)
-var spec = SourceSpecPod.iceberg(
-    IcebergScanSpec(
-        names^, types^, ids^, files^, List[IcebergDeleteSpec]()
+    var spec = SourceSpecPod.iceberg(
+        IcebergScanSpec(
+            names^, types^, ids^, files^, List[IcebergDeleteSpec]()
+        )
     )
-)
-# A file the spec lists that cannot be opened is the source's error.
-var failed = False
-try:
-    _ = build_iceberg_source(spec, 1024)
-except e:
-    failed = String(e).byte_length() > 0
-assert_true(failed)
-# A segment that reads the files and collects (plan_harness).
-var seg = iceberg_segment(0, spec^)
-assert_equal(seg.source_kind, SOURCE_ICEBERG)
+    # A file the spec lists that cannot be opened is the source's error.
+    var failed = False
+    try:
+        _ = build_iceberg_source(spec, 1024)
+    except e:
+        failed = String(e).byte_length() > 0
+    assert_true(failed)
+    # A segment that reads the files and collects (plan_harness).
+    var seg = iceberg_segment(0, spec^)
+    assert_equal(seg.source_kind, SOURCE_ICEBERG)
 ```

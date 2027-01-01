@@ -82,17 +82,11 @@
 # the OBSERVED wrong output is pinned instead, under a `KNOWN-DEFECT` label,
 # so any change to these rows goes red: a fix (then move the row back to the
 # spec expectation) as well as a further regression.
-#   _FMT_MIDPOINT_ROWS: 2^54+4 (0x4350000000000001) is written by both the
-#     JSONL writer and CsvSink as `1.801439850948199e+16`, i.e.
-#     18014398509481990, the exact midpoint between 2^54+4 and 2^54+8; under
-#     round-half-even it reads back as 2^54+8. The shortest round-trip text
-#     is `1.8014398509481988e+16`. Pinned: the line text, and the read-back
-#     bits (JSONL 0x4350000000000002, CSV 0x4350000000000003).
-#   _JSONL_PARSE_ROWS: only the midpoint row above (its text is the
-#     writer's defect; parse_float_f64 rounds it correctly). Pinned.
-#   _CSV_PARSE_ROWS: _try_parse_float64 does the same with a per-digit
-#     fraction sum: the largest subnormal and DBL_MIN read as
-#     0x0010000000000003, DBL_MAX as 0x7FEFFFFFFFFFFFF9. Pinned.
+#   _CSV_PARSE_ROWS: _try_parse_float64 rounds with a per-digit fraction
+#     sum: the largest subnormal and DBL_MIN read as 0x0010000000000003,
+#     DBL_MAX as 0x7FEFFFFFFFFFFFF9, and 2^54+4 (`1.8014398509481988e+16`,
+#     the text both writers emit and the JSONL reader reads exactly) as
+#     0x4350000000000003. Pinned.
 #   _CSV_NONFINITE_ROWS: CsvSink writes `inf`, `-inf`, `nan`; the reader
 #     parses none of them, so a column declared FLOAT64 reads each as NULL
 #     (asserted) and type inference makes the column STRING (not asserted).
@@ -139,14 +133,6 @@ from komira_formats_e2e import (
 comptime _Fs = LocalFs[NoopSink]
 
 
-def _fmt_midpoint_rows() -> List[Int]:
-    return [15]
-
-
-def _jsonl_parse_rows() -> List[Int]:
-    return [15]
-
-
 def _csv_parse_rows() -> List[Int]:
     return [4, 5, 6, 7, 15]
 
@@ -170,14 +156,6 @@ def _pin(
             want.append(Optional[UInt64](None))
             skip.append(r)
     return (want^, skip^)
-
-
-comptime _MIDPOINT_TEXT = "1.801439850948199e+16"
-
-
-def _jsonl_parse_observed() -> List[UInt64]:
-    """What the JSONL reader returns for _jsonl_parse_rows (same order)."""
-    return [UInt64(0x4350000000000002)]
 
 
 def _csv_parse_observed() -> List[UInt64]:
@@ -306,17 +284,7 @@ def test_jsonl_edge_bytes() raises:
     _check_lines(m, Span(ib), _jsonl_int_want(), List[Int](), "jsonl int")
     var fb = List[UInt8]()
     write_batch_jsonl_direct(fb, _nullable_float_edge_batch())
-    _check_lines(m, Span(fb), _jsonl_float_want(), _fmt_midpoint_rows(), "jsonl f64")
-    # KNOWN-DEFECT pin: the midpoint row as written today.
-    var pinned = _jsonl_float_want()
-    var mid = _fmt_midpoint_rows()
-    var others = List[Int]()
-    for r in range(len(pinned)):
-        if r in mid:
-            pinned[r] = '{"f64":' + String(_MIDPOINT_TEXT) + "}"
-        else:
-            others.append(r)
-    _check_lines(m, Span(fb), pinned, others, "jsonl f64 KNOWN-DEFECT")
+    _check_lines(m, Span(fb), _jsonl_float_want(), List[Int](), "jsonl f64")
     # The dataset's own NOT NULL column: refused at the first non-finite row.
     var nb = List[UInt8]()
     var err = String("")
@@ -345,11 +313,7 @@ def test_jsonl_edge_readback() raises:
     var fsb = SchemaBuilder()
     fsb.add_field(Field("f64", ArrowType.FLOAT64, True))
     var fr = materialize_jsonl_to_batch(Span(fb), fsb.build())
-    check_float_column_bits(
-        m, fr, "f64", _finite_or_null(), "jsonl", _jsonl_parse_rows()
-    )
-    var pin = _pin(_jsonl_parse_rows(), _jsonl_parse_observed())
-    check_float_column_bits(m, fr, "f64", pin[0], "jsonl KNOWN-DEFECT", pin[1])
+    check_float_column_bits(m, fr, "f64", _finite_or_null(), "jsonl")
 
     # The same lines read with the dataset's schema (f64 NOT NULL): the
     # first `null` (row 8, line 9) is refused, so no NOT NULL column comes
@@ -525,22 +489,10 @@ def test_csv_edge_bytes() raises:
 
     var fw = List[String]()
     fw.append(String("f64"))
-    var skip = List[Int]()
-    var mid = _fmt_midpoint_rows()
     for r in range(len(float_edge_bits())):
         fw.append(_csv_float_token(r))
-    for i in range(len(mid)):
-        skip.append(mid[i] + 1)  # +1: the header is line 0
     var fb = _csv_write(float_edge_batch(), "edge_f64.csv")
-    _check_lines(m, Span(fb), fw, skip, "csv f64")
-    # KNOWN-DEFECT pin: the midpoint row as written today.
-    var others = List[Int]()
-    for i in range(len(fw)):
-        if i in skip:
-            fw[i] = String(_MIDPOINT_TEXT)
-        else:
-            others.append(i)
-    _check_lines(m, Span(fb), fw, others, "csv f64 KNOWN-DEFECT")
+    _check_lines(m, Span(fb), fw, List[Int](), "csv f64")
     m.raise_if_any("test_csv_edge_bytes")
 
 

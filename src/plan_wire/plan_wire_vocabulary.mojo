@@ -64,7 +64,7 @@ comptime PLAN_WIRE_SPACE_COUNT: Int = 35
 
 # ==========================================================================
 # PlanTag — engine prefix `PLAN_`
-# LogicalPlan node kind. ONE declaration site, logical_plan.mojo (0-15, 18-20).
+# LogicalPlan node kind. ONE declaration site, logical_plan.mojo (0-15, 18-21).
 # 16-17 were the ROW<->COLUMN converts and are DELETED; their numbers stay
 # burned.
 # Declared in: src/plan_ir/logical_plan.mojo
@@ -79,19 +79,19 @@ comptime PLAN_WIRE_SPACE_COUNT: Int = 35
 #     carry the node
 # ==========================================================================
 
-comptime PLAN_TAG_WIRE_MEMBERS: Int = 19
+comptime PLAN_TAG_WIRE_MEMBERS: Int = 20
 comptime PLAN_TAG_ENGINE_MIN: UInt8 = 0
-comptime PLAN_TAG_ENGINE_MAX: UInt8 = 20
+comptime PLAN_TAG_ENGINE_MAX: UInt8 = 21
 comptime PLAN_TAG_WIRE_MIN: Int32 = 1
-comptime PLAN_TAG_WIRE_MAX: Int32 = 21
+comptime PLAN_TAG_WIRE_MAX: Int32 = 22
 
 
 def plan_tag_is_declared(engine_tag: UInt8) -> Bool:
     """Does the engine declare this PlanTag value?
 
-    Runs: [(0, 15), (18, 20)]. Total, never raising.
+    Runs: [(0, 15), (18, 21)]. Total, never raising.
     """
-    return engine_tag <= 15 or (engine_tag >= 18 and engine_tag <= 20)
+    return engine_tag <= 15 or (engine_tag >= 18 and engine_tag <= 21)
 
 
 def plan_tag_to_wire(engine_tag: UInt8) raises -> Int32:
@@ -216,6 +216,9 @@ def write_plan_tag_wire_name[W: Writer](mut writer: W, wire: Int32):
     if wire == 21:
         writer.write("PLAN_STEP")
         return
+    if wire == 22:
+        writer.write("PLAN_UNNEST")
+        return
     writer.write("PlanTag#", Int(wire))
 
 
@@ -252,19 +255,19 @@ def plan_tag_wire_name(wire: Int32) -> String:
 #     SortData/TopNData, not as an Expr arm
 # ==========================================================================
 
-comptime EXPR_TAG_WIRE_MEMBERS: Int = 32
+comptime EXPR_TAG_WIRE_MEMBERS: Int = 33
 comptime EXPR_TAG_ENGINE_MIN: UInt8 = 0
-comptime EXPR_TAG_ENGINE_MAX: UInt8 = 31
+comptime EXPR_TAG_ENGINE_MAX: UInt8 = 32
 comptime EXPR_TAG_WIRE_MIN: Int32 = 1
-comptime EXPR_TAG_WIRE_MAX: Int32 = 32
+comptime EXPR_TAG_WIRE_MAX: Int32 = 33
 
 
 def expr_tag_is_declared(engine_tag: UInt8) -> Bool:
     """Does the engine declare this ExprTag value?
 
-    Runs: [(0, 31)]. Total, never raising.
+    Runs: [(0, 32)]. Total, never raising.
     """
-    return engine_tag <= 31
+    return engine_tag <= 32
 
 
 def expr_tag_to_wire(engine_tag: UInt8) raises -> Int32:
@@ -427,6 +430,9 @@ def write_expr_tag_wire_name[W: Writer](mut writer: W, wire: Int32):
         return
     if wire == 32:
         writer.write("EXPR_ROW_SAMPLE")
+        return
+    if wire == 33:
+        writer.write("EXPR_ZONE_CONVERT")
         return
     writer.write("ExprTag#", Int(wire))
 
@@ -2338,19 +2344,19 @@ def string_fn_wire_name(wire: Int32) -> String:
 # Declared in: src/plan_expr/expr.mojo
 # ==========================================================================
 
-comptime STRING_FN_N_WIRE_MEMBERS: Int = 14
+comptime STRING_FN_N_WIRE_MEMBERS: Int = 17
 comptime STRING_FN_N_ENGINE_MIN: UInt8 = 0
-comptime STRING_FN_N_ENGINE_MAX: UInt8 = 13
+comptime STRING_FN_N_ENGINE_MAX: UInt8 = 16
 comptime STRING_FN_N_WIRE_MIN: Int32 = 1
-comptime STRING_FN_N_WIRE_MAX: Int32 = 14
+comptime STRING_FN_N_WIRE_MAX: Int32 = 17
 
 
 def string_fn_n_is_declared(engine_tag: UInt8) -> Bool:
     """Does the engine declare this StringFnN value?
 
-    Runs: [(0, 13)]. Total, never raising.
+    Runs: [(0, 16)]. Total, never raising.
     """
-    return engine_tag <= 13
+    return engine_tag <= 16
 
 
 def string_fn_n_to_wire(engine_tag: UInt8) raises -> Int32:
@@ -2442,6 +2448,15 @@ def write_string_fn_n_wire_name[W: Writer](mut writer: W, wire: Int32):
         return
     if wire == 14:
         writer.write("STRFNN_JACCARD")
+        return
+    if wire == 15:
+        writer.write("STRFNN_TRIM")
+        return
+    if wire == 16:
+        writer.write("STRFNN_LTRIM")
+        return
+    if wire == 17:
+        writer.write("STRFNN_RTRIM")
         return
     writer.write("StringFnN#", Int(wire))
 
@@ -4596,9 +4611,9 @@ def plan_wire_space_name(space: Int) -> String:
 def plan_wire_space_member_count(space: Int) raises -> Int:
     """How many members a space publishes. RAISES on a bad index."""
     if space == 0:
-        return 19
+        return 20
     if space == 1:
-        return 32
+        return 33
     if space == 2:
         return 39
     if space == 3:
@@ -4632,7 +4647,7 @@ def plan_wire_space_member_count(space: Int) raises -> Int:
     if space == 17:
         return 19
     if space == 18:
-        return 14
+        return 17
     if space == 19:
         return 3
     if space == 20:
@@ -4671,9 +4686,9 @@ def plan_wire_space_member_count(space: Int) raises -> Int:
 def plan_wire_space_engine_max(space: Int) raises -> UInt8:
     """The highest engine value a space declares."""
     if space == 0:
-        return 20
+        return 21
     if space == 1:
-        return 31
+        return 32
     if space == 2:
         return 38
     if space == 3:
@@ -4707,7 +4722,7 @@ def plan_wire_space_engine_max(space: Int) raises -> UInt8:
     if space == 17:
         return 18
     if space == 18:
-        return 13
+        return 16
     if space == 19:
         return 2
     if space == 20:

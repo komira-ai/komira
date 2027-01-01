@@ -44,38 +44,42 @@ go stale.
 The program these examples build into declares no data, so every name is
 undeclared, and the error says how to declare it.
 
-```mojo
+```mojo module
 from resources import read_resource, resource_path
 from std.testing import assert_true
 
-var message = String()
-try:
-    _ = read_resource("komira_resources_example/settings.textproto")
-except e:
-    message = String(e)
-assert_true(message.startswith("resources: 'komira_resources_example/settings.textproto' is not a resource of this program"))
-assert_true("mojo_bundle lists it in data as 'share/komira_resources_example/settings.textproto'" in message)
 
-var refused = False
-try:
-    _ = resource_path("komira_resources_example")  # a directory name is looked up the same way
-except e:
-    refused = String(e).startswith("resources: ")
-assert_true(refused)
+def main() raises:
+    var message = String()
+    try:
+        _ = read_resource("komira_resources_example/settings.textproto")
+    except e:
+        message = String(e)
+    assert_true(message.startswith("resources: 'komira_resources_example/settings.textproto' is not a resource of this program"))
+    assert_true("mojo_bundle lists it in data as 'share/komira_resources_example/settings.textproto'" in message)
+
+    var refused = False
+    try:
+        _ = resource_path("komira_resources_example")  # a directory name is looked up the same way
+    except e:
+        refused = String(e).startswith("resources: ")
+    assert_true(refused)
 ```
 
 ## A name outside `share/`
 
-```mojo
+```mojo module
 from resources import resource_path
 from std.testing import assert_true
 
-var message = String()
-try:
-    _ = resource_path("../bin/program")
-except e:
-    message = String(e)
-assert_true("must not hold an empty, '.' or '..' segment" in message)
+
+def main() raises:
+    var message = String()
+    try:
+        _ = resource_path("../bin/program")
+    except e:
+        message = String(e)
+    assert_true("must not hold an empty, '.' or '..' segment" in message)
 ```
 
 ## Build files
@@ -102,7 +106,7 @@ manifest of this package or of the sibling, run `buildrules mojo sync` with both
 writes, and build `komira//src/resources:lib` on the farm.
 
 `:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package
-(`mojo-komira-ai.resources-0.1.0-mojo1.1.0_0.conda`), packed with the sibling's manifest beside its own (`members`),
+(`mojo-komira-ai.resources-0.1.0-mojo1.3.0_0.conda`), packed with the sibling's manifest beside its own (`members`),
 which therefore exists only once the test has passed. Publishing it (`mopm publish`) uploads, so it is a step of a
 CI job that takes that file, not a build action.
 

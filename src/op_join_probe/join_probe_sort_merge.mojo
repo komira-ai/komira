@@ -50,11 +50,11 @@ struct _SortedKeys(Movable):
         # freshly allocated `ordered`; all three live across the loops and
         # nothing else touches them.
         var src_view = keys.view_ro()
-        var src = src_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var src = src_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         var dst_view = ordered.view_mut()
-        var dst = dst_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var dst = dst_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         var p_view = perm.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         for i in range(n):
             (dst + i)[] = (src + Int((p + i)[]))[]
         if keys.null_count != 0:

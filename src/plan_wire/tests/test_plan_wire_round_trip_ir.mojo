@@ -123,7 +123,7 @@
 #   children are `_schema()`-shaped, so the join's output schema is identical
 #   under the swap.
 #
-# Encapsulation: no UnsafePointer crosses a signature here, no wildcard
+# Encapsulation: no Pointer crosses a signature here, no wildcard
 # origins, no unsafe_from_address, no take_pointee.
 # =============================================================================
 
@@ -160,7 +160,7 @@ from plan_expr.expr import (
     EXPR_STRING_OP, EXPR_REGEXP, EXPR_STRUCT_FIELD, EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET, EXPR_JSON_EXTRACT, EXPR_WINDOW_FN,
     EXPR_LIST_GET,
-    EXPR_BETWEEN, EXPR_SORT_KEY, EXPR_UDF_CALL,
+    EXPR_BETWEEN, EXPR_SORT_KEY, EXPR_UDF_CALL, EXPR_ZONE_CONVERT,
     MATH_SIN, MATH_COS, MATH_SQRT, MATH_ASIN, MATH_RADIANS,
     MATH_CEIL, MATH_FLOOR, MATH_LN, MATH_EXP, MATH_LOG10, MATH_LOG2,
     MATH_TAN, MATH_ATAN, MATH_ACOS, MATH_COT, MATH_DEGREES, MATH_CBRT,
@@ -185,6 +185,7 @@ from plan_expr.expr import (
     STRFNN_LEVENSHTEIN, STRFNN_DAMERAU_LEVENSHTEIN, STRFNN_HAMMING,
     STRFNN_TRANSLATE,
     STRFNN_JARO, STRFNN_JARO_WINKLER, STRFNN_JACCARD,
+    STRFNN_TRIM, STRFNN_LTRIM, STRFNN_RTRIM,
     string_fn_n_arity,
     REGEXP_LIKE, REGEXP_MATCH, REGEXP_REPLACE, REGEXP_EXTRACT,
     EXTRACT_DAYOFWEEK, EXTRACT_ISODOW, EXTRACT_DAYOFYEAR,
@@ -662,7 +663,7 @@ def _schema_ir(s: Schema) raises -> String:
 
 
 def _scalar_ir(v: ScalarValue) -> String:
-    """All TWENTY `var`s on `ScalarValue`. It is a flat union whose live arm is
+    """All TWENTY-ONE `var`s on `ScalarValue`. It is a flat union whose live arm is
     (`_kind`, `dtype`) and every other slot is zero — which is exactly why a
     single-kind corpus leaves seventeen of them untested."""
     return (
@@ -685,6 +686,7 @@ def _scalar_ir(v: ScalarValue) -> String:
         + " time_unit=" + String(Int(v.time_unit))
         + " dec256_high_lo=" + String(Int(v.dec256_high_lo))
         + " dec256_high_hi=" + String(Int(v.dec256_high_hi))
+        + " ts_tz=" + v.ts_tz
         + ")"
     )
 
@@ -797,6 +799,15 @@ def _expr_ir(e: Expr) raises -> String:
         return (
             String("E:extract(unit=") + String(Int(e.extract_unit()))
             + "," + _expr_ir(e.extract_child_ref()) + ")"
+        )
+    if e.tag == EXPR_ZONE_CONVERT:
+        # `ZoneConvertData`'s four `var`s and the child.
+        return (
+            String("E:zone(zone=") + e.zone_convert_zone()
+            + ",result_tz=" + e.zone_convert_result_tz()
+            + ",gap=" + String(Int(e.zone_convert_gap()))
+            + ",fold=" + String(Int(e.zone_convert_fold()))
+            + "," + _expr_ir(e.zone_convert_child_ref()) + ")"
         )
     if e.tag == EXPR_MATH_FN:
         return (
@@ -2518,16 +2529,17 @@ def test_every_string_fn_n_member_round_trips() raises:
         STRFNN_LEVENSHTEIN, STRFNN_DAMERAU_LEVENSHTEIN, STRFNN_HAMMING,
         STRFNN_TRANSLATE,
         STRFNN_JARO, STRFNN_JARO_WINKLER, STRFNN_JACCARD,
+        STRFNN_TRIM, STRFNN_LTRIM, STRFNN_RTRIM,
     ]
     assert_equal(
-        len(sfnn_ops), 14,
-        "the corpus does not carry fourteen StringFnN members; a short list"
+        len(sfnn_ops), 17,
+        "the corpus does not carry seventeen StringFnN members; a short list"
         + " silently stops testing the members it omits.",
     )
     assert_equal(
-        STRING_FN_N_WIRE_MEMBERS, 14,
-        "the DERIVED StringFnN vocabulary no longer has fourteen members and"
-        + " this corpus still enumerates fourteen. Add the new STRFNN_* to"
+        STRING_FN_N_WIRE_MEMBERS, 17,
+        "the DERIVED StringFnN vocabulary no longer has seventeen members and"
+        + " this corpus still enumerates seventeen. Add the new STRFNN_* to"
         + " `sfnn_ops` above and bump both numbers together.",
     )
     # ⭐ THE TWO NUMBERS MUST AGREE, NOT ONLY EACH MATCH A LITERAL. Two
@@ -6496,7 +6508,7 @@ struct _SlotRegistry(Copyable, Movable):
         var want = msg + String("|") + String(num)
         for i in range(len(self.key)):
             if self.key[i] == want:
-                var dot = self.name[i].find(String("."))
+                var dot = self.name[i].find(String(".")).or_else(-1)
                 if dot >= 0:
                     return String(self.name[i][byte=dot + 1:])
                 return self.name[i]
@@ -7107,7 +7119,7 @@ def _v_bytelen(v: String) raises -> Int:
         var e = String(parts[i])
         if not e.startswith(String("L")):
             return -1
-        var c = e.find(String(":"))
+        var c = e.find(String(":")).or_else(-1)
         if c < 2:
             return -1
         var n = _atoi(String(e[byte=1:c]))
@@ -7417,7 +7429,7 @@ def _assert_every_wire_slot_is_observable(reg: _SlotRegistry, led: _SlotLedger) 
             )
             n += 1
         var reason = String(parts[2])
-        var colon = reason.find(String(":"))
+        var colon = reason.find(String(":")).or_else(-1)
         if colon < 0 or reason.byte_length() - colon < 41:
             problems += (
                 "\n  EXEMPTION WITH NO REASON: " + key + " — a scope word is"
@@ -7494,7 +7506,7 @@ def _assert_every_wire_slot_is_observable(reg: _SlotRegistry, led: _SlotLedger) 
         var got = led.occ_noticed[i]
         if seen <= 0 or got >= seen:
             continue
-        var at = led.occ_key[i].find(String("@"))
+        var at = led.occ_key[i].find(String("@")).or_else(-1)
         var slot = String(led.occ_key[i][byte=0:at]) if at > 0 else led.occ_key[i]
         var where = String(led.occ_key[i][byte=at + 1:]) if at > 0 else String("?")
         partials += (

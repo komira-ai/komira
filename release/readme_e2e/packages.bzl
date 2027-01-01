@@ -11,12 +11,12 @@ built says another.
 NAMESPACE = "komira-ai"
 
 # The compiler the packages are built for (`mojo` of each package's `mojo_conda`).
-MOJO = "1.1.0"
+MOJO = "1.3.0"
 
 # The pinned mopm the e2e installs with. It must have `mopm add --overlay`; one that lacks it fails every
 # target of //release/readme_e2e/verify at its install step, naming the option. It is the mopm every package
 # of the repository builds with (`mopm-toolchain.toml`), which buildrules pins for all three hosts.
-MOPM = "toolchains//:mopm_0_0_138"
+MOPM = "toolchains//:mopm_0_0_173"
 
 # The first mopm that has `mopm add --overlay`, as a label like MOPM, or None while no release
 # has it. `readme_e2e_complete` (root BUCK) compares it with MOPM: the row of EXCLUDED in
@@ -40,6 +40,7 @@ PACKAGES = {
     "calendar": "0.1.0",
     "calendar_ics": "0.1.0",
     "calendar_proto": "0.1.0",
+    "cgroup": "0.1.0",
     "chat_proto": "0.1.0",
     "clock": "0.1.0",
     "codeworks_api": "0.1.0",
@@ -59,8 +60,11 @@ PACKAGES = {
     "job_report_proto": "0.1.0",
     "json": "0.1.0",
     "kafka_server": "0.1.0",
+    "kg_code": "0.1.0",
     "kg_mode": "0.1.0",
+    "kg_scip": "0.1.0",
     "kg_spec": "0.1.0",
+    "komira": "0.1.0",
     "komira_error": "0.1.0",
     "libc": "0.1.0",
     "log": "0.1.0",
@@ -80,6 +84,8 @@ PACKAGES = {
     "rowcell": "0.1.0",
     "runtime_paths": "0.1.0",
     "scalar_arithmetic": "0.1.0",
+    "scip_markdown": "0.1.0",
+    "scip_mojo": "0.1.0",
     "simd_ops": "0.1.0",
     "snapshotter": "0.1.0",
     "spsc_ring": "0.1.0",
@@ -95,4 +101,20 @@ PACKAGES = {
     "wkt": "0.1.0",
     "xml": "0.1.0",
     "zlib": "0.1.0",
+}
+
+# The scenarios of a package, run after its README examples: {package: {scenario: (a Mojo program, the file of
+# what it prints to stdout)}}, each a path below release/readme_e2e/verify/, whose BUCK file passes them to the
+# package's target (tools/build/readme_e2e/README.md, "Scenarios"). One scenario per line, sorted by name.
+SCENARIOS = {
+    "komira": {
+        "lazyframe_glob": (
+            "scenarios/komira/lazyframe_glob.mojo",
+            "scenarios/komira/lazyframe_glob.expected",
+        ),
+        "lazyframe_one_file": (
+            "scenarios/komira/lazyframe_one_file.mojo",
+            "scenarios/komira/lazyframe_one_file.expected",
+        ),
+    },
 }

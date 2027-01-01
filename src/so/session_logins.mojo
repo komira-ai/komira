@@ -1,19 +1,22 @@
-"""`SessionLogins`: the Postgres login source of one session.
+"""`SessionLogins`: the database login source of one session.
 
-The session registers the `komira.postgres.table` and `komira.postgres.query`
-scan kinds when it starts, before any credential is defined, so the handle it
-gives them reads the session's credentials as they are when a scan connects:
-a name sealed later, or sealed again with a new value, is what the next scan
-uses. It shares the session's secret store and its table of sealed kinds and
+The session registers the `komira.postgres.table`, `komira.postgres.query`,
+`komira.mysql.table` and `komira.mysql.query` scan kinds when it starts,
+before any credential is defined, so the handle it gives them reads the
+session's credentials as they are when a scan connects: a name sealed later,
+or sealed again with a new value, is what the next scan uses. It shares the session's secret store and its table of sealed kinds and
 holds no value of its own.
 
 `login(credential, location)` resolves the user (`KOMIRA_FIELD_USER`) and the
 password (`KOMIRA_FIELD_PASSWORD`) of a `Password` credential. The password
 stays a zeroizing `SecretValue`; the resolver reveals it only to the login
-exchange. A refusal names the credential and the location, never a value.
+exchange. The store answers from memory, so the reactor `login` passes it
+(`engine_reactor`) is left untouched. A refusal names the credential and the
+location, never a value.
 """
 
-from db_source_postgres import PgLogin, PgLoginSource
+from db_source import DbLogin, DbLoginSource
+from sdk_exec.engine_context import EngineRuntime
 from secret_store import SecretValue
 
 from .credential_store import SessionSecretStore
@@ -24,10 +27,11 @@ from .credentials import (
     _secret_ref,
     kind_label,
 )
+from .engine_reactor import engine_reactor
 from .status import KOMIRA_CRED_PASSWORD, KOMIRA_FIELD_PASSWORD, KOMIRA_FIELD_USER
 
 
-struct SessionLogins(PgLoginSource):
+struct SessionLogins(DbLoginSource):
     """A handle on one session's sealed `Password` credentials."""
 
     var _store: SessionSecretStore
@@ -43,7 +47,7 @@ struct SessionLogins(PgLoginSource):
         self._store = copy._store.share()
         self._kinds = copy._kinds.copy()
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         """The user and password sealed under `credential`.
 
         Raises:
@@ -70,7 +74,12 @@ struct SessionLogins(PgLoginSource):
                 + kind_label(kind)
             )
         var store = self._store.share()
-        var user = store.resolve(_secret_ref(credential, KOMIRA_FIELD_USER))
-        var password = store.resolve(_secret_ref(credential, KOMIRA_FIELD_PASSWORD))
-        return PgLogin(String(StringSlice(from_utf8=user.revealed_bytes())), password^)
+        var reactor = engine_reactor()
+        var user = store.resolve[EngineRuntime](
+            _secret_ref(credential, KOMIRA_FIELD_USER), reactor
+        )
+        var password = store.resolve[EngineRuntime](
+            _secret_ref(credential, KOMIRA_FIELD_PASSWORD), reactor
+        )
+        return DbLogin(String(StringSlice(from_utf8=user.revealed_bytes())), password^)
 

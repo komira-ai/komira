@@ -132,6 +132,7 @@ from plan_expr.expr import (
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_expr.expr_helpers import flatten_and_conjuncts
@@ -157,6 +158,7 @@ from plan_ir.logical_plan import (
     PLAN_EXCHANGE,
     PLAN_MAP_BATCHES,
     PLAN_STEP,
+    PLAN_UNNEST,
     plan_tag_name,
 )
 from plan_ir.scan_binding_bind_pass import bind_plan_inmem_payloads
@@ -1054,6 +1056,17 @@ def resolve_plan_binding_leaves(
     if tag == PLAN_STEP:
         # A source with no child and literal arguments: nothing to resolve.
         return 0
+    if tag == PLAN_UNNEST:
+        # A column NAME and a flag; no expression site.
+        if not plan._unnest:
+            return 0
+        return resolve_plan_binding_leaves(
+            plan._unnest.value()[].child[],
+            resolvers,
+            reactor,
+            scan_registry,
+            snapshots,
+        )
 
     # ---- TWO OR MORE CHILDREN ---------------------------------------------------
     if tag == PLAN_JOIN:
@@ -1228,6 +1241,16 @@ def resolve_expr_binding_leaves(
         return resolve_expr_binding_leaves(
             expr._date_add.value().child[], resolvers, reactor, scan_registry, snapshots
         )
+    if tag == EXPR_ZONE_CONVERT:
+        if not expr._zone_convert:
+            return 0
+        return resolve_expr_binding_leaves(
+            expr._zone_convert.value().child[],
+            resolvers,
+            reactor,
+            scan_registry,
+            snapshots,
+        )
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:
             return 0
@@ -1271,7 +1294,7 @@ def resolve_expr_binding_leaves(
         var ns = 0
         for i in range(expr.row_sample_num_children()):
             ns += resolve_expr_binding_leaves(
-                expr._row_sample.value().children[i], resolvers,
+                expr._row_sample.value().children[i], resolvers, reactor,
                 scan_registry, snapshots,
             )
         return ns

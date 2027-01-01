@@ -27,6 +27,11 @@ from std.ffi import external_call
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+
 from objectstore import InMemoryConditionalStore
 from objectstore.path import Path
 from objectstore_gcs import FakeGcsStorageBackend, GcsConditionalStore
@@ -53,7 +58,9 @@ struct Recorder(HeartbeatReporter):
     def __init__(out self, beats: ArcPointer[List[String]]):
         self.beats = beats
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         var line = String(hb.phase.wire_str()) + String("|")
         if hb.message:
             line += hb.message.value()
@@ -82,6 +89,8 @@ comptime _CLOCK_START_NS: Int = 3_000_000_000
 
 
 def test_the_limit_stops_the_job_and_reports_it() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var beats = ArcPointer[List[String]](List[String]())
     var js = JobSupervisor[Recorder, InMemoryConditionalStore](
         _sleeper(3), Recorder(beats), None
@@ -98,11 +107,11 @@ def test_the_limit_stops_the_job_and_reports_it() raises:
     assert_true(js.terminal_phase() == JobSupervisorPhase.failed(), "FAILED")
     assert_true(js.state.timed_out, "marked as a timeout")
     var msg = js.state.message.value()
-    assert_true(msg.find(String("max runtime of 3 s exceeded")) >= 0, msg)
+    assert_true(msg.find(String("max runtime of 3 s exceeded")).or_else(-1) >= 0, msg)
     assert_equal(
         js.state.failure.value().signal.value(), Int32(15), "stopped by SIGTERM"
     )
-    _ = js.finalize_heartbeat()
+    _ = js.finalize_heartbeat[BlockingRuntime[NoopSink]](reactor)
     assert_equal(len(beats[]), 1)
     assert_true(
         beats[][0].startswith(String("FAILED|max runtime of 3 s exceeded")),
@@ -126,12 +135,15 @@ def test_the_limit_stops_the_job_and_reports_it() raises:
 
 
 def test_the_run_loop_enforces_the_limit() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var beats = ArcPointer[List[String]](List[String]())
     var cell = ArcPointer[Int](_CLOCK_START_NS)
     var clock = ManualLoopClock(cell)
     var phase = run_job_supervisor_with_clock[
-        Recorder, InMemoryConditionalStore, ManualLoopClock
-    ](_sleeper(1), Recorder(beats), None, None, clock)
+        BlockingRuntime[NoopSink], Recorder, InMemoryConditionalStore,
+        ManualLoopClock,
+    ](_sleeper(1), Recorder(beats), None, None, clock, reactor)
     assert_true(phase == JobSupervisorPhase.failed(), "the loop stopped it: FAILED")
     # The limit is checked every second: the first check at or past the 1 s
     # limit is the one after the loop's first wait, so the clock moved by
@@ -186,7 +198,7 @@ def test_the_logs_go_to_the_gs_prefix() raises:
     ref st = js.log_store.value()
     var logs = st.get(Path.parse(String("runs/r-1/logs.txt")))
     var text = String(unsafe_from_utf8=Span(logs))
-    assert_true(text.find(String("GCS_LOG_MARKER")) >= 0, "logs.txt: " + text)
+    assert_true(text.find(String("GCS_LOG_MARKER")).or_else(-1) >= 0, "logs.txt: " + text)
     _ = st.get(Path.parse(String("runs/r-1/crash_report.json")))
     var at_job_name = False
     try:

@@ -24,7 +24,7 @@
 #       - flushes pending_out via `h2_io._h2_write`
 #
 # Encapsulation:
-#   * Zero UnsafePointer in public signatures.
+#   * Zero Pointer in public signatures.
 #   * No wildcard origins.
 #   * H2ConnectionState is heap-Movable (Optional[H2ConnectionState] on
 #     ConnEntry); pointer-safe per the
@@ -1005,7 +1005,7 @@ def _dispatch_deferred_request[
     Otherwise forward to `_build_and_dispatch_request` (the existing Router
     path; body not plumbed for v1).
 
-    Per the pointer rules (no partial-move via UnsafePointer):
+    Per the pointer rules (no partial-move via Pointer):
     extract `pending.headers` / `pending.body` via stdlib `swap(...)`
     against locally-constructed empties. After swap, the moved-from fields
     hold empty lists (destructor-safe); `pending` drops cleanly."""

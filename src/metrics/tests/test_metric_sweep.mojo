@@ -40,7 +40,7 @@
 #     unchanged (a level that stops being reported is a GAP on a dashboard).
 #
 # Encapsulation: the two sinks below own a `List[MetricPoint]` and
-# nothing else. No `UnsafePointer` anywhere in this file.
+# nothing else. No `Pointer` anywhere in this file.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false

@@ -409,12 +409,11 @@ def _select_variant(
 
 def _missing_runtime(lib_dir: str) -> list[str]:
     """The paths of the Mojo runtime libraries (`_runtime.RUNTIME_LIBRARIES`,
-    spelled `.dylib` on macOS) that `lib_dir` does not hold, in the order the
-    list names them. A symlink to a file that is gone counts as missing. `load`
+    `_runtime.RUNTIME_LIBRARIES_MACOS` on macOS) that `lib_dir` does not hold,
+    in the order the list names them. A symlink to a file that is gone counts as missing. `load`
     asks only when libkomira itself is there, so a directory with no library
     in it is not reported as an incomplete package."""
-    suffix = ".dylib" if sys.platform == "darwin" else ".so"
-    names = [name[: -len(".so")] + suffix for name in _runtime.RUNTIME_LIBRARIES]
+    names = _runtime.RUNTIME_LIBRARIES_MACOS if sys.platform == "darwin" else _runtime.RUNTIME_LIBRARIES
     paths = [os.path.join(lib_dir, name) for name in names]
     return [p for p in paths if not os.path.exists(p)]
 

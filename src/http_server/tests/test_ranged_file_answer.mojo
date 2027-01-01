@@ -312,7 +312,7 @@ struct _Answer(Movable):
             self.body.append(data[i])
 
     def has(self, line: String) -> Bool:
-        return self.head.find("\r\n" + line) >= 0
+        return self.head.find("\r\n" + line).or_else(-1) >= 0
 
     def status(self) -> String:
         return String(self.head.split("\r\n")[0])
@@ -793,7 +793,7 @@ def test_a_file_answer_behind_a_parked_100_continue_queues_behind_it() raises:
     var got = _Got()
     assert_equal(rig.read_out(got), 0)
     var text = _text(got.data)
-    var at = text.find("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n")
+    var at = text.find("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n").or_else(-1)
     assert_true(at >= 0)
     var tail = List[UInt8]()
     var after = at + String("HTTP/1.1 100 Continue\r\n\r\n").byte_length()
@@ -821,7 +821,7 @@ def test_a_file_body_kept_with_a_raise_is_never_sent() raises:
     var text = _text(got.data)
     assert_true(text.startswith("HTTP/1.1 500 Internal Server Error\r\n"))
     assert_true(text.endswith(_text(_ok_bytes("/next"))), text)
-    assert_true(text.find(_text(_slice(_pattern(500), 0, 9))) < 0, text)
+    assert_true(text.find(_text(_slice(_pattern(500), 0, 9))).or_else(-1) < 0, text)
     _ = rig^  # the client end lives to here
 
 

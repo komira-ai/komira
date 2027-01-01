@@ -9,7 +9,7 @@ connector needs the bytes.
 WHAT IT SHIPS:
   * `SecretRegistry[Store]`: the per-execution `node_id -> secret_ref` side
     table. It owns the resolve capability (`Store`) by value. `register` binds a
-    secret-bearing node to its opaque handle; `reveal_for[Consumer]` is the
+    secret-bearing node to its opaque handle; `reveal_for[Consumer, RT]` is the
     connector reveal boundary. A per-execution VALUE (Movable, not Copyable),
     constructed at the engine boundary, threaded by value and dropped at
     execution exit. It holds its bindings in a plain value
@@ -27,7 +27,7 @@ WHAT IT SHIPS:
 
 CUSTODY CHECKS RUN INSIDE ONE RESOLVE. `Store` is a concrete monomorph, for
 example a store that authorizes the caller and then records an audit entry
-around an inner provider store. A single `self._store.resolve(secret_ref)`
+around an inner provider store. A single `self._store.resolve[RT](secret_ref, reactor)`
 inside `reveal_for` then runs every check that composition makes: an
 authorization deny raises before the inner provider is reached. There is no
 type erasure; the concrete composed type is the `Store` parameter.

@@ -94,6 +94,7 @@ Run by nobody:
 | [`calendar_proto`](../src/calendar_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`calendar_store`](../src/calendar_store/README.md) | no | no | mojo_library | yes | build gate |
 | [`cdc_ingest`](../src/cdc_ingest/README.md) | no | no | mojo_library | yes | build gate |
+| [`cgroup`](../src/cgroup/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`chat_proto`](../src/chat_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`chat_store`](../src/chat_store/README.md) | no | no | mojo_library | yes | build gate |
 | [`chunk`](../src/chunk/README.md) | no | no | mojo_library | yes | build gate |
@@ -118,6 +119,7 @@ Run by nobody:
 | [`db`](../src/db/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_postgres`](../src/db_postgres/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_source`](../src/db_source/README.md) | no | no | mojo_library | yes | build gate |
+| [`db_source_mysql`](../src/db_source_mysql/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_source_postgres`](../src/db_source_postgres/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_source_sqlite`](../src/db_source_sqlite/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_sqlite`](../src/db_sqlite/README.md) | no | no | mojo_library | yes | build gate |
@@ -192,16 +194,16 @@ Run by nobody:
 | [`kernels`](../src/kernels/README.md) | no | no | mojo_library | yes | build gate |
 | [`kg`](../src/kg/README.md) | no | no | mojo_library | yes | build gate |
 | [`kg_capture`](../src/kg_capture/README.md) | no | no | mojo_library | yes | build gate |
-| [`kg_code`](../src/kg_code/README.md) | no | no | mojo_library | yes | build gate |
+| [`kg_code`](../src/kg_code/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`kg_enrich`](../src/kg_enrich/README.md) | no | no | mojo_library | yes | build gate |
 | [`kg_fileindex`](../src/kg_fileindex/README.md) | no | no | mojo_library | yes | build gate |
 | [`kg_format`](../src/kg_format/README.md) | no | no | mojo_library | yes | build gate |
 | [`kg_llm`](../src/kg_llm/README.md) | no | no | mojo_library | yes | build gate |
 | [`kg_mode`](../src/kg_mode/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
-| [`kg_scip`](../src/kg_scip/README.md) | no | no | mojo_library | yes | build gate |
+| [`kg_scip`](../src/kg_scip/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`kg_sources`](../src/kg_sources/README.md) | no | no | mojo_library | yes | build gate |
 | [`kg_spec`](../src/kg_spec/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
-| [`komira`](../src/komira/README.md) | no | no | mojo_library | yes | build gate |
+| [`komira`](../src/komira/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`komira_error`](../src/komira_error/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`libc`](../src/libc/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`log`](../src/log/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -291,8 +293,8 @@ Run by nobody:
 | [`scan_planning`](../src/scan_planning/README.md) | no | no | mojo_library | yes | build gate |
 | [`scan_resolver`](../src/scan_resolver/README.md) | no | no | mojo_library | yes | build gate |
 | [`scan_source`](../src/scan_source/README.md) | no | no | mojo_library | yes | build gate |
-| [`scip_markdown`](../src/scip_markdown/README.md) | no | no | mojo_library | yes | build gate |
-| [`scip_mojo`](../src/scip_mojo/README.md) | no | no | mojo_library | yes | build gate |
+| [`scip_markdown`](../src/scip_markdown/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`scip_mojo`](../src/scip_mojo/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`scip_proto`](../src/scip_proto/README.md) | no | no | mojo_library | yes | build gate |
 | [`scip_zig`](../src/scip_zig/README.md) | no | no | mojo_library | yes | build gate |
 | [`sdk`](../src/sdk/README.md) | no | no | mojo_library | yes | build gate |

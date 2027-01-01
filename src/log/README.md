@@ -27,42 +27,46 @@ network; a collector reads the process's stdout, stderr or files.
 A directive string resolves each module's level by longest dotted prefix, and
 keeps the tokens it rejected:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from log import EnvFilter, LEVEL_DEBUG, LEVEL_INFO, LEVEL_WARN, level_name
 from log import parse_level
 
-var f = EnvFilter("info,komira_pg=debug,komira_pg.pool=warn,debgu")
-assert_equal(f.effective_level("komira_http"), LEVEL_INFO)         # the default
-assert_equal(f.effective_level("komira_pg"), LEVEL_DEBUG)
-assert_equal(f.effective_level("komira_pg.pool"), LEVEL_WARN)      # longer prefix wins
-assert_equal(f.effective_level("komira_pgx"), LEVEL_INFO)          # not a dotted prefix
-assert_equal(f.num_rules(), 2)
-assert_equal(f.malformed_report(), "'debgu'")  # reported, not fatal
 
-assert_equal(parse_level("WARNING").value(), LEVEL_WARN)
-assert_true(not parse_level("verbose"))
-assert_equal(level_name(LEVEL_DEBUG), "DEBUG")
+def main() raises:
+    var f = EnvFilter("info,komira_pg=debug,komira_pg.pool=warn,debgu")
+    assert_equal(f.effective_level("komira_http"), LEVEL_INFO)         # the default
+    assert_equal(f.effective_level("komira_pg"), LEVEL_DEBUG)
+    assert_equal(f.effective_level("komira_pg.pool"), LEVEL_WARN)      # longer prefix wins
+    assert_equal(f.effective_level("komira_pgx"), LEVEL_INFO)          # not a dotted prefix
+    assert_equal(f.num_rules(), 2)
+    assert_equal(f.malformed_report(), "'debgu'")  # reported, not fatal
+
+    assert_equal(parse_level("WARNING").value(), LEVEL_WARN)
+    assert_true(not parse_level("verbose"))
+    assert_equal(level_name(LEVEL_DEBUG), "DEBUG")
 ```
 
 One JSON line, built field by field; a credential and an email are redacted
 before they are stored, and an empty field is left out:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from log.structured_log import StructuredLogLine
 
-var line = StructuredLogLine("WARNING", "login refused for someone@example.com")
-line.with_str("route", "/v1/login")
-line.with_int("status", 401)
-line.with_str("detail", "password=hunter2")
-line.with_str("empty", "")
-var text = line.render()
-assert_true(text.startswith('{"severity":"WARNING","message":"login refused for <email>"'))
-assert_true('"route":"/v1/login","status":401' in text)
-assert_false("hunter2" in text)
-assert_true("<redacted>" in text)
-assert_false('"empty"' in text)
+
+def main() raises:
+    var line = StructuredLogLine("WARNING", "login refused for someone@example.com")
+    line.with_str("route", "/v1/login")
+    line.with_int("status", 401)
+    line.with_str("detail", "password=hunter2")
+    line.with_str("empty", "")
+    var text = line.render()
+    assert_true(text.startswith('{"severity":"WARNING","message":"login refused for <email>"'))
+    assert_true('"route":"/v1/login","status":401' in text)
+    assert_false("hunter2" in text)
+    assert_true("<redacted>" in text)
+    assert_false('"empty"' in text)
 ```
 
 The facade, before any engine is installed, writes one line to stderr. The
@@ -72,22 +76,24 @@ and the module. `interpolate` and `render_line` are the two functions the
 facade assembles it with, so the example checks the exact text the second
 call writes (with a fixed timestamp in place of the clock):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 import log as log
 from log import ArgI64, ArgStr, Field, LEVEL_WARN
 from log.pattern_layout import interpolate, render_line
 
-log.info["readme example {} started", "readme"](ArgStr("job-7"))
-log.warn["upload failed", "readme"](Field("attempt", ArgI64(3)))
 
-var message = interpolate("readme example {} started", [ArgStr("job-7").render()])
-assert_equal(message, "readme example job-7 started")
-var line = render_line(
-    Int64(1790812800000), LEVEL_WARN, "readme", "upload failed",
-    [Field("attempt", ArgI64(3)).render()],
-)
-assert_equal(line, "2026-10-01T00:00:00.000Z WARN [readme] upload failed attempt=3")
+def main() raises:
+    log.info["readme example {} started", "readme"](ArgStr("job-7"))
+    log.warn["upload failed", "readme"](Field("attempt", ArgI64(3)))
+
+    var message = interpolate("readme example {} started", [ArgStr("job-7").render()])
+    assert_equal(message, "readme example job-7 started")
+    var line = render_line(
+        Int64(1790812800000), LEVEL_WARN, "readme", "upload failed",
+        [Field("attempt", ArgI64(3)).render()],
+    )
+    assert_equal(line, "2026-10-01T00:00:00.000Z WARN [readme] upload failed attempt=3")
 ```
 
 ## Build files

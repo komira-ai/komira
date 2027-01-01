@@ -71,7 +71,7 @@
 #     phase (the spine never blocks on the PUT).
 #
 # ── ENCAPSULATION ─────────────────────────────────────────────────
-# ZERO UnsafePointer in any signature; ZERO wildcard origin; ZERO
+# ZERO Pointer in any signature; ZERO wildcard origin; ZERO
 # unsafe_from_address. The reactor is threaded into every poll method per-call
 # (never a field). The owned substrate (the store clone + CasManifestStore) is
 # held BY VALUE (both Movable structs encapsulating their Arc/Slab internals —
@@ -440,7 +440,7 @@ struct BrokerHeadReader[
     def classify_read_error(self, msg: String) -> UInt8:
         # The HEAD read is elided so this never fires; classify defensively the
         # same way the broker's _is_precondition_seg / consume paths do.
-        if msg.find("connect failed") >= 0 or msg.find("errno") >= 0:
+        if msg.find("connect failed").or_else(-1) >= 0 or msg.find("errno").or_else(-1) >= 0:
             return READ_ERR_FATAL
         if _is_precondition_seg(msg):
             return READ_ERR_CONFLICT
@@ -884,10 +884,10 @@ struct BrokerBatchAppender[
         if self._mode == BROKER_APPEND_MODE_IDEMPOTENT_SINGLETON:
             return APPEND_ERR
         if (
-            msg.find("status=412") >= 0
-            or msg.find("precondition") >= 0
-            or msg.find("If-None-Match") >= 0
-            or msg.find("If-Match") >= 0
+            msg.find("status=412").or_else(-1) >= 0
+            or msg.find("precondition").or_else(-1) >= 0
+            or msg.find("If-None-Match").or_else(-1) >= 0
+            or msg.find("If-Match").or_else(-1) >= 0
         ):
             return APPEND_LOST_SLOT
         return APPEND_ERR

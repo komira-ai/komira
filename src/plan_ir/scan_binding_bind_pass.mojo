@@ -209,6 +209,7 @@ from plan_expr.expr import (
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_ir.logical_plan import (
@@ -232,6 +233,7 @@ from plan_ir.logical_plan import (
     PLAN_EXCHANGE,
     PLAN_MAP_BATCHES,
     PLAN_STEP,
+    PLAN_UNNEST,
     plan_tag_name,
 )
 from plan_ir.corr_subquery import corr_data_inner_plan_ref
@@ -449,6 +451,13 @@ def bind_plan_inmem_payloads(
     if tag == PLAN_STEP:
         # A source with no child and literal arguments: nothing to bind.
         return 0
+    if tag == PLAN_UNNEST:
+        # The column is a name; no expression site.
+        if not plan._unnest:
+            return 0
+        return bind_plan_inmem_payloads(
+            registry, plan._unnest.value()[].child[]
+        )
 
     # ---- TWO-CHILD ---------------------------------------------------------
     # BOTH sides, always. A join whose RIGHT side is the in-memory one is the
@@ -601,6 +610,12 @@ def bind_expr_inmem_payloads(
             return 0
         return bind_expr_inmem_payloads(
             registry, expr._date_add.value().child[]
+        )
+    if tag == EXPR_ZONE_CONVERT:
+        if not expr._zone_convert:
+            return 0
+        return bind_expr_inmem_payloads(
+            registry, expr._zone_convert.value().child[]
         )
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:

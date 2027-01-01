@@ -19,9 +19,13 @@ _ZIG_VERSION = "komira//tools/build/toolchains:zig_next_version"
 # (tools/build/package/release_set.bzl); `tasks-check` holds the catalogue of
 # common tasks to each language's task pages, one profile per language
 # (tasks.zig, task_page.zig, profiles.zig, sql_statements.zig;
-# python/docs/tasks/BUCK, node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK);
-# and `expect-failure` passes only when a command fails with a given text
-# (expect_failure.zig; tools/build/mojo/readme.bzl's failure fixture).
+# python/docs/tasks/BUCK, node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK,
+# src/komira/docs/tasks/BUCK);
+# `expect-failure` passes only when a command fails with a given text
+# (expect_failure.zig; tools/build/mojo/readme.bzl's failure fixture); and
+# `run-task-example` compiles one example of the Mojo task tree, runs it
+# through the gate from an empty folder and holds its output to its
+# expected_output.txt (task_example.zig; tools/build/mojo/task_examples.bzl).
 # mojo_library runs `generate` on its package's README.md as an action, and
 # so do the coverage build and the README API census. Zig, as every build
 # tool under tools/build is; what is code, a fence and a link is the shared
@@ -115,13 +119,17 @@ zig_module(
 
 # The exact output compare (output.zig) as a module, for a Zig tool that
 # holds what a program printed to its expected-output file: node_act's
-# `run-task-example` (tools/build/node_tools). Imported only once
-# `:readme_examples_unit` passed.
+# `run-task-example` (tools/build/node_tools) and the scenarios of the README
+# e2e (tools/build/readme_e2e). Imported only once `:readme_examples_unit`
+# passed.
 zig_module(
     name = "output",
     src = "output.zig",
     unit_tests = [":readme_examples_unit"],
-    visibility = ["//tools/build/node_tools:"],
+    visibility = [
+        "//tools/build/node_tools:",
+        "//tools/build/readme_e2e:",
+    ],
 )
 
 # What is left in Mojo: the Markdown reader `buildtools.doc_links`

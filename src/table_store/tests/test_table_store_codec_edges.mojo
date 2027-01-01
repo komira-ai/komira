@@ -175,13 +175,13 @@ def test_version_gate() raises:
         _extend(body, _le64(Int64(0)))
         var fe = _full_err(body)
         assert_true(
-            fe.find("unsupported commit-chunk format version " + String(Int(d) - 0x30)) >= 0,
+            fe.find("unsupported commit-chunk format version " + String(Int(d) - 0x30)).or_else(-1) >= 0,
             "full decode refuses version " + String(Int(d) - 0x30) + ": " + fe,
         )
         var ke = _keys_err(body)
         assert_true(
-            ke.find("unsupported commit-chunk format version") >= 0
-            and ke.find("in key-decode") >= 0,
+            ke.find("unsupported commit-chunk format version").or_else(-1) >= 0
+            and ke.find("in key-decode").or_else(-1) >= 0,
             "keys decode refuses the version: " + ke,
         )
     var bad_digits = List[UInt8]()
@@ -192,12 +192,12 @@ def test_version_gate() raises:
         var body = _magic(d)
         var fe = _full_err(body)
         assert_true(
-            fe.find("not an ASCII digit (got " + String(Int(d)) + ")") >= 0,
+            fe.find("not an ASCII digit (got " + String(Int(d)) + ")").or_else(-1) >= 0,
             "full decode refuses version byte " + String(Int(d)) + ": " + fe,
         )
         var ke = _keys_err(body)
         assert_true(
-            ke.find("not an ASCII digit") >= 0,
+            ke.find("not an ASCII digit").or_else(-1) >= 0,
             "keys decode refuses version byte " + String(Int(d)) + ": " + ke,
         )
 
@@ -208,57 +208,57 @@ def test_truncated_fixed_fields() raises:
     two.append(UInt8(0x50))
     two.append(UInt8(0x47))
     var e = _full_err(two)
-    assert_true(e.find("truncated u32 at offset 0") >= 0, "magic: " + e)
+    assert_true(e.find("truncated u32 at offset 0").or_else(-1) >= 0, "magic: " + e)
     e = _keys_err(two)
-    assert_true(e.find("truncated u32 at offset 0") >= 0, "keys magic: " + e)
+    assert_true(e.find("truncated u32 at offset 0").or_else(-1) >= 0, "keys magic: " + e)
 
     var v2 = _v2_header(Int64(0))
     var cut14 = List[UInt8]()
     for i in range(14):
         cut14.append(v2[i])
     e = _full_err(cut14)
-    assert_true(e.find("truncated i32 at offset 12") >= 0, "schema slot: " + e)
+    assert_true(e.find("truncated i32 at offset 12").or_else(-1) >= 0, "schema slot: " + e)
 
     var cut20 = List[UInt8]()
     for i in range(20):
         cut20.append(v2[i])
     e = _full_err(cut20)
-    assert_true(e.find("truncated i64 at offset 16") >= 0, "v2 n_writes: " + e)
+    assert_true(e.find("truncated i64 at offset 16").or_else(-1) >= 0, "v2 n_writes: " + e)
     e = _keys_err(cut20)
-    assert_true(e.find("truncated i64 at offset 16") >= 0, "keys v2 n_writes: " + e)
+    assert_true(e.find("truncated i64 at offset 16").or_else(-1) >= 0, "keys v2 n_writes: " + e)
 
     var v3 = encode_commit_chunk(Int64(1), List[WriteOp](), Int64(4))
     var v3cut = List[UInt8]()
     for i in range(20):
         v3cut.append(v3[i])
     e = _full_err(v3cut)
-    assert_true(e.find("truncated i64 at offset 16") >= 0, "v3 stamp: " + e)
+    assert_true(e.find("truncated i64 at offset 16").or_else(-1) >= 0, "v3 stamp: " + e)
     var v3cut28 = List[UInt8]()
     for i in range(28):
         v3cut28.append(v3[i])
     e = _full_err(v3cut28)
-    assert_true(e.find("truncated i64 at offset 24") >= 0, "v3 n_writes: " + e)
+    assert_true(e.find("truncated i64 at offset 24").or_else(-1) >= 0, "v3 n_writes: " + e)
     e = _keys_err(v3cut28)
-    assert_true(e.find("truncated i64 at offset 24") >= 0, "keys v3 n_writes: " + e)
+    assert_true(e.find("truncated i64 at offset 24").or_else(-1) >= 0, "keys v3 n_writes: " + e)
 
 
 def test_negative_and_missing_writes() raises:
     print("[codec] negative n_writes, a missing op tag, a huge key length")
     var neg = _v2_header(Int64(-1))
     var e = _full_err(neg)
-    assert_true(e.find("negative n_writes -1") >= 0, "full negative: " + e)
+    assert_true(e.find("negative n_writes -1").or_else(-1) >= 0, "full negative: " + e)
     e = _keys_err(neg)
-    assert_true(e.find("negative n_writes -1") >= 0, "keys negative: " + e)
+    assert_true(e.find("negative n_writes -1").or_else(-1) >= 0, "keys negative: " + e)
 
     # One write declared, none present.
     var one = _v2_header(Int64(1))
     e = _full_err(one)
     assert_true(
-        e.find("truncated WriteOp op tag") >= 0 and e.find("key-decode") < 0,
+        e.find("truncated WriteOp op tag").or_else(-1) >= 0 and e.find("key-decode").or_else(-1) < 0,
         "full missing op tag: " + e,
     )
     e = _keys_err(one)
-    assert_true(e.find("truncated WriteOp op tag (key-decode)") >= 0, "keys: " + e)
+    assert_true(e.find("truncated WriteOp op tag (key-decode)").or_else(-1) >= 0, "keys: " + e)
 
     # Two writes declared, one present: the second op tag is missing.
     var ws = List[WriteOp]()
@@ -268,9 +268,9 @@ def test_negative_and_missing_writes() raises:
     for i in range(8):
         body[24 + i] = two_le[i]
     e = _full_err(body)
-    assert_true(e.find("truncated WriteOp op tag") >= 0, "v3 2nd op: " + e)
+    assert_true(e.find("truncated WriteOp op tag").or_else(-1) >= 0, "v3 2nd op: " + e)
     e = _keys_err(body)
-    assert_true(e.find("truncated WriteOp op tag (key-decode)") >= 0, "v3 keys: " + e)
+    assert_true(e.find("truncated WriteOp op tag (key-decode)").or_else(-1) >= 0, "v3 keys: " + e)
 
     # A key length whose high byte is set (2^56) runs past the body.
     var big = _v2_header(Int64(1))
@@ -279,17 +279,17 @@ def test_negative_and_missing_writes() raises:
     big.append(UInt8(0x41))
     e = _full_err(big)
     assert_true(
-        e.find("truncated lp-bytes (len=72057594037927936, off=33") >= 0,
+        e.find("truncated lp-bytes (len=72057594037927936, off=33").or_else(-1) >= 0,
         "huge key length: " + e,
     )
     e = _keys_err(big)
-    assert_true(e.find("truncated lp-bytes") >= 0, "keys huge key length: " + e)
+    assert_true(e.find("truncated lp-bytes").or_else(-1) >= 0, "keys huge key length: " + e)
     # A negative key length is refused, not read backwards.
     var negk = _v2_header(Int64(1))
     negk.append(TS_OP_PUT)
     _extend(negk, _le64(Int64(-2)))
     e = _full_err(negk)
-    assert_true(e.find("truncated lp-bytes (len=-2,") >= 0, "negative key length: " + e)
+    assert_true(e.find("truncated lp-bytes (len=-2,").or_else(-1) >= 0, "negative key length: " + e)
 
 
 def main() raises:

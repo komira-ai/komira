@@ -19,8 +19,13 @@
 #    endpoint down the send fails with the named error, which holds none of
 #    the credential material (canary secret and token).
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import (
     AWS_CREDENTIAL_ADVISORY_REFRESH_SECONDS,
     AwsClock,
@@ -89,9 +94,12 @@ struct _Endpoint(CredentialTransport, Copyable, Movable, Deinitable):
     def __init__(out self, script: ArcPointer[_Script]):
         self._script = script
 
-    def send(
-        mut self, req: CredentialHttpRequest
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
+        _ = reactor
         ref s = self._script[]
         s.calls += 1
         if s.down:
@@ -102,6 +110,15 @@ struct _Endpoint(CredentialTransport, Copyable, Movable, Deinitable):
         body += '","Token":"CANARY-TOKEN-' + String(s.calls)
         body += '","Expiration":"' + String(expires) + '"}'
         return CredentialHttpResponse(200, body)
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 comptime _Creds = SharedCredsSource[
@@ -154,7 +171,7 @@ def _wire_of(e: Error) -> String:
     return String(e).lower()
 
 
-def _signed_with_fs(fs: S3Fs[AwsEchoConnector, _Creds, FixedClock]) raises -> String:
+def _signed_with_fs(fs: S3Fs[_RT, AwsEchoConnector, _Creds, FixedClock]) raises -> String:
     """The request `fs` sends, as it reached the wire."""
     var file = fs.open("data/a.parquet")
     try:
@@ -165,7 +182,7 @@ def _signed_with_fs(fs: S3Fs[AwsEchoConnector, _Creds, FixedClock]) raises -> St
 
 
 def _signed_with_store(
-    store: S3ConditionalStore[AwsEchoConnector, _Creds, FixedClock]
+    store: S3ConditionalStore[_RT, AwsEchoConnector, _Creds, FixedClock]
 ) raises -> String:
     try:
         _ = store.get(Path("data/a.bin"))
@@ -174,11 +191,12 @@ def _signed_with_store(
     raise Error("the echo answered with a success")
 
 
-def _fs(var creds: _Creds) raises -> S3Fs[AwsEchoConnector, _Creds, FixedClock]:
-    return S3Fs[AwsEchoConnector, _Creds, FixedClock](
+def _fs(var creds: _Creds) raises -> S3Fs[_RT, AwsEchoConnector, _Creds, FixedClock]:
+    return S3Fs[_RT, AwsEchoConnector, _Creds, FixedClock](
         "lake",
         _config(),
         _mk_echo,
+        _reactor,
         HttpClientConfig.defaults(),
         creds^,
         FixedClock(1790000000),
@@ -187,13 +205,13 @@ def _fs(var creds: _Creds) raises -> S3Fs[AwsEchoConnector, _Creds, FixedClock]:
 
 def _assert_signed_with(wire: String, n: Int) raises:
     var id = "credential=asiarotating" + String(n) + "/20260921/us-east-1/s3/"
-    assert_true(wire.find(id) >= 0, id + " is not in " + wire)
+    assert_true(wire.find(id).or_else(-1) >= 0, id + " is not in " + wire)
     var token = "x-amz-security-token: canary-token-" + String(n)
-    assert_true(wire.find(token) >= 0, token + " is not in " + wire)
+    assert_true(wire.find(token).or_else(-1) >= 0, token + " is not in " + wire)
     # Never the other one.
     var other = 1 if n != 1 else 2
     assert_true(
-        wire.find("asiarotating" + String(other) + "/") < 0,
+        wire.find("asiarotating" + String(other) + "/").or_else(-1) < 0,
         "the other credential signed " + wire,
     )
 
@@ -213,10 +231,11 @@ def test_s3fs_clone_signs_with_the_rotated_credential() raises:
 
 def test_conditional_store_clone_signs_with_the_rotated_credential() raises:
     var rig = _Rig()
-    var store = S3ConditionalStore[AwsEchoConnector, _Creds, FixedClock](
+    var store = S3ConditionalStore[_RT, AwsEchoConnector, _Creds, FixedClock](
         "lake",
         _config(),
         _mk_echo,
+        _reactor,
         HttpClientConfig.defaults(),
         rig.creds.copy(),
         FixedClock(1790000000),
@@ -242,9 +261,9 @@ def test_a_failed_refresh_and_the_named_error() raises:
     # credential material.
     rig.now[].seconds = _EXPIRED
     var wire = _signed_with_fs(clone_fs)
-    assert_true(wire.find("refreshing them failed") >= 0, wire)
-    assert_true(wire.find("canary") < 0, "credential material in: " + wire)
-    assert_true(wire.find("asiarotating") < 0, "a key id in: " + wire)
+    assert_true(wire.find("refreshing them failed").or_else(-1) >= 0, wire)
+    assert_true(wire.find("canary").or_else(-1) < 0, "credential material in: " + wire)
+    assert_true(wire.find("asiarotating").or_else(-1) < 0, "a key id in: " + wire)
     # The endpoint back: signing resumes, with the new credential.
     rig.script[].down = False
     var next = rig.script[].calls + 1

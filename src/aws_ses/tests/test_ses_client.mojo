@@ -14,6 +14,11 @@
 # the request head, so each row asserts the request line, the Host, the
 # form Content-Type and the SigV4 scope (signing name `ses`, not the
 # endpoint prefix `email`), through the generated client.
+#
+# Each call is made on a BlockingRuntime the test builds, naming its type and
+# passing its reactor.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_ses.aws_ses import (
     SESClient,
     SESCreateReceiptRuleRequest,
@@ -37,6 +42,8 @@ from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from std.testing import assert_equal, assert_raises, assert_true
 
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 def _bytes(s: String) -> List[UInt8]:
     var out = List[UInt8]()
@@ -156,8 +163,9 @@ def _delete() -> SESDeleteReceiptRuleRequest:
 
 
 def test_describe_active_receipt_rule_set_answered() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_active)
-    var out = client.describe_active_receipt_rule_set(SESDescribeActiveReceiptRuleSetRequest())
+    var out = client.describe_active_receipt_rule_set[_Rt](SESDescribeActiveReceiptRuleSetRequest(), rt.reactor())
     assert_equal(out.metadata.value().name.value(), "inbound-rules")
     assert_equal(out.rules.value()[0].name, "mail-example-com")
     assert_equal(out.rules.value()[0].recipients.value()[0], "mail.example.com")
@@ -167,14 +175,16 @@ def test_describe_active_receipt_rule_set_answered() raises:
 
 
 def test_create_receipt_rule_set_exists() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_set_exists)
     with assert_raises(
         contains="SES.CreateReceiptRuleSet failed: HTTP 400 AlreadyExists Rule set named inbound-rules already exists."
     ):
-        _ = client.create_receipt_rule_set(SESCreateReceiptRuleSetRequest(String("inbound-rules")))
+        _ = client.create_receipt_rule_set[_Rt](SESCreateReceiptRuleSetRequest(String("inbound-rules")), rt.reactor())
 
 
 def test_set_active_receipt_rule_set_missing() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_no_set)
     with assert_raises(
         contains=(
@@ -182,23 +192,25 @@ def test_set_active_receipt_rule_set_missing() raises:
             " Rule set does not exist: inbound-rules"
         )
     ):
-        _ = client.set_active_receipt_rule_set(_activate())
+        _ = client.set_active_receipt_rule_set[_Rt](_activate(), rt.reactor())
 
 
 def test_create_receipt_rule_exists() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_rule_exists)
     with assert_raises(
         contains="SES.CreateReceiptRule failed: HTTP 400 AlreadyExists Rule named mail-example-com already exists."
     ):
-        _ = client.create_receipt_rule(_rule())
+        _ = client.create_receipt_rule[_Rt](_rule(), rt.reactor())
 
 
 def test_delete_receipt_rule_missing_set() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_no_set)
     with assert_raises(
         contains="SES.DeleteReceiptRule failed: HTTP 400 RuleSetDoesNotExist Rule set does not exist: inbound-rules"
     ):
-        _ = client.delete_receipt_rule(_delete())
+        _ = client.delete_receipt_rule[_Rt](_delete(), rt.reactor())
 
 
 # ---- each verb on the wire ---------------------------------------------------
@@ -206,7 +218,7 @@ def test_delete_receipt_rule_missing_set() raises:
 
 def _wire_of(text: String, op: String) raises -> String:
     var marker = op + " failed: HTTP 400 " + AWS_ECHO_CODE + " "
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     assert_true(at >= 0, text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
 
@@ -218,49 +230,54 @@ def _check(wire: String) raises:
         "content-type: application/x-www-form-urlencoded; charset=utf-8",
         "/us-east-1/ses/aws4_request, signedheaders=content-type;host;x-amz-date,",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
 
 
 def test_create_receipt_rule_set_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_echo)
     try:
-        _ = client.create_receipt_rule_set(SESCreateReceiptRuleSetRequest(String("inbound-rules")))
+        _ = client.create_receipt_rule_set[_Rt](SESCreateReceiptRuleSetRequest(String("inbound-rules")), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "CreateReceiptRuleSet"))
 
 
 def test_set_active_receipt_rule_set_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_echo)
     try:
-        _ = client.set_active_receipt_rule_set(_activate())
+        _ = client.set_active_receipt_rule_set[_Rt](_activate(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "SetActiveReceiptRuleSet"))
 
 
 def test_describe_active_receipt_rule_set_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_echo)
     try:
-        _ = client.describe_active_receipt_rule_set(SESDescribeActiveReceiptRuleSetRequest())
+        _ = client.describe_active_receipt_rule_set[_Rt](SESDescribeActiveReceiptRuleSetRequest(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "DescribeActiveReceiptRuleSet"))
 
 
 def test_create_receipt_rule_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_echo)
     try:
-        _ = client.create_receipt_rule(_rule())
+        _ = client.create_receipt_rule[_Rt](_rule(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "CreateReceiptRule"))
 
 
 def test_delete_receipt_rule_on_the_wire() raises:
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _client(_mk_echo)
     try:
-        _ = client.delete_receipt_rule(_delete())
+        _ = client.delete_receipt_rule[_Rt](_delete(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "DeleteReceiptRule"))

@@ -571,8 +571,8 @@ polars-shaped (`kpl`):
 
 - `expr.str.contains(p)` (not built): raises `UnsupportedOperation` unless `literal=True`
 - `expr.str.extract(p, group_index)` (not built)
-- `expr.str.replace(p, v)` (first match) (not built)
-- `expr.str.replace_all(p, v)` (not built)
+- `expr.str.replace(p, v)`: the first match; `n=1` only; `literal=True` escapes the pattern; `$1`, `${1}`, `$0` and `$$` of `v` read as polars reads them
+- `expr.str.replace_all(p, v)`: every match; `v` read as for `replace`
 
 ### `scan_arrow_ipc`
 
@@ -735,31 +735,36 @@ Not a capability of the matrix yet, so no cell of it is filled; the section list
 Plan: SCAN, a binding-backed open kind: `komira.sqlite.table` (`path`, `table`) or `komira.sqlite.query`
 (`path`, `query`, `arg.<i>`, and with `partition_on` `partition_column`, `partition_num`,
 `partition_lo`, `partition_hi`), or `komira.postgres.table` (`host`, `port`, `database`, `tls`, `schema`,
-`table`) or `komira.postgres.query` (the same with `query`), with `SOURCE_VARIANT_BINDING` and the columns
-learned by a zero-row plan (on Postgres, Parse and Describe only). A Postgres scan names its credential in
-the binding's `access`.
+`table`) or `komira.postgres.query` (the same with `query`), or `komira.mysql.table` (`host`, `port`,
+`database`, `tls`, `table`) or `komira.mysql.query` (the same with `query`), with `SOURCE_VARIANT_BINDING`
+and the columns learned by a zero-row plan (on Postgres, Parse and Describe only; on MySQL, the
+`information_schema` rows of a table or a prepared and closed statement of a query). A Postgres or MySQL
+scan names its credential in the binding's `access`.
 
 Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split; with
 `partition_on`, one statement per range on one connection, read in order inside one read transaction,
 so still one snapshot and one split. The projection and a row limit with no filter are passed to the
 scan; the frame's filter is kept above it. For Postgres the read is one `REPEATABLE READ READ ONLY`
-transaction and one binary `COPY`, one split; the whole filter is kept above the scan.
+transaction and one binary `COPY`, one split; the whole filter is kept above the scan. For MySQL the read
+is one `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` at `REPEATABLE READ` and one text
+resultset, one split; a table read takes the projection, the comparisons the collation rule allows and a
+row limit with no filter, and a query read takes nothing pushed.
 
 pandas-shaped (`km`):
 
 - `km.read_sql(sql, con)`, a table name is a table read and any other string a query
-- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders; on Postgres the query is sent as written and `params` is refused
-- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused on SQLite, read on Postgres (`public` when left out)
+- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders; on Postgres and MySQL the query is sent as written and `params` is refused
+- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused on SQLite and MySQL, read on Postgres (`public` when left out)
 
 polars-shaped (`kpl`):
 
-- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file or a
-  Postgres database (the strings `km.read_sql_query` reads);
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file,
+  a Postgres database or a MySQL database (the strings `km.read_sql_query` reads);
   `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
 - `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
   schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
-  `partition_on` (on Postgres on several connections that share one exported snapshot); a list of
-  queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
+  `partition_on` (on Postgres on several connections that share one exported snapshot; refused on
+  MySQL); a list of queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
 
 ### `sort`
 
@@ -787,7 +792,8 @@ whose arm for a NULL operand is that operand (the engine's `concat` skips a
 NULL; SQL's `||` uses the string-typed NULL literal instead, and both give the
 same answer), `concat_str(ignore_nulls=True)`
 is `concat_ws`; a strip is a regular-expression replace of every run of the
-characters at the end or ends (the engine's `trim` removes spaces only); a
+characters at the end or ends (a regular expression reads a column only,
+where `trim(s, chars)` takes any string, and the frames do not use it yet); a
 split into columns is one regular-expression extract per piece, NULL past a
 string's last piece (a CASE over `like`, `extract` and `substr`); a split into
 a list is `split_to_array`; a partition is two extracts and a CASE over
@@ -824,7 +830,7 @@ polars-shaped (`kpl`):
 - `expr.str.len_chars`
 - `expr.str.pad_end` (not built)
 - `expr.str.pad_start` (not built)
-- `expr.str.replace(p, v, literal=True)` (not built)
+- `expr.str.replace_all(p, v, literal=True)`
 - `expr.str.slice` (not built)
 - `expr.str.split(by)`
 - `expr.str.starts_with`
@@ -977,6 +983,20 @@ polars-shaped (`kpl`):
 
 - `kpl.concat(frames, how="vertical")`
 - `lf.unpivot(on, index=, variable_name=, value_name=)`
+
+### `unnest`
+
+Plan: UNNEST of the list column, which keeps an empty list as one row holding NULL with `keep_empty` and a NULL list likewise with `keep_null`: pandas sets both; polars sets `keep_empty` from `empty_as_null` and `keep_null` from `keep_nulls`, as polars 1.44.2 does (`empty_as_null` omitted is true and raises polars' DeprecationWarning).
+
+Engine today: cut as a fused morsel operator; a column that is not a list is refused by name when the plan is built.
+
+pandas-shaped (`km`):
+
+- `df.explode(column)`, one column by name; `ignore_index` accepted and ignored; a list of columns raises `UnsupportedOperation`
+
+polars-shaped (`kpl`):
+
+- `lf.explode(column, empty_as_null=, keep_nulls=)`, one column by name
 
 ### `view`
 
@@ -1191,7 +1211,6 @@ frame verbs do not), the second points at `Session.register` of a table pyarrow 
 | `empty` | `DataFrame` | `.<name> needs a query to run: count rows with df.agg(n=(column, "size")).materialize()` |
 | `eval` | `DataFrame` | `.<name>() takes an expression as text, which komira does not parse; write df[df["a"] > 1]` |
 | `expanding` | both | `.<name>() is not supported yet` |
-| `explode` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `ffill` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `iat` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
 | `iloc` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
@@ -1260,7 +1279,6 @@ frame verbs do not), the second points at `Session.register` of a table pyarrow 
 | `cache` | `LazyFrame` | `.<name>() is not supported: komira runs a plan only at .collect()` |
 | `collect_async` | `LazyFrame` | `.<name>() is not supported: komira runs a plan only at .collect()` |
 | `day` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
-| `explode` | `LazyFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `fetch` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
 | `first` | `Expr`, `LazyGroupBy` | `.<name>() is not supported yet; use .min() or .max() of an ordered key` |
 | `hour` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |

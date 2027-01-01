@@ -59,7 +59,7 @@ def _write(name: String) raises -> String:
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 

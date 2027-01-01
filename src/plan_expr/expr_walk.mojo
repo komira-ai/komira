@@ -63,6 +63,7 @@ from scalar_arithmetic.decimal_arith import (
 from plan_expr.literal_domain import int_literal_fits
 from plan_expr.timestamp_difference import timestamp_difference_field
 from plan_expr.udf_type_field import udf_type_to_field
+from plan_expr.zone_convert import zone_convert_result_field
 from plan_expr.expr import (
     Expr,
     EXPR_COL_REF,
@@ -96,6 +97,7 @@ from plan_expr.expr import (
     EXPR_ROW_SAMPLE,
     EXPR_EXTRACT,
     EXPR_JSON_EXTRACT,
+    EXPR_ZONE_CONVERT,
     EXTRACT_EPOCH,
     _is_name_unit,
     _is_trunc_unit,
@@ -204,7 +206,7 @@ trait ExprNameSink(Movable):
     CONCRETE origin (`Pointer[T, origin]`, the `Tracer[origin]` / `ChunkView
     [origin]` shape) so the two public wrappers keep their existing
     `mut out: List[String]` / `mut cols: Set[String]` signatures with no copy
-    and no `UnsafePointer`.
+    and no `Pointer`.
     """
 
     comptime KIND: NameSinkKind = NameSinkKind.ORDERED
@@ -517,6 +519,9 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         # this arm a scan prunes the id column the sample reads.
         for i in range(expr.row_sample_num_children()):
             walk_expr_column_refs(expr.row_sample_child_ref(i), sink)
+    elif expr.tag == EXPR_ZONE_CONVERT:
+        # One child, as `EXPR_EXTRACT`; the zone names are plan literals.
+        walk_expr_column_refs(expr.zone_convert_child_ref(), sink)
     # Unwalked tags are enumerated in the derived-facts block above and pinned
     # by a repository lint. There is no second copy to keep in sync — that is
     # the point of this module.
@@ -845,11 +850,15 @@ def walk_expr_field[P: ColRefFieldPolicy](
         # ⚠ TIMESTAMP_US, matching `broadcast_scalar`'s arm: `ScalarValue`
         # holds ONE timestamp member (`ts_micros`), so there is no unit to
         # choose. The two sides must name the SAME ArrowType or the pair is
-        # broken again in the other direction.
+        # broken again in the other direction. The zone tag `ts_tz` is the
+        # field's `_tz` ("" for a naive literal); a Column carries no zone, so
+        # `broadcast_scalar` has nothing to match there.
         if sv.is_date32():
             return Field("literal", ArrowType.DATE32, False)
         if sv.is_timestamp():
-            return Field("literal", ArrowType.TIMESTAMP_US, False)
+            var ts_field = Field("literal", ArrowType.TIMESTAMP_US, False)
+            ts_field._tz = sv.ts_tz
+            return ts_field^
         # ⚠ AND THE REMAINING `_kind`-TAGGED KINDS STILL LAND ON
         # `ArrowType.NULL` HERE, DELIBERATELY UNFIXED: TIME, DURATION,
         # INTERVAL, DECIMAL256 and BINARY all leave `dtype` at its default, and
@@ -1480,6 +1489,18 @@ def walk_expr_field[P: ColRefFieldPolicy](
         if lg_parent.arrow_type != ArrowType.LIST or lg_parent.num_children() < 1:
             return Field("list_get", ArrowType.NULL, True)
         return Field("list_get", lg_parent.child_arrow_type(0), True)
+    elif expr.tag == EXPR_ZONE_CONVERT:
+        # The child's unit and nullability under the zone tag `result_tz`
+        # (docs/design/time_zone_conversion.md, section 2). The shape
+        # (localize, to-local, retag) is checked by the plan check, not here:
+        # this function does not raise.
+        var zc_child = walk_expr_field[P](expr.zone_convert_child_ref(), schema, missing)
+        return zone_convert_result_field(
+            zc_child,
+            expr.zone_convert_result_tz(),
+            expr.zone_convert_gap(),
+            expr.zone_convert_fold(),
+        )
 
     else:
         # ⛔ REACHING HERE PRODUCES AN UNEXPORTABLE COLUMN. The tags still

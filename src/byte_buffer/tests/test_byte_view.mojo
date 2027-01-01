@@ -25,7 +25,7 @@
 #   positive tests above assert it compiles for `mut=True`. See the
 #   compile-fail block at the bottom for the calls that must be rejected.
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
 from byte_buffer.byte_view import ByteView, ByteViewPair

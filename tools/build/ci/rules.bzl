@@ -8,6 +8,14 @@ configuration).
   WIDEN   a changed file matching the pattern affects EVERY target of the
           check set: a change to it cannot be mapped to the targets it
           reaches, so none is left out. Each row is (pattern, reason).
+  MAPPED  a changed file under a WIDEN row that cannot change how every
+          target builds (Markdown, the data list of one check): the selector
+          maps it through the graph like any other file, to the targets that
+          own it and everything that depends on them (affected.bxl,
+          `answer_config`). Each row is (patterns, reason); a file matching
+          every pattern of a row is mapped. A rule, toolchain, platform,
+          third-party pin or tool is never a row: mapped_cases.bxl holds that
+          they still widen.
   INERT   a changed file matching the pattern that no target owns is not a
           reason to widen: it builds nothing. A change made only of such
           files reaches no target, and the selector refuses it (VACUOUS).
@@ -19,8 +27,8 @@ configuration).
           the rest of that cell fails by design.
 
 A pattern is a path, `dir/**` (everything under dir), `text*` (a path
-starting with text) or `*text` (a path ending with text). WIDEN wins over
-INERT. A file no target owns and no INERT row names widens too, so the
+starting with text) or `*text` (a path ending with text). MAPPED wins over
+WIDEN, and WIDEN over INERT. A file no target owns and no INERT row names widens too, so the
 list never has to be complete to be safe.
 
 This file lives under tools/build/, so changing it widens too.
@@ -34,6 +42,20 @@ WIDEN = [
     ("prelude/**", "the rules every target is declared with"),
     ("tools/build/**", "the Mojo rules, platforms, toolchains and build tooling are loaded by every target"),
     ("third_party/**", "a pinned third-party source or crate version reaches every target that links it"),
+]
+
+# Each is read only as a declared input of the targets that own it (a source of a check, a
+# file of a package's `:doc_tree`), so the graph names what a change to it reaches.
+# Markdown is never loaded by a rule. A Markdown file no target owns (under tools/build/cells/,
+# outside UNIVERSE, say) falls to INERT: alone it is VACUOUS, never dropped from a widening.
+# One row per line, in sorted order.
+MAPPED = [
+    (["third_party/**", "*.md"], "documentation: the package's `:doc_tree` and any target that reads the page own it"),
+    (["tools/build/**", "*.md"], "documentation: the package's `:doc_tree` and any target that reads the page own it"),
+    (["tools/build/lint/interpreter_allowlist.tsv"], "the data of `//tools/build/lint:interpreter_budget` (`allowlist`), read through `//:doc_tree`"),
+    (["tools/build/package/release_set.txt"], "the data of `//tools/build/package:release_set_check` and `//release:release_checks_cases`, a source of each"),
+    (["tools/build/platforms/limits.tsv"], "the data of `//:limits` (`limits`), read through `//:doc_tree`; no platform or rule reads it"),
+    (["tools/build/selftest/graph/libkomira_engine_allowed.tsv"], "the data of the graph check `//tools/build/selftest/graph:libkomira_engine_free` (`allow`), a source of it"),
 ]
 
 INERT = [
@@ -76,12 +98,30 @@ DEFAULT = "komira//ci:pr_default"
 #   reason  why it is left off.
 # What a row costs: a change outside `own` that breaks the target is not found by the pull
 # request check. The release builds neither of these roots, so it is not found there either.
-# No row ships today: the mechanism stays, held by heavy_cases.bzl over rows written there.
-HEAVY = []
+HEAVY = [
+    (
+        "komira//src/so:libkomira_compile_threads_probe",
+        [
+            ".buckconfig",
+            "ci/**",
+            "src/so/BUCK",
+            "tools/build/ci/**",
+            "tools/build/mojo/compile.bzl",
+            "tools/build/mojo/threads_probe.bzl",
+            "tools/build/mojo/tools/threads_probe*",
+            "tools/build/platforms/table.bzl",
+            "tools/build/toolchains/BUCK",
+            "tools/build/toolchains/defs.bzl",
+        ],
+        ["komira//src/so:libkomira_compile_threads_probe"],
+        "one compile of libkomira's object on every thread (about 384 s of worker time) whose answer only a change to the Mojo compiler's pin (tools/build/platforms/table.bzl, the toolchains) or to the C-ABI compile rules can move",
+    ),
+]
 
 def twins_pattern(package):
     """The uquery expression of the macOS twins of the common-task examples of `package` and
-    their aggregate (python/task_examples.bzl): its targets named `<target>_macos_arm64`."""
+    their aggregate (python/task_examples.bzl, tools/build/mojo/task_examples.bzl): its targets
+    named `<target>_macos_arm64`."""
     return "attrregexfilter(name, '_macos_arm64$', {}:)".format(package)
 
 # The checks `//ci:pr` leaves out on purpose, each a (pattern, reason). Most are Python, and
@@ -96,6 +136,8 @@ EXCLUDED = [
     ("komira//node/docs/tasks:docs_mcp", _MCP_OFF),
     ("komira//python/docs/tasks:docs_mcp", _MCP_OFF),
     ("komira//skills/komira:docs_mcp", _MCP_OFF),
+    ("komira//src/cgroup/integration:cgroup_integration", "the cases of the cgroup package on the host's real cgroup v2: it reads /proc/self/cgroup and /sys/fs/cgroup and makes a child of the process's own cgroup, so it is run on the farm by name (`buck2 test //src/cgroup/integration:cgroup_integration`) and never by a pull request (the scratch-tree tests of the package are the aggregate's)"),
+    ("komira//src/db_source_mysql:db_source_mysql_integration", "komira's MySQL scan kinds against the pinned MySQL server it starts, held to the pinned DuckDB's mysql extension: a named integration target that runs on the farm and never in the pull request's check (B9; docs/design/database_source.md, \"What runs on the farm outside the check\"); it is run on request (`./buck2 test komira//src/db_source_mysql:db_source_mysql_integration`), and the same kinds are held against the fake server in the check by db_source_mysql's welded tests"),
     ("komira//src/db_source_postgres:db_source_postgres_integration", "komira's Postgres scan kinds against the pinned PostgreSQL server it starts, held to the pinned DuckDB's postgres extension: a named integration target that runs on the farm and never in the pull request's check (B9; docs/design/database_source.md, \"What runs on the farm outside the check\"); it is run on request (`./buck2 test komira//src/db_source_postgres:db_source_postgres_integration`), and the same kinds are held against the fake server in the check by db_source_postgres's welded tests"),
     ("komira//third_party/python/...", "the pinned CPython and wheels: inputs of Python tests only"),
     ("tests//functional/surface_capability_matrix/src/tests/e2e/pandas_e2e:test_mac", "the surface capability matrix's fixture of a test incompatible with Linux (its negative `incompatible`): the lint only analyses it, and a change that selects it by name, such as one to src/scip_mojo/libraries.bzl, would fail the Linux build as incompatible"),
@@ -107,6 +149,7 @@ EXCLUDED = [
     ("komira//python:tpch_via_wheel_test", "TPC-H q1 to q22 at scale factor 1 through the installed wheel against DuckDB: 22 engine queries over staged sf1 data, a validation run and not a build-and-unit-test check (B9); it is built on request (`./buck2 build komira//python:tpch_via_wheel_test`), and the answer check it uses is held in the pull request by `//python/tests:tpch_compare_test`"),
     ("komira//python:wheel_install_test_macos_arm64", "the macOS arm64 wheel's install test: it runs on the farm's macOS workers in pypi.yml (job build-macos-arm64), and never in a pull request (the Linux install tests are the aggregate's)"),
     (twins_pattern("komira//python/docs/tasks"), "the macOS twins of the common-task examples and their aggregate, `komira//python/docs/tasks:<target>_macos_arm64` (python/task_examples.bzl): each example and probe run on the macOS arm64 wheel, configured for darwin-arm64 alone, so the Linux part never builds them; release-macos.yml builds the aggregate after the merge (step `build the macOS Python harness tests`); each example's Linux run, `komira//python/docs/tasks:<rank>-<slug>`, is the aggregate's, through `komira//python/docs/tasks:examples`"),
+    (twins_pattern("komira//src/komira/docs/tasks"), "the macOS twins of the Mojo common-task examples and of the runner's passing case, and the twins' aggregate, `komira//src/komira/docs/tasks:<target>_macos_arm64` (tools/build/mojo/task_examples.bzl): each run compiled against the komira package built for darwin-arm64 and run on a farm Mac, configured for darwin-arm64 alone, so the Linux part never builds them; release-macos.yml builds them after the merge (step `build the macOS Python harness tests`); each run's Linux twin is the aggregate's, through `komira//src/komira/docs/tasks:examples` and the runner's cases"),
     ("komira//python/docs/task_tree_fixture/...", "the two task trees of tools/build/ci/tasks_cases.bzl, configured by cases.bxl to hold that a task directory added changes no generated target list; their wheel and driver are placeholders, so they are analysed and never built (a change to them alone selects only these, so the selector answers with the whole aggregate)"),
     ("komira//python/tests:pyarrow-25.0.1-cp311-cp311-macosx_12_0_arm64.whl", "the pinned macOS arm64 pyarrow wheel of CPython 3.11, which only the common-task examples' macOS run on 3.11 reads (komira//python/docs/tasks:examples_py311_macos_arm64, built by release-macos.yml): it is compatible with darwin-arm64 alone, so a change to python/tests/BUCK that selects it by name would fail the Linux build as incompatible"),
     ("komira//python/tests:pyarrow-25.0.1-cp312-cp312-macosx_12_0_arm64.whl", "the pinned macOS arm64 pyarrow wheel of CPython 3.12, which only the common-task examples' macOS run on 3.12 reads (komira//python/docs/tasks:examples_py312_macos_arm64, built by release-macos.yml): it is compatible with darwin-arm64 alone, so a change to python/tests/BUCK that selects it by name would fail the Linux build as incompatible"),
@@ -125,8 +168,11 @@ EXCLUDED = [
     ("komira//node:install_test_macos_arm64", "the npm packages' macOS arm64 install test: it runs on the farm's macOS workers in npm.yml (job build-macos-arm64), and never in a pull request (the Linux install test, //node:install_test, is the aggregate's); release-macos.yml's last step configures and analyses it (release/darwin_analysis.bxl)"),
     ("komira//release:npm_packages_macos_arm64", "the npm release set with the macOS arm64 package, which its transition configures for darwin-arm64, so it needs the macOS execution platform that only npm.yml's macOS job registers (and it is incompatible without -c komira_release.mac_tree=true); release-macos.yml's last step configures and analyses it (release/darwin_analysis.bxl), and its Linux half is the aggregate's (//release:npm_packages, //node:package_with_macos_arm64)"),
     ("komira//src/tests/e2e/komira_tls_interop_e2e:test_komira_client_vs_cpython_server", "runs a CPython peer, not a test of the Python SDK"),
+    ("komira//third_party/duckdb:mysql_scanner.duckdb_extension.gz", "the pinned DuckDB mysql extension, which only komira//src/db_source_mysql:db_source_mysql_integration (above) loads"),
+    ("komira//third_party/duckdb:mysql_scanner_extension", "the pinned DuckDB mysql extension, unpacked, which only komira//src/db_source_mysql:db_source_mysql_integration (above) loads"),
     ("komira//third_party/duckdb:postgres_scanner.duckdb_extension.gz", "the pinned DuckDB postgres extension, which only komira//src/db_source_postgres:db_source_postgres_integration (above) loads"),
     ("komira//third_party/duckdb:postgres_scanner_extension", "the pinned DuckDB postgres extension, unpacked, which only komira//src/db_source_postgres:db_source_postgres_integration (above) loads"),
+    ("komira//third_party/mysql/...", "the pinned MySQL server and its libraries, which only komira//src/db_source_mysql:db_source_mysql_integration (above) runs"),
     ("komira//third_party/postgresql/...", "the pinned PostgreSQL server and its libraries, which only komira//src/db_source_postgres:db_source_postgres_integration (above) runs"),
     ("komira//src/tests/e2e/komira_tls_interop_e2e:test_cpython_client_vs_komira_server", "runs a CPython peer, not a test of the Python SDK"),
     ("komira//src/tests/e2e/komira_tls_interop_e2e:test_komira_client_refuses_cpython_server", "runs a CPython peer, not a test of the Python SDK"),

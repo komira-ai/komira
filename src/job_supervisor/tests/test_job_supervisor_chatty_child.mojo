@@ -32,6 +32,9 @@
 from std.ffi import external_call
 from std.testing import assert_equal, assert_true, assert_false
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
+
 from supervisor.supervisor import ChildSpec
 
 from objectstore import InMemoryConditionalStore
@@ -54,7 +57,9 @@ struct SilentReporter(HeartbeatReporter):
     def __init__(out self):
         self.beats = 0
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         self.beats += 1
         return HeartbeatOutcome(True, False, 200)
 

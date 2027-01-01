@@ -25,6 +25,12 @@
 # `A` produces (heartbeat_auth.mojo; the shipped one is `NoHeartbeatAuth`).
 # A 2xx reply is decoded as a `JobHeartbeatReply` for its directive.
 #
+# THE RUNTIME IS THE CALLER'S (docs/design/work_stealing_runtime.md, "A
+# library never picks or starts a runtime"): `report[RT]` is handed the
+# reactor of the caller's runtime `RT` for each beat and drives the POST on
+# it; it never builds a runtime of its own. A synchronous program passes the
+# reactor of the `BlockingRuntime` it built.
+#
 # A HEARTBEAT IS BEST-EFFORT: `report` never raises. A failure comes back as
 # `HeartbeatOutcome(ok=False)` and the run loop carries on; losing a beat must
 # not kill the job. The outcome's `status` separates the failures that need
@@ -38,9 +44,7 @@
 # crosses a boundary.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 
 from http_client.body import BytesBody
@@ -173,9 +177,14 @@ trait HeartbeatReporter(Movable, Deinitable):
     embedding binary picks the conformer; `HttpHeartbeatReporter` is the one
     this package ships."""
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
-        """Deliver one heartbeat. NEVER raises: a failure is an outcome with
-        ok=False."""
+    def report[
+        RT: Runtime
+    ](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
+        """Deliver one heartbeat, with any I/O driven on `reactor`, the
+        caller's reactor of its runtime `RT`. NEVER raises: a failure is an
+        outcome with ok=False."""
         ...
 
 
@@ -358,7 +367,13 @@ struct HttpHeartbeatReporter[A: HeartbeatAuth](HeartbeatReporter):
         """The auth conformer this reporter signs with."""
         return self._auth
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[
+        RT: Runtime
+    ](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
+        """POST one beat over a client built for this beat, its I/O
+        driven on the caller's `reactor` (module header). NEVER raises."""
         # No credential in the clear: refused before the auth conformer is
         # asked and before the dial, so nothing exists that could leak.
         if credential_rides_in_clear[Self.A](self._use_tls, self._auth):
@@ -395,28 +410,23 @@ struct HttpHeartbeatReporter[A: HeartbeatAuth](HeartbeatReporter):
                 False, False, HEARTBEAT_STATUS_AUTH_UNAVAILABLE
             )
 
-        try:
-            var rt = BlockingRuntime[NoopSink].new(
-                NoopSink(_placeholder=UInt8(0))
-            )
-            ref reactor = rt.reactor()
-            if self._use_tls:
+        if self._use_tls:
+            try:
                 var tls_client = HttpClient[
                     TlsConnector[KernelTcpConnector]
                 ].with_defaults(build_heartbeat_tls_connector())
-                return send_heartbeat[
-                    BlockingRuntime[NoopSink],
-                    TlsConnector[KernelTcpConnector],
-                ](tls_client, reactor, self._url, body^, auth_headers)
-            var client = HttpClient[KernelTcpConnector].with_defaults(
-                KernelTcpConnector.new()
-            )
-            return send_heartbeat[BlockingRuntime[NoopSink], KernelTcpConnector](
-                client, reactor, self._url, body^, auth_headers
-            )
-        except e:
-            log.warn[
-                "job supervisor: heartbeat runtime construction failed: {}",
-                "job_supervisor.heartbeat",
-            ](ArgStr(String(e)))
-            return HeartbeatOutcome(False, False, 0)
+                return send_heartbeat[RT, TlsConnector[KernelTcpConnector]](
+                    tls_client, reactor, self._url, body^, auth_headers
+                )
+            except e:
+                log.warn[
+                    "job supervisor: heartbeat TLS client construction failed: {}",
+                    "job_supervisor.heartbeat",
+                ](ArgStr(String(e)))
+                return HeartbeatOutcome(False, False, 0)
+        var client = HttpClient[KernelTcpConnector].with_defaults(
+            KernelTcpConnector.new()
+        )
+        return send_heartbeat[RT, KernelTcpConnector](
+            client, reactor, self._url, body^, auth_headers
+        )

@@ -9,6 +9,14 @@
 # the OS keychain — lives outside this package and conforms to
 # the trait.
 #
+# THE CALLER'S RUNTIME. `resolve` is generic over the caller's runtime
+# `[RT: Runtime]` and takes `reactor`, the per-core `Reactor` of that runtime
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"). A store that sends a request sends it on that reactor; a store
+# that answers from memory or from its own process leaves it untouched. A
+# store does not start a runtime of its own. A synchronous program passes the
+# reactor of the `BlockingRuntime` it built.
+#
 # `StaticSecretStore` lives beside the trait because a trait whose only
 # conformers live elsewhere could not be tested here at all.
 #
@@ -23,13 +31,16 @@
 #
 # CUSTODY / ENCAPSULATION: the seam surface is value-typed — a `String`
 # (secret_ref, a NAME) in, a `SecretValue` (zeroizing) out, `raises` for an
-# unknown / unresolvable ref or an unreachable store. ZERO UnsafePointer
+# unknown / unresolvable ref or an unreachable store. ZERO Pointer
 # crosses the boundary; no wildcard origin; no unsafe_from_address. The resolved
 # `SecretValue` is move-only (NOT Copyable) — a single owner threads it to the
 # point of use, then it drops + wipes.
 # =============================================================================
 
 from std.memory import ArcPointer
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from secret_store.secret_value import SecretValue
 
@@ -42,11 +53,16 @@ trait SecretStore(Movable, Deinitable):
     SECRET STORE. Handle in, value out. An unknown / unresolvable ref —
     or an unreachable store — RAISES (the resolver surfaces a clean
     `status=failed` / job failure; fail fast and loud, never a silent stale
-    value). No UnsafePointer crosses the boundary. The resolved value is
+    value). No Pointer crosses the boundary. The resolved value is
     a zeroizing, redacted-`Display` `SecretValue` (never logged, never in an
-    error)."""
+    error). A store that sends a request drives it on `reactor`, the reactor
+    of the caller's runtime `RT`; it does not start a runtime of its own."""
 
-    def resolve(mut self, secret_ref: String) raises -> SecretValue:
+    def resolve[
+        RT: Runtime
+    ](
+        mut self, secret_ref: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> SecretValue:
         ...
 
 
@@ -129,15 +145,19 @@ struct StaticSecretStore(SecretStore, Movable):
         """How many times `resolve` was called (the resolution proof)."""
         return self._p[].resolve_count
 
-    def resolve(mut self, secret_ref: String) raises -> SecretValue:
+    def resolve[
+        RT: Runtime
+    ](
+        mut self, secret_ref: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> SecretValue:
         """Look up the scripted value for `secret_ref` + bump the resolve count,
         minting a FRESH zeroizing `SecretValue` from the scripted bytes. An
         unknown / removed ref RAISES (the unresolvable-ref contract — fail fast
-        and loud)."""
+        and loud). The double sends nothing: `reactor` is left untouched."""
         self._p[].resolve_count += 1
         if not self._p[].scripted.__contains__(secret_ref):
             raise Error(
                 String("SecretStore: no secret for secret_ref ") + secret_ref
             )
         ref bytes = self._p[].scripted[secret_ref]
-        return SecretValue(Span[UInt8, origin_of(bytes)](bytes))
+        return SecretValue(Span(bytes))

@@ -20,6 +20,8 @@
 from std.pathlib import Path
 from std.tempfile import mkdtemp
 from std.testing import assert_equal, assert_raises, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from oci.oci_auth import OciAuth
 from oci.oci_digest import digest_of_bytes
@@ -41,6 +43,9 @@ from oci.oci_ref import (
     MEDIA_TYPE_OCI_MANIFEST,
 )
 from oci.oci_transport import OciResponse, ScriptedOciTransport
+
+# The runtime the test passes to every registry call: the program's own.
+comptime _RT = BlockingRuntime[NoopSink]
 
 comptime _HOST: String = "registry.example.com"
 comptime _REPO: String = "team/app"
@@ -120,6 +125,7 @@ def _puller(var reg: FakeOciRegistry) raises -> OciPuller[FakeOciRegistry]:
 
 
 def test_the_platform_is_picked_from_an_oci_index() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var reg = FakeOciRegistry(_HOST)
     var oci_m = String(MEDIA_TYPE_OCI_MANIFEST)
     var amd = _seed_image(reg, "linux", "amd64", oci_m, MEDIA_TYPE_OCI_CONFIG, MEDIA_TYPE_OCI_LAYER_TAR_GZIP)
@@ -131,7 +137,7 @@ def test_the_platform_is_picked_from_an_oci_index() raises:
     var idx = reg.seed_manifest(_REPO, MEDIA_TYPE_OCI_INDEX, _index(MEDIA_TYPE_OCI_INDEX, entries))
     var puller = _puller(reg^)
     var kind = _kind("arm64")
-    var m = puller.fetch_manifest(idx, kind)
+    var m = puller.fetch_manifest[_RT](idx, kind, rt.reactor())
     assert_equal(m.digest, arm, "the arm64 manifest is the one taken")
     assert_equal(m.index_digest, idx, "the index it came from is recorded")
     assert_equal(m.media_type, oci_m)
@@ -140,15 +146,16 @@ def test_the_platform_is_picked_from_an_oci_index() raises:
         puller.transport().call_path(1).endswith(String("/manifests/") + arm),
         "the child is fetched by its own digest",
     )
-    var config = puller.fetch_config(m, kind)
+    var config = puller.fetch_config[_RT](m, kind, rt.reactor())
     assert_equal(String(unsafe_from_utf8=Span(config)), String('{"os":"linux","architecture":"arm64"}'))
     var path = mkdtemp() + String("/layer")
-    puller.fetch_blob(m.layers[0], path)
+    puller.fetch_blob[_RT](m.layers[0], path, rt.reactor())
     assert_equal(Path(path).read_text(), String("layer of linux/arm64"))
     print("  test_the_platform_is_picked_from_an_oci_index: PASS")
 
 
 def test_a_docker_manifest_list_is_read_the_same_way() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var reg = FakeOciRegistry(_HOST)
     var dm = String(MEDIA_TYPE_DOCKER_MANIFEST)
     var amd = _seed_image(reg, "linux", "amd64", dm, MEDIA_TYPE_DOCKER_CONFIG, MEDIA_TYPE_DOCKER_LAYER_TAR_GZIP)
@@ -160,11 +167,11 @@ def test_a_docker_manifest_list_is_read_the_same_way() raises:
         _REPO, MEDIA_TYPE_DOCKER_MANIFEST_LIST, _index(MEDIA_TYPE_DOCKER_MANIFEST_LIST, entries)
     )
     var puller = _puller(reg^)
-    var m = puller.fetch_manifest(lst, _kind("amd64"))
+    var m = puller.fetch_manifest[_RT](lst, _kind("amd64"), rt.reactor())
     assert_equal(m.digest, amd)
     assert_equal(m.media_type, dm)
     assert_equal(m.layers[0].media_type, String(MEDIA_TYPE_DOCKER_LAYER_TAR_GZIP))
-    var arm_m = puller.fetch_manifest(lst, _kind("arm64"))
+    var arm_m = puller.fetch_manifest[_RT](lst, _kind("arm64"), rt.reactor())
     assert_equal(arm_m.digest, arm, "the v8 variant is a candidate")
     print("  test_a_docker_manifest_list_is_read_the_same_way: PASS")
 
@@ -204,8 +211,8 @@ def test_an_index_without_the_platform_names_what_it_lists() raises:
         _ = _selected(_index(MEDIA_TYPE_OCI_INDEX, many))
     except e:
         said = String(e)
-    assert_true(said.find(String("'linux/a15'")) >= 0, said)
-    assert_true(said.find(String("a16")) < 0, String("sixteen at most: ") + said)
+    assert_true(said.find(String("'linux/a15'")).or_else(-1) >= 0, said)
+    assert_true(said.find(String("a16")).or_else(-1) < 0, String("sixteen at most: ") + said)
     assert_true(said.endswith(String(", and 4 more")), said)
     var sixteen = List[String]()
     for n in range(16):
@@ -215,7 +222,7 @@ def test_an_index_without_the_platform_names_what_it_lists() raises:
         _ = _selected(_index(MEDIA_TYPE_OCI_INDEX, sixteen))
     except e:
         said = String(e)
-    assert_true(said.find(String("more")) < 0, String("exactly sixteen: ") + said)
+    assert_true(said.find(String("more")).or_else(-1) < 0, String("exactly sixteen: ") + said)
     print("  test_an_index_without_the_platform_names_what_it_lists: PASS")
 
 
@@ -230,6 +237,7 @@ def test_two_manifests_for_the_platform_are_refused() raises:
 
 
 def test_an_index_is_refused_where_a_manifest_is_taken() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var reg = FakeOciRegistry(_HOST)
     var oci_m = String(MEDIA_TYPE_OCI_MANIFEST)
     var arm = _seed_image(reg, "linux", "arm64", oci_m, MEDIA_TYPE_OCI_CONFIG, MEDIA_TYPE_OCI_LAYER_TAR_GZIP)
@@ -243,9 +251,9 @@ def test_an_index_is_refused_where_a_manifest_is_taken() raises:
     var outer = reg.seed_manifest(_REPO, MEDIA_TYPE_OCI_INDEX, _index(MEDIA_TYPE_OCI_INDEX, lying))
     var puller = _puller(reg^)
     with assert_raises(contains="is an image index, and this pull takes an image manifest"):
-        _ = puller.fetch_manifest(idx, _kind("arm64", False))
+        _ = puller.fetch_manifest[_RT](idx, _kind("arm64", False), rt.reactor())
     with assert_raises(contains=nested_child + " is an image index"):
-        _ = puller.fetch_manifest(outer, _kind("arm64"))
+        _ = puller.fetch_manifest[_RT](outer, _kind("arm64"), rt.reactor())
 
     var nested = List[String]()
     nested.append(_entry(MEDIA_TYPE_OCI_INDEX, _hex(7), "linux", "arm64"))
@@ -259,6 +267,7 @@ def test_an_index_is_refused_where_a_manifest_is_taken() raises:
 
 
 def test_bytes_that_do_not_hash_to_their_pin_are_refused() raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var entries = List[String]()
     entries.append(_entry(MEDIA_TYPE_OCI_MANIFEST, _hex(9), "linux", "arm64"))
     var index = _index(MEDIA_TYPE_OCI_INDEX, entries)
@@ -275,7 +284,7 @@ def test_bytes_that_do_not_hash_to_their_pin_are_refused() raises:
     t.queue(second^)
     var puller = OciPuller[ScriptedOciTransport](t^, String(_HOST), String(_REPO), OciAuth.none())
     with assert_raises(contains="the manifest pinned by " + _hex(9) + " was served as bytes that hash to"):
-        _ = puller.fetch_manifest(digest_of_bytes(Span(index)), _kind("arm64"))
+        _ = puller.fetch_manifest[_RT](digest_of_bytes(Span(index)), _kind("arm64"), rt.reactor())
     print("  test_bytes_that_do_not_hash_to_their_pin_are_refused: PASS")
 
 

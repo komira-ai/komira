@@ -12,7 +12,7 @@ What it builds: each package's `:lib` for `--target-platforms komira//tools/buil
 (release-macos.yml's job `release-macos`), so a library's welded tests run inside its build, on the macOS
 workers of the farm, and each declared native's archive for the same platform (the `natives` of
 //release:mopm_artifacts, the archive the package's tests linked). The output is one directory,
-`osx-arm64/<namespace>/<name>.mojoc` and `osx-arm64/<namespace>/<name>.native/lib<id>.a`, the layout
+`osx-arm64/<namespace>/<name>.mojoc` and `osx-arm64/<namespace>/<name>.native/lib<id>.a` (`lib<id>.dylib` for a shared native), the layout
 `mopm stage --artifacts` reads for that platform (mopm_artifacts.bzl's `mojoc_path` and `native_path`), and
 its tree as `MopmTreeInfo`: //release:mopm_release_artifacts (mopm_artifacts.bzl) configures it for
 darwin-arm64 and merges it with the linux-64 tree into the directory release.yml's `mopm-stage` stages and
@@ -55,7 +55,9 @@ DARWIN_PACKAGES = darwin_packages()
 # so a target of their closure that cannot run on a macOS worker fails there. Then
 # the aggregate of the common-task examples' macOS twins, every example and probe on the macOS
 # arm64 wheel on CPython 3.13, and one run of them all on each other supported minor
-# (python/docs/tasks/BUCK).
+# (python/docs/tasks/BUCK); and the Mojo common-task examples' macOS twins, every example and
+# probe compiled against the komira package built for darwin-arm64, with the twin of the Mojo
+# runner's passing case (src/komira/docs/tasks/BUCK).
 DARWIN_PYTHON_HARNESS = [
     "komira//tools/build/examples/python_binding:hello",
     "komira//tools/build/examples/python_binding:refuses_missing_lib",
@@ -65,6 +67,8 @@ DARWIN_PYTHON_HARNESS = [
     "komira//python/docs/tasks:examples_py311_macos_arm64",
     "komira//python/docs/tasks:examples_py312_macos_arm64",
     "komira//python/docs/tasks:examples_py314_macos_arm64",
+    "komira//src/komira/docs/tasks:examples_macos_arm64",
+    "komira//src/komira/docs/tasks:passes_example_that_prints_its_expected_output_macos_arm64",
 ]
 
 # The macOS npm targets: .github/workflows/npm.yml's macOS job (build-macos-arm64) builds the platform

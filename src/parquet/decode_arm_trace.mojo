@@ -32,12 +32,13 @@
 #
 # Mechanism: name-keyed, init-once, cross-compile-unit process-global
 # `Atomic[int64]` via the stdlib `_Global` runtime slot. No address rebuilt
-# from an integer, no UnsafePointer in any public signature.
+# from an integer, no Pointer in any public signature.
 # =============================================================================
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 
 # -----------------------------------------------------------------------------
@@ -48,7 +49,7 @@ from std.memory import OwnedPointer, UnsafePointer, alloc
 def _init_decode_arm_slot() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn (non-raising): allocate one counter/latch Atomic per
     process, initialised to 0."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: module-private init, concrete origin from `to=`. `Atomic` is not
     # movable-by-value, so its interior scalar must be initialised in place
     # before the `OwnedPointer` takes ownership; the raw pointer never leaves

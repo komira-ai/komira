@@ -24,16 +24,18 @@ The library reports each refusal at a step, `parse`, `bind`, `optimize`,
 the code, to a stage. With no step, a `PLAN_WIRE_*` code is the decoding of a
 plan's bytes, and anything else was refused before any step ran.
 
-```mojo
+```mojo module
 from komira_error import Stage, stage_of
 from std.testing import assert_true
 
-assert_true(stage_of(String("parse"), String("SQL_SYNTAX_ERROR")) == Stage.PARSE)
-assert_true(stage_of(String("lower"), None) == Stage.PHYSICAL_PLAN)
-assert_true(stage_of(String("execute"), String("MEMORY_BUDGET_EXCEEDED")) == Stage.RUNTIME)
-assert_true(stage_of(None, String("PLAN_WIRE_MALFORMED")) == Stage.PARSE)
-assert_true(stage_of(None, None) == Stage.SETUP)
-print(Stage.PHYSICAL_PLAN)
+
+def main() raises:
+    assert_true(stage_of(String("parse"), String("SQL_SYNTAX_ERROR")) == Stage.PARSE)
+    assert_true(stage_of(String("lower"), None) == Stage.PHYSICAL_PLAN)
+    assert_true(stage_of(String("execute"), String("MEMORY_BUDGET_EXCEEDED")) == Stage.RUNTIME)
+    assert_true(stage_of(None, String("PLAN_WIRE_MALFORMED")) == Stage.PARSE)
+    assert_true(stage_of(None, None) == Stage.SETUP)
+    print(Stage.PHYSICAL_PLAN)
 ```
 
 ## The error
@@ -47,28 +49,30 @@ A function raises it by type (`raises KomiraError`), so `except e:` gives `e`
 that type. A `try` body that calls such a function may call only functions
 that raise the same type.
 
-```mojo
+```mojo module
 from komira_error import KomiraError, Stage
 from std.testing import assert_equal, assert_true
 
-def refuse() raises KomiraError:
-    raise KomiraError(
-        Stage.RUNTIME,
-        "execute: the query needs more memory than its budget",
-        code=String("MEMORY_BUDGET_EXCEEDED"),
-        step=String("execute"),
-        status=-3,
-    )
 
-var stage = Stage.SETUP
-var text = String("")
-try:
-    refuse()
-except e:
-    stage = e.stage
-    text = String(e)
-assert_true(stage == Stage.RUNTIME)
-assert_equal(text, "execute: the query needs more memory than its budget")
+def main() raises:
+    def refuse() raises KomiraError:
+        raise KomiraError(
+            Stage.RUNTIME,
+            "execute: the query needs more memory than its budget",
+            code=String("MEMORY_BUDGET_EXCEEDED"),
+            step=String("execute"),
+            status=-3,
+        )
+
+    var stage = Stage.SETUP
+    var text = String("")
+    try:
+        refuse()
+    except e:
+        stage = e.stage
+        text = String(e)
+    assert_true(stage == Stage.RUNTIME)
+    assert_equal(text, "execute: the query needs more memory than its budget")
 ```
 
 ## The codes the Mojo packages raise
@@ -87,7 +91,7 @@ The library's codes keep their names. A Mojo package raises these of its own:
 | `NAME_DUPLICATED` | `BIND` | two output columns of one frame verb have the same name |
 | `RESULT_NOT_READ` | `RUNTIME`, `BIND` | an answer of the library could not be read: a query's result (`RUNTIME`), a source's bytes (`BIND`) |
 
-```mojo
+```mojo module
 from komira_error import (
     ARGUMENT_INVALID,
     COLUMN_NOT_FOUND,
@@ -103,11 +107,13 @@ from komira_error import (
 )
 from std.testing import assert_equal, assert_false
 
-var e = KomiraError(Stage.SETUP, "threads must be at least 1, not 0", code=String(ARGUMENT_INVALID))
-assert_equal(e.code.value(), "ARGUMENT_INVALID")
-assert_false(Bool(e.status))
-print(CONTEXT_NOT_CREATED, CPU_UNSUPPORTED, LIBRARY_NOT_LOADED, LIBRARY_VERSION_UNSUPPORTED, RESULT_NOT_READ)
-print(COLUMN_NOT_FOUND, EXPRESSION_UNSUPPORTED, NAME_DUPLICATED)
+
+def main() raises:
+    var e = KomiraError(Stage.SETUP, "threads must be at least 1, not 0", code=String(ARGUMENT_INVALID))
+    assert_equal(e.code.value(), "ARGUMENT_INVALID")
+    assert_false(Bool(e.status))
+    print(CONTEXT_NOT_CREATED, CPU_UNSUPPORTED, LIBRARY_NOT_LOADED, LIBRARY_VERSION_UNSUPPORTED, RESULT_NOT_READ)
+    print(COLUMN_NOT_FOUND, EXPRESSION_UNSUPPORTED, NAME_DUPLICATED)
 ```
 
 ## Build files
@@ -124,6 +130,6 @@ This package is built with buildrules' `mojo_package` and packaged for mopm as `
 
 `:lib` is the library file and exists only once the test of `tests/` has passed. After any change to a source, a test, or a manifest of this package, run `buildrules mojo sync`, commit what it writes, and build `komira//src/komira_error:lib` on the farm. A test file that the sync has not listed is not run: run the sync after adding one.
 
-`:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package (`mojo-komira-ai.komira_error-0.1.0-mojo1.1.0_0.conda`), which therefore exists only once the test has passed. Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.
+`:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package (`mojo-komira-ai.komira_error-0.1.0-mojo1.3.0_0.conda`), which therefore exists only once the test has passed. Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.
 
 `:komira_error` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`). It also compiles and runs the README's examples above (`[tests][readme]`) against `:lib`; the test is not run again.

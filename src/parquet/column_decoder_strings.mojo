@@ -27,7 +27,7 @@
 # `DictionaryDecoder.resolve_as_string_dict` before they reach a builder.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import size_of
 
 from arrow.binary_array import BinaryArray
@@ -206,7 +206,7 @@ def _expand_binary_with_nulls[
     o: Origin[mut=True]
 ](
     dense: BinaryArray[HeapRegion],
-    def_bits: UnsafePointer[UInt8, o],
+    def_bits: Pointer[UInt8, o],
     total: Int,
 ) raises -> BinaryArray[HeapRegion]:
     """Spread a dense BinaryArray over `total` rows by the definition bits:

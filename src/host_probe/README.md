@@ -15,7 +15,9 @@ re-exports nothing):
 | `host_probe.service_workers` | how many unpinned workers a runtime that shares its host runs |
 
 Probes read the kernel (`sched_getaffinity`, `/sys`, `/proc`) once per
-process and cache the answer. None of them reads an environment variable,
+process and cache the answer. The cgroup v2 files (the process's own cgroup,
+its `cpu.max` and the `memory.max` above it) are read through the
+[`cgroup`](https://github.com/komira-ai/komira/blob/main/src/cgroup/README.md) package. None of them reads an environment variable,
 and none raises over what it reads: on a probe failure, or off Linux, each
 falls back to a stated safe value. (`service_worker_count` raises only to
 refuse a configured count below 1.) The decisions are pure functions of what was read, kept
@@ -155,15 +157,16 @@ def main() raises:
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `host_probe`, version 0.1.0
 (`mopm.toml`). The library is `src/host_probe/` (the modules of the table above), its tests are `tests/`. The
-package has no dependency on another komira library and no native archive: it calls only libc's `fopen`, `fread`,
-`fclose`, `sched_getaffinity` and `sched_setaffinity` (and the tests `prctl`) through `external_call`, which the
-toolchain's default libraries resolve at link time, so it needs no shim and no link flag. The files that are not
-sources:
+package depends on one sibling package, `cgroup` (`[dependencies]` of `mopm.toml`), which reads the cgroup v2 files
+with the standard library's file calls; its `:lib` is built from that package's `:lib`. It has no native archive: it
+calls only libc's `fopen`, `fread`, `fclose`, `sched_getaffinity` and `sched_setaffinity` (and the tests `prctl`)
+through `external_call`, which the toolchain's default libraries resolve at link time, so it needs no shim and no link
+flag. The files that are not sources:
 
 | file | what |
 |---|---|
-| `mopm.toml` | the mopm manifest: name, version, the Mojo version, where the library and its tests are |
-| `mopm.lock` | what `mopm lock` writes (with no registry reachable); the package has no dependencies, so it pins the toolchain only |
+| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the dependency and where the library and its tests are |
+| `mopm.lock` | what `mopm lock` writes (with no registry reachable): the toolchain pins and the path package of the dependency |
 | `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses (written by hand) |
 | `coverage_floor.txt` | `lines NN.NN` and `branches NN.NN`: the least line and branch coverage `:coverage` may measure (the branches are the compiler's IR decisions of the library's sources, `:coverage[branches]`); `:coverage_floor` fails when either falls below, and above it passes and prints a hint to raise the figure |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above; `buildrules mojo check` fails when they are stale |
@@ -176,7 +179,7 @@ writes, and build `komira//src/host_probe:lib` on the farm. (The sync writes the
 run: run the sync after adding one.
 
 `:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package
-(`mojo-komira-ai.host_probe-0.1.0-mojo1.1.0_0.conda`), which therefore exists only once the tests have passed.
+(`mojo-komira-ai.host_probe-0.1.0-mojo1.3.0_0.conda`), which therefore exists only once the tests have passed.
 Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.
 
 `:host_probe` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`). It also compiles and runs the

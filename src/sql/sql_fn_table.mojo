@@ -97,7 +97,7 @@
 #     a spelling DuckDB does not have — that would tell a caller the parity
 #     target serves something it does not.
 #
-# Encapsulation (the Mojo pointer rules): no `UnsafePointer` in any signature here,
+# Encapsulation (the Mojo pointer rules): no `Pointer` in any signature here,
 # no wildcard origins, no `unsafe_from_address`, no partial moves.
 # =============================================================================
 
@@ -121,6 +121,7 @@ from plan_expr.expr import (
     STRFNN_LEVENSHTEIN, STRFNN_DAMERAU_LEVENSHTEIN, STRFNN_HAMMING,
     STRFNN_JARO, STRFNN_JARO_WINKLER, STRFNN_JACCARD,
     STRFNN_TRANSLATE,
+    STRFNN_TRIM, STRFNN_LTRIM, STRFNN_RTRIM,
     EXTRACT_YEAR, EXTRACT_QUARTER, EXTRACT_MONTH, EXTRACT_DAY, EXTRACT_HOUR,
     EXTRACT_MINUTE, EXTRACT_SECOND,
     EXTRACT_DAYOFWEEK, EXTRACT_ISODOW, EXTRACT_DAYOFYEAR,
@@ -825,10 +826,11 @@ comptime _R_TABLEFN: String = (
     "SQL not supported: this name is a DuckDB v1.5.3 MACRO whose body "
     "is a TABLE function — it calls `unnest(...)` (measured: "
     "`regexp_split_to_table` is `unnest(string_split_regex(text, "
-    "pattern))`). THE MISSING PRIMITIVE IS `unnest`: a scalar call here "
-    "binds to one output column of one row per input row, and unnest "
-    "produces MANY rows per input row, which is a plan node this engine "
-    "does not have and not an expression at all."
+    "pattern))`). A scalar call here binds to one output column of one "
+    "row per input row, and unnest produces MANY rows per input row, so "
+    "it is not an expression: this binder serves `unnest(list)` only as a "
+    "whole SELECT item, where it becomes an Unnest plan node. Write "
+    "`SELECT unnest(string_split_regex(text, pattern)) FROM ...` instead."
 )
 
 comptime _R_BITS: String = (
@@ -2404,19 +2406,22 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     """
     # -- EXPR_STRING_FN: the one-argument string family ------------------------
     #
-    # ⚠ ARITY IS REFUSED, NOT TRUNCATED, AND `trim` IS WHY. DuckDB's
-    # `trim(s, chars)` is a DIFFERENT function with an explicit strip set;
-    # widening this row to 1..2 would silently ignore the caller's `chars` and
-    # answer a question they did not ask.
+    # ⚠ `trim`, `ltrim` AND `rtrim` TAKE 1 OR 2 ARGUMENTS, AND THE TWO FORMS ARE
+    # DIFFERENT OPS. `trim(s)` strips ASCII spaces only (`STRFN_TRIM`);
+    # DuckDB's `trim(s, chars)` strips a SET of characters (`STRFNN_TRIM`).
+    # The rows carry `FN_ARITY_OWN` because `_bind_scalar_call` picks the op
+    # by argument count and refuses 0 or 3+ arguments itself — a count check
+    # on the row would either truncate `chars` or name one number for both
+    # forms.
     #
     # ⛔ `strlen` IS NOT AN ALIAS OF `length`. `strlen('héllo')` = 6 (BYTES)
     # while `length('héllo')` = 5 (CHARACTERS). It IS a row — its own, on
     # `STRFN_STRLEN`, below — and it must never join THIS row.
     if name == "upper" or name == "ucase": return SqlFnSpec(FNK_STRING_FN, STRFN_UPPER, 1, 1)
     if name == "lower" or name == "lcase": return SqlFnSpec(FNK_STRING_FN, STRFN_LOWER, 1, 1)
-    if name == "trim": return SqlFnSpec(FNK_STRING_FN, STRFN_TRIM, 1, 1)
-    if name == "ltrim": return SqlFnSpec(FNK_STRING_FN, STRFN_LTRIM, 1, 1)
-    if name == "rtrim": return SqlFnSpec(FNK_STRING_FN, STRFN_RTRIM, 1, 1)
+    if name == "trim": return SqlFnSpec(FNK_STRING_FN, STRFN_TRIM, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    if name == "ltrim": return SqlFnSpec(FNK_STRING_FN, STRFN_LTRIM, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    if name == "rtrim": return SqlFnSpec(FNK_STRING_FN, STRFN_RTRIM, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "length" or name == "len" or name == "char_length" or name == "character_length": return SqlFnSpec(FNK_STRING_FN, STRFN_LENGTH, 1, 1)
     if name == "reverse": return SqlFnSpec(FNK_STRING_FN, STRFN_REVERSE, 1, 1)
     # -- the STRING -> INT bucket -----------------------------------------

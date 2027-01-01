@@ -19,6 +19,11 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+
 from aws_core import (
     MAX_SOURCE_PROFILE_DEPTH,
     AwsCredentialParams,
@@ -45,6 +50,14 @@ comptime _STS_ANSWER = (
 )
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+"""The runtime of each test: a synchronous caller's."""
+
+
+def _runtime() raises -> _RT:
+    return _RT.new(NoopSink(_placeholder=UInt8(0)))
+
+
 struct StsOnly(CredentialTransport, Movable):
     """Answers every STS AssumeRole; every other endpoint is unreachable."""
 
@@ -53,11 +66,14 @@ struct StsOnly(CredentialTransport, Movable):
     def __init__(out self):
         self.sent = List[CredentialHttpRequest]()
 
-    def send(
-        mut self, req: CredentialHttpRequest
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
+        _ = reactor
         self.sent.append(req.copy())
-        if req.host.startswith("sts.") and req.body_text().find("Action=AssumeRole&") >= 0:
+        if req.host.startswith("sts.") and req.body_text().find("Action=AssumeRole&").or_else(-1) >= 0:
             return CredentialHttpResponse(200, String(_STS_ANSWER))
         raise Error("connection refused")
 
@@ -102,7 +118,10 @@ def _resolve(
     var env: MapEnv, mut files: MapFiles, mut t: StsOnly
 ) raises -> ResolvedAwsCredential:
     var clock = FixedClock(1789473600)
-    return resolve_aws_credentials(AwsCredentialParams(), env, files, t, clock)
+    var rt = _runtime()
+    return resolve_aws_credentials[_RT](
+        AwsCredentialParams(), env, files, t, clock, rt.reactor()
+    )
 
 
 def _refused(profile: String, config: String, want: String) raises:
@@ -177,7 +196,7 @@ def test_source_profile_depth_bound() raises:
     assert_equal(r.credential.access_key_id, "ASIAHOP")
     assert_equal(len(t.sent), MAX_SOURCE_PROFILE_DEPTH)
     assert_true(
-        t.sent[0].header("Authorization").find("Credential=AKIDBASE/") >= 0,
+        t.sent[0].header("Authorization").find("Credential=AKIDBASE/").or_else(-1) >= 0,
         t.sent[0].header("Authorization"),
     )
     # Nine hops: refused before any request.
@@ -209,12 +228,15 @@ def test_credential_sources() raises:
     var t = StsOnly()
     var env = LateKeysEnv(_env("envsrc"))
     var clock = FixedClock(1789473600)
-    var r = resolve_aws_credentials(AwsCredentialParams(), env, files, t, clock)
+    var rt = _runtime()
+    var r = resolve_aws_credentials[_RT](
+        AwsCredentialParams(), env, files, t, clock, rt.reactor()
+    )
     assert_equal(r.source, "profile envsrc")
     assert_equal(r.credential.access_key_id, "ASIAHOP")
     assert_equal(len(t.sent), 1)
     assert_true(
-        t.sent[0].header("Authorization").find("Credential=AKIDLATE/") >= 0,
+        t.sent[0].header("Authorization").find("Credential=AKIDLATE/").or_else(-1) >= 0,
         t.sent[0].header("Authorization"),
     )
     # EcsContainer with neither container URI set.

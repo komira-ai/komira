@@ -153,11 +153,11 @@ def test_union_sparse_emits_union_backing() raises:
         ArrowType.UNION_SPARSE, String("us")
     )
     assert_true(
-        json.find('"type":"union"') >= 0,
+        json.find('"type":"union"').or_else(-1) >= 0,
         String("arrow.union-sparse must be union-backed (object-form union)"),
     )
     assert_true(
-        json.find('"logicalType":"arrow.union-sparse"') >= 0,
+        json.find('"logicalType":"arrow.union-sparse"').or_else(-1) >= 0,
         String("arrow.union-sparse annotation missing from emitted JSON"),
     )
 
@@ -194,14 +194,14 @@ def test_uint64_emits_fixed_8_backing() raises:
     """F1: arrow.uint64 MUST be backed by fixed(8), not long."""
     var json = from_arrow_avro_type_json(ArrowType.UINT64, String("u64"))
     assert_true(
-        json.find('"type":"fixed"') >= 0,
+        json.find('"type":"fixed"').or_else(-1) >= 0,
         String("arrow.uint64 must be fixed-backed"),
     )
     assert_true(
-        json.find('"size":8') >= 0, String("arrow.uint64 fixed size must be 8")
+        json.find('"size":8').or_else(-1) >= 0, String("arrow.uint64 fixed size must be 8")
     )
     assert_true(
-        json.find('"logicalType":"arrow.uint64"') >= 0,
+        json.find('"logicalType":"arrow.uint64"').or_else(-1) >= 0,
         String("arrow.uint64 annotation missing"),
     )
 
@@ -210,11 +210,11 @@ def test_float16_emits_fixed_2_backing() raises:
     """arrow.float16 MUST be backed by fixed(2)."""
     var json = from_arrow_avro_type_json(ArrowType.FLOAT16, String("f16"))
     assert_true(
-        json.find('"type":"fixed"') >= 0,
+        json.find('"type":"fixed"').or_else(-1) >= 0,
         String("arrow.float16 must be fixed-backed"),
     )
     assert_true(
-        json.find('"size":2') >= 0,
+        json.find('"size":2').or_else(-1) >= 0,
         String("arrow.float16 fixed size must be 2"),
     )
 
@@ -223,11 +223,11 @@ def test_uint32_emits_long_backing() raises:
     """arrow.uint32 is long-backed (NOT int)."""
     var json = from_arrow_avro_type_json(ArrowType.UINT32, String(""))
     assert_true(
-        json.find('"type":"long"') >= 0,
+        json.find('"type":"long"').or_else(-1) >= 0,
         String("arrow.uint32 must be long-backed"),
     )
     assert_true(
-        json.find('"logicalType":"arrow.uint32"') >= 0,
+        json.find('"logicalType":"arrow.uint32"').or_else(-1) >= 0,
         String("arrow.uint32 annotation missing"),
     )
 
@@ -236,7 +236,7 @@ def test_int8_emits_int_backing() raises:
     """arrow.int8 is int-backed."""
     var json = from_arrow_avro_type_json(ArrowType.INT8, String(""))
     assert_true(
-        json.find('"type":"int"') >= 0,
+        json.find('"type":"int"').or_else(-1) >= 0,
         String("arrow.int8 must be int-backed"),
     )
 

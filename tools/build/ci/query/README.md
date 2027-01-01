@@ -118,6 +118,9 @@ answer it or because another twin holds it:
   libkomira, which is the selector's too;
 - `libkomira_tests_cases`: it asks the analysis which targets are given
   libkomira's directory;
+- `runtime_choice_known_cases`: a change to the runtime choice lint's
+  known-uses file selects the two lints that read it, which is the selector's
+  too;
 - `docs_readmes_cases`: the selection of each README's `:docs_readmes`, which is the selector's.
 - `docblocks_only_cases` over the committed root files (`_committed_labels`):
   it reads `ci/roots` and `ci/test_roots` from the checkout, not the graph.

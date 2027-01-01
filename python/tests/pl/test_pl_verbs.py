@@ -498,6 +498,86 @@ def test_strings():
     assert lowered(kpl.col("g").str.contains("a", literal=True)) == StringOp("contains", c("g"), "a")
 
 
+def test_replace_is_the_first_match_and_replace_all_every_match():
+    g = c("g")
+    assert lowered(kpl.col("g").str.replace("a+", "b")) == Regexp("replace", g, "a+", replacement="b", flags="")
+    assert lowered(kpl.col("g").str.replace("a+", "b", n=1)) == Regexp("replace", g, "a+", replacement="b", flags="")
+    assert lowered(kpl.col("g").str.replace_all("a+", "b")) == Regexp("replace", g, "a+", replacement="b", flags="g")
+    # $n and ${n} are groups, $$ a dollar, a backslash itself
+    assert lowered(kpl.col("g").str.replace(r"(a)(b)", "${2}$1$$\\")) == Regexp(
+        "replace", g, r"(a)(b)", replacement="\\2\\1$\\\\", flags=""
+    )
+    # literal=True reads neither the pattern nor the value
+    assert lowered(kpl.col("g").str.replace("a.b", "$1\\", literal=True)) == Regexp(
+        "replace", g, r"a\.b", replacement="$1\\\\", flags=""
+    )
+    assert lowered(kpl.col("g").str.replace_all("a.b", "$1", literal=True)) == StringFnN(
+        "replace", (g, Lit("a.b"), Lit("$1"))
+    )
+    assert frame().select(kpl.col("g").str.replace_all("a", "b")).columns == ["g"]
+
+
+def test_a_pattern_without_ascii_punctuation_is_read_as_text_with_its_value():
+    g = c("g")
+    # polars reads "a" and its value "$$" as text: the value is not a replacement string
+    assert lowered(kpl.col("g").str.replace("a", "$$")) == Regexp("replace", g, "a", replacement="$$", flags="")
+    assert lowered(kpl.col("g").str.replace("é 1", "$1\\")) == Regexp(
+        "replace", g, "é 1", replacement="$1\\\\", flags=""
+    )
+    assert lowered(kpl.col("g").str.replace_all("ab", "$0")) == StringFnN("replace", (g, Lit("ab"), Lit("$0")))
+    # one ASCII punctuation character makes it a regular expression, and $$ a dollar
+    assert lowered(kpl.col("g").str.replace("(?:a)", "$$")) == Regexp("replace", g, "(?:a)", replacement="$", flags="")
+    assert lowered(kpl.col("g").str.replace_all("a_", "$$")) == Regexp("replace", g, "a_", replacement="$", flags="g")
+
+
+def test_replace_refusals_by_message():
+    refused(
+        lambda: kpl.col("g").str.replace("a", "b", n=2),
+        UnsupportedOperation,
+        "str.replace(n=2) replaces the first n matches, and the engine replaces the first or every one: "
+        "use n=1, or str.replace_all for every match",
+    )
+    refused(
+        lambda: kpl.col("g").str.replace("a", "b", n=-1),
+        UnsupportedOperation,
+        "str.replace(n=-1) replaces the first n matches, and the engine replaces the first or every one: "
+        "use n=1, or str.replace_all for every match",
+    )
+    refused(lambda: kpl.col("g").str.replace("a", "b", n=True), TypeError, "str.replace: n must be an int, not bool")
+    refused(lambda: kpl.col("g").str.replace("a", "b", n=1.0), TypeError, "str.replace: n must be an int, not float")
+    for verb in ("replace", "replace_all"):
+        method = getattr(kpl.col("g").str, verb)
+        for pattern in ("", "x*", "a?", "a|", "^"):
+            refused(
+                lambda pattern=pattern: method(pattern, "b"),
+                UnsupportedOperation,
+                f"str.{verb}: the pattern {pattern!r} matches the empty string, so it matches between characters, "
+                "which the engine counts in bytes and polars in characters: give a pattern that matches at least "
+                "one character",
+            )
+        refused(
+            lambda: method("", "b", literal=True),
+            UnsupportedOperation,
+            f"str.{verb}: the pattern '' matches the empty string, so it matches between characters, which the "
+            "engine counts in bytes and polars in characters: give a pattern that matches at least one character",
+        )
+        refused(lambda: method(kpl.col("g"), "b"), TypeError, f"str.{verb}: pattern must be a str, not Expr")
+        refused(lambda: method("a", 1), TypeError, f"str.{verb}: value must be a str, not int")
+        refused(lambda: method("a", "b", literal=1), TypeError, f"str.{verb}: literal must be a bool, not int")
+        refused(
+            lambda: method("(?P<x>a)", "${x}"),
+            UnsupportedOperation,
+            f"str.{verb}: the value refers to the group named 'x', and the engine refers to a group by its "
+            "number only: write $1 for the first group",
+        )
+    for verb in ("strip_chars", "strip_chars_start", "strip_chars_end"):
+        refused(
+            lambda: getattr(kpl.col("g").str, verb)(kpl.lit("x")),
+            TypeError,
+            f"str.{verb}: characters must be a str, not Expr",
+        )
+
+
 def test_when_then_otherwise_is_named_after_the_first_then():
     e = kpl.when(kpl.col("x") > 0).then(kpl.col("y")).when(kpl.col("flag")).then(1.0).otherwise(0.0)
     lf = frame().select(e)

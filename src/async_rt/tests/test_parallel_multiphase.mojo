@@ -34,7 +34,7 @@
 # phase boundary.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import assert_equal, assert_true
 
 from async_rt.cancellation.token import CancellationToken
@@ -122,7 +122,7 @@ struct _CountWork(MultiPhaseWork):
     ) raises:
         # Fill out_slot (None on entry) with a fresh _Band via a typed
         # bitcast (out_slot resolves to Optional[_Band] at the call site).
-        var op = UnsafePointer(to=out_slot).bitcast[Optional[_Band]]()
+        var op = Pointer(to=out_slot).unsafe_bitcast[Optional[_Band]]()
         op[] = Optional[_Band](_Band())
 
     def process_morsel[
@@ -134,8 +134,8 @@ struct _CountWork(MultiPhaseWork):
         ref input: In,
         mut band: Band,
     ) raises:
-        var ip = UnsafePointer(to=input).bitcast[_Keys]()
-        var bp = UnsafePointer(to=band).bitcast[_Band]()
+        var ip = Pointer(to=input).unsafe_bitcast[_Keys]()
+        var bp = Pointer(to=band).unsafe_bitcast[_Band]()
         var morsel_rows = ip[].morsel_rows
         var n_rows = ip[].n_rows
         var start = item_idx * morsel_rows
@@ -162,7 +162,7 @@ struct _CountWork(MultiPhaseWork):
         # fold every worker's
         # partition-`partition_idx` table into worker 0's. Disjoint per
         # task: task p touches ONLY partition-p slots across the bands.
-        var bp0 = UnsafePointer(to=bands).bitcast[Slab[Optional[_Band]]]()
+        var bp0 = Pointer(to=bands).unsafe_bitcast[Slab[Optional[_Band]]]()
         ref dst_band_slot = bp0[].get_mut_interior(0)
         ref dst_pc = dst_band_slot.value().parts.get_mut_interior(
             partition_idx

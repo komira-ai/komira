@@ -11,6 +11,10 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import (
     AWS_CREDENTIAL_ADVISORY_REFRESH_SECONDS,
     AwsClock,
@@ -65,9 +69,12 @@ struct _Endpoint(CredentialTransport, Copyable, Movable, Deinitable):
     def __init__(out self, script: ArcPointer[_Script]):
         self._script = script
 
-    def send(
-        mut self, req: CredentialHttpRequest
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
+        _ = reactor
         ref s = self._script[]
         s.calls += 1
         var expires = "2026-09-19T13:00:00Z" if s.calls == 1 else "2026-09-19T14:00:00Z"
@@ -81,7 +88,14 @@ struct _Endpoint(CredentialTransport, Copyable, Movable, Deinitable):
 comptime _Creds = SharedCredsSource[
     DefaultChainCredsSource[MapEnv, MapFiles, _Endpoint, _CredClock]
 ]
-comptime _Fs = S3Fs[AwsEchoConnector, _Creds, SystemAwsClock]
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+
+
+comptime _Fs = S3Fs[_RT, AwsEchoConnector, _Creds, SystemAwsClock]
 
 
 def _mk_echo() raises -> AwsEchoConnector:
@@ -117,6 +131,7 @@ def _fs(var creds: _Creds) raises -> _Fs:
             ),
         ),
         _mk_echo,
+        _reactor,
         HttpClientConfig.defaults(),
         creds^,
         # SystemAwsClock: the file system signs at the wall clock; only the key id and
@@ -136,9 +151,9 @@ def _wire(fs: _Fs) raises -> String:
 
 def _assert_signed_with(wire: String, n: Int) raises:
     var id = "credential=asiarotating" + String(n) + "/"
-    assert_true(wire.find(id) >= 0, id + " is not in " + wire)
+    assert_true(wire.find(id).or_else(-1) >= 0, id + " is not in " + wire)
     var token = "x-amz-security-token: canary-token-" + String(n)
-    assert_true(wire.find(token) >= 0, token + " is not in " + wire)
+    assert_true(wire.find(token).or_else(-1) >= 0, token + " is not in " + wire)
 
 
 def test_fs_and_clone_share_one_refresh() raises:

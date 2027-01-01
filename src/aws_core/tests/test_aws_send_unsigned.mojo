@@ -18,6 +18,10 @@
 
 from std.testing import assert_equal, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import (
     AwsClock,
     AwsConnectorTransport,
@@ -46,6 +50,7 @@ from retry import (
 
 
 comptime _T0 = 1_790_000_000  # 2026-09-21T14:13:20Z
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 struct _FixedClock(AwsClock, Movable):
@@ -68,9 +73,9 @@ struct _Recording[X: AwsHttpTransport](AwsHttpTransport, Movable, Deinitable):
         self.inner = inner^
         self.sent = List[CredentialHttpRequest]()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
         self.sent.append(req.copy())
-        return self.inner.send(req)
+        return self.inner.send[RT](req, reactor)
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -216,7 +221,8 @@ def test_an_unsigned_send_is_retried_unsigned() raises:
         aws_standard_retry_policy(), ManualClock(), RecordingSleeper(), SplitMix64Rng(7)
     )
     var budget = NoBudget()
-    var res = send_unsigned_request_with(
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    var res = send_unsigned_request_with[_RT](
         t,
         loop,
         budget,
@@ -227,6 +233,7 @@ def test_an_unsigned_send_is_retried_unsigned() raises:
         String("application/x-amz-json-1.1"),
         _bytes(String("{}")),
         _target(),
+        rt.reactor(),
     )
     assert_equal(res.status, 200)
     assert_equal(len(t.sent), 2)
@@ -245,7 +252,8 @@ def _mk_ok() raises -> ScriptedConnector:
 
 def test_the_free_unsigned_send_through_a_factory() raises:
     var quota = AwsRetryQuota()
-    var res = send_unsigned_request[ScriptedConnector](
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    var res = send_unsigned_request[_RT](
         _mk_ok,
         HttpClientConfig.defaults(),
         quota,
@@ -256,6 +264,7 @@ def test_the_free_unsigned_send_through_a_factory() raises:
         String(""),
         List[UInt8](),
         List[Header](),
+        rt.reactor(),
     )
     assert_equal(res.status, 200)
     assert_equal(String(unsafe_from_utf8=Span(res.body)), "{}")

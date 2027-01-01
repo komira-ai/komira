@@ -1,0 +1,15 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# A library with no code of its own and `coverage_at_test_level`, whose only
+# test is its README's example, which opens covduo (`lib_dirs`) and calls one of
+# its exports; coverage builds forced. `:cov_levels` in the package above holds
+# the level of its README's coverage compile; see README.md.
+mojo_library(
+    name = "leanreadme",
+    srcs = ["__init__.mojo"],
+    conda = False,
+    coverage_at_test_level = True,
+    coverage_debug = "komira//tools/build/coverage/kcov:cov_link",
+    lib_dirs = ["//functional/coverage_linked:covduo[mojo_host_dist]"],
+    visibility = ["//functional/coverage_linked:"],
+)

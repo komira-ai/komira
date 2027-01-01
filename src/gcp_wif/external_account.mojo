@@ -55,8 +55,8 @@
 # and a value with no control byte.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from datetime import parse_rfc3339
 from gcp_core import (
     AccessToken,
@@ -70,7 +70,7 @@ from http_client.url import Url
 from http_core.transport.io_stream import Connector
 from json import JsonValue, parse_json_bytes
 
-from ._post import check_host, get, new_runtime, post
+from ._post import check_host, get, post
 from .sign_jwt import JSON_CONTENT_TYPE
 from .sts import CLOUD_PLATFORM_SCOPE, exchange_at_sts, sts_exchange_form
 
@@ -500,7 +500,6 @@ struct ExternalAccountFetcher[
     var _subject: HttpClient[Self.CS]
     var _sts: HttpClient[Self.C]
     var _iam: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
     var _files: Self.F
     var _wall: Self.W
     var _scope: String
@@ -518,7 +517,6 @@ struct ExternalAccountFetcher[
         self._subject = subject_client^
         self._sts = sts^
         self._iam = iam^
-        self._rt = new_runtime()
         self._files = files^
         self._wall = wall^
         self._scope = String(CLOUD_PLATFORM_SCOPE)
@@ -530,7 +528,9 @@ struct ExternalAccountFetcher[
         as the reference does."""
         self._scope = scope^
 
-    def _subject_token(mut self) raises -> String:
+    def _subject_token[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> String:
         var raw = List[UInt8]()
         if self._config.source_file.byte_length() > 0:
             var text: String
@@ -542,9 +542,9 @@ struct ExternalAccountFetcher[
                 )
             raw.extend(Span(text.as_bytes()))
         else:
-            var reply = get(
+            var reply = get[RT](
                 self._subject,
-                self._rt,
+                reactor,
                 Url.parse(self._config.source_url),
                 self._config.source_header_names,
                 self._config.source_header_values,
@@ -557,14 +557,16 @@ struct ExternalAccountFetcher[
             raw = reply.body.copy()
         return subject_token_from(raw, self._config.source_json_field)
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
-        var subject = self._subject_token()
+    def fetch[
+        RT: Runtime
+    ](mut self, now_ms: Int64, mut reactor: Reactor[RT.Sink]) raises -> AccessToken:
+        var subject = self._subject_token[RT](reactor)
         var sts_scope = self._scope.copy()
         if self._config.impersonates():
             sts_scope = String(CLOUD_PLATFORM_SCOPE)
-        var federated = exchange_at_sts(
+        var federated = exchange_at_sts[RT](
             self._sts,
-            self._rt,
+            reactor,
             self._config.token_host,
             self._config.token_path,
             sts_exchange_form(
@@ -578,9 +580,9 @@ struct ExternalAccountFetcher[
         )
         if not self._config.impersonates():
             return federated^
-        var reply = post(
+        var reply = post[RT](
             self._iam,
-            self._rt,
+            reactor,
             self._config.impersonation_host,
             self._config.impersonation_path,
             String(JSON_CONTENT_TYPE),

@@ -32,7 +32,7 @@
 #   - `fn _emit_optional_bool(v: Optional[Bool]) -> String`
 #       — Optional[T] is the canonical nullable-cell carrier; None -> `null`.
 #
-# Encapsulation: no UnsafePointer in any signature. The List[UInt8] buf
+# Encapsulation: no Pointer in any signature. The List[UInt8] buf
 # input is mutated by append-byte; the String emit helpers return
 # fresh-owned String. String is heap-backed; for very-hot per-record
 # loops a variant could emit straight into a `List[UInt8]` without the

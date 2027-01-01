@@ -17,7 +17,7 @@
 # the package may call it.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import RecordBatch
@@ -67,17 +67,17 @@ def _cd_consume_grouped[
     st.stat_batches += 1
 
     ref key_col = batch.column_at(key_col_idx)
-    # An origin-tied `view_ro()._unsafe_ptr().bitcast[...]()` read.
+    # An origin-tied `view_ro()._unsafe_ptr().unsafe_bitcast[...]()` read.
     # `key_view` is bound on the function frame; NLL keeps the borrow alive
     # through the per-row loop body and the trailing `_ = batch` keepalive.
     var key_view = key_col._data.view_ro()
-    var key_ptr = key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var key_ptr = key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var key_off = key_col._offset
 
     # Pre-extract value column pointers
     # Parent-origin anchoring: value pointers borrow from `batch`.
     comptime bo = origin_of(batch)
-    var val_ptrs = List[UnsafePointer[Scalar[DType.int64], bo]]()
+    var val_ptrs = List[Pointer[Scalar[DType.int64], bo]]()
     var val_offs = List[Int]()
     for a in range(st.num_aggs):
         var vi = val_col_indices[a]
@@ -85,12 +85,12 @@ def _cd_consume_grouped[
         # Two-step cast: origin_of(vp._data) is a sub-origin of `bo` (vp
         # lives inside batch); the widening tail
         # `unsafe_mut_cast[bo.mut]().unsafe_origin_cast[bo]()` is what lets
-        # the pointer be stored in a `List[UnsafePointer[..., bo]]`.
+        # the pointer be stored in a `List[Pointer[..., bo]]`.
         # SAFETY: vp._data is owned by batch; pointer outlives this scope.
         val_ptrs.append(
             vp._data.view_ro()
                 ._unsafe_ptr()
-                .bitcast[Scalar[DType.int64]]()
+                .unsafe_bitcast[Scalar[DType.int64]]()
                 .unsafe_mut_cast[bo.mut]()
                 .unsafe_origin_cast[bo]()
         )
@@ -190,7 +190,7 @@ def _cd_consume_grouped[
     # its `var`s; on `has_fixed=False` they are empty, allocation-free and
     # never read, so the optimiser deletes them.
     var fx_chan = List[UInt8]()
-    var fx_ptrs = List[UnsafePointer[Scalar[DType.int64], bo]]()
+    var fx_ptrs = List[Pointer[Scalar[DType.int64], bo]]()
     var fx_offs = List[Int]()
     var fxlanes = ValidityLanes[bo]()
     # The per-row gid, recorded for `_cd_fx_fold_batch`, and the fold shape
@@ -250,11 +250,11 @@ def _cd_consume_grouped[
             # inside this call, and `_ = batch` at the bottom keeps the parent
             # alive across the loop. Same two-step cast + named-origin
             # storage the CD value lanes above use, for the same reason (a
-            # `List[UnsafePointer[..., bo]]` needs the widened tail).
+            # `List[Pointer[..., bo]]` needs the widened tail).
             fx_ptrs.append(
                 fvp._data.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int64]]()
+                    .unsafe_bitcast[Scalar[DType.int64]]()
                     .unsafe_mut_cast[bo.mut]()
                     .unsafe_origin_cast[bo]()
             )
@@ -407,7 +407,7 @@ def _cd_consume_grouped[
                         else:
                             iv = Int64(
                                 (
-                                    fx_ptrs[f].bitcast[Scalar[DType.int32]]()
+                                    fx_ptrs[f].unsafe_bitcast[Scalar[DType.int32]]()
                                     + fx_offs[f]
                                     + row
                                 )[]
@@ -424,14 +424,14 @@ def _cd_consume_grouped[
                         var fv: Float64
                         if ch == FXC_F64:
                             fv = (
-                                fx_ptrs[f].bitcast[Scalar[DType.float64]]()
+                                fx_ptrs[f].unsafe_bitcast[Scalar[DType.float64]]()
                                 + fx_offs[f]
                                 + row
                             )[]
                         else:
                             fv = Float64(
                                 (
-                                    fx_ptrs[f].bitcast[Scalar[DType.float32]]()
+                                    fx_ptrs[f].unsafe_bitcast[Scalar[DType.float32]]()
                                     + fx_offs[f]
                                     + row
                                 )[]
@@ -484,7 +484,7 @@ def _cd_fx_fold_batch[bo: Origin](
     mut st: WorkerCDState,
     imm gids: List[Int32],
     imm fx_chan: List[UInt8],
-    imm fx_ptrs: List[UnsafePointer[Scalar[DType.int64], bo]],
+    imm fx_ptrs: List[Pointer[Scalar[DType.int64], bo]],
     imm fx_offs: List[Int],
     imm fxlanes: ValidityLanes[bo],
 ) raises:
@@ -547,7 +547,7 @@ def _cd_fx_fold_batch[bo: Origin](
             # the column's slice start, applied at the column's own width,
             # exactly as the per-row read did.
             var p64 = fx_ptrs[f] + fx_offs[f]
-            var p32 = fx_ptrs[f].bitcast[Scalar[DType.int32]]() + fx_offs[f]
+            var p32 = fx_ptrs[f].unsafe_bitcast[Scalar[DType.int32]]() + fx_offs[f]
             var wide = ch == FXC_I64
             for row in range(num_rows):
                 if nullable and fxlanes.is_null_at(f, row):
@@ -569,8 +569,8 @@ def _cd_fx_fold_batch[bo: Origin](
                         cell.i_acc = iv
         else:
             # SAFETY: as the integral arm, at FLOAT64 / FLOAT32 width.
-            var q64 = fx_ptrs[f].bitcast[Scalar[DType.float64]]() + fx_offs[f]
-            var q32 = fx_ptrs[f].bitcast[Scalar[DType.float32]]() + fx_offs[f]
+            var q64 = fx_ptrs[f].unsafe_bitcast[Scalar[DType.float64]]() + fx_offs[f]
+            var q32 = fx_ptrs[f].unsafe_bitcast[Scalar[DType.float32]]() + fx_offs[f]
             var wide_f = ch == FXC_F64
             for row in range(num_rows):
                 if nullable and fxlanes.is_null_at(f, row):

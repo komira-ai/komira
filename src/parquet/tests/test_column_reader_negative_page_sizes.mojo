@@ -53,7 +53,7 @@ def _file(name: String, values: List[UInt8]) raises -> _Layout:
     var path = test_tmpdir() + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(out))
-    fh.close()
+    fh^.close()
     return _Layout(path, a, len(values), b, len(comp))
 
 

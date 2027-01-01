@@ -131,7 +131,7 @@ def parse_range(header: Optional[String]) -> RangeSpec:
     if not text.startswith("bytes="):
         return none^
     var spec = String(text[byte=6:])
-    var dash = spec.find("-")
+    var dash = spec.find("-").or_else(-1)
     if dash < 0:
         return none^
     var a = String(spec[byte=0:dash])
@@ -365,7 +365,7 @@ def copy_source(text: String, bucket: String) raises S3Error -> String:
     """The source key x-amz-copy-source `text` names in `bucket` (module
     header: COPY)."""
     var spec = text
-    var q = spec.find("?")
+    var q = spec.find("?").or_else(-1)
     if q >= 0:
         var param = String(spec[byte = q + 1 :])
         var spec_cut = String(spec[byte=0:q])
@@ -378,7 +378,7 @@ def copy_source(text: String, bucket: String) raises S3Error -> String:
     if decoded.startswith("/"):
         var decoded_cut = String(decoded[byte=1:])
         decoded = decoded_cut^
-    var slash = decoded.find("/")
+    var slash = decoded.find("/").or_else(-1)
     if slash <= 0 or slash + 1 >= decoded.byte_length():
         raise S3Error.invalid_argument(
             String("Copy Source must mention the source bucket and key: sourcebucket/sourcekey")

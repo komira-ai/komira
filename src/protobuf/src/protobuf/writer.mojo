@@ -13,7 +13,7 @@
 #   - packed-repeated   : a length-delimited block of concatenated varints
 #
 # Every encoder appends to an owned `List[UInt8]`; sub-messages are encoded
-# into a child buffer then length-prefixed into the parent. No UnsafePointer
+# into a child buffer then length-prefixed into the parent. No Pointer
 # crosses any module boundary (owned List / String / Span only; pure index
 # arithmetic).
 # =============================================================================

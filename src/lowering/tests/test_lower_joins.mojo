@@ -31,7 +31,7 @@ from host_profile.morsel_sizing_policy import MorselSizingPolicy
 from lowering.lower import lower
 from lowering.lowered_plan import LoweredPlan, LoweringInputs
 from lowering.render import render_lowered_plan
-from lowering.sink_capability import triple_name
+from physical_plan.sink_capability import triple_name
 from physical_plan.physical_plan import PHYSICAL_PLAN_IR_VERSION
 from plan_expr.agg_expr import AggExpr, AGG_COUNT
 from plan_expr.expr import Expr

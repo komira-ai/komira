@@ -26,6 +26,11 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+
 from aws_core import (
     AwsCredential,
     AwsCredentialParams,
@@ -39,6 +44,14 @@ from aws_core import (
     resolve_aws_credentials,
     resolve_aws_region,
 )
+
+
+comptime _RT = BlockingRuntime[NoopSink]
+"""The runtime of each test: a synchronous caller's."""
+
+
+def _runtime() raises -> _RT:
+    return _RT.new(NoopSink(_placeholder=UInt8(0)))
 
 
 comptime _FIX = "src/aws_core/tests/fixtures/"
@@ -71,14 +84,17 @@ struct Scripted(CredentialTransport, Movable):
         self.container = _read("container.response.json")
         self.imds_creds = _read("imds_credentials.response.json")
 
-    def send(
-        mut self, req: CredentialHttpRequest
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
+        _ = reactor
         self.sent.append(req.copy())
         if req.host.startswith("sts."):
-            if req.body_text().find("Action=AssumeRoleWithWebIdentity&") >= 0:
+            if req.body_text().find("Action=AssumeRoleWithWebIdentity&").or_else(-1) >= 0:
                 return CredentialHttpResponse(200, self.sts_web)
-            if req.body_text().find("Action=AssumeRole&") >= 0:
+            if req.body_text().find("Action=AssumeRole&").or_else(-1) >= 0:
                 return CredentialHttpResponse(200, self.sts_role)
         if req.host == "169.254.170.2" or req.host == "169.254.170.23":
             return CredentialHttpResponse(200, self.container)
@@ -196,7 +212,10 @@ def _run(
     params: AwsCredentialParams, mut env: MapEnv, mut files: MapFiles, mut t: Scripted
 ) raises -> ResolvedAwsCredential:
     var clock = FixedClock(1789473600)
-    var r = resolve_aws_credentials(params, env, files, t, clock)
+    var rt = _runtime()
+    var r = resolve_aws_credentials[_RT](
+        params, env, files, t, clock, rt.reactor()
+    )
     _only_standard_reads(env)
     return r^
 
@@ -213,10 +232,10 @@ def _refused(
         _ = _run(params, env, files, t)
     except e:
         var msg = String(e)
-        assert_true(msg.find(needle) >= 0, msg)
+        assert_true(msg.find(needle).or_else(-1) >= 0, msg)
         var secrets: List[String] = [_ENV_SECRET, _PROFILE_SECRET, _WEB_TOKEN, _CONTAINER_AUTH]
         for secret in secrets:
-            assert_true(msg.find(secret) < 0, "a refusal carried a secret: " + msg)
+            assert_true(msg.find(secret).or_else(-1) < 0, "a refusal carried a secret: " + msg)
         _only_standard_reads(env)
         return
     raise Error("expected a refusal containing: " + needle)
@@ -309,7 +328,7 @@ def test_web_identity_region_and_default_session() raises:
     assert_equal(t.sent[0].host, "sts.eu-central-1.amazonaws.com")
     # No AWS_ROLE_SESSION_NAME: the default carries the clock's time.
     assert_true(
-        t.sent[0].body_text().find("RoleSessionName=komira-aws-1789473600&") >= 0,
+        t.sent[0].body_text().find("RoleSessionName=komira-aws-1789473600&").or_else(-1) >= 0,
         t.sent[0].body_text(),
     )
 
@@ -327,7 +346,7 @@ def test_imds_disabled_switch() raises:
             raise Error("instance metadata answered while disabled")
         except e:
             assert_true(
-                String(e).find("disabled by AWS_EC2_METADATA_DISABLED") >= 0,
+                String(e).find("disabled by AWS_EC2_METADATA_DISABLED").or_else(-1) >= 0,
                 String(e),
             )
         assert_equal(len(t.sent), 0, "a request was sent while disabled")
@@ -404,15 +423,15 @@ def test_profiles() raises:
     assert_true(
         t.sent[0].header("Authorization").find(
             "Credential=AKIAIOSFODNN7EXAMPLE/20260915/us-east-1/sts/aws4_request"
-        ) >= 0,
+        ).or_else(-1) >= 0,
         t.sent[0].header("Authorization"),
     )
     # The signing time is the FixedClock, to the second.
     assert_equal(t.sent[0].header("X-Amz-Date"), "20260915T120000Z")
     # A static source carries no session token.
     assert_equal(t.sent[0].header("X-Amz-Security-Token"), "")
-    assert_true(t.sent[0].body_text().find("ExternalId=example-external-id") >= 0)
-    assert_true(t.sent[0].body_text().find("DurationSeconds=1800") >= 0)
+    assert_true(t.sent[0].body_text().find("ExternalId=example-external-id").or_else(-1) >= 0)
+    assert_true(t.sent[0].body_text().find("DurationSeconds=1800").or_else(-1) >= 0)
     # The explicit profile parameter wins over AWS_PROFILE; AWS_REGION reaches STS.
     var p2 = AwsCredentialParams()
     p2.profile = String("dev")
@@ -427,14 +446,14 @@ def test_profiles() raises:
     var t3 = Scripted(False)
     r = _run(params, e3, files, t3)
     assert_equal(r.credential.access_key_id, "ASIAWEBIDENTITYEXAMPL")
-    assert_true(t3.sent[0].body_text().find("Action=AssumeRoleWithWebIdentity&") >= 0)
+    assert_true(t3.sent[0].body_text().find("Action=AssumeRoleWithWebIdentity&").or_else(-1) >= 0)
 
     # A profile that is its own source uses its own static keys.
     var e4 = _profile_env(String("self"))
     var t4 = Scripted(False)
     r = _run(params, e4, files, t4)
     assert_true(
-        t4.sent[0].header("Authorization").find("Credential=AKIDSELF/") >= 0
+        t4.sent[0].header("Authorization").find("Credential=AKIDSELF/").or_else(-1) >= 0
     )
 
     # credential_source = Environment: with the keys set, the environment
@@ -455,7 +474,7 @@ def test_profiles() raises:
         _ = _run(p6, e6, files, t6)
         raise Error("credential_source Environment without keys was accepted")
     except e:
-        assert_true(String(e).find("credential_source Environment") >= 0, String(e))
+        assert_true(String(e).find("credential_source Environment").or_else(-1) >= 0, String(e))
 
     _refused(params, _profile_env(String("loop1")), files, False, "loops back to 'loop1'")
     _refused(params, _profile_env(String("both")), files, False, "exactly one of source_profile")
@@ -518,19 +537,19 @@ def _assume_role_signed_by(
     with `key_id`, carrying `session_token` ("" = none) as
     X-Amz-Security-Token."""
     assert_equal(req.host, "sts.amazonaws.com")
-    assert_true(req.body_text().find("Action=AssumeRole&") >= 0, req.body_text())
-    assert_true(req.body_text().find("RoleArn=" + role + "&") >= 0, req.body_text())
+    assert_true(req.body_text().find("Action=AssumeRole&").or_else(-1) >= 0, req.body_text())
+    assert_true(req.body_text().find("RoleArn=" + role + "&").or_else(-1) >= 0, req.body_text())
     assert_equal(req.header("X-Amz-Date"), "20260915T120000Z")
     assert_true(
         req.header("Authorization").find(
             "Credential=" + key_id + "/20260915/us-east-1/sts/aws4_request"
-        ) >= 0,
+        ).or_else(-1) >= 0,
         req.header("Authorization"),
     )
     assert_equal(req.header("X-Amz-Security-Token"), session_token)
     # A session token is signed (in SignedHeaders), not merely attached.
     assert_equal(
-        req.header("Authorization").find("x-amz-security-token") >= 0,
+        req.header("Authorization").find("x-amz-security-token").or_else(-1) >= 0,
         session_token.byte_length() > 0,
     )
 
@@ -665,7 +684,7 @@ def _refused_before_any_send(
     except e:
         var msg = String(e)
         for n in needles:
-            assert_true(msg.find(n) >= 0, "missing '" + n + "' in: " + msg)
+            assert_true(msg.find(n).or_else(-1) >= 0, "missing '" + n + "' in: " + msg)
         assert_equal(len(t.sent), 0, "sent before refusing: " + t.hosts())
         return
     raise Error("expected a refusal; sent: " + t.hosts())
@@ -728,8 +747,8 @@ def test_region_order() raises:
         _ = resolve_aws_region(AwsCredentialParams(), bad, nofiles)
         raise Error("an invalid region was accepted")
     except e:
-        assert_true(String(e).find("the region from AWS_REGION") >= 0, String(e))
-        assert_true(String(e).find("evil") < 0, String(e))
+        assert_true(String(e).find("the region from AWS_REGION").or_else(-1) >= 0, String(e))
+        assert_true(String(e).find("evil").or_else(-1) < 0, String(e))
 
 
 def main() raises:

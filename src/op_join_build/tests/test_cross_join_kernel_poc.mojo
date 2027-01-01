@@ -22,7 +22,7 @@ def _build_i64_1col(name: String, vals: List[Int]) raises -> RecordBatch:
     var a = PrimitiveArray[DType.int64].allocate(n)
     var p = a._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int64](vals[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](vals[i]))
     var b = RecordBatchBuilder.with_capacity(1)
     var sb = SchemaBuilder()
     sb.add_field(Field(name, ArrowType.INT64, False))
@@ -40,8 +40,8 @@ def _build_i64_2col(
     var p0 = a0._typed_ptr_mut()
     var p1 = a1._typed_ptr_mut()
     for i in range(n):
-        p0.store[width=1](i, Scalar[DType.int64](vals0[i]))
-        p1.store[width=1](i, Scalar[DType.int64](vals1[i]))
+        p0.unsafe_store[width=1](i, Scalar[DType.int64](vals0[i]))
+        p1.unsafe_store[width=1](i, Scalar[DType.int64](vals1[i]))
     var b = RecordBatchBuilder.with_capacity(2)
     var sb = SchemaBuilder()
     sb.add_field(Field(c0, ArrowType.INT64, False))

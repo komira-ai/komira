@@ -13,7 +13,15 @@
 # session token). `CredentialHttpRequest` is not `Writable`; `to_wire()` is the
 # exact HTTP/1.1 bytes the transport should send and exists for the transport
 # and for the byte-exact tests. Never log it.
+#
+# `CredentialTransport` has one method, `send[RT]`, which sends on the
+# caller's reactor; a scripted transport that opens no connection leaves the
+# reactor untouched. The chain (credential_chain.mojo) sends every request
+# through it on the reactor its caller passes.
 # =============================================================================
+
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from ._text import bytes_of, utf8_text
 from .sigv4 import Header
@@ -108,9 +116,15 @@ trait CredentialTransport:
     and any other raise as a failure of a configured provider.
     """
 
-    def send(
-        mut self, req: CredentialHttpRequest
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
+        """Send `req` on `reactor`, the reactor of the caller's runtime
+        `RT`, borrowed for the call. A transport that sends over a
+        connection does the I/O on `reactor`; one that opens no connection
+        (a test double) leaves it untouched."""
         ...
 
 

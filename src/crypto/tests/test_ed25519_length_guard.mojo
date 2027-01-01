@@ -71,16 +71,16 @@ def _seed() -> Array[UInt8, 32]:
 def test_verify_rejects_truncated_signature() raises:
     var seed = _seed()
     var msg = String("ed25519 length-guard").as_bytes()
-    var pubkey = ed25519_pubkey_from_seed(Span[UInt8, origin_of(seed)](seed))
-    var sig = ed25519_sign(Span[UInt8, origin_of(seed)](seed), msg)
+    var pubkey = ed25519_pubkey_from_seed(Span(seed))
+    var sig = ed25519_sign(Span(seed), msg)
 
     # Sanity: the FULL signature verifies. If this fails the test is wrong,
     # not the code under test.
     assert_true(
         ed25519_verify(
-            Span[UInt8, origin_of(pubkey)](pubkey),
+            Span(pubkey),
             msg,
-            Span[UInt8, origin_of(sig)](sig),
+            Span(sig),
         ),
         "precondition: the full 64-byte signature must verify",
     )
@@ -88,10 +88,10 @@ def test_verify_rejects_truncated_signature() raises:
     # The attack: an 8-byte Span over the SAME buffer. The remaining 56 bytes
     # of a valid signature are still in memory behind it, so a verifier that
     # does not check the length reads them and returns True.
-    var truncated = Span[UInt8, origin_of(sig)](sig)[0:8]
+    var truncated = Span(sig)[0:8]
     assert_false(
         ed25519_verify(
-            Span[UInt8, origin_of(pubkey)](pubkey), msg, truncated
+            Span(pubkey), msg, truncated
         ),
         (
             "ed25519_verify ACCEPTED an 8-byte signature as valid — it read"
@@ -113,12 +113,12 @@ def test_verify_rejects_truncated_signature() raises:
 def test_verify_rejects_truncated_pubkey() raises:
     var seed = _seed()
     var msg = String("ed25519 length-guard").as_bytes()
-    var pubkey = ed25519_pubkey_from_seed(Span[UInt8, origin_of(seed)](seed))
-    var sig = ed25519_sign(Span[UInt8, origin_of(seed)](seed), msg)
+    var pubkey = ed25519_pubkey_from_seed(Span(seed))
+    var sig = ed25519_sign(Span(seed), msg)
 
-    var truncated_pub = Span[UInt8, origin_of(pubkey)](pubkey)[0:8]
+    var truncated_pub = Span(pubkey)[0:8]
     assert_false(
-        ed25519_verify(truncated_pub, msg, Span[UInt8, origin_of(sig)](sig)),
+        ed25519_verify(truncated_pub, msg, Span(sig)),
         (
             "ed25519_verify ACCEPTED an 8-byte public key — it read the full"
             " 32 bytes behind the Span. A JWKS entry whose `x` member decodes"
@@ -135,7 +135,7 @@ def test_verify_rejects_truncated_pubkey() raises:
 def test_sign_raises_on_short_seed() raises:
     var seed = _seed()
     var msg = String("ed25519 length-guard").as_bytes()
-    var short_seed = Span[UInt8, origin_of(seed)](seed)[0:8]
+    var short_seed = Span(seed)[0:8]
 
     var raised = False
     var signed_anyway = False
@@ -169,7 +169,7 @@ def test_sign_raises_on_short_seed() raises:
 
 def test_pubkey_from_seed_raises_on_short_seed() raises:
     var seed = _seed()
-    var short_seed = Span[UInt8, origin_of(seed)](seed)[0:8]
+    var short_seed = Span(seed)[0:8]
 
     var raised = False
     try:

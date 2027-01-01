@@ -34,15 +34,15 @@
 # `DefaultChainCredsSource`. This file reads no environment.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsClock, AwsCredsSource, amz_date_from_unix, uri_encode
 from gcp_core import AccessToken, AccessTokenFetcher, parse_gcp_status
 from http_client.client import HttpClient
 from http_core.transport.io_stream import Connector
 from json import parse_json_bytes
 
-from ._post import check_host, new_runtime, post
+from ._post import check_host, post
 from .aws_subject import AWS_SUBJECT_TOKEN_TYPE, aws1_subject_token, aws_sts_host
 
 
@@ -160,10 +160,10 @@ def parse_sts_token_response(body: List[UInt8], now_ms: Int64) raises -> AccessT
 
 
 def exchange_at_sts[
-    C: Connector
+    C: Connector, //, RT: Runtime
 ](
     mut client: HttpClient[C],
-    mut rt: BlockingRuntime[NoopSink],
+    mut reactor: Reactor[RT.Sink],
     host: String,
     path: String,
     form: String,
@@ -174,8 +174,8 @@ def exchange_at_sts[
     re-exported: both fetchers' one exchange. A non-2xx answer raises
     `gcp_wif: <what> refused: ` plus gcp_core's status text and
     an allow-listed OAuth code, before the body is read for a token."""
-    var reply = post(
-        client, rt, host, path, String(FORM_CONTENT_TYPE), String(""), form
+    var reply = post[RT](
+        client, reactor, host, path, String(FORM_CONTENT_TYPE), String(""), form
     )
     if not reply.is_success():
         var msg = String("gcp_wif: ") + what + String(
@@ -208,7 +208,6 @@ struct AwsWifTokenFetcher[
       purpose."""
 
     var _client: HttpClient[Self.C]
-    var _rt: BlockingRuntime[NoopSink]
     var _creds: Self.S
     var _wall: Self.W
     var _region: String
@@ -232,7 +231,6 @@ struct AwsWifTokenFetcher[
             raise Error("gcp_wif: the workload identity audience is empty")
         _ = aws_sts_host(region)
         self._client = client^
-        self._rt = new_runtime()
         self._creds = creds^
         self._wall = wall^
         self._region = region^
@@ -255,14 +253,16 @@ struct AwsWifTokenFetcher[
     def audience(self) -> String:
         return self._audience.copy()
 
-    def fetch(mut self, now_ms: Int64) raises -> AccessToken:
+    def fetch[
+        RT: Runtime
+    ](mut self, now_ms: Int64, mut reactor: Reactor[RT.Sink]) raises -> AccessToken:
         var amz_date = amz_date_from_unix(self._wall.now_unix_seconds())
         var subject = aws1_subject_token(
-            self._creds.credentials(), self._region, self._audience, amz_date
+            self._creds.credentials[RT](reactor), self._region, self._audience, amz_date
         )
-        return exchange_at_sts(
+        return exchange_at_sts[RT](
             self._client,
-            self._rt,
+            reactor,
             self._sts_host,
             String(GOOGLE_STS_PATH),
             sts_exchange_form(

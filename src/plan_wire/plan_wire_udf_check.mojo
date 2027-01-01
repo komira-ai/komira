@@ -91,6 +91,7 @@ from plan_expr.expr import (
     EXPR_UNARY_OP,
     EXPR_WHEN,
     EXPR_WINDOW_FN,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_expr.expr_walk import walk_expr_column_refs, ordered_name_sink
@@ -116,6 +117,7 @@ from plan_ir.logical_plan import (
     PLAN_STEP,
     PLAN_TOPN,
     PLAN_UNION,
+    PLAN_UNNEST,
     PLAN_VIEW_REF,
     _infer_expr_field,
     plan_tag_name,
@@ -516,6 +518,8 @@ def _walk_expr(
         _walk_expr(e.extract_child_ref(), input, udfs, where, check, calls)
     elif tag == EXPR_DATE_ADD:
         _walk_expr(e.date_add_child_ref(), input, udfs, where, check, calls)
+    elif tag == EXPR_ZONE_CONVERT:
+        _walk_expr(e.zone_convert_child_ref(), input, udfs, where, check, calls)
     elif tag == EXPR_MATH_FN:
         _walk_expr(e.math_fn_child_ref(), input, udfs, where, check, calls)
     elif tag == EXPR_AGG_FN:
@@ -748,6 +752,8 @@ def _check_plan(plan: LogicalPlan, udfs: List[UdfRef]) raises:
         _check_frame(plan, udfs)
     elif tag == PLAN_STEP:
         _check_step(plan, udfs)
+    elif tag == PLAN_UNNEST:
+        _check_plan(plan.unnest_data_ref().child[], udfs)
     elif tag == PLAN_VIEW_REF or tag == PLAN_CSE_REF:
         # Leaves whose subtree lives elsewhere; nothing here calls a UdfRef.
         pass

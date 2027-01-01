@@ -18,6 +18,8 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsConnectorTransport, AwsStreamingTransport, CredentialHttpRequest
 from http_client.body import EmptyBody
 from http_client.client import HttpClientConfig
@@ -32,6 +34,7 @@ from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
 comptime _BUDGET_US: Int = 150_000
 comptime _STEP_US: Int = 10_000
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -70,8 +73,9 @@ def _buffered(var c: ScriptedConnector, clock: ArcPointer[Int]) raises -> AwsCon
 
 
 def _fails(mut t: AwsConnectorTransport[ScriptedConnector], req: CredentialHttpRequest) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = t.send(req)
+        _ = t.send[_RT](req, rt.reactor())
     except:
         return
     raise Error("the send was answered")
@@ -92,7 +96,8 @@ def test_every_attempt_refused_is_connect_failed() raises:
 def test_an_answered_attempt_then_a_refused_one_may_have_reached() raises:
     var t = _buffered(ScriptedConnector.with_stream(_answer(503, "Slow Down")), ArcPointer[Int](0))
     t.begin_request()
-    assert_equal(t.send(_req()).status, 503)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    assert_equal(t.send[_RT](_req(), rt.reactor()).status, 503)
     _fails(t, _req())
     assert_equal(t.request_outcome(), HTTP_ERROR_NONE)
 
@@ -141,8 +146,9 @@ def _streaming(var c: ScriptedConnector, clock: ArcPointer[Int]) raises -> AwsSt
 
 
 def _stream_fails(mut t: AwsStreamingTransport[ScriptedConnector], req: CredentialHttpRequest) raises:
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = t.send(req, EmptyBody.new())
+        _ = t.send[_RT](req, EmptyBody.new(), rt.reactor())
     except:
         return
     raise Error("the streamed send was answered")

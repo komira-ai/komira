@@ -23,7 +23,7 @@
 #     signal(sig)                    raw kill(pid, sig)
 #     close()                        close pipe fds, dereg
 #
-# Pointer discipline: NO UnsafePointer in any signature here. All FFI is behind
+# Pointer discipline: NO Pointer in any signature here. All FFI is behind
 # proc_ffi.mojo's thunks. The public API returns typed scalars / String / value
 # structs. No wildcard origins, no unsafe_from_address, no take_pointee.
 #
@@ -139,7 +139,7 @@ def _sleep_ms(ms: Int):
 # pipe plumbing (such a child ships its own logs). This free function marshals
 # argv/env INTO flat NUL-delimited blobs internally (the single-heap-buffer shape)
 # and calls the posix_spawn FFI. The C envp[] array is built INSIDE the shim from
-# the blob — no `char**` and no UnsafePointer crosses this module's boundary.
+# the blob — no `char**` and no Pointer crosses this module's boundary.
 #
 # `path`     : absolute binary path.
 # `argv`     : argv[1:]; argv[0] is defaulted to `path`.

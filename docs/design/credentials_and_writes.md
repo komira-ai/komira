@@ -616,10 +616,11 @@ message WireWriteTarget {
     - an `IcebergTableRef`, whose catalog holds `access`.
   - Consequences, the same number and rule as the Iceberg design's:
     - a scan-only Iceberg plan, a `COPY ... TO 's3://...'` and an Iceberg write all declare 6;
-    - 6 is in the accepted set, which is `{4, 5, 6, 7, 8}`: 7 is a write with partition columns
+    - 6 is in the accepted set, which is `{4, 5, 6, 7, 8, 9}`: 7 is a write with partition columns
       (`WireWriteTarget.partition_by`), and such a write declares 7 even when it also carries an
       access; 8 is a write to a database table (`WireWriteTarget.database`,
-      [database_table_write.md](database_table_write.md)), the highest floor;
+      [database_table_write.md](database_table_write.md)); 9 is a write with CSV options
+      (`WireWriteTarget.csv`), the highest floor;
     - an understated version is refused, and an overstated one is accepted, as today.
   - An older reader therefore refuses such a plan by name instead of dropping the field.
   - That version raise is a deliberate exception to B8's "no version floor". It is the same exception
@@ -807,11 +808,11 @@ Parquet objects of an `s3://`, `az://` or `gs://` location; see [Where is the co
 in the golden's spelling ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)):
 
 ```text
-komira_credential_add	Int32	Handle,Int32,CStr,UnsafePointer[Int32]	1.2
+komira_credential_add	Int32	Handle,Int32,CStr,Pointer[Int32]	1.2
 komira_credential_set	Int32	Handle,Int32,Int32,ConstBytes,UInt64	1.2
 komira_credential_seal	Int32	Handle,Int32,Int32	1.2
 komira_add_sql_binding	Int32	Handle,CStr,ConstBytes,UInt64,Int32	1.10
-komira_last_error_code	Int32	Handle,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.7
+komira_last_error_code	Int32	Handle,Pointer[UInt8],UInt64,Pointer[UInt64]	1.7
 komira_last_error_step	Int32	Handle	1.7
 ```
 
@@ -953,8 +954,9 @@ catalog, with `write_table`. There is no
     `sink_parquet(partition_by=)`).
   - SQL `COPY` to CSV also takes DuckDB's CSV options: `DELIMITER` (`DELIM`, `SEP`), `QUOTE`,
     `ESCAPE`, `NULL` (`NULLSTR`), `HEADER false`, `DATEFORMAT` and `TIMESTAMPFORMAT`
-    (`sql_copy_options`, `csv.csv_write_dialect`). They are not fields of `WireWriteTarget`: the plan
-    door writes DuckDB's default CSV dialect.
+    (`sql_copy_options`, `arrow.csv_write_dialect`). A plan carries them as `WireWriteTarget.csv`
+    (field 6, message `WireCsvWriteOptions`, format version 9); each option left out is DuckDB's
+    default, and a plan whose options are all the default carries no field.
   - Every other DuckDB option is refused by name with `COPY_OPTION_UNSUPPORTED`: `OVERWRITE`,
     `OVERWRITE_OR_IGNORE`, `APPEND`, `WRITE_PARTITION_COLUMNS`, `FILE_SIZE_BYTES`,
     `PER_THREAD_OUTPUT`, `FILENAME_PATTERN`, `USE_TMP_FILE`, `RETURN_FILES` and `ARRAY true` (bare
@@ -1126,21 +1128,21 @@ A pipeline that pulls from a customer's database fits the model without new mach
 [database_source.md](database_source.md) designs it. It is not a source object with a credential
 argument: the connection string is the one spelling, and the readers take it.
 - **Python.** The readers of the pandas surface take a connection string:
-  `komira.read_sql_table("accounts", "sqlite:///crm.db")` and the same call with a `postgresql:` string
-  are built today; `mysql:` strings are refused until their slice. No `komira.postgres` and no public
-  `komira.Password` exist (the kind is in the C ABI at 1.15). For a `postgresql:` string the SDK parses
+  `komira.read_sql_table("accounts", "sqlite:///crm.db")` and the same call with a `postgresql:` or a
+  `mysql:` string are built today. No `komira.postgres` and no public
+  `komira.Password` exist (the kind is in the C ABI at 1.15). For a `postgresql:` or `mysql:` string the SDK parses
   the user and password out of the string into a `Password` credential under a generated name
   (`uri.` and 16 hex digits) before the probe, so no value is in the plan.
 - **Plan.** It carries a `WireScanBinding` of a database kind (`komira.sqlite.table` and
-  `komira.sqlite.query` need no `access`; `komira.postgres.table` and `komira.postgres.query` are
-  built, and set it); a server kind's params hold the host,
+  `komira.sqlite.query` need no `access`; `komira.postgres.table`, `komira.postgres.query`, `komira.mysql.table` and
+  `komira.mysql.query` are built, and set it); a server kind's params hold the host,
   database and table, and its `access.credential` names the password credential
   ([database_source.md](database_source.md#the-plan)).
 - **Job manager.** It resolves the credential name from the customer's secret store, inside the
   customer's boundary when the row says so, as it does for any other source.
 
 The credential kind and the plan fields a server engine needs are rows of decisions 8 and 11: the
-`Password` kind and `WireScanBinding.access` are built, and MySQL adds no row ([database_source.md](database_source.md#changes-to-other-documents)).
+`Password` kind and `WireScanBinding.access` are built, and MySQL, built, added no row ([database_source.md](database_source.md#changes-to-other-documents)).
 
 ## Reconciling with the Iceberg design
 

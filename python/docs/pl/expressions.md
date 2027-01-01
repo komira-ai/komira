@@ -30,10 +30,18 @@ string expressions (or column names) the same way, and with
 named after its first expression. `.str.strip_chars()`,
 `.str.strip_chars_start()` and `.str.strip_chars_end()` remove whitespace
 (Unicode's White_Space, as polars does) or the characters given, and
-`.str.split(by)` gives a list of the pieces per row. `.str.concat` and
-`.str.join`, which join a column into one string, are refused by name. The
-verbs that run a regular expression (`strip_chars` and `split`) take a column,
-not a computed string.
+`.str.split(by)` gives a list of the pieces per row. `.str.replace(p, v)`
+changes the first match of the pattern and `.str.replace_all(p, v)` every
+match. The pattern is a regular expression in the engine's dialect (RE2's
+syntax without backreferences or lookaround, matched over bytes), or the text
+itself with `literal=True`; in the value, `$1` and `${1}` are group 1, `$0` the
+whole match and `$$` a `$`. As in polars, a pattern with no ASCII punctuation
+is read as the text itself, and so is its value: `.str.replace("a", "$$")`
+writes `$$`. A named group, `n=` other than 1 and a pattern that
+matches the empty string (`""`, `x*`, `^`) raise `UnsupportedOperation`.
+`.str.concat` and `.str.join`, which join a column into one string, are
+refused by name. The verbs that run a regular expression (`strip_chars`,
+`split`, `replace` and `replace_all`) take a column, not a computed string.
 
 **Python functions.** `map_elements(f, return_dtype=None)` (newer than
 0.1.1623) is the column of the Python function `f` called on each value, and

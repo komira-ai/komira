@@ -50,7 +50,7 @@ gen_check(
         "__init__.mojo",
         "svc.mojo",
     ],
-    gen = "//negative/proto/messages_only:svc_full_proto_gen",
+    gen = "//negative/proto/messages_only:svc_full_proto[gen]",
     present = [
         "GrpcClient",
         "from grpc import",

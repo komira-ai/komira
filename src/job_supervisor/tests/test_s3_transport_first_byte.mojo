@@ -4,12 +4,18 @@
 #   from the first byte a 127.0.0.1 listener receives.
 # =============================================================================
 #
-#   test_the_credential_transport_speaks_tls_for_https
-#       S3CredentialTransport sends an https request as a TLS handshake (first
-#       byte 0x16, a TLS handshake record) and an http request as plain HTTP
-#       (first byte 'G' of "GET"). Catches an https arm that dials plain TCP:
-#       a closed port refuses both alike, so only a listener that reads the
-#       bytes can tell the transports apart.
+#   test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https
+#       `S3CredentialTransport.send[RT]`, on the reactor of a
+#       `BlockingRuntime` the test builds, sends an https request as a TLS
+#       handshake record (first byte 0x16) and an http request as plain HTTP
+#       (first byte 'G' of "GET"). Catches arms that are swapped or that dial
+#       plain TCP for both: a closed port refuses both alike, so only a
+#       listener that reads the bytes can tell the transports apart.
+#   test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential
+#       `SharedChainCreds.credentials[RT]` on the test's reactor hands out the
+#       credential the chain resolved from the environment (the example key
+#       id). Catches a reactor form that answers anything but the shared
+#       chain's credential.
 #   test_the_s3_entry_point_speaks_tls_for_an_https_endpoint
 #       `run_job_supervisor_on_s3` with a log bucket on an https:// endpoint
 #       writes logs.txt over TLS (first byte 0x16); the CONTROL, the same log
@@ -37,11 +43,16 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.os import setenv
 from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core.credential_transport import CredentialHttpRequest
 
 from job_supervisor import (
@@ -53,7 +64,7 @@ from job_supervisor import (
     SupervisorHeartbeat,
     run_job_supervisor_on_s3,
 )
-from job_supervisor.s3_store import S3CredentialTransport
+from job_supervisor.s3_store import S3CredentialTransport, shared_chain_creds
 
 
 comptime _AF_INET: Int32 = 2
@@ -66,8 +77,8 @@ comptime _HEAD_CAP: Int = 64
 comptime _TLS_HANDSHAKE: UInt8 = UInt8(0x16)
 
 # What the listener's client does (see `_first_bytes`).
-comptime _CRED_HTTPS: Int = 0
-comptime _CRED_HTTP: Int = 1
+comptime _CRED_HTTPS_ON_REACTOR: Int = 0
+comptime _CRED_HTTP_ON_REACTOR: Int = 1
 comptime _ENTRY_HTTPS: Int = 2
 comptime _ENTRY_HTTP: Int = 3
 
@@ -78,21 +89,23 @@ struct Recorder(HeartbeatReporter):
     def __init__(out self, beats: ArcPointer[List[String]]):
         self.beats = beats
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         self.beats[].append(String(hb.phase.wire_str()))
         return HeartbeatOutcome(True, False, 200)
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin, for the C NULL arguments of
     `accept(2)` / `pthread_create(3)` and the thread's return value.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer; `None` is the all-zero (NULL) bit pattern. Never dereferenced.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 def _sockaddr_loopback(port: UInt16) -> Array[UInt8, 16]:
@@ -130,7 +143,7 @@ def _server_listen() raises -> Int32:
         _ = external_call["close", Int32](fd)
         raise Error("test: setsockopt(SO_REUSEADDR) failed")
     var addr = _sockaddr_loopback(UInt16(0))
-    var addr_ptr = UnsafePointer(to=addr).bitcast[UInt8]()
+    var addr_ptr = Pointer(to=addr).unsafe_bitcast[UInt8]()
     if external_call["bind", Int32](fd, addr_ptr, UInt32(16)) < Int32(0):
         _ = external_call["close", Int32](fd)
         raise Error("test: bind() failed")
@@ -187,8 +200,8 @@ struct _OneShotListener(Movable):
 
 
 def _listener_thread_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin],
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
+    arg: Pointer[NoneType, MutUntrackedOrigin],
+) -> Pointer[NoneType, MutUntrackedOrigin]:
     """pthread start_routine: wait up to `wait_ms` for ONE connection, close
     the listening socket (a retry is then refused), keep the first bytes the
     client sends and hang up. The thread owns and closes `listen_fd`.
@@ -196,7 +209,7 @@ def _listener_thread_entry(
     SAFETY (FFI carve-out): `arg` is the `_OneShotListener*` the spawner
     heap-allocated; the spawner owns the box and joins before reading or
     freeing it, and pthread_join is a full barrier for every write below."""
-    var job = arg.bitcast[_OneShotListener]()
+    var job = arg.unsafe_bitcast[_OneShotListener]()
     if _poll_readable(job[].listen_fd, job[].wait_ms):
         var conn = external_call["accept", Int32](
             job[].listen_fd,
@@ -246,13 +259,16 @@ def _set_example_keys():
     )
 
 
-def _credential_dial(scheme: String, port: Int) -> String:
+def _credential_dial_on_reactor(scheme: String, port: Int) -> String:
+    """The outcome of `send[RT]` for `scheme` against the listener on `port`,
+    on the reactor of a `BlockingRuntime` this caller builds."""
     var t = S3CredentialTransport()
     var req = CredentialHttpRequest(
         String("GET"), scheme, String("127.0.0.1"), port, String("/credentials")
     )
     try:
-        var res = t.send(req)
+        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        var res = t.send[BlockingRuntime[NoopSink]](req, rt.reactor())
         return String("answered ") + String(res.status)
     except e:
         return String("raised: ") + String(e)
@@ -284,7 +300,11 @@ def _entry_run(scheme: String, port: Int) -> String:
         String("us-east-1"),
     )
     try:
-        var phase = run_job_supervisor_on_s3[Recorder](config^, Recorder(beats), flags)
+        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        var phase = run_job_supervisor_on_s3[
+            BlockingRuntime[NoopSink], Recorder
+        ](config^, Recorder(beats), flags, reactor)
         return String("phase ") + String(phase.wire_str())
     except e:
         return String("raised: ") + String(e)
@@ -295,13 +315,13 @@ def _first_bytes(kind: Int) raises -> _Seen:
     its port, join, and report both ends."""
     var listen_fd = _server_listen()
     var port = _bound_port(listen_fd)
-    var raw = alloc[_OneShotListener](1)
-    UnsafePointer(to=raw[]).unsafe_write(_OneShotListener(listen_fd, Int32(20000)))
+    var raw = unsafe_alloc[_OneShotListener](1)
+    Pointer(to=raw[]).unsafe_write(_OneShotListener(listen_fd, Int32(20000)))
     var entry = _listener_thread_entry
     var tid: UInt64 = UInt64(0)
-    var raw_arg = raw.bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
+    var raw_arg = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
     var rc = external_call["pthread_create", Int32](
-        UnsafePointer(to=tid).bitcast[UInt8](),
+        Pointer(to=tid).unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         entry,
         raw_arg,
@@ -313,10 +333,10 @@ def _first_bytes(kind: Int) raises -> _Seen:
         raise Error("test: pthread_create failed for the loopback listener")
 
     var outcome: String
-    if kind == _CRED_HTTPS:
-        outcome = _credential_dial(String("https"), port)
-    elif kind == _CRED_HTTP:
-        outcome = _credential_dial(String("http"), port)
+    if kind == _CRED_HTTPS_ON_REACTOR:
+        outcome = _credential_dial_on_reactor(String("https"), port)
+    elif kind == _CRED_HTTP_ON_REACTOR:
+        outcome = _credential_dial_on_reactor(String("http"), port)
     elif kind == _ENTRY_HTTPS:
         outcome = _entry_run(String("https"), port)
     else:
@@ -324,7 +344,7 @@ def _first_bytes(kind: Int) raises -> _Seen:
 
     var retval: UInt64 = UInt64(0)
     _ = external_call["pthread_join", Int32](
-        tid, UnsafePointer(to=retval).bitcast[UInt8]()
+        tid, Pointer(to=retval).unsafe_bitcast[UInt8]()
     )
     var head = List[UInt8]()
     for i in range(Int(raw[].head_len)):
@@ -339,8 +359,8 @@ def _first(seen: _Seen) -> Int:
     return Int(seen.head[0]) if len(seen.head) > 0 else -1
 
 
-def test_the_credential_transport_speaks_tls_for_https() raises:
-    var tls = _first_bytes(_CRED_HTTPS)
+def test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https() raises:
+    var tls = _first_bytes(_CRED_HTTPS_ON_REACTOR)
     assert_equal(tls.connections, 1, "https is dialled: " + tls.outcome)
     assert_equal(
         _first(tls), Int(_TLS_HANDSHAKE),
@@ -348,12 +368,23 @@ def test_the_credential_transport_speaks_tls_for_https() raises:
     )
     assert_true(tls.outcome.startswith(String("raised: ")), tls.outcome)
 
-    var plain = _first_bytes(_CRED_HTTP)
+    var plain = _first_bytes(_CRED_HTTP_ON_REACTOR)
     assert_equal(plain.connections, 1, "http is dialled: " + plain.outcome)
     assert_true(len(plain.head) >= 4, "http sent a request line")
     assert_equal(_first(plain), Int(ord("G")), "http opens with GET: " + plain.outcome)
     assert_equal(Int(plain.head[3]), Int(ord(" ")))
-    print("  test_the_credential_transport_speaks_tls_for_https: PASS")
+    print("  test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https: PASS")
+
+
+def test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential() raises:
+    _set_example_keys()
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    var creds = shared_chain_creds[BlockingRuntime[NoopSink]](
+        String("us-east-1"), rt.reactor()
+    )
+    var cred = creds.credentials[BlockingRuntime[NoopSink]](rt.reactor())
+    assert_equal(cred.access_key_id, String("AKIAIOSFODNN7EXAMPLE"))
+    print("  test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential: PASS")
 
 
 def test_the_s3_entry_point_speaks_tls_for_an_https_endpoint() raises:
@@ -377,6 +408,7 @@ def test_the_s3_entry_point_speaks_tls_for_an_https_endpoint() raises:
 
 def main() raises:
     print("test_s3_transport_first_byte:")
-    test_the_credential_transport_speaks_tls_for_https()
+    test_the_credential_transport_on_the_callers_reactor_speaks_tls_for_https()
+    test_the_shared_chain_on_the_callers_reactor_hands_out_the_chain_credential()
     test_the_s3_entry_point_speaks_tls_for_an_https_endpoint()
     print("test_s3_transport_first_byte: ALL PASS")

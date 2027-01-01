@@ -15,6 +15,8 @@
 # ruleset resolved, the content type of a request with a body, and the
 # SigV4 scope: signing name `apigateway`, the v1 name the v2 API is served
 # and signed under.
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_apigatewayv2.aws_apigatewayv2 import (
     ApiGatewayV2Client,
     ApiGatewayV2CreateApiRequest,
@@ -43,6 +45,9 @@ from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from std.testing import assert_equal, assert_raises, assert_true
+
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 comptime _API = "a1b2c3d4e5"
@@ -196,14 +201,16 @@ def _update_authorizer() -> ApiGatewayV2UpdateAuthorizerRequest:
 
 def test_create_api_answered() raises:
     var client = _client(_mk_created)
-    var out = client.create_api(_create_api())
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var out = client.create_api[_Rt](_create_api(), rt.reactor())
     assert_equal(out.api_id.value(), _API)
     assert_equal(out.api_endpoint.value(), "https://a1b2c3d4e5.execute-api.us-east-1.amazonaws.com")
 
 
 def test_get_apis_answered() raises:
     var client = _client(_mk_listed)
-    var out = client.get_apis(ApiGatewayV2GetApisRequest())
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    var out = client.get_apis[_Rt](ApiGatewayV2GetApisRequest(), rt.reactor())
     assert_equal(out.items.value()[0].api_id.value(), _API)
     assert_equal(out.next_token.value(), "tok2")
 
@@ -217,86 +224,100 @@ comptime _BAD = " failed: HTTP 400 BadRequestException Invalid request input"
 
 def test_create_api_bad_request() raises:
     var client = _client(_mk_bad)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("CreateApi") + _BAD):
-        _ = client.create_api(_create_api())
+        _ = client.create_api[_Rt](_create_api(), rt.reactor())
 
 
 def test_get_apis_bad_request() raises:
     var client = _client(_mk_bad)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("GetApis") + _BAD):
-        _ = client.get_apis(ApiGatewayV2GetApisRequest())
+        _ = client.get_apis[_Rt](ApiGatewayV2GetApisRequest(), rt.reactor())
 
 
 def test_create_authorizer_bad_request() raises:
     var client = _client(_mk_bad)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("CreateAuthorizer") + _BAD):
-        _ = client.create_authorizer(_authorizer())
+        _ = client.create_authorizer[_Rt](_authorizer(), rt.reactor())
 
 
 def test_create_route_conflict() raises:
     var client = _client(_mk_conflict)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("CreateRoute") + _CONFLICT):
-        _ = client.create_route(_route())
+        _ = client.create_route[_Rt](_route(), rt.reactor())
 
 
 def test_create_stage_conflict() raises:
     var client = _client(_mk_conflict)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("CreateStage") + _CONFLICT):
-        _ = client.create_stage(_stage())
+        _ = client.create_stage[_Rt](_stage(), rt.reactor())
 
 
 def test_create_integration_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("CreateIntegration") + _MISSING):
-        _ = client.create_integration(_integration())
+        _ = client.create_integration[_Rt](_integration(), rt.reactor())
 
 
 def test_get_api_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("GetApi") + _MISSING):
-        _ = client.get_api(ApiGatewayV2GetApiRequest(String(_API)))
+        _ = client.get_api[_Rt](ApiGatewayV2GetApiRequest(String(_API)), rt.reactor())
 
 
 def test_update_api_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("UpdateApi") + _MISSING):
-        _ = client.update_api(_update_api())
+        _ = client.update_api[_Rt](_update_api(), rt.reactor())
 
 
 def test_delete_api_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("DeleteApi") + _MISSING):
-        _ = client.delete_api(ApiGatewayV2DeleteApiRequest(String(_API)))
+        _ = client.delete_api[_Rt](ApiGatewayV2DeleteApiRequest(String(_API)), rt.reactor())
 
 
 def test_get_stages_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("GetStages") + _MISSING):
-        _ = client.get_stages(ApiGatewayV2GetStagesRequest(String(_API)))
+        _ = client.get_stages[_Rt](ApiGatewayV2GetStagesRequest(String(_API)), rt.reactor())
 
 
 def test_get_integrations_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("GetIntegrations") + _MISSING):
-        _ = client.get_integrations(ApiGatewayV2GetIntegrationsRequest(String(_API)))
+        _ = client.get_integrations[_Rt](ApiGatewayV2GetIntegrationsRequest(String(_API)), rt.reactor())
 
 
 def test_get_routes_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("GetRoutes") + _MISSING):
-        _ = client.get_routes(ApiGatewayV2GetRoutesRequest(String(_API)))
+        _ = client.get_routes[_Rt](ApiGatewayV2GetRoutesRequest(String(_API)), rt.reactor())
 
 
 def test_get_authorizers_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("GetAuthorizers") + _MISSING):
-        _ = client.get_authorizers(ApiGatewayV2GetAuthorizersRequest(String(_API)))
+        _ = client.get_authorizers[_Rt](ApiGatewayV2GetAuthorizersRequest(String(_API)), rt.reactor())
 
 
 def test_update_authorizer_not_found() raises:
     var client = _client(_mk_not_found)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     with assert_raises(contains=String("UpdateAuthorizer") + _MISSING):
-        _ = client.update_authorizer(_update_authorizer())
+        _ = client.update_authorizer[_Rt](_update_authorizer(), rt.reactor())
 
 
 # ---- each verb on the wire ---------------------------------------------------
@@ -304,7 +325,7 @@ def test_update_authorizer_not_found() raises:
 
 def _wire_of(text: String, op: String) raises -> String:
     var marker = op + " failed: HTTP 400 " + AWS_ECHO_CODE + " "
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     assert_true(at >= 0, text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
 
@@ -318,15 +339,16 @@ def _check(wire: String, line: String, has_body: Bool) raises:
     if has_body:
         want.append("content-type: application/json")
     for i in range(len(want)):
-        assert_true(wire.find(want[i]) >= 0, want[i] + " is not in " + wire)
+        assert_true(wire.find(want[i]).or_else(-1) >= 0, want[i] + " is not in " + wire)
     if not has_body:
-        assert_true(wire.find("content-type") < 0, wire)
+        assert_true(wire.find("content-type").or_else(-1) < 0, wire)
 
 
 def test_create_api_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.create_api(_create_api())
+        _ = client.create_api[_Rt](_create_api(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "CreateApi"), "post /v2/apis", True)
@@ -334,10 +356,11 @@ def test_create_api_on_the_wire() raises:
 
 def test_get_apis_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     var input = ApiGatewayV2GetApisRequest()
     input.set_next_token(String("tok2"))
     try:
-        _ = client.get_apis(input)
+        _ = client.get_apis[_Rt](input, rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "GetApis"), "get /v2/apis?nexttoken=tok2", False)
@@ -345,8 +368,9 @@ def test_get_apis_on_the_wire() raises:
 
 def test_get_api_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.get_api(ApiGatewayV2GetApiRequest(String(_API)))
+        _ = client.get_api[_Rt](ApiGatewayV2GetApiRequest(String(_API)), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "GetApi"), "get /v2/apis/a1b2c3d4e5", False)
@@ -354,8 +378,9 @@ def test_get_api_on_the_wire() raises:
 
 def test_update_api_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.update_api(_update_api())
+        _ = client.update_api[_Rt](_update_api(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "UpdateApi"), "patch /v2/apis/a1b2c3d4e5", True)
@@ -363,8 +388,9 @@ def test_update_api_on_the_wire() raises:
 
 def test_delete_api_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.delete_api(ApiGatewayV2DeleteApiRequest(String(_API)))
+        _ = client.delete_api[_Rt](ApiGatewayV2DeleteApiRequest(String(_API)), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "DeleteApi"), "delete /v2/apis/a1b2c3d4e5", False)
@@ -372,8 +398,9 @@ def test_delete_api_on_the_wire() raises:
 
 def test_create_stage_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.create_stage(_stage())
+        _ = client.create_stage[_Rt](_stage(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "CreateStage"), "post /v2/apis/a1b2c3d4e5/stages", True)
@@ -381,8 +408,9 @@ def test_create_stage_on_the_wire() raises:
 
 def test_get_stages_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.get_stages(ApiGatewayV2GetStagesRequest(String(_API)))
+        _ = client.get_stages[_Rt](ApiGatewayV2GetStagesRequest(String(_API)), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "GetStages"), "get /v2/apis/a1b2c3d4e5/stages", False)
@@ -390,8 +418,9 @@ def test_get_stages_on_the_wire() raises:
 
 def test_create_integration_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.create_integration(_integration())
+        _ = client.create_integration[_Rt](_integration(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "CreateIntegration"), "post /v2/apis/a1b2c3d4e5/integrations", True)
@@ -399,8 +428,9 @@ def test_create_integration_on_the_wire() raises:
 
 def test_get_integrations_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.get_integrations(ApiGatewayV2GetIntegrationsRequest(String(_API)))
+        _ = client.get_integrations[_Rt](ApiGatewayV2GetIntegrationsRequest(String(_API)), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "GetIntegrations"), "get /v2/apis/a1b2c3d4e5/integrations", False)
@@ -408,8 +438,9 @@ def test_get_integrations_on_the_wire() raises:
 
 def test_create_route_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.create_route(_route())
+        _ = client.create_route[_Rt](_route(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "CreateRoute"), "post /v2/apis/a1b2c3d4e5/routes", True)
@@ -417,8 +448,9 @@ def test_create_route_on_the_wire() raises:
 
 def test_get_routes_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.get_routes(ApiGatewayV2GetRoutesRequest(String(_API)))
+        _ = client.get_routes[_Rt](ApiGatewayV2GetRoutesRequest(String(_API)), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "GetRoutes"), "get /v2/apis/a1b2c3d4e5/routes", False)
@@ -426,8 +458,9 @@ def test_get_routes_on_the_wire() raises:
 
 def test_create_authorizer_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.create_authorizer(_authorizer())
+        _ = client.create_authorizer[_Rt](_authorizer(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "CreateAuthorizer"), "post /v2/apis/a1b2c3d4e5/authorizers", True)
@@ -435,8 +468,9 @@ def test_create_authorizer_on_the_wire() raises:
 
 def test_get_authorizers_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.get_authorizers(ApiGatewayV2GetAuthorizersRequest(String(_API)))
+        _ = client.get_authorizers[_Rt](ApiGatewayV2GetAuthorizersRequest(String(_API)), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "GetAuthorizers"), "get /v2/apis/a1b2c3d4e5/authorizers", False)
@@ -444,8 +478,9 @@ def test_get_authorizers_on_the_wire() raises:
 
 def test_update_authorizer_on_the_wire() raises:
     var client = _client(_mk_echo)
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = client.update_authorizer(_update_authorizer())
+        _ = client.update_authorizer[_Rt](_update_authorizer(), rt.reactor())
         raise Error("the echo answered nothing")
     except e:
         _check(_wire_of(String(e), "UpdateAuthorizer"), "patch /v2/apis/a1b2c3d4e5/authorizers/auth01", True)

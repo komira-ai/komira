@@ -33,7 +33,11 @@ the real ones do for what a generated client calls (`AwsRetryQuota` here is
 not a retry budget: it starts at the real one's 500 and spends);
 `AwsEndpoint.https` checks nothing of the host. The seam types
 `send_sigv4_signed_request_with` takes from retry come from the stub
-retry beside this one. The real
+retry beside this one. Both sends take the caller's runtime `RT` and
+`reactor: Reactor[RT.Sink]` (from the stub async_rt), as the real ones'
+reactor forms do, and the stub has no form without them, which generated
+code no longer calls; `AwsCredsSource.credentials[RT](reactor)` has the
+real one's default body, `credentials()`. The real
 `send_sigv4_signed_request` is komira//src/aws_core/aws_send.mojo
 (a connector factory, standard-mode retries, the signed request of
 signed_request.mojo); signed_request.mojo's header states the signature,
@@ -75,6 +79,8 @@ id from `x-amzn-RequestId`, as the real one does; the request id here is
 not length-capped or checked for control bytes.
 """
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from json import JsonValue, parse_json_value
 from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
@@ -233,10 +239,10 @@ def aws_error_code(raw: String) -> String:
     """The short error code of a `__type` value: cut at the first ':', then
     after the last '#'; only [A-Za-z0-9_.-] kept."""
     var s = raw
-    var colon = s.find(":")
+    var colon = s.find(":").or_else(-1)
     if colon >= 0:
         s = _sub(s, 0, colon)
-    var hash = s.rfind("#")
+    var hash = s.rfind("#").or_else(-1)
     if hash >= 0:
         s = _sub(s, hash + 1, s.byte_length())
     var out = String("")
@@ -319,6 +325,14 @@ trait AwsCredsSource(Movable, Deinitable):
 
     def credentials(mut self) raises -> AwsCredential:
         ...
+
+    def credentials[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> AwsCredential:
+        """`credentials()` with every request a refresh makes sent on
+        `reactor`; the default is `credentials()`."""
+        _ = reactor
+        return self.credentials()
 
 
 @fieldwise_init
@@ -458,15 +472,15 @@ def aws_json_error_info(resp: AwsResponse) -> AwsErrorInfo:
     var code = String("")
     if resp.has_header(String("x-amzn-query-error")):
         var v = resp.header(String("x-amzn-query-error"))
-        var semi = v.find(";")
-        if semi > 0 and v.find(";", semi + 1) < 0:
+        var semi = v.find(";").or_else(-1)
+        if semi > 0 and v.find(";", semi + 1).or_else(-1) < 0:
             code = aws_error_code(_sub(v, 0, semi))
     if code.byte_length() == 0 and resp.has_header(String("X-Amzn-Errortype")):
         code = aws_error_code(resp.header(String("X-Amzn-Errortype")))
     if code.byte_length() == 0:
         code = aws_error_code_from_body(resp.body)
     var request_id = resp.header(String("x-amzn-RequestId"))
-    if request_id.find(" ") >= 0:
+    if request_id.find(" ").or_else(-1) >= 0:
         request_id = String("")
     return AwsErrorInfo(
         resp.status,
@@ -496,7 +510,7 @@ struct AwsRetryQuota(Movable, Deinitable):
 
 
 def send_sigv4_signed_request[
-    C: Connector
+    C: Connector, //, RT: Runtime
 ](
     mk_connector: def () raises thin -> C,
     http_config: HttpClientConfig,
@@ -510,9 +524,12 @@ def send_sigv4_signed_request[
     content_type: String,
     body: List[UInt8],
     extra: List[Header],
+    mut reactor: Reactor[RT.Sink],
     s3_200_error: Bool = False,
 ) raises -> HttpResult:
-    """The test double described in the module docstring."""
+    """The test double described in the module docstring. `reactor` is the
+    caller's, handed through and not used."""
+    _ = reactor
     if _has_crlf(uri) or _has_crlf(content_type):
         raise Error("an AWS request path or content type holds CR or LF")
     for i in range(len(extra)):
@@ -641,7 +658,9 @@ trait AwsHttpTransport(Movable, Deinitable):
     """Sends one request and returns the response; raises when no response
     arrives."""
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> HttpResult:
         ...
 
 
@@ -673,6 +692,8 @@ def send_sigv4_signed_request_with[
     S: Sleeper,
     R: RetryRng,
     B: RetryBudget,
+    //,
+    RT: Runtime,
 ](
     mut transport: X,
     mut clock: K,
@@ -687,6 +708,7 @@ def send_sigv4_signed_request_with[
     content_type: String,
     body: List[UInt8],
     extra: List[Header],
+    mut reactor: Reactor[RT.Sink],
     s3_200_error: Bool = False,
 ) raises -> HttpResult:
     """A test double of the real send over seams (the real one also takes
@@ -703,7 +725,7 @@ def send_sigv4_signed_request_with[
     `x-stub-attempts` (the loop's count), `x-stub-s3-200-error` as
     given, and `x-stub-conditional`
     (`aws_request_is_conditional` of `method` and `extra`), each "true" or
-    "false"."""
+    "false". `reactor` is the caller's, handed to the transport."""
     if _has_crlf(uri) or _has_crlf(content_type):
         raise Error("an AWS request path or content type holds CR or LF")
     for i in range(len(extra)):
@@ -727,7 +749,7 @@ def send_sigv4_signed_request_with[
     for i in range(len(extra)):
         req.headers.append(extra[i])
     req.body = body.copy()
-    var res = transport.send(req)
+    var res = transport.send[RT](req, reactor)
     retry.after_success(budget)
     res.add_header(String("x-stub-region"), region)
     res.add_header(String("x-stub-service"), service)

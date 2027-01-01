@@ -27,7 +27,7 @@ def _refused(prefix: String, region: String, fips: Bool, ds: Bool, want: String)
     try:
         _ = aws_service_endpoint(prefix, region, fips, ds)
     except e:
-        assert_true(String(e).find(want) >= 0, String(e))
+        assert_true(String(e).find(want).or_else(-1) >= 0, String(e))
         return
     raise Error("not refused: " + prefix + " " + region)
 
@@ -148,10 +148,10 @@ def test_parse_endpoint_url() raises:
             raise Error("accepted: " + row[0])
         except err:
             var m = String(err)
-            assert_true(m.find(row[1]) >= 0, row[0] + " -> " + m)
-            assert_true(m.find("SETTING_X") >= 0, "the setting is not named: " + m)
-            if row[0].find("pw@") >= 0:
-                assert_true(m.find("pw") < 0, "the URL leaked into the error")
+            assert_true(m.find(row[1]).or_else(-1) >= 0, row[0] + " -> " + m)
+            assert_true(m.find("SETTING_X").or_else(-1) >= 0, "the setting is not named: " + m)
+            if row[0].find("pw@").or_else(-1) >= 0:
+                assert_true(m.find("pw").or_else(-1) < 0, "the URL leaked into the error")
 
 
 def test_root_target_with_a_query() raises:
@@ -185,12 +185,12 @@ def test_host_prefix_and_resolve() raises:
         _ = AwsEndpoint.parse("http://127.0.0.1:4566", "T").with_host_prefix("x.")
         raise Error("prefixed an IP host")
     except err:
-        assert_true(String(err).find("IP-literal") >= 0, String(err))
+        assert_true(String(err).find("IP-literal").or_else(-1) >= 0, String(err))
     try:
         _ = e.with_host_prefix("a b.")
         raise Error("accepted a bad prefix")
     except err:
-        assert_true(String(err).find("[a-z0-9.-]") >= 0, String(err))
+        assert_true(String(err).find("[a-z0-9.-]").or_else(-1) >= 0, String(err))
 
     var none = Optional[AwsEndpoint]()
     var r = resolve_endpoint(none, "sqs.us-east-1.amazonaws.com")
@@ -292,7 +292,7 @@ def test_configured_endpoint_precedence() raises:
         _ = _cfg_url(env_svc, files)
         raise Error("a services section was ignored")
     except err:
-        assert_true(String(err).find("services section") >= 0, String(err))
+        assert_true(String(err).find("services section").or_else(-1) >= 0, String(err))
     # ... but an environment endpoint still wins before the profile is asked.
     env_svc.set("AWS_ENDPOINT_URL", "http://global.example:2222")
     assert_equal(
@@ -306,7 +306,7 @@ def test_configured_endpoint_precedence() raises:
         _ = _cfg_url(env_missing, files)
         raise Error("a missing profile was accepted")
     except err:
-        assert_true(String(err).find("'nope'") >= 0, String(err))
+        assert_true(String(err).find("'nope'").or_else(-1) >= 0, String(err))
     # 8. A malformed URL names its variable, not its value.
     var env_bad = _env_with_config()
     env_bad.set("AWS_ENDPOINT_URL_SQS", "https://k:SECRETVALUE@x.example")
@@ -315,8 +315,8 @@ def test_configured_endpoint_precedence() raises:
         raise Error("a URL with user info was accepted")
     except err:
         var m = String(err)
-        assert_true(m.find("AWS_ENDPOINT_URL_SQS") >= 0, m)
-        assert_true(m.find("SECRETVALUE") < 0, "the URL leaked: " + m)
+        assert_true(m.find("AWS_ENDPOINT_URL_SQS").or_else(-1) >= 0, m)
+        assert_true(m.find("SECRETVALUE").or_else(-1) < 0, "the URL leaked: " + m)
     # 9. The variable name must match the service id.
     try:
         _ = aws_endpoint_config(
@@ -324,7 +324,7 @@ def test_configured_endpoint_precedence() raises:
         )
         raise Error("a mismatched variable was accepted")
     except err:
-        assert_true(String(err).find("service id 'SNS'") >= 0, String(err))
+        assert_true(String(err).find("service id 'SNS'").or_else(-1) >= 0, String(err))
 
 
 def test_fips_and_dual_stack_switches() raises:
@@ -368,7 +368,7 @@ def test_fips_and_dual_stack_switches() raises:
         raise Error("use_fips_endpoint = maybe was accepted")
     except err:
         assert_true(
-            String(err).find("use_fips_endpoint of profile 'junk'") >= 0,
+            String(err).find("use_fips_endpoint of profile 'junk'").or_else(-1) >= 0,
             String(err),
         )
 

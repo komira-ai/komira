@@ -182,7 +182,7 @@
 # format. The check the door needs is unconditional, at the boundary, in the
 # layer that owns the bytes. That is this file.
 #
-# Encapsulation: no UnsafePointer anywhere; borrowed `LogicalPlan` / `Schema` /
+# Encapsulation: no Pointer anywhere; borrowed `LogicalPlan` / `Schema` /
 # `Expr` throughout, no allocation except the error text on the refusal path.
 # =============================================================================
 
@@ -244,7 +244,10 @@ from plan_expr.expr import (
     EXPR_UDF_APPLY,
     EXPR_ROUND_DIGITS,
     EXPR_ROW_SAMPLE,
+    EXPR_ZONE_CONVERT,
 )
+from plan_expr.expr_walk import PlanColRefFields, walk_expr_field
+from plan_expr.zone_convert import zone_convert_shape
 from plan_expr.agg_expr import (
     AGG_SUM,
     AGG_COUNT,
@@ -297,6 +300,7 @@ from plan_ir.logical_plan import (
     PLAN_CAST_TO_VARCHAR,
     PLAN_MAP_BATCHES,
     PLAN_STEP,
+    PLAN_UNNEST,
 )
 from plan_ir.corr_subquery import corr_subq_inner_plan_ref
 
@@ -2234,6 +2238,28 @@ def _check_expr(
             expr.date_add_child_ref(), schema, left, right, sided_scope,
             where, _child_pos(pos, expr, False),
         )
+    elif expr.tag == EXPR_ZONE_CONVERT:
+        _check_expr(
+            expr.zone_convert_child_ref(), schema, left, right, sided_scope,
+            where, _child_pos(pos, expr, False),
+        )
+        # The shape (localize, to-local, retag) needs the child's type, so it
+        # is checked here, where the schema is, and not by the codec. A child
+        # the walk cannot type in this scope (a sided reference of a join
+        # residual) has been resolved above against its own side and is left
+        # to the evaluator's own check.
+        var zc_missing = String("")
+        var zc_child = walk_expr_field[PlanColRefFields](
+            expr.zone_convert_child_ref(), schema, zc_missing
+        )
+        if zc_missing.byte_length() == 0:
+            _ = zone_convert_shape(
+                zc_child,
+                expr.zone_convert_zone(),
+                expr.zone_convert_result_tz(),
+                expr.zone_convert_gap(),
+                expr.zone_convert_fold(),
+            )
     elif expr.tag == EXPR_MATH_FN:
         _check_expr(
             expr.math_fn_child_ref(), schema, left, right, sided_scope,
@@ -3045,6 +3071,11 @@ def _check_plan(plan: LogicalPlan) raises:
         # A source with no child; its arguments are literals the UDF check
         # holds to `arg_types`. No column is named here.
         pass
+
+    elif plan.tag == PLAN_UNNEST:
+        # The column is resolved, and shown to be a list, where the node is
+        # built (`LogicalPlan.unnest`), so only the child is left to check.
+        _check_plan(plan.unnest_data_ref().child[])
 
     elif plan.tag == PLAN_VIEW_REF or plan.tag == PLAN_CSE_REF:
         # OPAQUE LEAVES — see limit 1 in the header. There is no subtree yet, so

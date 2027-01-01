@@ -243,7 +243,7 @@ def test_scan_binding_access_cross_release() raises:
     assert_equal(_credential_of(plan_from_bytes(v4^)), String())
     var decoded = plan_envelope_from_bytes(v5^)
     assert_equal(_credential_of(decoded.take_plan()), String())
-    assert_equal(plan_wire_supported_versions().render(), "{4, 5, 6, 7, 8}")
+    assert_equal(plan_wire_supported_versions().render(), "{4, 5, 6, 7, 8, 9}")
 
 
 def test_a_credential_survives_the_round_trip() raises:
@@ -289,8 +289,8 @@ def test_the_writer_declares_the_version_its_content_needs() raises:
     var kids = List[OwnedPointer[LogicalPlan]]()
     kids.append(OwnedPointer(_scan(String())))
     kids.append(OwnedPointer(_scan(_CREDENTIAL)))
-    var union = LogicalPlan.union(kids^, _schema())
-    assert_equal(_version(plan_to_bytes(union^)), PLAN_WIRE_ACCESS_MIN_VERSION)
+    var `union` = LogicalPlan.union(kids^, _schema())
+    assert_equal(_version(plan_to_bytes(`union`^)), PLAN_WIRE_ACCESS_MIN_VERSION)
 
 
 def test_an_understated_access_is_refused_by_name() raises:

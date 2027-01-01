@@ -115,6 +115,7 @@ a promise every surface makes that no plan node expresses.
 | `topn` | `PLAN_TOPN` | the first n rows of an order |
 | `topn_per_group` | `PLAN_PARTITION_TOPN` | the first k rows of an order within each group |
 | `limit` | `PLAN_LIMIT` | the first n rows, with an offset |
+| `unnest` | `PLAN_UNNEST` | one row per element of a list column, the other columns repeated |
 | `distinct` | `PLAN_DISTINCT` | drop duplicate rows, or rows duplicate on some columns |
 | `union` | `PLAN_UNION` | concatenate inputs of one schema (union all) |
 | `subquery` | `EXPR_CORRELATED_SUBQUERY` | a subquery inside an expression, correlated or not |
@@ -142,6 +143,7 @@ The constants that are no capability:
 | `EXPR_AGG_FN` | an aggregate inside an expression, made and consumed by the optimizer's scalar-broadcast rewrite; a surface's aggregates are the aggregate and group_by capabilities |
 | `EXPR_ROW_SAMPLE` | the sampling hash of the optimizer's expansion of a row sample (the key, the range test and the mix of two ids); made only by the optimizer and read from an OPTIMIZED plan by the plan-wire decoder, so no surface builds it |
 | `EXPR_UDF_APPLY` | any runtime's user function inside an expression, keyed by content (`UdfRef`), not the registered Mojo function of `udf_map`; made by the plan-wire decoder, and built by the pandas skin's `Series.map` and `Series.apply` and the polars skin's `map_elements` and `map_batches`; lowering cuts a call that is a whole projection column, which `OP_UDF_APPLY` evaluates |
+| `EXPR_ZONE_CONVERT` | a zone-aware timestamp converted between zones (localize, to-local, retag), with UTC the only zone served; made only by the plan-wire decoder, so no surface builds it, and it gets a capability when a surface's door produces it |
 | `SOURCE_BINDING` | the open arm: a source kind named by its binding, not by this enum; a kind gets a capability when a surface reaches it |
 | `SOURCE_KIND_COLUMNAR`, `SOURCE_KIND_ROW`, `SOURCE_KIND_UNSET` | the layout a source format derives, which picks a reader; not something a query asks for |
 | `JOIN_ALGO_AUTO`, `JOIN_ALGO_HASH`, `JOIN_ALGO_SORT_MERGE` | the join algorithm, a physical choice with the same result |
@@ -181,7 +183,7 @@ build fails on:
   `NOT_CAPABILITIES` row names, or that is declared in a form the lint
   cannot read.
 - **The floor**: fewer filled cells than `floor` (the root `BUCK`, today
-  86), so a change that empties a cell or loses its test fails. That the
+  87), so a change that empties a cell or loses its test fails. That the
   floor only rises is a **review rule**, not something the lint enforces: the
   change that fills cells raises it to the new count, and review refuses a
   change that lowers it. More filled cells than the floor is not a finding
@@ -233,8 +235,8 @@ own build (or `buck2 test`) is what runs it: the lint only analyses it.
 ## Census
 
 The census written by hand from the ledger and held by the lint: the pull
-request that filled the `pandas` and `polars` cells raised `floor` to
-86, so `./buck2 build //:surface_capability_matrix` fails with fewer filled
+request that filled the `sql` cell of `unnest` raised `floor` to
+87, so `./buck2 build //:surface_capability_matrix` fails with fewer filled
 cells. The lint's `[report]` and `[matrix]` are the source of truth, so
 rebuild them for today's numbers:
 `./buck2 build '//:surface_capability_matrix[report]' --show-full-output`.
@@ -296,6 +298,7 @@ Every cell, `yes` when filled and `-` when missing:
 | `topn` | yes | yes | yes | - | - | - |
 | `topn_per_group` | - | - | - | - | - | - |
 | `limit` | yes | yes | yes | - | yes | - |
+| `unnest` | - | - | yes | - | - | - |
 | `distinct` | yes | yes | yes | - | - | - |
 | `union` | yes | yes | yes | - | - | - |
 | `subquery` | - | - | yes | - | - | - |

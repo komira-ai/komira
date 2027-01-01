@@ -19,17 +19,17 @@
 from arrow.schema import Schema, SchemaBuilder
 
 
-def branch_schema_under_union(branch: Schema, union: Schema) raises -> Schema:
+def branch_schema_under_union(branch: Schema, `union`: Schema) raises -> Schema:
     """`branch` with every column the union holds as nullable read as
     nullable, so a branch whose column is narrower than the union's compares
     equal to the union's schema. A branch with another column count is
     returned as it is: the comparison then refuses it by its columns."""
-    if branch.num_columns() != union.num_columns():
+    if branch.num_columns() != `union`.num_columns():
         return branch.copy()
     var out = SchemaBuilder()
     for i in range(branch.num_columns()):
         var f = branch.field_at(i)
-        if union.field_at(i).nullable:
+        if `union`.field_at(i).nullable:
             f.nullable = True
         out.add_field(f)
     return out.build()

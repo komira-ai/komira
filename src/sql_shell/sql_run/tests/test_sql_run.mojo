@@ -67,6 +67,8 @@ from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from fs.atomic_write import STORAGE_NOT_FOUND
 from iceberg_catalog import StorageBasedCatalog
 from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
@@ -148,13 +150,13 @@ def _assert_only(dir: String, want: List[String]) raises:
 def _write_text(path: String, text: String) raises:
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
 
 
 def _file_text(path: String) raises -> String:
     var fh = open(path, "r")
     var bytes = fh.read_bytes()
-    fh.close()
+    fh^.close()
     return String(unsafe_from_utf8=Span(bytes))
 
 
@@ -175,7 +177,7 @@ def _put_table(path: String, ids: List[Int], years: List[Int]) raises:
     var bytes = write_record_batch_to_parquet_bytes(rbb.build(sb.build()))
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 def _table(name: String) raises -> SqlEngine:
@@ -245,11 +247,30 @@ def _iceberg_table(name: String) raises -> String:
     return dir^
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+
+
+def _register_iceberg(
+    mut sql: SqlEngine,
+    name: String,
+    mut catalog: StorageBasedCatalog,
+    namespace: String,
+    table: String,
+    allow_moved_paths: Bool = False,
+) raises:
+    """`register_iceberg_table` on the reactor of a runtime of the call."""
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    register_iceberg_table[_RT, StorageBasedCatalog](
+        sql, name, catalog, reactor, namespace, table, allow_moved_paths
+    )
+
+
 def _registration_error(
     mut sql: SqlEngine, mut catalog: StorageBasedCatalog, table: String
 ) raises -> String:
     try:
-        register_iceberg_table(sql, table, catalog, "db", table)
+        _register_iceberg(sql, table, catalog, "db", table)
     except e:
         return String(e)
     assert_true(False, "registration of " + table + " was accepted")
@@ -296,8 +317,8 @@ def test_an_iceberg_table_is_registered() raises:
     catalog.register("db", "t", dir + "/metadata/v1.metadata.json")
     catalog.register("db", "uri", "file://" + dir + "/metadata/v1.metadata.json")
     var sql = SqlEngine(_options())
-    register_iceberg_table(sql, "Orders", catalog, "db", "t")
-    register_iceberg_table(sql, "moved", catalog, "db", "uri", True)
+    _register_iceberg(sql, "Orders", catalog, "db", "t")
+    _register_iceberg(sql, "moved", catalog, "db", "uri", True)
     assert_true(sql.catalog.has("orders"))
     assert_false(
         sql.catalog.table_of("orders").source.binding_ref().params.get_bool(

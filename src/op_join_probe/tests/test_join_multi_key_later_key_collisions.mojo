@@ -32,7 +32,7 @@ def _i64_col(imm values: List[Int64]) raises -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.int64].allocate(len(values))
     var p = arr._typed_ptr_mut()
     for i in range(len(values)):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     return Column.from_primitive[DType.int64](arr^)
 
 
@@ -47,7 +47,7 @@ def _dict_col(
     var idx = PrimitiveArray[DType.int32].allocate(len(codes))
     var p = idx._typed_ptr_mut()
     for i in range(len(codes)):
-        p.store[width=1](i, Int32(codes[i]))
+        p.unsafe_store[width=1](i, Int32(codes[i]))
     var da = StringDictionaryArray.from_parts(
         idx^, StringArray.from_strings(dictionary)
     )

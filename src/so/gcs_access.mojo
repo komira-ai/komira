@@ -25,10 +25,6 @@
 # Writable. Nothing here reads the environment.
 # =============================================================================
 
-from std.sys.info import CompilationTarget
-
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from gcp_core import StaticTokenSource
 from http_client.client import HttpClientConfig
 from objectstore_gcs import (
@@ -43,6 +39,8 @@ from objectstore_gcs import (
 )
 from retry import SystemClock
 from sdk_exec.engine_context import EngineRuntime
+
+from .engine_reactor import engine_reactor
 
 comptime _URL_REFUSED = "STORAGE_URL_REFUSED"
 """The code of a GCS endpoint refused by `GcsAccess.at`: the one the bindings
@@ -136,20 +134,20 @@ def _parse_gcs_endpoint(endpoint: String) -> _GcsEndpoint:
             "a gs:// endpoint must start with https://: Cloud Storage is read"
             " over gRPC on TLS, with no plaintext route"
         )
-    if endpoint.find("?") >= 0 or endpoint.find("#") >= 0:
+    if endpoint.find("?").or_else(-1) >= 0 or endpoint.find("#").or_else(-1) >= 0:
         return _bad_endpoint("a gs:// endpoint must not carry a query or a fragment")
     var rest = String(endpoint[byte = 8 : endpoint.byte_length()])
     var authority = rest.copy()
-    var slash = rest.find("/")
+    var slash = rest.find("/").or_else(-1)
     if slash >= 0:
         if slash + 1 != rest.byte_length():
             return _bad_endpoint("a gs:// endpoint must not carry a path")
         authority = String(rest[byte=0:slash])
-    if authority.find("@") >= 0:
+    if authority.find("@").or_else(-1) >= 0:
         return _bad_endpoint("a gs:// endpoint must not carry user information")
     var host = authority.copy()
     var port = Int(GCS_GRPC_PORT)
-    var colon = authority.find(":")
+    var colon = authority.find(":").or_else(-1)
     if colon >= 0:
         host = String(authority[byte=0:colon])
         port = _parse_port(
@@ -279,12 +277,6 @@ runtime, on TLS with the public CA roots, a fixed bearer token, and the
 monotonic system clock."""
 
 
-def _engine_reactor() raises -> Reactor[EngineRuntime.Sink]:
-    """A reactor of the engine runtime's sink, on the host's own backend."""
-    var backend = BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
-    return Reactor[EngineRuntime.Sink](NoopSink(_placeholder=UInt8(0)), backend)
-
-
 def kernel_gcs_backend(access: GcsAccess) raises -> KernelGcsBackend:
     """The production backend of a bucket at `access`'s endpoint, sending
     `access.token` with each call. Dials nothing: the first verb does."""
@@ -292,7 +284,7 @@ def kernel_gcs_backend(access: GcsAccess) raises -> KernelGcsBackend:
         build_gcs_tls_connector(access.host),
         StaticTokenSource(access.token.copy()),
         SystemClock(),
-        _engine_reactor(),
+        engine_reactor(),
         HttpClientConfig.defaults(),
         host=access.host,
         port=access.port,

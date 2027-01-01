@@ -7,15 +7,27 @@
 # size and the bytes as they were, also for a range past the end; fdatasync
 # leaves the bytes readable; a bad range is refused before any call, and a
 # descriptor that is not open is refused with EBADF, by exact text.
+# `close_on_exec` answers True for the ends of a close-on-exec pipe, False
+# for a `dup(2)` of one (dup clears FD_CLOEXEC on the new descriptor), and
+# raises EBADF for a descriptor that is not open, by exact text.
 # =============================================================================
 
+from std.ffi import external_call
 from std.os import mkdir
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from libc.fd_calls import fallocate_keep_size, fdatasync, punch_hole
+from libc.fd_calls import (
+    close_on_exec,
+    fallocate_keep_size,
+    fdatasync,
+    punch_hole,
+)
+from libc.owned_fd import OwnedFd
 from libc.path_calls import statvfs
+from libc.pipe import make_pipe
 from libc.posix import _read_env
 from libc.posix_io import RawWriteFd
+from libc.sys_error import Errno
 
 
 def _scratch(tag: String) raises -> String:
@@ -42,6 +54,14 @@ def _filled(n: Int, byte: UInt8) -> List[UInt8]:
 def _error_of_fdatasync(fd: Int32) -> String:
     try:
         fdatasync(fd)
+    except e:
+        return String(e)
+    return String("no error")
+
+
+def _error_of_close_on_exec(fd: Int32) -> String:
+    try:
+        _ = close_on_exec(fd)
     except e:
         return String(e)
     return String("no error")
@@ -144,6 +164,38 @@ def test_a_closed_descriptor_answers_ebadf() raises:
     )
 
 
+def test_close_on_exec_is_true_for_a_close_on_exec_pipe() raises:
+    var pipe = make_pipe()
+    assert_true(close_on_exec(pipe.read_end.raw()))
+    assert_true(close_on_exec(pipe.write_end.raw()))
+    _ = pipe^
+
+
+def test_close_on_exec_is_false_for_a_dup_of_one() raises:
+    var pipe = make_pipe()
+    var copy = OwnedFd(external_call["dup", Int32](pipe.read_end.raw()))
+    assert_true(copy.raw() >= 0, "dup(2) should succeed")
+    assert_false(close_on_exec(copy.raw()))
+    # The original keeps its flag: the flag is the descriptor's, not the
+    # open file's.
+    assert_true(close_on_exec(pipe.read_end.raw()))
+    _ = copy^
+    _ = pipe^
+
+
+def test_close_on_exec_of_a_closed_descriptor_raises_ebadf() raises:
+    assert_equal(
+        _error_of_close_on_exec(Int32(-1)),
+        "close_on_exec(fd -1): EBADF (errno 9)",
+    )
+    var errno = Errno.OTHER
+    try:
+        _ = close_on_exec(Int32(-1))
+    except e:
+        errno = e.errno
+    assert_true(errno == Errno.EBADF)
+
+
 def test_a_bad_range_is_refused_before_the_call() raises:
     # fd -1 would answer EBADF: the range check answers first.
     assert_equal(
@@ -170,5 +222,8 @@ def main() raises:
     suite.test[test_fallocate_keep_size_leaves_size_and_bytes]()
     suite.test[test_fdatasync_leaves_the_bytes_readable]()
     suite.test[test_a_closed_descriptor_answers_ebadf]()
+    suite.test[test_close_on_exec_is_false_for_a_dup_of_one]()
+    suite.test[test_close_on_exec_is_true_for_a_close_on_exec_pipe]()
+    suite.test[test_close_on_exec_of_a_closed_descriptor_raises_ebadf]()
     suite.test[test_a_bad_range_is_refused_before_the_call]()
     suite^.run()

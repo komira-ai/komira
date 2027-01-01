@@ -125,7 +125,7 @@ struct TarReader(Movable):
             self._ended = True
         return entry^
 
-    def data(ref self, entry: TarEntry) -> Span[UInt8, origin_of(self._archive)]:
+    def data(ref self, entry: TarEntry) -> Span[UInt8, type_of(Span(self._archive)).origin]:
         """The data of `entry`, an entry this reader gave."""
         var end = min(entry.data_offset + entry.size, len(self._archive))
         var start = min(entry.data_offset, end)

@@ -53,7 +53,7 @@
 #     per-partition local is dropped on the `raises` drain path).
 #
 # # Encapsulation invariants
-#   - NO UnsafePointer / wildcard origins / unsafe_from_address / take_pointee /
+#   - NO Pointer / wildcard origins / unsafe_from_address / take_pointee /
 #     ArcPointer / additive parallel API / arity siblings. Pure trait surface
 #     (no storage); conformers carry POD captures + a POD per-partition State.
 #     The variadic-input need is solved by the ROW-VIEW inversion (`FrameView`),

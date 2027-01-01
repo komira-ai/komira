@@ -200,6 +200,15 @@ artifacts {
 }
 
 artifacts {
+  name: "cgroup"
+  build_system: "buck2"
+  args: "//src/cgroup:cgroup_conda[release]"
+  args: "--out"
+  args: "{out_dir}"
+  targets: "//src/cgroup:cgroup_conda"
+}
+
+artifacts {
   name: "host_probe"
   build_system: "buck2"
   args: "//src/host_probe:host_probe_conda[release]"
@@ -578,15 +587,6 @@ artifacts {
 }
 
 artifacts {
-  name: "secret_store"
-  build_system: "buck2"
-  args: "//src/secret_store:secret_store_conda[release]"
-  args: "--out"
-  args: "{out_dir}"
-  targets: "//src/secret_store:secret_store_conda"
-}
-
-artifacts {
   name: "arrow_ipc"
   build_system: "buck2"
   args: "//src/arrow_ipc:arrow_ipc_conda[release]"
@@ -602,15 +602,6 @@ artifacts {
   args: "--out"
   args: "{out_dir}"
   targets: "//src/plan_expr:plan_expr_conda"
-}
-
-artifacts {
-  name: "secret_env"
-  build_system: "buck2"
-  args: "//src/secret_env:secret_env_conda[release]"
-  args: "--out"
-  args: "{out_dir}"
-  targets: "//src/secret_env:secret_env_conda"
 }
 
 artifacts {
@@ -674,6 +665,24 @@ artifacts {
   args: "--out"
   args: "{out_dir}"
   targets: "//src/async_rt:async_rt_conda"
+}
+
+artifacts {
+  name: "secret_store"
+  build_system: "buck2"
+  args: "//src/secret_store:secret_store_conda[release]"
+  args: "--out"
+  args: "{out_dir}"
+  targets: "//src/secret_store:secret_store_conda"
+}
+
+artifacts {
+  name: "secret_env"
+  build_system: "buck2"
+  args: "//src/secret_env:secret_env_conda[release]"
+  args: "--out"
+  args: "{out_dir}"
+  targets: "//src/secret_env:secret_env_conda"
 }
 
 artifacts {
@@ -875,6 +884,8 @@ artifacts {
   args: "--member-manifest"
   args: "{release_dir}/fork_join/manifest.json"
   args: "--member-manifest"
+  args: "{release_dir}/cgroup/manifest.json"
+  args: "--member-manifest"
   args: "{release_dir}/host_probe/manifest.json"
   args: "--member-manifest"
   args: "{release_dir}/job_report_proto/manifest.json"
@@ -959,13 +970,9 @@ artifacts {
   args: "--member-manifest"
   args: "{release_dir}/metrics/manifest.json"
   args: "--member-manifest"
-  args: "{release_dir}/secret_store/manifest.json"
-  args: "--member-manifest"
   args: "{release_dir}/arrow_ipc/manifest.json"
   args: "--member-manifest"
   args: "{release_dir}/plan_expr/manifest.json"
-  args: "--member-manifest"
-  args: "{release_dir}/secret_env/manifest.json"
   args: "--member-manifest"
   args: "{release_dir}/column_kernels/manifest.json"
   args: "--member-manifest"
@@ -980,6 +987,10 @@ artifacts {
   args: "{release_dir}/join_assembly/manifest.json"
   args: "--member-manifest"
   args: "{release_dir}/async_rt/manifest.json"
+  args: "--member-manifest"
+  args: "{release_dir}/secret_store/manifest.json"
+  args: "--member-manifest"
+  args: "{release_dir}/secret_env/manifest.json"
   args: "--member-manifest"
   args: "{release_dir}/fs/manifest.json"
   args: "--member-manifest"

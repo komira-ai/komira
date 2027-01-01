@@ -20,7 +20,7 @@
 #     file that cannot be read, or holds no certificate, raises then, naming
 #     the path.
 #
-# No UnsafePointer, no wildcard origin.
+# No Pointer, no wildcard origin.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor

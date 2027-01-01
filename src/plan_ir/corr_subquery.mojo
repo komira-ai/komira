@@ -60,7 +60,7 @@ a comment that rots the day someone adds the second one."""
 @always_inline
 def corr_data_inner_plan_ref(
     ref cs: CorrelatedSubqueryData,
-) raises -> ref [origin_of(cs._plan._home)] LogicalPlan:
+) raises -> ref [origin_of(cs._plan._home[])] LogicalPlan:
     """The subquery's inner plan, from the payload. RAISES on a tag mismatch.
 
     ⚠ THIS IS THE ONE CROSS-EDGE FROM THE EXPRESSION TREE BACK INTO THE PLAN
@@ -81,7 +81,7 @@ def corr_data_inner_plan_ref(
 @always_inline
 def corr_subq_inner_plan_ref(
     ref expr: Expr,
-) raises -> ref [origin_of(expr._corr_subq.value()[]._plan._home)] LogicalPlan:
+) raises -> ref [origin_of(expr._corr_subq.value()[]._plan._home[])] LogicalPlan:
     """The subquery's inner plan, from the `Expr`. Requires
     tag == EXPR_CORRELATED_SUBQUERY.
 

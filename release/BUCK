@@ -17,7 +17,7 @@ load("@komira//tools/build/selftest:defs.bzl", "graph_check")
 load(":darwin_libs.bzl", "DARWIN_PACKAGES", "mopm_darwin_libs")
 load(":darwin_src.bzl", "DARWIN_SRC_DIR", "darwin_src_cases", "darwin_src_libs")
 load(":exec_tools.bzl", "exec_tool_cases")
-load(":mopm_artifacts.bzl", "merge_tree_cases", "mopm_artifacts", "mopm_release_artifacts", "native_ids_json", "release_packages_json")
+load(":mopm_artifacts.bzl", "merge_tree_cases", "mopm_artifacts", "mopm_release_artifacts", "native_ids_json", "release_packages_json", "shared_native_ids_json")
 load(":npm_packages.bzl", "npm_names_json", "npm_packages", "npm_packages_macos")
 load(":plan_expectation.bzl", "mopm_plan_expectation", "plan_expectation_cases")
 load(":release_set.bzl", "release_set")
@@ -41,7 +41,7 @@ merge_tree_cases()
 # release's plan.json must stage) gets any of its cases wrong.
 plan_expectation_cases()
 
-# The `[native.<id>]` archive of each package that declares one, `{package: {id: archive target}}`: the target its
+# The `[native.<id>]` archive (or, for a shared native, the shared library) of each package that declares one, `{package: {id: archive target}}`: the target its
 # `mojo_conda` passes to `--native`, so the archive staged is the one linked into its tests. One table for both
 # platforms: //release:mopm_artifacts takes it for linux-64 and //release:mopm_darwin_libs for osx-arm64, and each
 # holds it to the packages' manifests (mopm_artifacts.bzl's `check_natives`).
@@ -55,6 +55,10 @@ RELEASE_NATIVES = {
     "crypto": {
         "komira_crypto_sha256_hw": "//src/crypto:native_komira_crypto_sha256_hw",
         "komira_sodium": "//src/crypto:native_komira_sodium",
+    },
+    "komira": {
+        "komira": "//src/so:libkomira",
+        "komira_mojo_run": "//src/komira:native_komira_mojo_run",
     },
     "libc": {"komira_libc_posix": "//src/libc:native_komira_libc_posix"},
     "log": {"komira_log_holder": "//src/log:native_komira_log_holder"},
@@ -75,7 +79,7 @@ release_packages_json(
 
 # The build artifacts of the libraries moved to mopm (mopm_artifacts.bzl): each
 # package's `:lib`, as `linux-64/komira-ai/<name>.mojoc`, and each package's native archive as
-# `linux-64/komira-ai/<name>.native/lib<id>.a`, the directory `mopm stage
+# `linux-64/komira-ai/<name>.native/lib<id>.a` (`lib<id>.so` for a shared native), the directory `mopm stage
 # --artifacts` packs. The list is //release/readme_e2e:packages.bzl's, which
 # //:readme_e2e_complete holds to the src/ packages that have a mopm.toml.
 # release.yml's `mopm-stage` job builds it, as the linux-64 half of
@@ -135,6 +139,7 @@ release_set(
         "//src/clock:clock_conda",
         "//src/counters:counters_conda",
         "//src/fork_join:fork_join_conda",
+        "//src/cgroup:cgroup_conda",
         "//src/host_probe:host_probe_conda",
         "//src/job_report_proto:job_report_proto_conda",
         "//src/name_registry:name_registry_conda",
@@ -177,10 +182,8 @@ release_set(
         "//src/arrow:arrow_conda",
         "//src/dynamic_filter:dynamic_filter_conda",
         "//src/metrics:metrics_conda",
-        "//src/secret_store:secret_store_conda",
         "//src/arrow_ipc:arrow_ipc_conda",
         "//src/plan_expr:plan_expr_conda",
-        "//src/secret_env:secret_env_conda",
         "//src/column_kernels:column_kernels_conda",
         "//src/log:log_conda",
         "//src/plan_stats:plan_stats_conda",
@@ -188,6 +191,8 @@ release_set(
         "//src/plan_ir:plan_ir_conda",
         "//src/join_assembly:join_assembly_conda",
         "//src/async_rt:async_rt_conda",
+        "//src/secret_store:secret_store_conda",
+        "//src/secret_env:secret_env_conda",
         "//src/fs:fs_conda",
         "//src/http_core:http_core_conda",
         "//src/net:net_conda",
@@ -291,6 +296,8 @@ zig_test(
 # graph of mopm 0.0.113 `<package>` is a full name `<namespace>/<name>`.
 native_ids_json(name = "native_ids_json")
 
+shared_native_ids_json(name = "shared_native_ids_json")
+
 zig_test(
     name = "native_ids_cases",
     exec_compatible_with = LINUX_X86_64,
@@ -318,6 +325,7 @@ zig_test(
         "linux_artifacts": ":mopm_artifacts",
         "native_ids.json": ":native_ids_json",
         "packages.bzl": "//release/readme_e2e:packages.bzl",
+        "shared_native_ids.json": ":shared_native_ids_json",
     },
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",

@@ -142,7 +142,7 @@ def test_a_package_only_its_own_tests_ran_has_no_row() raises:
 def test_a_package_with_no_executable_line_has_no_percentage() raises:
     var c = LinkedCensus()
     c.packages.append(LinkedPackage(String("src/low")))
-    assert_true(linked_summary(c, _runs()).find("| `src/low` | not measured here | n/a | - | n/a |") >= 0)
+    assert_true(linked_summary(c, _runs()).find("| `src/low` | not measured here | n/a | - | n/a |").or_else(-1) >= 0)
 
 
 def test_no_run_gives_an_empty_census() raises:
@@ -184,7 +184,7 @@ def test_summary_and_json_whole() raises:
 
 def test_two_libraries_are_both_named() raises:
     var runs = _runs(String("library\t//src/so:other\n"))
-    assert_true(linked_summary(LinkedCensus(), runs).find("1 linked run(s) of `//src/so:so`, `//src/so:other`.") >= 0)
+    assert_true(linked_summary(LinkedCensus(), runs).find("1 linked run(s) of `//src/so:so`, `//src/so:other`.").or_else(-1) >= 0)
 
 
 def _refused(text: String, want: String) raises:
@@ -222,7 +222,7 @@ def _command(d: String) raises -> List[String]:
         listed.append(UInt8(0))
         if files[i] in src.texts:
             var at = d + String("/root/") + files[i]
-            makedirs(String(at[byte=0:at.rfind("/")]), exist_ok=True)
+            makedirs(String(at[byte=0:at.rfind("/").or_else(-1)]), exist_ok=True)
             write_text(at, src.texts[files[i]])
     write_text(d + "/files", String(from_utf8_lossy=listed))
     write_text(d + "/l.xml", _linked_xml())
@@ -245,8 +245,8 @@ def _command(d: String) raises -> List[String]:
 def test_the_command_writes_both_outputs() raises:
     var d = _dir(String("linked_ok"))
     assert_equal(run(_command(d)), EXIT_OK)
-    assert_true(read_text(d + "/s.md").find("| `src/low` | not measured here | 50.00% (2/4) | - | 50.00% (2/4) |") >= 0)
-    assert_true(read_text(d + "/r.json").find('"package":"src/low","line_found":4,"own_hit":null,"linked_hit":2') >= 0)
+    assert_true(read_text(d + "/s.md").find("| `src/low` | not measured here | 50.00% (2/4) | - | 50.00% (2/4) |").or_else(-1) >= 0)
+    assert_true(read_text(d + "/r.json").find('"package":"src/low","line_found":4,"own_hit":null,"linked_hit":2').or_else(-1) >= 0)
 
 
 def test_the_command_refuses_a_bad_line_or_report() raises:

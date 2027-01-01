@@ -273,7 +273,7 @@ def test_phase_a_seal_blocks_on_absence_and_missing_set() raises:
         raised_absent = True
         var msg = String(e)
         assert_true(
-            msg.find(String("seal absent")) >= 0 or msg.find(String("absent")) >= 0,
+            msg.find(String("seal absent")).or_else(-1) >= 0 or msg.find(String("absent")).or_else(-1) >= 0,
             "absent-seal raise names the absence (read_seal park-then-raise)",
         )
     assert_true(
@@ -337,10 +337,10 @@ def test_phase_a_seal_blocks_on_absence_and_missing_set() raises:
         raised_partial = True
         var msg = String(e)
         assert_true(
-            msg.find(String("subset")) >= 0
-            or msg.find(String("⊊")) >= 0
-            or msg.find(String("!=")) >= 0
-            or msg.find(String("Refusing")) >= 0,
+            msg.find(String("subset")).or_else(-1) >= 0
+            or msg.find(String("⊊")).or_else(-1) >= 0
+            or msg.find(String("!=")).or_else(-1) >= 0
+            or msg.find(String("Refusing")).or_else(-1) >= 0,
             "partial-seal raise names the missing-producer / set-mismatch",
         )
     assert_true(

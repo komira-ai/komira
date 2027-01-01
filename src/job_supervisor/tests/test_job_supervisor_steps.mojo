@@ -54,6 +54,10 @@ from std.ffi import external_call
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from objectstore import InMemoryConditionalStore, SharedInMemoryConditionalStore
 from objectstore.path import Path
 from supervisor import ChildSpec, install_stop_signal_handler
@@ -91,7 +95,9 @@ struct Recorder(HeartbeatReporter):
     def __init__(out self, beats: ArcPointer[List[String]]):
         self.beats = beats
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         var line = String(hb.phase.wire_str()) + String("|")
         if hb.message:
             line += hb.message.value()
@@ -100,6 +106,7 @@ struct Recorder(HeartbeatReporter):
 
 
 comptime Steps = JobSupervisor[Recorder, InMemoryConditionalStore]
+comptime _RT = BlockingRuntime[NoopSink]
 comptime _CLOCK_START_NS: Int = 5_000_000_000
 """Where a manual clock stands when a test starts it."""
 
@@ -313,24 +320,30 @@ def test_the_stream_timer_flushes_a_quiet_chunk() raises:
 
 
 def test_a_failed_spawn_raises_and_marks_nothing_spawned() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var js = _steps(_config(String("/nonexistent.invalid/job")))
     var r = String("")
     try:
         js.spawn_child()
     except e:
         r = String(e)
-    assert_true(r.find(String("spawn failed for job steps")) >= 0, r)
+    assert_true(r.find(String("spawn failed for job steps")).or_else(-1) >= 0, r)
     assert_false(js.spawned, "nothing was spawned")
 
     var beats = ArcPointer[List[String]](List[String]())
     r = String("")
     try:
-        _ = run_job_supervisor[Recorder, InMemoryConditionalStore](
-            _config(String("/nonexistent.invalid/job")), Recorder(beats), None, None
+        _ = run_job_supervisor[_RT, Recorder, InMemoryConditionalStore](
+            _config(String("/nonexistent.invalid/job")),
+            Recorder(beats),
+            None,
+            None,
+            reactor,
         )
     except e:
         r = String(e)
-    assert_true(r.find(String("spawn failed for job steps")) >= 0, "run: " + r)
+    assert_true(r.find(String("spawn failed for job steps")).or_else(-1) >= 0, "run: " + r)
     assert_equal(len(beats[]), 1, "only the first RUNNING beat went out")
     assert_true(beats[][0].startswith(String("RUNNING|")))
     print("  test_a_failed_spawn_raises_and_marks_nothing_spawned: PASS")
@@ -346,19 +359,25 @@ struct Answering(HeartbeatReporter):
         self.status = status
         self.sends = sends
 
-    def report(mut self, hb: SupervisorHeartbeat) -> HeartbeatOutcome:
+    def report[RT: Runtime](
+        mut self, hb: SupervisorHeartbeat, mut reactor: Reactor[RT.Sink]
+    ) -> HeartbeatOutcome:
         self.sends[] += 1
         return HeartbeatOutcome(False, False, self.status)
 
 
 def test_a_terminal_beat_with_no_delay_is_retried_at_once() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     var sends = ArcPointer[Int](0)
     var js = JobSupervisor[Answering, InMemoryConditionalStore](
         _config(String("/bin/sh")), Answering(503, sends), None
     )
     var clock = ArcPointer[Int](_CLOCK_START_NS)
     js.set_test_clock(clock)
-    var out = js.finalize_heartbeat_within(60_000, 0, TERMINAL_BEAT_MAX_ATTEMPTS)
+    var out = js.finalize_heartbeat_within[_RT](
+        reactor, 60_000, 0, TERMINAL_BEAT_MAX_ATTEMPTS
+    )
     assert_equal(sends[], TERMINAL_BEAT_MAX_ATTEMPTS, "max_attempts sends")
     assert_equal(out.status, 503, "the last outcome")
     assert_equal(
@@ -380,8 +399,8 @@ def test_a_terminal_beat_with_no_delay_is_retried_at_once() raises:
     )
     var scheduled_clock = ArcPointer[Int](_CLOCK_START_NS)
     scheduled.set_test_clock(scheduled_clock)
-    _ = scheduled.finalize_heartbeat_within(
-        60_000, TERMINAL_BEAT_FIRST_DELAY_MS, TERMINAL_BEAT_MAX_ATTEMPTS
+    _ = scheduled.finalize_heartbeat_within[_RT](
+        reactor, 60_000, TERMINAL_BEAT_FIRST_DELAY_MS, TERMINAL_BEAT_MAX_ATTEMPTS
     )
     assert_equal(scheduled_sends[], TERMINAL_BEAT_MAX_ATTEMPTS)
     assert_equal(
@@ -394,7 +413,7 @@ def test_a_terminal_beat_with_no_delay_is_retried_at_once() raises:
     var js404 = JobSupervisor[Answering, InMemoryConditionalStore](
         _config(String("/bin/sh")), Answering(404, once), None
     )
-    _ = js404.finalize_heartbeat_within(60_000, 0, 3)
+    _ = js404.finalize_heartbeat_within[_RT](reactor, 60_000, 0, 3)
     assert_equal(once[], 1, "a 404 is sent once")
     print("  test_a_terminal_beat_with_no_delay_is_retried_at_once: PASS")
 

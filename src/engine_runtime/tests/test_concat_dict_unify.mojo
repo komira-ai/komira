@@ -444,9 +444,9 @@ def test_unify_stands_down_under_a_pool_dispatch() raises:
     )
     var ct = CancellationToken.new()
     ref disp = runtime.dispatcher()
-    var guard = _OnPoolDispatchGuard()
+    var `guard` = _OnPoolDispatchGuard()
     var out = concat_record_batches_column_parallel(batches^, disp, ct^)
-    guard.keepalive()
+    `guard`.keepalive()
     assert_equal(concat_dict_unified_count(), 0, "no unify fork under the guard")
     assert_true(
         out.column_at(0).arrow_type == ArrowType.DICTIONARY, "DICTIONARY out"

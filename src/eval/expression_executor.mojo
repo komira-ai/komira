@@ -50,7 +50,7 @@
 # no stale-pointer hazard across destroy and recreate.
 # =============================================================================
 
-from std.math import sqrt, sin, cos, asin, atan2, pi, ceil, floor
+from std.math import sqrt, sin, cos, asin, pi, ceil, floor
 
 from arrow.arrow_types import ArrowType
 from arrow.record_batch import RecordBatch
@@ -81,7 +81,7 @@ from column_kernels.string_comparison import like_match_string
 # the column kernel in `column_kernels.scalar_math` are FOUR evaluators
 # of ONE SQL op, so they share one named kernel rather than four spellings that
 # can drift; the full measurement lives on `libm_pow`.
-from column_kernels.scalar_math import libm_pow, _apply_unary
+from column_kernels.scalar_math import libm_pow, _apply_unary, _libm_atan2
 from scalar_arithmetic.int_overflow import (
     checked_add,
     checked_sub,
@@ -947,7 +947,7 @@ struct ExpressionExecutor(Movable, Deinitable):
         # Borrow the ConjunctionState mutably for begin_filter / end_filter.
         # FilterState carries an OwnedPointer<ConjunctionState>; deref
         # through unsafe_ptr to reach the inner ConjunctionState.
-        var cs_ptr = fs.conjunction_state.unsafe_ptr()
+        var cs_ptr = fs.conjunction_state.ptr()
 
         # ---- Hot-path conjunction loop driven by AdaptiveFilter --------
         # The AdaptiveFilter is keyed to `predicate_indices.len()` (we
@@ -965,7 +965,7 @@ struct ExpressionExecutor(Movable, Deinitable):
 
         # AdaptiveFilter is inline on ConjunctionState; take a pointer
         # to the field for mutable begin/end calls.
-        var af_ptr = UnsafePointer(to=cs_ptr[].adaptive)
+        var af_ptr = Pointer(to=cs_ptr[].adaptive)
         var start_ns = af_ptr[].begin_filter()
 
         # Read the permutation AFTER begin_filter so EXPLORE-phase swaps
@@ -1075,7 +1075,7 @@ struct ExpressionExecutor(Movable, Deinitable):
     # column_as_primitive_int64/float64/int32). The walker body is a
     # near-1:1 mirror; only the parameter type changes.
     #
-    # Encapsulation: NO UnsafePointer in the public surface.
+    # Encapsulation: NO Pointer in the public surface.
     # The BatchView's `bo: Origin[mut=False]` parameter is the only
     # origin tracked; the per-call deref to `ref [bo] RecordBatch` is
     # consumed locally inside the helper bodies and never escapes.
@@ -1159,7 +1159,7 @@ struct ExpressionExecutor(Movable, Deinitable):
         )
 
         # Borrow the ConjunctionState mutably for begin_filter / end_filter.
-        var cs_ptr = fs.conjunction_state.unsafe_ptr()
+        var cs_ptr = fs.conjunction_state.ptr()
 
         if cs_ptr[].n_predicates != len(predicate_indices):
             raise Error(
@@ -1170,7 +1170,7 @@ struct ExpressionExecutor(Movable, Deinitable):
                 + String(len(predicate_indices))
             )
 
-        var af_ptr = UnsafePointer(to=cs_ptr[].adaptive)
+        var af_ptr = Pointer(to=cs_ptr[].adaptive)
         var start_ns = af_ptr[].begin_filter()
 
         var permutation = af_ptr[].get_permutation()
@@ -1311,7 +1311,7 @@ struct ExpressionExecutor(Movable, Deinitable):
             self.expression_pool, self.root_idx
         )
 
-        var cs_ptr = fs.conjunction_state.unsafe_ptr()
+        var cs_ptr = fs.conjunction_state.ptr()
         if cs_ptr[].n_predicates != len(predicate_indices):
             raise Error(
                 "ExpressionExecutor.select_expression_from_view_range:"
@@ -1321,7 +1321,7 @@ struct ExpressionExecutor(Movable, Deinitable):
                 + String(len(predicate_indices))
             )
 
-        var af_ptr = UnsafePointer(to=cs_ptr[].adaptive)
+        var af_ptr = Pointer(to=cs_ptr[].adaptive)
         var start_ns = af_ptr[].begin_filter()
 
         var permutation = af_ptr[].get_permutation()
@@ -2712,7 +2712,7 @@ struct ExpressionExecutor(Movable, Deinitable):
     # observed K ≤ 8 in production plans.
     #
     # Encapsulation invariants:
-    #   - NO UnsafePointer in public surface.
+    #   - NO Pointer in public surface.
     #   - NO wildcard origins — `bo: Origin[mut=False]` in
     #     `_eval_in_list_from_view`; the mut-batch arm uses the same
     #     shape via `mut batch: RecordBatch`.
@@ -2942,10 +2942,10 @@ struct ExpressionExecutor(Movable, Deinitable):
     # simplest correct shape; SIMD optimization is profile-driven).
     #
     # Encapsulation invariants:
-    #   - NO UnsafePointer in public surface.
+    #   - NO Pointer in public surface.
     #   - NO wildcard origins — `bo: Origin[mut=False]` is the only origin
     #     tracked; sub-origin deref to `ref [bo] RecordBatch` is local.
-    #   - NO partial-move via UnsafePointer(to=struct.field).take_pointee().
+    #   - NO partial-move via Pointer(to=struct.field).unsafe_take_pointee().
     #
     # slab-safety audit: methods are read-only over `self.expression_pool` +
     # `self.column_names`. No new heap-owning fields on `ExpressionExecutor`.
@@ -3545,7 +3545,7 @@ struct ExpressionExecutor(Movable, Deinitable):
             )
             var k = 0
             while k < n_sel:
-                out.append(atan2(y_vals[k], x_vals[k]))
+                out.append(_libm_atan2(y_vals[k], x_vals[k]))
                 k = k + 1
             return
 
@@ -3817,9 +3817,9 @@ struct ExpressionExecutor(Movable, Deinitable):
     #   - I32 arithmetic (EXPR_ADD_I32 / SUB / MUL / DIV).
     #
     # Encapsulation invariants:
-    #   - NO UnsafePointer in public surface.
+    #   - NO Pointer in public surface.
     #   - NO wildcard origins.
-    #   - NO partial-move via UnsafePointer(to=struct.field).take_pointee().
+    #   - NO partial-move via Pointer(to=struct.field).unsafe_take_pointee().
     # =========================================================================
 
     def eval_to_list_i32_from_view[
@@ -5078,7 +5078,7 @@ struct ExpressionExecutor(Movable, Deinitable):
     # applies SQL three-valued logic; `_eval_bool_present_from_source` is the
     # two-valued walker for rows whose operands are present.
     #
-    # Encapsulation: NO UnsafePointer / wildcard in any signature; the `CS`
+    # Encapsulation: NO Pointer / wildcard in any signature; the `CS`
     # trait bound carries the orientation. The walker only calls `CS.read_*`
     # for cell access and recurses on `self.expression_pool`.
     # =========================================================================
@@ -6019,7 +6019,7 @@ struct ExpressionExecutor(Movable, Deinitable):
         if kind == EXPR_ATAN2_F64:
             var yv = self._eval_f64_from_source[CS](src, node.left, row)
             var xv = self._eval_f64_from_source[CS](src, node.right, row)
-            return atan2(yv, xv)
+            return _libm_atan2(yv, xv)
         if kind == EXPR_POW_F64:
             var bv = self._eval_f64_from_source[CS](src, node.left, row)
             var ev = self._eval_f64_from_source[CS](src, node.right, row)

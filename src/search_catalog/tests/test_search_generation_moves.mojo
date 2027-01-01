@@ -200,7 +200,7 @@ struct _SpyStore(
         )
 
     def _observe(self, path: Path, is_put: Bool) raises:
-        if is_put != self._on_put or path.raw().find(self._watch) < 0:
+        if is_put != self._on_put or path.raw().find(self._watch).or_else(-1) < 0:
             return
         var c = _raw_counter(self._inner, self._lineage)
         var b = List[UInt8]()
@@ -211,7 +211,7 @@ struct _SpyStore(
                 Path.parse(_SPY_KEY), b, WritePrecondition.if_none_match_star()
             )
         except e:
-            if String(e).find("precondition") < 0:
+            if String(e).find("precondition").or_else(-1) < 0:
                 raise e^
 
     def head(self, path: Path) raises -> ObjectMeta:

@@ -69,6 +69,14 @@ int komira_fcntl_set_nonblock(int fd) {
     return fcntl(fd, F_SETFL, flags | O_NONBLOCK);
 }
 
+// Whether `fd` is close-on-exec (FD_CLOEXEC of fcntl F_GETFD): 1 or 0, or
+// -errno when the flags cannot be read.
+int komira_libc_close_on_exec(int fd) {
+    int flags = fcntl(fd, F_GETFD);
+    if (flags < 0) return -errno;
+    return (flags & FD_CLOEXEC) != 0 ? 1 : 0;
+}
+
 int komira_openat_creat(int dirfd, const char *path, int oflag, int mode) {
     return openat(dirfd, path, oflag, (mode_t)mode);
 }

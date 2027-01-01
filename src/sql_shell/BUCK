@@ -32,18 +32,6 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 #   script, the REPL from a pipe, CREATE TABLE AS, refusals with their step,
 #   code and position, the command line it refuses, and Ctrl-C before a
 #   statement.
-# - test_corpus_slice: the first 200 cases of the SQL conformance corpus, in
-#   byte order of `<corpus>/<case>`, run in process through `sql_run` (bound
-#   against its own catalog, the plan run with sdk_exec's `run_plan_with`)
-#   and through the shell and libkomira's plan door: equal canonical
-#   answers, or equal refusal text, and the shell's refusals exactly the
-#   slice's lines of the corpus's `refusals.tsv`.
-# - test_corpus_whole: every case of the corpus through both paths, with
-#   both of its lists: equal canonical answers or equal refusal text, and
-#   each path's line of `refusals.tsv` and `differences.tsv` (its answer
-#   written as the corpus writes DuckDB's, komira_corpus_answer) the line the
-#   lists hold; the cases the shell does not yet answer as `sql_run` does are
-#   `tests/corpus_gaps.tsv`, each held to the shell's refusal word for word.
 # - test_input: lines of a pipe read through the latch: a SIGINT while
 #   waiting, a last line with no LF, the end of the input.
 # - test_interrupt: the SIGINT latch's count and its marks, and a run
@@ -52,21 +40,26 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 #   refusal of the plan door is read, against komira's stand-in libraries.
 # - test_output: the table, CSV and Arrow output of answers built in process.
 # - test_script: SQL text split into statements at `;`, with their positions.
-# - test_shell: queries, COPY files and refusals against libkomira itself,
-#   each held to what `sql_run`'s `run_sql` answers or refuses.
+# - test_shell: queries, COPY files and refusals against libkomira itself:
+#   each answer held to the pinned DuckDB's (`:shell_oracle`), each CSV and
+#   JSON file to the bytes DuckDB's COPY writes, each refusal to its step and
+#   whole text.
+# - test_shell_copy_csv_options: COPY ... TO a CSV file with DuckDB's CSV
+#   options through the plan door, byte for byte the files `run_sql` writes.
+# - test_shell_copy_partitioned: COPY ... (PARTITION_BY ...) through the plan
+#   door: the trees `run_sql` writes, and the same refusals.
 # - test_statement: SQL text to plan bytes with no library: queries, COPY
 #   write targets, and every refusal with its step and text.
 #
 # `deps` is the full transitive closure of the imports: sql, parquet_footers
 # and plan_wire with theirs; komira's `komira_mojo_run` (the SIGINT latch and
 # the thread a run waits on) and `komira_sql_input` (native/, a poll and a
-# read of the input). sql_run (the same SQL bound in process and its plan run
-# by sdk_exec's plan door, the old path the tests compare with) and sdk_exec,
-# komira_corpus_answer (an answer as the corpus
-# writes DuckDB's), komira_plan_harness (the canonical result text),
-# runtime_paths, and the object-store fakes and clients are for the welded
-# tests only. The test_run_sql_* tests are not welded here: they are the
-# libraries `sql_linked_tests` below, which runs them through libkomira, and
+# read of the input). parquet_writer (the tables some tests write),
+# komira_plan_harness (the canonical result text and DuckDB's answers read
+# under it) and runtime_paths are for the welded tests only; none links the
+# engine, so no welded test compiles it. The corpus runs through the shell in
+# `corpus_runner` below (test_corpus_shell). The test_run_sql_* tests are not
+# welded here: they are the libraries `sql_linked_tests` below, which runs them through libkomira, and
 # `run_sql_tests`, which runs them through `sql_run`'s `run_sql` in process
 # and has no `lib_dirs`.
 _CONFORMANCE = "//src/tests/conformance/komira_sql_conformance:"
@@ -1153,37 +1146,59 @@ _PARTITION_TOPN_TEST_DATA = {
 
 _PARTITION_TOPN_TEST_DATA.update({c + ".tsv": ":partition_topn_oracle[" + c + ".tsv]" for c in _PARTITION_TOPN_CASES})
 
+# DuckDB's answers and files for test_shell: tests/shell/cases.sql runs each
+# statement the test hands the shell over the same rows (its header says
+# what each output holds).
+_SHELL_OUTPUTS = [
+    "copy.csv",
+    "copy.json",
+    "copy_rows.tsv",
+    "count.tsv",
+    "filter.tsv",
+    "group.tsv",
+    "literals.csv",
+    "plain.tsv",
+    "self_join.tsv",
+]
+
+sql_oracle(
+    name = "shell_oracle",
+    srcs = ["tests/shell/cases.sql"],
+    inputs = {
+        "plain.csv": "tests/shell/plain.csv",
+        "sales.csv": "tests/shell/sales.csv",
+    },
+    outputs = _SHELL_OUTPUTS,
+)
+
 mojo_library(
     name = "sql_shell",
     srcs = glob(["*.mojo"]),
     deps = _DEPS,
     lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
     test_data = {
-        "tests/test_corpus_slice.mojo": _CORPUS_DATA,
-        "tests/test_corpus_whole.mojo": _CORPUS_DATA | {
-            "corpus_gaps.tsv": "tests/corpus_gaps.tsv",
-            "differences.tsv": _CONFORMANCE + "differences.tsv",
-        },
         "tests/test_interrupt.mojo": _STANDINS,
         "tests/test_library.mojo": _STANDINS,
+        "tests/test_shell.mojo": {
+            "plain.csv": "tests/shell/plain.csv",
+            "sales.csv": "tests/shell/sales.csv",
+        } | {f: ":shell_oracle[" + f + "]" for f in _SHELL_OUTPUTS},
     },
     test_deps = [
-        ":sql_run",
-        "//src/sdk_exec:sdk_exec",
-        "//src/tests/helpers/komira_corpus_answer:komira_corpus_answer",
+        "//src/parquet_writer:parquet_writer",
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
         "tests/test_cli.mojo",
-        "tests/test_corpus_slice.mojo",
-        "tests/test_corpus_whole.mojo",
         "tests/test_input.mojo",
         "tests/test_interrupt.mojo",
         "tests/test_library.mojo",
         "tests/test_output.mojo",
         "tests/test_script.mojo",
         "tests/test_shell.mojo",
+        "tests/test_shell_copy_csv_options.mojo",
+        "tests/test_shell_copy_partitioned.mojo",
         "tests/test_statement.mojo",
     ],
     visibility = ["PUBLIC"],
@@ -1760,6 +1775,7 @@ _E2E_CAPABILITY_CASES = {
         "union_all",
         "union_all_widening",
     ],
+    "unnest": ["unnest_string_split"],
     "window": [
         "distinct_on",
         "distinct_on_order_not_led_by_key",
@@ -1936,8 +1952,10 @@ _SQL_RUN_DEPS = sorted({d: None for d in _DEPS + _E2E_ENGINE_DEPS if d not in [
 # - test_sql_run: every step of `run_sql` and its refusals, the COPY writes,
 #   a control, the registrations and the count of statements parsed.
 # - test_sql_run_beside_run_plan: the plan door's answers and writes beside
-#   those of the same SQL, the count of statements each parses, and the
-#   scalar_fn cases whose plan cannot travel to libkomira.
+#   those of the same SQL, the count of statements each parses, the
+#   scalar_fn cases whose plan cannot travel to libkomira, and the corpus
+#   cases the shell cannot run (tests/corpus_gaps.tsv) held to the corpus's
+#   lists.
 # - test_sql_run_control: a statement refused at `bind` under a control, and
 #   `run_sql_with` under one.
 # - test_sql_run_scan_kind: a FROM-less query beside a scan of a kind the
@@ -1952,14 +1970,21 @@ mojo_library(
         # The scalar_fn cases the plan codec refuses (komira_sql_conformance,
         # "Function coverage"): the list, every case of the corpus, and its
         # tables T and E.
-        "sql_run/tests/test_sql_run_beside_run_plan.mojo": {
+        # And the shell's gap cases (tests/corpus_gaps.tsv): the corpus, its
+        # tables and its two lists.
+        "sql_run/tests/test_sql_run_beside_run_plan.mojo": _CORPUS_DATA | {
             "codec_refused.tsv": "//src/tests/conformance/komira_sql_conformance:codec_refused.tsv",
+            "corpus_gaps.tsv": "tests/corpus_gaps.tsv",
+            "differences.tsv": _CONFORMANCE + "differences.tsv",
             "scalar_fn": "//src/tests/conformance/komira_sql_conformance:scalar_fn_cases",
             "scalar_fn_e.parquet": "//src/tests/conformance/komira_sql_conformance:scalar_fn_t[scalar_fn_e.parquet]",
             "scalar_fn_t.parquet": "//src/tests/conformance/komira_sql_conformance:scalar_fn_t[scalar_fn_t.parquet]",
         },
     },
-    test_deps = ["//src/tests/conformance/komira_sql_conformance:komira_sql_conformance"],
+    test_deps = [
+        "//src/tests/conformance/komira_sql_conformance:komira_sql_conformance",
+        "//src/tests/helpers/komira_corpus_answer:komira_corpus_answer",
+    ],
     test_srcs = [
         "sql_run/tests/test_sql_run.mojo",
         "sql_run/tests/test_sql_run_beside_run_plan.mojo",
@@ -1980,11 +2005,15 @@ mojo_library(
 # engine. Each test file's header says what it holds; the data blocks above are
 # theirs. With coverage on, each test has a linked run too
 # (`[coverage][linked][<test>]`, tools/build/mojo/coverage_linked.bzl), which
-# counts the engine lines it runs inside libkomira.
+# counts the engine lines it runs inside libkomira's coverage build. The
+# library has no code of its own, so each test's coverage binary is compiled
+# at the tests' level, as its plain build is, not at -O0
+# (`coverage_at_test_level`, tools/build/mojo/coverage.bzl).
 mojo_library(
     name = "sql_linked_tests",
     srcs = glob(["sql_linked_tests/*.mojo"]),
     conda = False,
+    coverage_at_test_level = True,
     lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
     readme = False,
     test_data = {

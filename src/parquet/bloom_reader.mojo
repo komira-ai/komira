@@ -228,7 +228,7 @@ def load_bloom_filter[fs_o: FileSystem](
     # SAFETY: `buf` is owned by this stack frame; `view_range_ro` returns
     # a ByteView origin-tied to it; the `_unsafe_ptr()` here is used solely
     # to bridge BloomFilter.from_bytes, which takes an
-    # `UnsafePointer[UInt8, _]`. `buf` outlives the from_bytes call (the
+    # `Pointer[UInt8, _]`. `buf` outlives the from_bytes call (the
     # BloomFilter copies the bytes).
     var bitset_view = buf.view_range_ro(bitset_start, header.num_bytes)
     var bf = BloomFilter.from_bytes(

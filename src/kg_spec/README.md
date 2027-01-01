@@ -50,10 +50,8 @@ branched on here. The package reads no clock and no environment, depends on
 A graph in a scope may be built from sources in the same scope. The default
 policy allows every endpoint, and a valid model spec resolves to the model mode:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
--->
-```mojo
 from kg_mode import EXTRACT_MODE_MODEL
 from kg_spec import (
     ExtractConfig,
@@ -67,27 +65,27 @@ from kg_spec import (
     validate_graph_spec,
 )
 
-var sources = List[SourceBinding]()
-sources.append(SourceBinding("source-1", GraphScopeRef.shared("team-a"), "any/selector"))
-var spec = KnowledgeGraphSpec(
-    sources^,
-    ExtractConfig.model(InferenceBinding("transport-a", "endpoint-1", "model-1")),
-    Optional[InferenceBinding](),
-    TriggerConfig.manual(),
-)
-var graph = GraphScopeRef.shared("team-a")
-validate_graph_spec(spec, graph)
-assert_equal(resolve_extract_mode(spec, graph), EXTRACT_MODE_MODEL)
-assert_equal(describe_resolved_mode(spec, graph), "model")
+
+def main() raises:
+    var sources = List[SourceBinding]()
+    sources.append(SourceBinding("source-1", GraphScopeRef.shared("team-a"), "any/selector"))
+    var spec = KnowledgeGraphSpec(
+        sources^,
+        ExtractConfig.model(InferenceBinding("transport-a", "endpoint-1", "model-1")),
+        Optional[InferenceBinding](),
+        TriggerConfig.manual(),
+    )
+    var graph = GraphScopeRef.shared("team-a")
+    validate_graph_spec(spec, graph)
+    assert_equal(resolve_extract_mode(spec, graph), EXTRACT_MODE_MODEL)
+    assert_equal(describe_resolved_mode(spec, graph), "model")
 ```
 
 A graph owned by one party cannot be built from another party's source, and a
 spec that fails validation runs on rules:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal, assert_raises
--->
-```mojo
 from kg_mode import EXTRACT_MODE_RULES
 from kg_spec import (
     ExtractConfig,
@@ -100,18 +98,20 @@ from kg_spec import (
     validate_graph_spec,
 )
 
-var sources = List[SourceBinding]()
-sources.append(SourceBinding("source-1", GraphScopeRef.owned("team-a", "owner-a"), ""))
-var spec = KnowledgeGraphSpec(
-    sources^,
-    ExtractConfig.rules(),
-    Optional[InferenceBinding](),
-    TriggerConfig.manual(),
-)
-var graph = GraphScopeRef.owned("team-a", "owner-b")
-with assert_raises(contains="owned by a different owner"):
-    validate_graph_spec(spec, graph)
-assert_equal(resolve_extract_mode(spec, graph), EXTRACT_MODE_RULES)
+
+def main() raises:
+    var sources = List[SourceBinding]()
+    sources.append(SourceBinding("source-1", GraphScopeRef.owned("team-a", "owner-a"), ""))
+    var spec = KnowledgeGraphSpec(
+        sources^,
+        ExtractConfig.rules(),
+        Optional[InferenceBinding](),
+        TriggerConfig.manual(),
+    )
+    var graph = GraphScopeRef.owned("team-a", "owner-b")
+    with assert_raises(contains="owned by a different owner"):
+        validate_graph_spec(spec, graph)
+    assert_equal(resolve_extract_mode(spec, graph), EXTRACT_MODE_RULES)
 ```
 
 An endpoint policy the host injects can refuse an endpoint:
@@ -222,7 +222,7 @@ with both packages staged, commit what it writes, and build `komira//src/kg_spec
 that the sync has not listed is not run: run the sync after adding one.
 
 `:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package
-(`mojo-komira-ai.kg_spec-0.1.0-mojo1.1.0_0.conda`), packed with the sibling's manifest beside its own (`members`), which
+(`mojo-komira-ai.kg_spec-0.1.0-mojo1.3.0_0.conda`), packed with the sibling's manifest beside its own (`members`), which
 therefore exists only once the tests have passed. Publishing it (`mopm publish`) uploads, so it is a step of a CI job
 that takes that file, not a build action.
 

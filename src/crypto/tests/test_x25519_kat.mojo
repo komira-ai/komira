@@ -78,8 +78,8 @@ def test_rfc7748_5_2_vector_1() raises:
     var expected = _hex_to_32(
         "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552"
     )
-    var sc_span = Span[UInt8, origin_of(scalar)](scalar)
-    var u_span = Span[UInt8, origin_of(u)](u)
+    var sc_span = Span(scalar)
+    var u_span = Span(u)
     var result = x25519(sc_span, u_span)
     _assert_bytes_eq(result, expected, "RFC 7748 §5.2 vector 1")
 
@@ -100,8 +100,8 @@ def test_rfc7748_5_2_vector_2() raises:
     var expected = _hex_to_32(
         "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957"
     )
-    var sc_span = Span[UInt8, origin_of(scalar)](scalar)
-    var u_span = Span[UInt8, origin_of(u)](u)
+    var sc_span = Span(scalar)
+    var u_span = Span(u)
     var result = x25519(sc_span, u_span)
     _assert_bytes_eq(result, expected, "RFC 7748 §5.2 vector 2")
 
@@ -122,7 +122,7 @@ def test_rfc7748_6_1_alice_keypair() raises:
     var alice_pub_expected = _hex_to_32(
         "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
     )
-    var sc_span = Span[UInt8, origin_of(alice_priv)](alice_priv)
+    var sc_span = Span(alice_priv)
     var alice_pub = x25519_base_mult(sc_span)
     _assert_bytes_eq(alice_pub, alice_pub_expected, "Alice pubkey")
 
@@ -140,7 +140,7 @@ def test_rfc7748_6_1_bob_keypair() raises:
     var bob_pub_expected = _hex_to_32(
         "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f"
     )
-    var sc_span = Span[UInt8, origin_of(bob_priv)](bob_priv)
+    var sc_span = Span(bob_priv)
     var bob_pub = x25519_base_mult(sc_span)
     _assert_bytes_eq(bob_pub, bob_pub_expected, "Bob pubkey")
 
@@ -176,14 +176,14 @@ def test_rfc7748_6_1_ecdh_agreement() raises:
     )
 
     # Direction 1: Alice computes shared = Alice_priv × Bob_pub
-    var ap_span = Span[UInt8, origin_of(alice_priv)](alice_priv)
-    var bpub_span = Span[UInt8, origin_of(bob_pub)](bob_pub)
+    var ap_span = Span(alice_priv)
+    var bpub_span = Span(bob_pub)
     var shared_alice = x25519(ap_span, bpub_span)
     _assert_bytes_eq(shared_alice, shared_expected, "Alice shared")
 
     # Direction 2: Bob computes shared = Bob_priv × Alice_pub
-    var bp_span = Span[UInt8, origin_of(bob_priv)](bob_priv)
-    var apub_span = Span[UInt8, origin_of(alice_pub)](alice_pub)
+    var bp_span = Span(bob_priv)
+    var apub_span = Span(alice_pub)
     var shared_bob = x25519(bp_span, apub_span)
     _assert_bytes_eq(shared_bob, shared_expected, "Bob shared")
 

@@ -84,7 +84,7 @@ def aws_request_id(resp: AwsResponse, header: String) -> String:
     var v = resp.header(header)
     if v.byte_length() > AWS_REQUEST_ID_MAX_BYTES or has_control(v):
         return String("")
-    if v.find(" ") >= 0:
+    if v.find(" ").or_else(-1) >= 0:
         return String("")
     return v
 
@@ -96,8 +96,8 @@ def aws_query_error_code(resp: AwsResponse) -> String:
     if not resp.has_header(String("x-amzn-query-error")):
         return String("")
     var v = resp.header(String("x-amzn-query-error"))
-    var semi = v.find(";")
-    if semi <= 0 or v.find(";", semi + 1) >= 0:
+    var semi = v.find(";").or_else(-1)
+    if semi <= 0 or v.find(";", semi + 1).or_else(-1) >= 0:
         return String("")
     return aws_error_code(sub(v, 0, semi))
 

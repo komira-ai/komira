@@ -16,18 +16,22 @@
 # `https://vault.azure.net/.default`) or `resource` (IMDS,
 # `https://vault.azure.net`) field after construction.
 #
-# The seam is `access_token() -> String`, `raises` on a mint failure (a resolve
-# never falls back to anonymous). A test binds `StaticAzureTokenSource`; the
-# live sources drive the provider's `refresh_with_service` over a fresh
-# connector and `BlockingRuntime`, and re-mint only when the cached token is
-# within the provider's refresh margin of expiry.
+# The seam is `access_token[RT](reactor) -> String`, `raises` on a mint
+# failure (a resolve never falls back to anonymous). The reactor is the
+# caller's: a library never starts a runtime of its own
+# (docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"). A synchronous program passes the reactor of the runtime it built.
+# A test binds `StaticAzureTokenSource`; the live sources drive the provider's
+# `refresh_with_service` over a fresh connector and the caller's reactor, and
+# re-mint only when the cached token is within the provider's refresh margin
+# of expiry.
 #
 # The token is a short-lived runtime credential and is never logged. No
-# UnsafePointer crosses the seam, no wildcard origin, no `unsafe_from_address`.
+# Pointer crosses the seam, no wildcard origin, no `unsafe_from_address`.
 # =============================================================================
 
-from async_rt.ops.waker_sink import NoopSink
-from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 
 from http_client.client import HttpClient
 from http_core.transport.io_stream import Connector
@@ -57,12 +61,15 @@ trait AzureTokenSource(Movable, Deinitable):
     the Azure Key Vault REST call, scoped to the Key Vault audience
     (`https://vault.azure.net`). A mint failure RAISES (fail fast and loud: a
     resolve path that cannot authenticate must not fall back to anonymous and
-    then 401/403 on the Key Vault read). No UnsafePointer crosses the boundary;
+    then 401/403 on the Key Vault read). No Pointer crosses the boundary;
     there is no stored credential in the managed-identity case. The input is
     implicit (the runtime identity or the configured service principal) and the
-    output is the Bearer token string."""
+    output is the Bearer token string. A source that mints over the network
+    drives its request on `reactor`, the caller's; it starts no runtime."""
 
-    def access_token(mut self) raises -> String:
+    def access_token[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> String:
         ...
 
 
@@ -77,8 +84,8 @@ trait AzureTokenSource(Movable, Deinitable):
 # =============================================================================
 struct StaticAzureTokenSource(AzureTokenSource, Movable):
     """An in-memory, canned `AzureTokenSource` (the TEST DOUBLE). Returns a fixed
-    Bearer token on every `access_token()` and records a `mint_count` (the
-    auth-call proof). No network, no reactor."""
+    Bearer token on every `access_token` and records a `mint_count` (the
+    auth-call proof). No network: the reactor it is handed is not used."""
 
     var _token: String
     var _mint_count: Int
@@ -91,9 +98,12 @@ struct StaticAzureTokenSource(AzureTokenSource, Movable):
         """How many times a token was requested (the auth-call proof)."""
         return self._mint_count
 
-    def access_token(mut self) raises -> String:
+    def access_token[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> String:
         """Return the canned token + bump the mint count. NEVER raises (the
-        double always has a token); a live source raises on a mint failure."""
+        double always has a token); a live source raises on a mint failure.
+        `reactor` is not used: nothing is sent."""
         self._mint_count += 1
         return self._token.copy()
 
@@ -103,11 +113,11 @@ struct StaticAzureTokenSource(AzureTokenSource, Movable):
 #   over azure_core's `ServicePrincipalProvider`.
 #
 # Wraps the provider with the Key Vault audience pinned (the `scope`
-# field overridden off the storage default). On each `access_token()` it drives
-# the provider's synchronous `refresh_with_service` over a FRESH connector +
-# `BlockingRuntime` then
-# hands back the cached `access_token`. The caller-supplied `client_secret` is a
-# secret (sourced from a secret store); it lives on the provider, never logged.
+# field overridden off the storage default). On each `access_token` it drives
+# the provider's `refresh_with_service` over a FRESH connector and the
+# caller's reactor, then hands back the cached `access_token`. The
+# caller-supplied `client_secret` is a secret (sourced from a secret store); it
+# lives on the provider, never logged.
 # A mint failure RAISES (fail-LOUD — never anonymous).
 # =============================================================================
 struct ServicePrincipalTokenSource[C: Connector](AzureTokenSource, Movable):
@@ -120,7 +130,7 @@ struct ServicePrincipalTokenSource[C: Connector](AzureTokenSource, Movable):
     `def () thin -> C` fn-ptr field (a code pointer, no heap).
 
     Fields are that fn-ptr and the moved-in provider (flat-String values). No
-    wildcard-origin field, no UnsafePointer field; the minted token is a value,
+    wildcard-origin field, no Pointer field; the minted token is a value,
     never logged."""
 
     var _mk_connector: def () thin -> Self.C
@@ -147,10 +157,12 @@ struct ServicePrincipalTokenSource[C: Connector](AzureTokenSource, Movable):
         provider.scope = AZURE_KV_SP_SCOPE
         self._provider = provider^
 
-    def access_token(mut self) raises -> String:
+    def access_token[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> String:
         """Mint (or re-use the cached) Key-Vault-scoped AAD token by driving the
-        provider's `refresh_with_service` over a fresh connector +
-        BlockingRuntime. A mint failure RAISES — the error NEVER carries the
+        provider's `refresh_with_service` over a fresh connector and the
+        caller's `reactor`. A mint failure RAISES — the error NEVER carries the
         token body or the client_secret."""
         if self._provider.is_expired_or_near_expiry():
             # `HttpClient.call` (the HttpService surface `refresh_with_service`
@@ -160,13 +172,9 @@ struct ServicePrincipalTokenSource[C: Connector](AzureTokenSource, Movable):
             var client_connector = self._mk_connector()
             var http = HttpClient[Self.C].with_defaults(client_connector^)
             var dial_connector = self._mk_connector()
-            var rt = BlockingRuntime[NoopSink].new(
-                NoopSink(_placeholder=UInt8(0))
+            self._provider.refresh_with_service[HttpClient[Self.C], RT, Self.C](
+                http, dial_connector, reactor
             )
-            ref reactor = rt.reactor()
-            self._provider.refresh_with_service[
-                HttpClient[Self.C], BlockingRuntime[NoopSink], Self.C
-            ](http, dial_connector, reactor)
         var bearer = self._provider.credential()
         return bearer.token.copy()
 
@@ -176,9 +184,9 @@ struct ServicePrincipalTokenSource[C: Connector](AzureTokenSource, Movable):
 #   over azure_core's `AzureImdsProvider`.
 #
 # Wraps the IMDS provider with the Key Vault resource pinned (the
-# `resource` field overridden off the storage default). On each `access_token()`
-# it drives the provider's `refresh_with_service` over a FRESH connector +
-# `BlockingRuntime`, then hands back the cached token. NO credential is stored:
+# `resource` field overridden off the storage default). On each `access_token`
+# it drives the provider's `refresh_with_service` over a FRESH connector and
+# the caller's reactor, then hands back the cached token. NO credential is stored:
 # the runtime identity IS the credential. A mint failure RAISES (fail-LOUD).
 # =============================================================================
 struct ManagedIdentityTokenSource[C: Connector](AzureTokenSource, Movable):
@@ -191,7 +199,7 @@ struct ManagedIdentityTokenSource[C: Connector](AzureTokenSource, Movable):
     fn-ptr field (a code pointer, no heap).
 
     Fields are that fn-ptr and the moved-in provider. No wildcard-origin field,
-    no UnsafePointer field; the minted token is a value, never logged."""
+    no Pointer field; the minted token is a value, never logged."""
 
     var _mk_connector: def () thin -> Self.C
     var _provider: AzureImdsProvider[SystemClock]
@@ -220,10 +228,12 @@ struct ManagedIdentityTokenSource[C: Connector](AzureTokenSource, Movable):
         src._provider = provider^
         return src^
 
-    def access_token(mut self) raises -> String:
+    def access_token[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> String:
         """Mint (or re-use the cached) Key-Vault-scoped AAD token by driving the
-        provider's `refresh_with_service` over a fresh connector +
-        BlockingRuntime. A mint failure RAISES — the error NEVER carries the
+        provider's `refresh_with_service` over a fresh connector and the
+        caller's `reactor`. A mint failure RAISES — the error NEVER carries the
         token body."""
         if self._provider.is_expired_or_near_expiry():
             # `HttpClient.call` dials the per-call connector it is HANDED, not the
@@ -232,12 +242,8 @@ struct ManagedIdentityTokenSource[C: Connector](AzureTokenSource, Movable):
             var client_connector = self._mk_connector()
             var http = HttpClient[Self.C].with_defaults(client_connector^)
             var dial_connector = self._mk_connector()
-            var rt = BlockingRuntime[NoopSink].new(
-                NoopSink(_placeholder=UInt8(0))
+            self._provider.refresh_with_service[HttpClient[Self.C], RT, Self.C](
+                http, dial_connector, reactor
             )
-            ref reactor = rt.reactor()
-            self._provider.refresh_with_service[
-                HttpClient[Self.C], BlockingRuntime[NoopSink], Self.C
-            ](http, dial_connector, reactor)
         var bearer = self._provider.credential()
         return bearer.token.copy()

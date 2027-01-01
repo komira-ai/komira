@@ -145,7 +145,7 @@ def parse_oci_ref(image_ref: String) raises -> OciImageRef:
 
     The `@` split is taken FIRST and by `rfind`, so a digest's own `:` (as in
     `sha256:…`) can never be mistaken for a tag separator."""
-    var slash = image_ref.find(String("/"))
+    var slash = image_ref.find(String("/")).or_else(-1)
     if slash <= 0:
         raise Error(
             String("oci: malformed image ref '")
@@ -159,7 +159,7 @@ def parse_oci_ref(image_ref: String) raises -> OciImageRef:
     var registry = String(image_ref[byte=0:slash])
     var rest = String(image_ref[byte=slash + 1 : image_ref.byte_length()])
 
-    var at = rest.rfind(String("@"))
+    var at = rest.rfind(String("@")).or_else(-1)
     if at >= 0:
         var repository = String(rest[byte=0:at])
         var digest = String(rest[byte=at + 1 : rest.byte_length()])
@@ -174,7 +174,7 @@ def parse_oci_ref(image_ref: String) raises -> OciImageRef:
         validate_digest_format(digest, String("image ref '") + image_ref + String("'"))
         return OciImageRef(registry^, repository^, digest^, True)
 
-    var colon = rest.rfind(String(":"))
+    var colon = rest.rfind(String(":")).or_else(-1)
     if colon > 0:
         var repository2 = String(rest[byte=0:colon])
         var tag = String(rest[byte=colon + 1 : rest.byte_length()])
