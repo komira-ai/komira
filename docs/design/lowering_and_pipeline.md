@@ -288,7 +288,7 @@ A host that has to re-optimize to lower is a bug in the optimizer, not a thing f
 | `cut_walk` | the three-role walk of §2.3: the dispatch on the node's tag, one branch per arm |
 | `cut_state` | what the arms share: the open pipeline, the cutter's segments and `ParamTable`, the close of a pipeline in a sink and the reopen over an `E3` edge |
 | `cut_scan`, `cut_filter`, `cut_project`, `cut_limit`, `cut_aggregate`, `cut_sort`, `cut_window`, `cut_join`, `cut_asof` | one arm each: the checks that refuse the node, run before its child is walked, and the fuse or close onto the child's pipeline |
-| `sink_capability` | the table of sink triples a host serves (§4.2): data, no operator |
+| `sink_capability` | admission of each segment against the table of sink triples a host serves (§4.2); the table itself is `physical_plan.sink_capability`, data, no operator, which the executor's `check_plan` runs too |
 | `render` | the deterministic text render of a `LoweredPlan` the corpus compares |
 
 Each file stays under 1000 lines. **Dependencies:** `plan_ir`, `plan_expr`, `physical_plan`,
@@ -567,10 +567,12 @@ encodes the keys, commits, and merges per-worker tables at the end.
 **Recommended: a closed registry of untyped sinks, selected by the triple the IR already carries:**
 `(sink_kind, sink_key_dtype, sink_orientation)`, with no erased box and no function pointer.
 
-- **The capability table** (`lowering.sink_capability`) is data: the list of triples a host serves, such as
+- **The capability table** (`physical_plan.sink_capability`; it was `lowering.sink_capability` until the Mojo SDK
+  design's slice 8 moved it) is data: the list of triples a host serves, such as
   `(SINK_AGG, KEY_DTYPE_NONE, COLUMNAR)`, `(SINK_AGG, KEY_DTYPE_I64, COLUMNAR)`, `(SINK_AGG, KEY_DTYPE_STRING,
-  DICT_ENCODED)` and `(SINK_COLLECT, KEY_DTYPE_NONE, COLUMNAR)`. Lowering reads it for admission (§2.4). It names no
-  sink type, so lowering stays pure.
+  DICT_ENCODED)` and `(SINK_COLLECT, KEY_DTYPE_NONE, COLUMNAR)`. Lowering reads it for admission (§2.4), and the
+  executor's `check_plan` refuses a segment of a plan it is handed whose triple has no row
+  (`PHYSICAL_PLAN_SINK_UNSERVED`). It names no sink type, so lowering stays pure.
 - **The constructor ladder** (`pipeline_exec.sink_rows`) maps a triple to a constructor with an `if` ladder on
   the three tags, each arm in its own module, returning a `PipelineSink` (§3.5). One translation unit never names every
   sink: the ladder calls one small constructor function per row, and each row's module is imported by the ladder only.

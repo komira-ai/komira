@@ -21,7 +21,9 @@
 #   * A left side with no row gives no row under the node's output schema.
 #   * Refused by name: a right segment that is not among the segment's
 #     dependencies, a `sink_param_id` naming no as-of sink data, an as-of
-#     sink with a key type (it is served with KEY_DTYPE_NONE only), a sink built
+#     sink with a key type (it is served with KEY_DTYPE_NONE only: the plan's
+#     check refuses it with PHYSICAL_PLAN_SINK_UNSERVED, and the builder handed
+#     the segment by itself refuses it as well), a sink built
 #     before its segment's source took the right rows (or after the source of
 #     another segment did), and the output read before it is combined.
 
@@ -383,10 +385,22 @@ def test_an_asof_sink_with_a_key_type_is_not_served() raises:
     var p = builder.add_asof_sink(_data(ASOF_BACKWARD))
     var descs = _plan(left, right, p, 4)
     descs[1].sink_key_dtype = KEY_DTYPE_I64
+    # The plan's check refuses the triple before any segment is built.
     var m = _refusal(descs, builder)
-    assert_true("the sink of segment 1 is not served" in m, m)
+    assert_equal(
+        m,
+        "PHYSICAL_PLAN_SINK_UNSERVED: segment 1 ends in (SINK_ASOF_JOIN, I64,"
+        " COLUMNAR), which no row of the sink capability table serves",
+    )
+    # The builder, handed the segment without the check, refuses it too.
+    var built = String("")
+    try:
+        _ = builder.build_sink(descs[1], _left().schema.copy())
+    except e:
+        built = String(e)
+    assert_true("the sink of segment 1 is not served" in built, built)
     assert_true(
-        "(SINK_ASOF_JOIN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)" in m, m
+        "(SINK_ASOF_JOIN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)" in built, built
     )
 
 

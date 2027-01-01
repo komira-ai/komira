@@ -1,13 +1,13 @@
-# The deriver over the frozen fixture repo (tests/fixtures/repo): the
+# The deriver over the frozen fixture repo (fixtures/repo): the
 # kgfix library, its welded test, its standalone test target, and a
 # document governing it. The inputs are the uquery JSON of the two targets
-# (tests/fixtures/kgfix_uquery.json, captured with `buck2 uquery
+# (fixtures/kgfix_uquery.json, captured with `buck2 uquery
 # 'set(...:kgfix ...:kgfix_dot_test)' --json --output-attribute
 # '^(buck\.type|deps|srcs|test_srcs|import_name)$'`), the `mojo doc` JSON
 # the build makes of kgfix (the kgfix_doc target, so the compiler's reading,
 # not a copy), the six sources and the document.
 #
-# The golden (tests/fixtures/kgfix_graph.golden) was written by hand from
+# The golden (fixtures/kgfix_graph.golden) was written by hand from
 # those inputs, not printed by the deriver: each node and edge is the one
 # the module header of deriver.mojo says that input gives.
 from std.testing import assert_equal, assert_true
@@ -19,8 +19,8 @@ from kg_code import (
     EDGE_TESTS,
 )
 
-comptime _P = "komira//src/kg_code/tests/fixtures/repo/"
-comptime _DIR = "src/kg_code/tests/fixtures/"
+comptime _P = "komira//src/kg_code/fixtures/repo/"
+comptime _DIR = "src/kg_code/fixtures/"
 
 
 def _read(path: String) raises -> String:
@@ -47,7 +47,7 @@ def _derive(reverse: Bool) raises -> CodeGraph:
     var doc_path = String(_DIR) + "repo/docs/kgfix.md"
     if not reverse:
         b.add_uquery_json(_read(String(_DIR) + "kgfix_uquery.json"))
-        b.add_mojo_doc_json(String("komira//src/kg_code/tests/fixtures/repo:kgfix"), _read("kgfix_doc.json"))
+        b.add_mojo_doc_json(String("komira//src/kg_code/fixtures/repo:kgfix"), _read("kgfix_doc.json"))
         for i in range(len(srcs)):
             b.add_source(String(_P) + srcs[i], _read(String(_DIR) + "repo/" + srcs[i]))
         b.add_markdown(doc_path, _read(doc_path))
@@ -55,7 +55,7 @@ def _derive(reverse: Bool) raises -> CodeGraph:
         b.add_markdown(doc_path, _read(doc_path))
         for i in range(len(srcs) - 1, -1, -1):
             b.add_source(String(_P) + srcs[i], _read(String(_DIR) + "repo/" + srcs[i]))
-        b.add_mojo_doc_json(String("komira//src/kg_code/tests/fixtures/repo:kgfix"), _read("kgfix_doc.json"))
+        b.add_mojo_doc_json(String("komira//src/kg_code/fixtures/repo:kgfix"), _read("kgfix_doc.json"))
         b.add_uquery_json(_read(String(_DIR) + "kgfix_uquery.json"))
     return b.build()
 
@@ -67,7 +67,7 @@ def _derive_twice() raises -> CodeGraph:
     var doc_path = String(_DIR) + "repo/docs/kgfix.md"
     for _ in range(2):
         b.add_uquery_json(_read(String(_DIR) + "kgfix_uquery.json"))
-        b.add_mojo_doc_json(String("komira//src/kg_code/tests/fixtures/repo:kgfix"), _read("kgfix_doc.json"))
+        b.add_mojo_doc_json(String("komira//src/kg_code/fixtures/repo:kgfix"), _read("kgfix_doc.json"))
         for i in range(len(srcs)):
             b.add_source(String(_P) + srcs[i], _read(String(_DIR) + "repo/" + srcs[i]))
         b.add_markdown(doc_path, _read(doc_path))
@@ -114,10 +114,10 @@ def test_both_conformers_of_shaped_including_the_multi_line_header() raises:
 
 def test_tests_are_the_welded_file_and_the_standalone_target() raises:
     var g = _derive(False)
-    var t = g.targets_of("komira//src/kg_code/tests/fixtures/repo:kgfix", EDGE_TESTS)
+    var t = g.targets_of("komira//src/kg_code/fixtures/repo:kgfix", EDGE_TESTS)
     assert_equal(len(t), 2)
     assert_equal(t[0], String(_P) + "tests/test_grid.mojo")
-    assert_equal(t[1], "komira//src/kg_code/tests/fixtures/repo:kgfix_dot_test")
+    assert_equal(t[1], "komira//src/kg_code/fixtures/repo:kgfix_dot_test")
 
 
 def test_batches_hold_the_graph_in_order() raises:
