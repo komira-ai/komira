@@ -8,29 +8,42 @@
 # brackets, which http_client's Url holds bare); a request sent
 # over the restXml echo (method, target and an escaped header back in the
 # <Error> answer); an error body with leading XML whitespace read as XML;
-# and the echo stream's own IoStream surface (unread replays, no fd).
+# the echo stream's own IoStream surface (unread replays, no fd); and the
+# free `send_sigv4_signed_request` on the caller's reactor: through a
+# connector factory, a transport's HTTP client built from the config it is
+# given, and three sends to every service, DynamoDB included.
 # =============================================================================
 
-from std.testing import assert_equal, assert_true
+from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime import PerCoreAsyncRuntime
+from http_client.client import HttpClientConfig
 from http_core.codec.types import HttpMethod
 from http_core.transport.io_stream import TRANSPORT_KIND_KERNEL_TCP
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
 from aws_core import (
     AWS_ECHO_CODE,
     AwsConnectorTransport,
+    AwsCredential,
     AwsEchoConnector,
     AwsEchoStream,
+    AwsEndpoint,
+    AwsRetryQuota,
     CredentialHttpRequest,
     Header,
     HttpResult,
     aws_response_error_code,
     aws_xml_error_info,
+    send_sigv4_signed_request,
 )
 from aws_core.aws_send import _http_method, _url_of
+
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -80,7 +93,8 @@ def test_xml_echo() raises:
     var req = CredentialHttpRequest("DELETE", "http", "127.0.0.1", 9000, "/k?x=1")
     req.headers.append(Header(String("Host"), String("127.0.0.1:9000")))
     req.headers.append(Header(String("X-Probe"), String("a<b&c>")))
-    var res = t.send(req)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    var res = t.send[_RT](req, rt.reactor())
     assert_equal(res.status, 400)
     assert_equal(res.header(String("content-type")), "application/xml")
     # The XML reading: the code is the echo's, the message the request head
@@ -133,6 +147,120 @@ def test_echo_stream_surface() raises:
     assert_equal(chr(Int(buf2[0])) + chr(Int(buf2[1])) + chr(Int(buf2[2])), " 40")
 
 
+def _cred() -> AwsCredential:
+    return AwsCredential(
+        String("AKIDEXAMPLE"),
+        String("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"),
+        String(""),
+    )
+
+
+def _endpoint() raises -> AwsEndpoint:
+    return AwsEndpoint.parse(String("http://127.0.0.1:9000"), String("test"))
+
+
+def _response(
+    status: Int, reason: String, body: String, extra: String = ""
+) -> ScriptedStream:
+    """A scripted server answer, closing the connection after it."""
+    var head = (
+        String("HTTP/1.1 ")
+        + String(status)
+        + " "
+        + reason
+        + "\r\nContent-Length: "
+        + String(body.byte_length())
+        + "\r\nConnection: close\r\n"
+        + extra
+        + "\r\n"
+    )
+    return ScriptedStream.from_read_script(_bytes(head + body))
+
+
+def _mk_ok() raises -> ScriptedConnector:
+    return ScriptedConnector.with_stream(
+        _response(200, "OK", "{}", "x-amzn-RequestId: r-1\r\n")
+    )
+
+
+def test_the_free_send_through_a_factory() raises:
+    var extra = List[Header]()
+    extra.append(Header(String("X-Amz-Target"), String("AmazonSQS.ListQueues")))
+    var quota = AwsRetryQuota()
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    var res = send_sigv4_signed_request[_RT](
+        _mk_ok,
+        HttpClientConfig.defaults(),
+        quota,
+        String("POST"),
+        _cred(),
+        String("us-east-1"),
+        String("sqs"),
+        _endpoint(),
+        String("/"),
+        String("application/x-amz-json-1.0"),
+        _bytes(String("{}")),
+        extra^,
+        rt.reactor(),
+    )
+    assert_equal(res.status, 200)
+    assert_equal(res.header(String("x-amzn-RequestId")), "r-1")
+    assert_equal(quota.available(), 500)
+
+
+def test_the_transport_builds_its_client_from_the_callers_config() raises:
+    # The two-argument transport builds its HTTP client from the config it
+    # is given; the one-argument one from the defaults.
+    var cfg = HttpClientConfig.for_serving_ceiling(4_500_000)
+    var t = AwsConnectorTransport[ScriptedConnector](cfg, _mk_ok())
+    assert_equal(t.http_config().context_ceiling_us, 4_500_000)
+    assert_true(t.http_config().budget_was_clamped())
+    var d = AwsConnectorTransport[ScriptedConnector](_mk_ok())
+    assert_equal(d.http_config().context_ceiling_us, 0)
+    assert_false(d.http_config().budget_was_clamped())
+
+
+def _mk_five_500s() raises -> ScriptedConnector:
+    """Five 500s, the n-th one's body `n`, so a caller reads which send's
+    answer it was given."""
+    var c = ScriptedConnector.with_stream(_response(500, "Internal Server Error", "1"))
+    for n in range(2, 6):
+        c.arm_next(_response(500, "Internal Server Error", String(n)))
+    return c^
+
+
+def _free_send_of(service: String) raises -> HttpResult:
+    var quota = AwsRetryQuota()
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    return send_sigv4_signed_request[_RT](
+        _mk_five_500s,
+        HttpClientConfig.defaults(),
+        quota,
+        String("POST"),
+        _cred(),
+        String("us-east-1"),
+        service,
+        _endpoint(),
+        String("/"),
+        String("application/x-amz-json-1.0"),
+        _bytes(String("{}")),
+        List[Header](),
+        rt.reactor(),
+    )
+
+
+def test_the_free_send_makes_three_attempts() raises:
+    # botocore's default `DEFAULT_MAX_ATTEMPTS` for every service: its
+    # `_SERVICE_MAX_ATTEMPTS` (four for DynamoDB) is read only behind the
+    # off-by-default `NEW_RETRIES_ENABLED`. The last answer is returned.
+    var ddb = _free_send_of(String("dynamodb"))
+    assert_equal(ddb.status, 500)
+    assert_equal(String(unsafe_from_utf8=Span(ddb.body)), "3")
+    var sqs = _free_send_of(String("sqs"))
+    assert_equal(sqs.status, 500)
+    assert_equal(String(unsafe_from_utf8=Span(sqs.body)), "3")
+
+
 def main() raises:
     var failed = 0
     try:
@@ -159,6 +287,21 @@ def main() raises:
         test_echo_stream_surface()
     except e:
         print("FAIL test_echo_stream_surface:", e)
+        failed += 1
+    try:
+        test_the_free_send_through_a_factory()
+    except e:
+        print("FAIL test_the_free_send_through_a_factory:", e)
+        failed += 1
+    try:
+        test_the_transport_builds_its_client_from_the_callers_config()
+    except e:
+        print("FAIL test_the_transport_builds_its_client_from_the_callers_config:", e)
+        failed += 1
+    try:
+        test_the_free_send_makes_three_attempts()
+    except e:
+        print("FAIL test_the_free_send_makes_three_attempts:", e)
         failed += 1
     if failed > 0:
         raise Error(String(failed) + " test(s) failed")
