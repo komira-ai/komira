@@ -16,5 +16,5 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 
 - How do I count how many times each value appears? (rank 9, no Mojo page yet)
 - How do I sort rows by one or more columns? (rank 8, no Mojo page yet)
-- How do I compute several aggregates at once with named outputs? (rank 25, no Mojo page yet)
-- How do I compute summary statistics of a column? (rank 24, no Mojo page yet)
+- [How do I compute several aggregates at once with named outputs?](../25-compute-aggregates-once-named-outputs/page.md) (rank 25)
+- [How do I compute summary statistics of a column?](../24-compute-summary-statistics-column/page.md) (rank 24)

@@ -1,4 +1,4 @@
-load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 
 # Test-only: the `komira` package's frames over object-store sources, read by
 # libkomira (the package's library, given as `--lib-dir` to every run of a
@@ -20,6 +20,21 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   wrong secret, an unknown key id and a missing key are the store's
 #   refusals word for word, naming no secret; `ambient()`, `anonymous()` and
 #   `aws_profile` are refused by name with no request made.
+# - test_task_store: the object stores of the Mojo task examples
+#   (`task_store.mojo`), which serve the files of a directory, read again at
+#   each request. One object and a glob of two read from S3 with `aws_keys`,
+#   and from Azure Blob with `azure_key`, give the local files' rows, for
+#   files written after the store started; a request before the files exist
+#   is refused and the next one after they are written is served; a missing
+#   key, a wrong secret and a wrong Shared Key are the stores' refusals word
+#   for word; the endpoint line is `http://127.0.0.1:<port>` twice; only
+#   `--root <absolute directory>` is accepted as arguments.
+#
+# The binary `task_store` (`bin/task_store.mojo`, a forwarder to
+# `task_store.mojo`) is that store as a program for the task-example runner:
+# `task_store --root <absolute directory>` prints the line
+# `<S3 endpoint> <Azure endpoint>` on stdout once both listen, and serves
+# until it is killed.
 #
 # `deps` lists the Mojo packages of the full transitive closure of what the
 # package and its tests import: komira, s3_server, komira_azure_blob_e2e,
@@ -27,7 +42,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # engine (//tools/build/selftest/graph:libkomira_engine_free).
 mojo_library(
     name = "komira_objectstore_e2e",
-    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    srcs = glob(["**/*.mojo"], exclude = ["bin/**/*.mojo", "tests/**/*.mojo"]),
     conda = False,
     deps = [
         "//src/arrow:arrow",
@@ -91,6 +106,14 @@ mojo_library(
     test_srcs = [
         "tests/test_objectstore_azure.mojo",
         "tests/test_objectstore_s3.mojo",
+        "tests/test_task_store.mojo",
     ],
+    visibility = ["PUBLIC"],
+)
+
+mojo_binary(
+    name = "task_store",
+    srcs = ["bin/task_store.mojo"],
+    deps = [":komira_objectstore_e2e"],
     visibility = ["PUBLIC"],
 )

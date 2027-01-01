@@ -1,0 +1,27 @@
+AwsKeys(sales-reader, key_id=<set>, secret=<set>)
++--------+--------+
+| region | amount |
+| str    | i64    |
++--------+--------+
+| east   |     45 |
+| east   |    120 |
++--------+--------+
+2 rows
++--------+-------+
+| region | total |
+| str    | i64   |
++--------+-------+
+| east   |   165 |
+| west   |   230 |
++--------+-------+
+2 rows
++--------+--------+
+| region | amount |
+| str    | i64    |
++--------+--------+
+| east   |    120 |
+| west   |    150 |
++--------+--------+
+2 rows
+BIND_SOURCE_UNSUPPORTED
+STORAGE_URL_REFUSED
