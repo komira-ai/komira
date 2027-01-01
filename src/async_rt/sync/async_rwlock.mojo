@@ -215,43 +215,17 @@ struct AsyncRwLock[
     def write(mut self) raises -> WriteGuard[Self.T]:
         """Blocking exclusive write.
 
-        Step 1: set WRITER_PENDING_BIT via load + CAS loop. This blocks
+        Step 1 (`_write_enqueue`): set WRITER_PENDING_BIT. This blocks
         new readers from joining (writer-preference).
 
-        Step 2: wait until reader_count == 0 AND WRITER_BIT == 0; CAS
-        from PENDING-only to WRITER_BIT (clearing PENDING). Loop on
-        CAS failure (other writer raced).
+        Step 2: pass `_write_attempt` until it returns the guard, parking
+        on `_wake_gen` while a writer or readers hold the lock.
         """
-        # Step 1: set PENDING bit.
+        self._write_enqueue()
         while True:
-            var s = self._shared[]._state[].load()
-            var expected = s
-            if self._shared[]._state[].compare_exchange(
-                expected, s | _WRITER_PENDING_BIT,
-            ):
-                break
-            # CAS failed; retry with fresh load.
-
-        # Step 2: wait for clean state, then CAS to WRITER_BIT.
-        while True:
-            var s = self._shared[]._state[].load()
-            # Check: no writer holds AND no readers.
-            if (s & _WRITER_BIT) == Int64(0) and (s & _READER_MASK) == Int64(0):
-                # We expect the state to be PENDING-only (no holders).
-                # CAS from PENDING-only to WRITER_BIT (without PENDING,
-                # since we're absorbing it).
-                var expected = _WRITER_PENDING_BIT
-                # However, there may be ANOTHER writer also queued; we
-                # observe their PENDING contribution as the same bit
-                # (PENDING is a flag, not a count). After the CAS
-                # success, all PENDING writers see WRITER_BIT and re-
-                # park; they'll re-set PENDING when WRITER_BIT clears.
-                if self._shared[]._state[].compare_exchange(
-                    expected, _WRITER_BIT,
-                ):
-                    return WriteGuard[Self.T](_shared=self._shared)
-                # CAS failed; some reader/writer raced. Loop and retry.
-                continue
+            var maybe_g = self._write_attempt()
+            if maybe_g:
+                return maybe_g.take()
             # State has readers or writer; park.
             var gen_snapshot = self._shared[]._wake_gen[].load()
             var s_recheck = self._shared[]._state[].load()
@@ -262,6 +236,41 @@ struct AsyncRwLock[
                 expected=gen_snapshot,
                 timeout_ns=Int64(1_000_000),
             )
+
+    def _write_enqueue(mut self):
+        """Step 1 of `write`: set WRITER_PENDING_BIT via load + CAS loop."""
+        while True:
+            var s = self._shared[]._state[].load()
+            var expected = s
+            if self._shared[]._state[].compare_exchange(
+                expected, s | _WRITER_PENDING_BIT,
+            ):
+                return
+            # CAS failed; retry with fresh load.
+
+    def _write_attempt(mut self) -> Optional[WriteGuard[Self.T]]:
+        """One pass of step 2 of `write`, without parking: the guard when
+        the CAS to WRITER_BIT succeeded, None otherwise."""
+        var s = self._shared[]._state[].load()
+        # Check: no writer holds AND no readers.
+        if (s & _WRITER_BIT) == Int64(0) and (s & _READER_MASK) == Int64(0):
+            # We expect the state to be PENDING-only (no holders).
+            # CAS from PENDING-only to WRITER_BIT (without PENDING,
+            # since we're absorbing it).
+            var expected = _WRITER_PENDING_BIT
+            # However, there may be ANOTHER writer also queued; we
+            # observe their PENDING contribution as the same bit
+            # (PENDING is a flag, not a count). After the CAS
+            # success, all PENDING writers see WRITER_BIT and re-
+            # park; they'll re-set PENDING when WRITER_BIT clears.
+            if self._shared[]._state[].compare_exchange(
+                expected, _WRITER_BIT,
+            ):
+                return Optional[WriteGuard[Self.T]](
+                    WriteGuard[Self.T](_shared=self._shared)
+                )
+            # CAS failed; some reader/writer raced.
+        return Optional[WriteGuard[Self.T]]()
 
 
 # =============================================================================
