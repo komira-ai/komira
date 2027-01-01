@@ -32,6 +32,7 @@ byte_buffer
 calendar
 calendar_ics
 calendar_proto
+cgroup
 chat_proto
 clock
 codeworks_api
