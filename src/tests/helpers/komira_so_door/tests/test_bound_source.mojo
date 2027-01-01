@@ -1,4 +1,4 @@
-# komira_bound_source on libkomira: the WireParquetSource of a table bound on the
+# komira_bound_source on libkomira: the WireParquetSource of a source bound on the
 # session, and the plan a frontend builds from it.
 #
 # The file loads the built libkomira and links no engine. Each test runs on one
@@ -6,10 +6,10 @@
 # reads a statement's or a plan's answer as an arrow Table and a refusal as
 # komira_last_error's text (`SoRefusal`).
 #
-# Tables are bound by name (komira_add_sql_binding) on the in-memory S3 and Azure
+# Sources are bound by name (komira_bind_source) on the in-memory S3 and Azure
 # fakes of komira_test_fake_s3 and komira_test_fake_azure, each served on
 # 127.0.0.1 by a `LoopbackStore` whose endpoint the source names, or from a
-# local file. The plan is a scan of the table: the bytes komira_bound_source
+# local file. The plan is a scan of the source: the bytes komira_bound_source
 # answers are spliced into the scan of a plan written in this process
 # (`plan_to_bytes`), and the plan is run by libkomira over the same fakes.
 #
@@ -21,23 +21,21 @@
 #   * test_the_bytes_of_a_binding_hold_no_store_or_credential: the bytes hold none
 #     of the key id, the secret, the credential name, the endpoint, the bucket or
 #     the Azure account and key.
-#   * test_a_plan_built_from_s3_bound_source_bytes_runs_like_sql: a plan whose
-#     scan source is the bytes answers the rows SQL answers.
+#   * test_a_plan_built_from_s3_bound_source_bytes_runs: a plan whose scan source
+#     is the bytes answers the rows of both objects of the glob.
 #   * test_a_plan_built_from_azure_bound_source_bytes_runs: the same for an Azure
 #     blob.
 #   * test_a_local_binding_answers_its_local_source: the bytes of a local file
 #     bound by name carry its path, `fs_is_local` true and no `bound_source`, and
 #     a plan whose scan source they are runs on a session that bound nothing.
-#
-# That the bytes are the scan source a frontend writes from the session's
-# catalog needs the catalog, which no C call shows: src/so's test_store_fs
-# holds it (test_bound_source_bytes_are_the_catalogs_scan_source).
 #   * test_an_unbound_name_is_refused_by_name: the refusal is BIND_NAME_UNBOUND,
 #     word for word, with the sorted names the session binds when it binds some.
-#   * test_a_table_that_is_not_parquet_is_refused_by_name: a CSV table is
-#     BIND_SOURCE_UNSUPPORTED naming the table, word for word.
 #   * test_binding_a_name_again_answers_the_new_source: the same name bound to
 #     another glob answers the new keys.
+#
+# That the bytes are the scan source a frontend writes from the session's bound
+# source needs that source, which no C call shows: src/so's test_store_fs holds
+# it (test_bound_source_bytes_are_the_sessions_scan_source).
 from std.os import makedirs
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -46,7 +44,7 @@ from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatch, RecordBatchBuilder, Schema, SchemaBuilder
 from arrow.table import Table
-from komira_so_session import COMMA, KOMIRA_BIND_SESSION, SoSession
+from komira_so_session import KOMIRA_BIND_SESSION, SoSession
 from komira_so_stores import LoopbackStore
 from komira_test_fake_azure import FakeAzureConnector
 from komira_test_fake_s3 import FakeS3Connector
@@ -76,9 +74,6 @@ comptime KOMIRA_FIELD_KEY_ID: Int32 = 1
 comptime KOMIRA_FIELD_SECRET: Int32 = 2
 comptime KOMIRA_FIELD_ACCOUNT: Int32 = 7
 comptime KOMIRA_FIELD_KEY: Int32 = 8
-# The refusal code of a table that is not a Parquet source, as the message of
-# its refusal starts.
-comptime BIND_SOURCE_UNSUPPORTED = "BIND_SOURCE_UNSUPPORTED"
 
 comptime _RIGHT_KEY = "AKIDRIGHT"
 comptime _SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
@@ -188,7 +183,7 @@ def _source(
 
 def _bind_s3(mut s: SoSession, s3: _S3Store) raises:
     """`trips`: the glob s3://lake/t/*.parquet, read with `s3-etl`."""
-    s.add_sql_binding(
+    s.bind_source(
         "trips",
         _source("s3://lake/t/*.parquet", "s3-etl", s3.endpoint(), "us-east-1"),
         KOMIRA_BIND_SESSION,
@@ -197,7 +192,7 @@ def _bind_s3(mut s: SoSession, s3: _S3Store) raises:
 
 def _bind_azure(mut s: SoSession, azure: _AzureStore) raises:
     """`boxed`: the blob az://box/t/a.parquet, read with `az-key`."""
-    s.add_sql_binding(
+    s.bind_source(
         "boxed",
         _source("az://box/t/a.parquet", "az-key", azure.endpoint(), ""),
         KOMIRA_BIND_SESSION,
@@ -268,7 +263,7 @@ def _schema() raises -> Schema:
 
 
 def _plan_bytes(mut s: SoSession, name: String) raises -> List[UInt8]:
-    """The bytes of a scan of the table `name`, as a frontend writes it from the
+    """The bytes of a scan of the source `name`, as a frontend writes it from the
     bytes komira_bound_source answers: the answered WireParquetSource is the
     source of the scan of a plan written here."""
     var source = decode_proto[WireParquetSource](s.bound_source(name))
@@ -347,7 +342,7 @@ def test_the_bytes_of_a_binding_hold_no_store_or_credential() raises:
 # ---- plans built from the bytes ----------------------------------------------
 
 
-def test_a_plan_built_from_s3_bound_source_bytes_runs_like_sql() raises:
+def test_a_plan_built_from_s3_bound_source_bytes_runs() raises:
     var s = _session()
     var s3 = _mk_s3()
     _bind_s3(s, s3)
@@ -358,8 +353,6 @@ def test_a_plan_built_from_s3_bound_source_bytes_runs_like_sql() raises:
         want,
         "the plan of trips",
     )
-    var sql = s.sql("SELECT id FROM trips")
-    _same(_sorted(_ints(sql, 0)), want, "the SQL of trips")
     _ = s3^.stop()
 
 
@@ -379,7 +372,7 @@ def test_a_plan_built_from_azure_bound_source_bytes_runs() raises:
 def test_a_local_binding_answers_its_local_source() raises:
     var path = _write(test_tmpdir() + "/bound_source_local", "c.parquet", _bytes_c())
     var s = SoSession.open()
-    s.add_sql_binding("rows", _source(path, "", "", ""), KOMIRA_BIND_SESSION)
+    s.bind_source("rows", _source(path, "", "", ""), KOMIRA_BIND_SESSION)
     var wire = _decoded(s, "rows")
     assert_equal(len(wire.paths), 1)
     assert_equal(wire.paths[0], path)
@@ -418,29 +411,12 @@ def test_an_unbound_name_is_refused_by_name() raises:
     _ = azure^.stop()
 
 
-def test_a_table_that_is_not_parquet_is_refused_by_name() raises:
-    var path = test_tmpdir() + "/bound_source_csv"
-    makedirs(path, exist_ok=True)
-    var file = path + "/k.csv"
-    var fh = open(file, "w")
-    fh.write("k\n1\n2\n")
-    fh^.close()
-    var s = SoSession.open()
-    s.register_csv("plain", file, COMMA, True, False)
-    assert_equal(
-        _refusal(s, "plain"),
-        String(BIND_SOURCE_UNSUPPORTED)
-        + ": bound_source name=plain: the table is not a Parquet source, and only"
-        " a Parquet source is answered as a WireParquetSource",
-    )
-
-
 def test_binding_a_name_again_answers_the_new_source() raises:
     var s = _session()
     var s3 = _mk_s3()
     _bind_s3(s, s3)
     assert_equal(len(_decoded(s, "trips").paths), 2)
-    s.add_sql_binding(
+    s.bind_source(
         "trips",
         _source("s3://lake/t/b.parquet", "s3-etl", s3.endpoint(), "us-east-1"),
         KOMIRA_BIND_SESSION,

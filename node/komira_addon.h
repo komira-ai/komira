@@ -26,10 +26,10 @@
 #define KOMIRA_ERR_TOO_LARGE (-5)
 #define KOMIRA_ERR_CANCELLED (-6)
 
-// The scope a credential is sealed in and a source bound in (ABI 1.2).
+// The scope a credential is sealed in and a source bound in.
 #define KOMIRA_BIND_SESSION 1
 
-#define ABI_MAJOR 1
+#define ABI_MAJOR 2
 
 // How often a pending planStreamRun with a progress callback reads the run's
 // progress (the Python package's POLL_SECONDS).
@@ -48,30 +48,28 @@ typedef struct {
   int32_t version;  // komira_abi_version(): major * 1000 + minor
   int32_t (*abi_version)(void);
   void *(*ctx_new)(void);
-  void *(*ctx_new_with_options)(int64_t, int64_t);  // ABI 1.4; NULL from an older library
+  void *(*ctx_new_with_options)(int64_t, int64_t);
   void (*ctx_free)(void *);
   int32_t (*last_error)(void *, uint8_t *, uint64_t, uint64_t *);
-  int32_t (*last_error_code)(void *, uint8_t *, uint64_t, uint64_t *);  // ABI 1.7; NULL from an older library
-  int32_t (*last_error_step)(void *);  // ABI 1.7; NULL from an older library
+  int32_t (*last_error_code)(void *, uint8_t *, uint64_t, uint64_t *);
+  int32_t (*last_error_step)(void *);
   int32_t (*parquet_schema)(void *, const char *, uint8_t *, uint64_t, uint64_t *);
   int32_t (*plan_render)(void *, const uint8_t *, uint64_t, uint8_t *, uint64_t, uint64_t *);
   int32_t (*csv_binding)(void *, const char *, uint8_t, int32_t, int32_t, uint8_t *, uint64_t, uint64_t *);
   int32_t (*json_binding)(void *, const char *, uint8_t *, uint64_t, uint64_t *);
-  int32_t (*plan_stream)(void *, const uint8_t *, uint64_t, struct ArrowArrayStream *);  // ABI 1.8; NULL from an older library
-  int32_t (*parquet_source)(void *, const char *, int32_t, uint8_t *, uint64_t, uint64_t *);  // ABI 1.11; NULL from an older library
-  // ABI 1.6, resolved with komira_plan_stream_run, the one call they serve:
-  // required from 1.12, and NULL from an older library.
+  int32_t (*plan_stream)(void *, const uint8_t *, uint64_t, struct ArrowArrayStream *);
+  int32_t (*parquet_source)(void *, const char *, int32_t, uint8_t *, uint64_t, uint64_t *);
+  // The run handle calls, which komira_plan_stream_run serves.
   void *(*run_new)(void);
   void (*run_free)(void *);
   int32_t (*run_cancel)(void *);
   int32_t (*run_progress)(void *, uint64_t *, uint64_t *);
-  int32_t (*plan_stream_run)(void *, const uint8_t *, uint64_t, void *, struct ArrowArrayStream *);  // ABI 1.12; NULL from an older library
-  // ABI 1.2: required from 1.10, and NULL from an older library.
+  int32_t (*plan_stream_run)(void *, const uint8_t *, uint64_t, void *, struct ArrowArrayStream *);
   int32_t (*credential_add)(void *, int32_t, const char *, int32_t *);
   int32_t (*credential_set)(void *, int32_t, int32_t, const uint8_t *, uint64_t);
   int32_t (*credential_seal)(void *, int32_t, int32_t);
-  int32_t (*bind_source)(void *, const char *, const uint8_t *, uint64_t, int32_t);  // ABI 1.14; NULL from an older library
-  int32_t (*bound_source)(void *, const char *, uint8_t *, uint64_t, uint64_t *);  // ABI 1.15; NULL from an older library
+  int32_t (*bind_source)(void *, const char *, const uint8_t *, uint64_t, int32_t);
+  int32_t (*bound_source)(void *, const char *, uint8_t *, uint64_t, uint64_t *);
 } Api;
 
 typedef enum {
@@ -215,7 +213,6 @@ napi_value resolved(napi_env env);
 
 void delete_ref(napi_env env, napi_ref *r);
 void watch_finish(napi_env env, RunWatch *w);
-napi_value too_old(napi_env env, const char *call, int minor, const char *detail);
 napi_value js_plan_stream(napi_env env, napi_callback_info info);
 napi_value js_plan_stream_run(napi_env env, napi_callback_info info);
 

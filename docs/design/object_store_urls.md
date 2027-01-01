@@ -5,6 +5,12 @@ requests. **EXISTS** names code on `main`; **PROPOSED** is new; in the format ta
 slice that builds a cell and **NOT PLANNED** gives the reason none does. Statements the author deduced rather
 than read are marked *(inferred)*.
 
+ABI 2.0 removed `komira_add_sql_binding` (`komira_bind_source` is the call that binds a source to a name),
+`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream`, `komira_sql_stream` and
+`komira_sql_stream_run`, and the SDKs have no `sql` and no `register_*`. Where this design names one of
+them, or `Session.add_sql_binding`, it is the design as written; a plan reads a bound source through
+`komira_plan_stream`.
+
 The binding, credential, plan and error model is already designed in
 [credentials_and_writes.md](credentials_and_writes.md), called "the credentials design" below.
 This document does not reopen it. It says which part of that model each slice builds, in what order,
@@ -152,7 +158,7 @@ store, never guessed.
 
 ## What exists today
 
-**EXISTS** in the engine, by store. "Wired" means libkomira's `komira_add_sql_binding`
+**EXISTS** in the engine, by store. "Wired" means libkomira's `komira_bind_source` (`komira_add_sql_binding` until ABI 2.0)
 ([src/so/bindings.mojo](../../src/so/bindings.mojo)) reaches it, so Python can.
 
 | | S3 (`s3://`, `s3a://`) | Azure Blob (`az://`, `abfs://`, `abfss://`) | GCS (`gs://`, `gcs://`) |
@@ -715,7 +721,7 @@ read `MapEnv` and `MapFiles`, nothing reaches a cloud, and no test asserts timin
 | layer | what exists | what the slices add |
 |---|---|---|
 | Mojo, the store libraries | `FakeS3Connector` (`src/tests/helpers/komira_test_fake_s3`): GET, ranges, HEAD, ListObjectsV2, PutObject, every multipart verb, injected faults. `FakeAzureConnector`: HEAD and GET only. `FakeGcsStorageBackend`, in memory | Azure: List Blobs, Put Block and Put Block List in the fake (slices 7, 9). GCS: the unsigned mode and the trusted-root endpoint over the scripted connector, and the loopback gRPC stand-in binary (slice 8a) |
-| Mojo, `so` and `sdk_exec` | `test_store_fs.mojo` and `test_credentials.mojo` over those fakes, and `komira_so_session`'s `test_add_sql_binding.mojo` over the same fakes on loopback through libkomira | one test file per slice over the same fakes; the chain under `MapEnv` and `MapFiles` with a fake credential transport, so the instance metadata step never dials |
+| Mojo, `so` and `sdk_exec` | `test_store_fs.mojo` and `test_credentials.mojo` over those fakes, and `komira_so_session`'s `test_bind_source_stores.mojo` over the same fakes on loopback through libkomira | one test file per slice over the same fakes; the chain under `MapEnv` and `MapFiles` with a fake credential transport, so the instance metadata step never dials |
 | Python | `FakeS3` (checks SigV4) and `FakeAzure` (checks Shared Key and SAS) on `127.0.0.1:0`, in `objectstore_fakes.py`, used by `sql_binding_test` and `objectstore_installed_test`. Both answer any write with 405 | PUT, `?uploads`, `?partNumber=&uploadId=`, complete and abort in `FakeS3` (slice 6a); a public-bucket mode in `FakeS3` and `FakeAzure` that answers unsigned requests (slice 2b); the Buck2-built gRPC stand-in for `gs://`, started by the test (slice 8b); Azure blocks (slice 9) |
 | task pages | ranks 31 and 93 each run a stdlib stand-in inside `example.py`, in the hermetic CPython | the pages of ranks 32 and 96, each with its own stand-in; probes for the forms that are not built yet; `gs://` fences marked `not-tested` with their reason (decision 2) |
 

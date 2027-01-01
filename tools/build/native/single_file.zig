@@ -1,10 +1,12 @@
 //! single_file: holds a native directory that a package carries as one shared
 //! native to being exactly one ELF shared library whose NEEDED entries are
-//! glibc's and the Mojo runtime's, run by one build action
+//! glibc's and the Mojo runtime's and whose size is under a ceiling, run by one
+//! build action
 //! (`komira//tools/build/package/libkomira:libkomira_single_file_test`).
 //!
 //!   single_file --result <out> --dir <dir> --lib <file name>
 //!               (--runtime <soname>)... (--expect <line>)...
+//!               [--max-bytes <n> | --max-bytes-below-size <k>]
 //!
 //! It refuses, one line each, in this order:
 //!   - every file (or link) in `<dir>` other than `<file name>`, by its path
@@ -16,12 +18,24 @@
 //!     (`libc.so.6`, `libm.so.6`, `libdl.so.2`, `libpthread.so.0`,
 //!     `ld-linux-*`) nor one of the `--runtime` sonames (the Mojo runtime
 //!     libraries a Mojo host has loaded already, which the directory leaves
-//!     out on purpose).
+//!     out on purpose);
+//!   - with `--max-bytes <n>`, the library's size when it is over `n` bytes:
+//!     `<file name>: <size> bytes, over the limit of <n>`. A size of `n` is
+//!     within the limit. `--max-bytes-below-size <k>` sets the limit to the
+//!     library's own size less `k`, so a fixture is over it by exactly `k`
+//!     bytes with no size written down (`--max-bytes-below-size 0` is at the
+//!     limit); a `k` over the size is a usage error. Both flags together are
+//!     a usage error. Without either flag the size is not judged. The size
+//!     line is the last, and is given for a file that exists even when it is
+//!     no ELF object.
 //!
 //! With no `--expect`, the check is green when there is no refusal. With
 //! `--expect`, it is green only when the refusals are exactly those lines in
 //! that order, so a fixture whose defect the check must name is held to the
-//! words it names it with. Green writes `<out>`; red prints each refusal (or,
+//! words it names it with. An `--expect` line may hold `{size}` and `{limit}`,
+//! which stand for the library's size and the limit in bytes, so a fixture
+//! whose size is not known when it is written is held to the same words.
+//! Green writes `<out>`; red prints each refusal (or,
 //! under `--expect`, both lists) on stderr and exits 1. Exit 2: a usage
 //! error.
 
@@ -79,6 +93,48 @@ pub fn judge(
     return out.items;
 }
 
+/// The ceiling on the library's size: none, a number of bytes, or the library's
+/// own size less a number of bytes (a fixture that is over by exactly that many).
+pub const Limit = union(enum) {
+    none,
+    max: u64,
+    below_size: u64,
+};
+
+/// The limit in bytes for a library of `size` bytes; null for none. A
+/// `below_size` of more than the size has no limit to name.
+pub fn limitFor(limit: Limit, size: u64) error{OverSize}!?u64 {
+    return switch (limit) {
+        .none => null,
+        .max => |n| n,
+        .below_size => |k| if (k > size) error.OverSize else size - k,
+    };
+}
+
+/// `got` and, when a library of `size` bytes is over `limit`, the refusal that
+/// says so, last. Without a size (the library cannot be read) or a limit, `got`.
+pub fn withSize(alloc: Alloc, got: []const []const u8, lib: []const u8, size: ?u64, limit: ?u64) Alloc.Error![]const []const u8 {
+    const n = size orelse return got;
+    const m = limit orelse return got;
+    if (n <= m) return got;
+    var out = std.ArrayList([]const u8).empty;
+    try out.appendSlice(alloc, got);
+    try out.append(alloc, try std.fmt.allocPrint(alloc, "{s}: {d} bytes, over the limit of {d}", .{ lib, n, m }));
+    return out.items;
+}
+
+/// The `expect` lines with `{size}` and `{limit}` replaced by the library's
+/// size and the limit, each when it is known.
+pub fn fillExpect(alloc: Alloc, expect: []const []const u8, size: ?u64, limit: ?u64) Alloc.Error![]const []const u8 {
+    const out = try alloc.alloc([]const u8, expect.len);
+    for (expect, out) |e, *o| {
+        o.* = e;
+        if (size) |n| o.* = try std.mem.replaceOwned(u8, alloc, o.*, "{size}", try std.fmt.allocPrint(alloc, "{d}", .{n}));
+        if (limit) |m| o.* = try std.mem.replaceOwned(u8, alloc, o.*, "{limit}", try std.fmt.allocPrint(alloc, "{d}", .{m}));
+    }
+    return out;
+}
+
 /// Whether `got` is the verdict asked for: no refusal when `expect` is empty,
 /// otherwise exactly the `expect` lines in order.
 pub fn green(got: []const []const u8, expect: []const []const u8) bool {
@@ -95,9 +151,10 @@ pub const Args = struct {
     lib: []const u8,
     runtime: []const []const u8,
     expect: []const []const u8,
+    limit: Limit = .none,
 };
 
-pub const ArgError = error{ Usage, NoResult, NoDir, NoLib };
+pub const ArgError = error{ Usage, NoResult, NoDir, NoLib, BadNumber, TwoLimits };
 
 /// Reads the arguments after the program name; a mistake is an error, never a
 /// default.
@@ -107,6 +164,7 @@ pub fn parseArgs(alloc: Alloc, argv: []const []const u8) (ArgError || Alloc.Erro
     var lib: ?[]const u8 = null;
     var runtime = std.ArrayList([]const u8).empty;
     var expect = std.ArrayList([]const u8).empty;
+    var limit: Limit = .none;
     var i: usize = 0;
     while (i < argv.len) : (i += 2) {
         if (i + 1 >= argv.len) return error.Usage;
@@ -122,6 +180,13 @@ pub fn parseArgs(alloc: Alloc, argv: []const []const u8) (ArgError || Alloc.Erro
             try runtime.append(alloc, v);
         } else if (std.mem.eql(u8, a, "--expect")) {
             try expect.append(alloc, v);
+        } else if (std.mem.eql(u8, a, "--max-bytes") or std.mem.eql(u8, a, "--max-bytes-below-size")) {
+            switch (limit) {
+                .none => {},
+                else => return error.TwoLimits,
+            }
+            const n = std.fmt.parseInt(u64, v, 10) catch return error.BadNumber;
+            limit = if (std.mem.eql(u8, a, "--max-bytes")) .{ .max = n } else .{ .below_size = n };
         } else return error.Usage;
     }
     return .{
@@ -130,6 +195,7 @@ pub fn parseArgs(alloc: Alloc, argv: []const []const u8) (ArgError || Alloc.Erro
         .lib = lib orelse return error.NoLib,
         .runtime = runtime.items,
         .expect = expect.items,
+        .limit = limit,
     };
 }
 
@@ -166,6 +232,13 @@ pub fn readNeeded(alloc: Alloc, dir: []const u8, lib: []const u8, why: *[]const 
     return so.needed;
 }
 
+/// The size of `<dir>/<lib>` in bytes, or null when it cannot be read.
+pub fn libSize(alloc: Alloc, dir: []const u8, lib: []const u8) Alloc.Error!?u64 {
+    const path = try std.fs.path.join(alloc, &.{ dir, lib });
+    const st = std.fs.cwd().statFile(path) catch return null;
+    return st.size;
+}
+
 fn usage(comptime fmt: []const u8, args: anytype) noreturn {
     std.debug.print("single_file: " ++ fmt ++ "\n", args);
     std.process.exit(2);
@@ -177,18 +250,21 @@ pub fn main() !void {
     const argv = try std.process.argsAlloc(alloc);
     const args = parseArgs(alloc, argv[1..]) catch |err| switch (err) {
         error.OutOfMemory => return err,
-        else => usage("{s}: single_file --result <out> --dir <dir> --lib <file> (--runtime <soname>)... (--expect <line>)...", .{@errorName(err)}),
+        else => usage("{s}: single_file --result <out> --dir <dir> --lib <file> (--runtime <soname>)... (--expect <line>)... [--max-bytes <n> | --max-bytes-below-size <k>]", .{@errorName(err)}),
     };
     const files = listFiles(alloc, args.dir) catch |err| usage("cannot list {s}: {s}", .{ args.dir, @errorName(err) });
     var why: []const u8 = "";
     const needed = try readNeeded(alloc, args.dir, args.lib, &why);
-    const got = try judge(alloc, args.lib, files, needed, why, args.runtime);
-    if (!green(got, args.expect)) {
-        if (args.expect.len == 0) {
+    const size = try libSize(alloc, args.dir, args.lib);
+    const limit: ?u64 = if (size) |n| limitFor(args.limit, n) catch usage("--max-bytes-below-size is over the size of {s}", .{args.lib}) else null;
+    const got = try withSize(alloc, try judge(alloc, args.lib, files, needed, why, args.runtime), args.lib, size, limit);
+    const expect = try fillExpect(alloc, args.expect, size, limit);
+    if (!green(got, expect)) {
+        if (expect.len == 0) {
             std.debug.print("single_file RED: {d} refusal(s) of {s}:\n", .{ got.len, args.dir });
         } else {
-            std.debug.print("single_file RED: the refusals are not the {d} expected line(s); expected:\n", .{args.expect.len});
-            for (args.expect) |e| std.debug.print("  {s}\n", .{e});
+            std.debug.print("single_file RED: the refusals are not the {d} expected line(s); expected:\n", .{expect.len});
+            for (expect) |e| std.debug.print("  {s}\n", .{e});
             std.debug.print("got:\n", .{});
         }
         for (got) |g| std.debug.print("  {s}\n", .{g});

@@ -47,17 +47,6 @@
 # The calls of SoSession, on a DoorSession's context (the functions after
 # `DoorSession`; src/so/abi/komira.tsv has their types):
 #
-#   int32_t komira_register_parquet(void *ctx, const char *name, const char *path)
-#   int32_t komira_register_json(...)               as komira_register_parquet
-#   int32_t komira_register_csv(void *ctx, const char *name, const char *path,
-#                               uint8_t sep, int32_t has_header,
-#                               int32_t all_varchar)
-#   int32_t komira_register_arrow_stream(void *ctx, const char *name,
-#                                        struct ArrowArrayStream *stream)
-#   int32_t komira_sql_stream(void *ctx, const char *sql,
-#                             struct ArrowArrayStream *out)
-#   int32_t komira_sql_stream_run(void *ctx, const char *sql, void *run,
-#                                 struct ArrowArrayStream *out)
 #   int32_t komira_csv_binding(void *ctx, const char *path, uint8_t sep,
 #                              int32_t has_header, int32_t all_varchar,
 #                              uint8_t *out, uint64_t cap, uint64_t *out_len)
@@ -72,9 +61,9 @@
 #   int32_t komira_credential_set(void *ctx, int32_t id, int32_t field,
 #                                 const uint8_t *value, uint64_t len)
 #   int32_t komira_credential_seal(void *ctx, int32_t id, int32_t scope)
-#   int32_t komira_add_sql_binding(void *ctx, const char *name,
-#                                  const uint8_t *source, uint64_t len,
-#                                  int32_t scope)
+#   int32_t komira_bind_source(void *ctx, const char *name,
+#                              const uint8_t *source, uint64_t len,
+#                              int32_t scope)
 #   int32_t komira_udf_runtime_set(void *ctx, const char *library,
 #                                  const char *code_root, int64_t deadline_ms,
 #                                  const uint8_t *options, uint64_t len)
@@ -103,18 +92,12 @@
 #     runs, and drain_record_batch_stream calls it.
 #   - an `*out_len` slot and an output buffer: Lists of the call, passed by
 #     their own (tracked) pointers; the buffer is returned.
-#   - SoSession's calls borrow the DoorSession's library slot and ctx (and a
-#     DoorRun's run handle) for one synchronous call and keep none of them.
+#   - SoSession's calls borrow the DoorSession's library slot and ctx for one
+#     synchronous call and keep none of them.
 #   - credential value, source and option bytes: the caller's List, borrowed
 #     for the call; the library copies them and keeps no pointer. An empty
 #     List is passed as NULL with length 0.
 #   - an `*out_id` slot: an Int32 of the call, read after it.
-#   - the ArrowArrayStream box of komira_register_arrow_stream: allocated and
-#     filled here (build_record_batch_stream moves the table into it), handed
-#     to the library, which drains and releases it; released here when the
-#     library left it live, then freed here. The box of komira_sql_stream is
-#     allocated and freed as the plan call's is, and
-#     drain_record_batch_stream_table calls the stream's release callback.
 # =============================================================================
 
 from std.ffi import OwnedDLHandle
@@ -125,12 +108,10 @@ from arrow.schema import RecordBatch, Schema
 from arrow.table import Table
 from arrow_ipc.c_data_stream import (
     CArrowArrayStream,
-    build_record_batch_stream,
     c_abi_stream_schema,
     consumer_release_c_stream,
     drain_record_batch_stream,
 )
-from arrow_ipc.c_stream_table import drain_record_batch_stream_table
 from containers.slab import Slab
 
 comptime DOOR_OK: Int32 = 0
@@ -679,109 +660,6 @@ def _bytes_arg(bytes: List[UInt8]) -> _ConstBytes:
     return bytes.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
 
 
-def two_texts[symbol: StaticString](session: DoorSession, first: String, second: String) -> Int32:
-    """`int32_t <symbol>(ctx, const char *first, const char *second)`:
-    komira_register_parquet and komira_register_json."""
-    var a = c_text(first)
-    var b = c_text(second)
-    # SAFETY: the library slot and ctx are the live DoorSession's; both texts
-    # end in a NUL and are this call's Lists, which the library keeps no
-    # pointer to.
-    return session._lib[].call[symbol, Int32](session._ctx, a.unsafe_ptr(), b.unsafe_ptr())
-
-
-def register_csv(
-    session: DoorSession, name: String, path: String, separator: UInt8, has_header: Int32, all_varchar: Int32
-) -> Int32:
-    """komira_register_csv."""
-    var n = c_text(name)
-    var p = c_text(path)
-    # SAFETY: as `two_texts`; the other arguments are values.
-    return session._lib[].call["komira_register_csv", Int32](
-        session._ctx, n.unsafe_ptr(), p.unsafe_ptr(), separator, has_header, all_varchar
-    )
-
-
-def register_arrow_stream(session: DoorSession, name: String, var table: Table) raises -> Int32:
-    """komira_register_arrow_stream of a stream that gives `table`'s chunks
-    under its schema. The stream is released once, by the library or, when
-    the library left it live, here. Raises the exporter's error for a column
-    type the Arrow C stream does not carry, before any call."""
-    var n = c_text(name)
-    var schema = table.schema().copy()
-    var chunks = table.take_chunks()
-    # SAFETY: one heap slot for the stream, untracked because arrow_ipc's
-    # C-stream functions take that origin; freed on every path below.
-    var box = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
-    box.unsafe_write(CArrowArrayStream())
-    try:
-        build_record_batch_stream(chunks^, schema^, box)
-    except e:
-        box.unsafe_free()
-        raise e^
-    # SAFETY: the library slot and ctx are the live DoorSession's; the name
-    # ends in a NUL; the box holds a live stream the library may drain and
-    # release before it returns.
-    var rc = session._lib[].call["komira_register_arrow_stream", Int32](session._ctx, n.unsafe_ptr(), box)
-    # SAFETY: the box is still allocated; a library that left the stream live
-    # leaves it to its producer, which releases it once here.
-    if not box[].is_released():
-        consumer_release_c_stream(box)
-    box.unsafe_free()
-    return rc
-
-
-def sql_stream(session: DoorSession, sql: String) raises -> PlanAnswer:
-    """komira_sql_stream: the status, and on DOOR_OK the stream drained into a
-    Table (every buffer copied, the stream released once). Raises
-    SO_SESSION_OUT_TOUCHED_ON_REFUSAL when a refusal wrote the out stream, and
-    the drain's error."""
-    return _sql_stream(session, sql, None)
-
-
-def sql_stream_run(session: DoorSession, sql: String, run: DoorRun) raises -> PlanAnswer:
-    """`sql_stream` through komira_sql_stream_run, under `run`, a handle of the
-    session's library (SoSession checks that)."""
-    return _sql_stream(session, sql, run._run)
-
-
-# SAFETY: `run`, when given, is the live handle of a DoorRun its caller borrows
-# for this call; it is passed on once and not kept.
-def _sql_stream(session: DoorSession, sql: String, run: Optional[_Void]) raises -> PlanAnswer:
-    """The body of both: `run` picks the call."""
-    var text = c_text(sql)
-    # SAFETY: one heap slot for the ArrowArrayStream, untracked because the
-    # library writes it through a C pointer; freed on every path below.
-    var box = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
-    box.unsafe_write(CArrowArrayStream())
-    var rc: Int32
-    # SAFETY: the library slot and ctx are the live DoorSession's; the text
-    # ends in a NUL; `run`, when given, is a live handle (above); the box is
-    # written by the library only on DOOR_OK.
-    if run:
-        rc = session._lib[].call["komira_sql_stream_run", Int32](
-            session._ctx, text.unsafe_ptr(), run.value(), box
-        )
-    else:
-        rc = session._lib[].call["komira_sql_stream", Int32](session._ctx, text.unsafe_ptr(), box)
-    if rc != DOOR_OK:
-        # SAFETY: the box is still allocated; a refusal leaves it as written.
-        var touched = not box[].is_released()
-        box.unsafe_free()
-        if touched:
-            raise Error("SO_SESSION_OUT_TOUCHED_ON_REFUSAL: a refused SQL call wrote its out stream")
-        return PlanAnswer(rc, None)
-    try:
-        # SAFETY: on DOOR_OK the box holds a live stream this call owns; the
-        # drain copies every buffer and calls its release once, on every path.
-        var table = drain_record_batch_stream_table(box[])
-        box.unsafe_free()
-        return PlanAnswer(rc, table^)
-    except e:
-        box.unsafe_free()
-        raise e^
-
-
 def _two_call_answer(symbol: String, rc: Int32, need: UInt64, n: Int, var bytes: List[UInt8]) raises -> PathAnswer:
     """The fill's answer of a two-call protocol whose probe reported `n`."""
     if rc != DOOR_OK:
@@ -893,7 +771,7 @@ def credential_seal(session: DoorSession, id: Int32, scope: Int32) -> Int32:
 
 def source_call[symbol: StaticString](session: DoorSession, name: String, source: List[UInt8], scope: Int32) -> Int32:
     """`int32_t <symbol>(ctx, name, source, len, scope)`:
-    komira_add_sql_binding."""
+    komira_bind_source."""
     var n = c_text(name)
     # SAFETY: the library slot and ctx are the live DoorSession's; the name
     # ends in a NUL; the source is the caller's List, read for `len(source)`

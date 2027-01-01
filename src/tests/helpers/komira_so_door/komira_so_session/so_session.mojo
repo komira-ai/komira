@@ -1,14 +1,13 @@
 # =============================================================================
-# komira_so_session/so_session.mojo -- a session on libkomira with its tables,
-# SQL and credentials, for tests.
+# komira_so_session/so_session.mojo -- a session on libkomira with its
+# bindings and credentials, for tests.
 # =============================================================================
 #
 # `SoSession` is a `SoDoor` (its plans, run handles and path calls, `door`)
-# and the rest of libkomira's calls on the same context: registering a
-# Parquet, CSV, JSON or Arrow table by name, SQL through komira_sql_stream
-# (under a run handle too), the CSV binding of a file, a plan rendered as
-# text, credentials added, set and sealed, a source added as a SQL binding and
-# its bytes read back, and the UDF runtime set. Everything takes
+# and the rest of libkomira's calls on the same context: the CSV binding of a
+# file, a plan rendered as text, credentials added, set and sealed, a source
+# bound by name and its bytes read back, and the UDF runtime set. Everything
+# takes
 # and returns values; the C calls are komira_plan_harness/door_ffi.mojo's.
 #
 # Every call is looked up when it is made: a library without it is
@@ -19,24 +18,16 @@
 # call, before any other call on it.
 # =============================================================================
 
-from arrow.table import Table
 from komira_plan_harness.door_ffi import (
     DOOR_OK,
-    DoorRun,
     PathAnswer,
-    PlanAnswer,
     credential_add,
     credential_seal,
     credential_set,
     csv_binding,
     csv_binding_with_skip,
     plan_render,
-    register_arrow_stream,
-    register_csv,
     source_call,
-    sql_stream,
-    sql_stream_run,
-    two_texts,
     udf_runtime_set,
 )
 from komira_so_door import SoDoor, SoRefusal
@@ -46,7 +37,7 @@ comptime KOMIRA_BIND_SESSION: Int32 = 1
 """The one scope libkomira binds a credential or a source in (komira.tsv)."""
 
 comptime COMMA = UInt8(ord(","))
-"""The separator `register_csv` and `csv_binding` take when none is given."""
+"""The separator `csv_binding` takes when none is given."""
 
 
 def _flag(value: Bool) -> Int32:
@@ -96,115 +87,6 @@ struct SoSession(Movable):
         """The context's last error as it stands (status 0): its step, code
         and message; all empty (step 0) when the last call succeeded."""
         return self.door._last_refusal(DOOR_OK)
-
-    # --- tables ---------------------------------------------------------------
-
-    def _register_parquet(mut self, name: String, path: String) raises -> Int32:
-        self._need("komira_register_parquet")
-        return two_texts["komira_register_parquet"](self.door._s, name, path)
-
-    def register_parquet(mut self, name: String, path: String) raises:
-        """komira_register_parquet: the Parquet file `path` as table `name`."""
-        self._ok(self._register_parquet(name, path))
-
-    def register_parquet_refusal(mut self, name: String, path: String) raises -> SoRefusal:
-        return self._refused(self._register_parquet(name, path), String("register_parquet ") + name)
-
-    def _register_json(mut self, name: String, path: String) raises -> Int32:
-        self._need("komira_register_json")
-        return two_texts["komira_register_json"](self.door._s, name, path)
-
-    def register_json(mut self, name: String, path: String) raises:
-        """komira_register_json: the JSON file or files `path` names as table
-        `name`."""
-        self._ok(self._register_json(name, path))
-
-    def register_json_refusal(mut self, name: String, path: String) raises -> SoRefusal:
-        return self._refused(self._register_json(name, path), String("register_json ") + name)
-
-    def _register_csv(
-        mut self, name: String, path: String, separator: UInt8, has_header: Bool, all_varchar: Bool
-    ) raises -> Int32:
-        self._need("komira_register_csv")
-        return register_csv(self.door._s, name, path, separator, _flag(has_header), _flag(all_varchar))
-
-    def register_csv(
-        mut self,
-        name: String,
-        path: String,
-        separator: UInt8 = COMMA,
-        has_header: Bool = True,
-        all_varchar: Bool = False,
-    ) raises:
-        """komira_register_csv: the CSV file or files `path` names as table
-        `name`, with read_csv's dialect arguments."""
-        self._ok(self._register_csv(name, path, separator, has_header, all_varchar))
-
-    def register_csv_refusal(
-        mut self,
-        name: String,
-        path: String,
-        separator: UInt8 = COMMA,
-        has_header: Bool = True,
-        all_varchar: Bool = False,
-    ) raises -> SoRefusal:
-        return self._refused(
-            self._register_csv(name, path, separator, has_header, all_varchar), String("register_csv ") + name
-        )
-
-    def _register_arrow(mut self, name: String, var table: Table) raises -> Int32:
-        self._need("komira_register_arrow_stream")
-        return register_arrow_stream(self.door._s, name, table^)
-
-    def register_arrow(mut self, name: String, var table: Table) raises:
-        """komira_register_arrow_stream of a stream of `table`'s chunks: the
-        rows as table `name`."""
-        self._ok(self._register_arrow(name, table^))
-
-    def register_arrow_refusal(mut self, name: String, var table: Table) raises -> SoRefusal:
-        return self._refused(self._register_arrow(name, table^), String("register_arrow_stream ") + name)
-
-    # --- SQL ------------------------------------------------------------------
-
-    def _sql(mut self, text: String) raises -> PlanAnswer:
-        self._need("komira_sql_stream")
-        return sql_stream(self.door._s, text)
-
-    def _sql(mut self, text: String, under: DoorRun) raises -> PlanAnswer:
-        self._need("komira_sql_stream_run")
-        if under._lib != self.door._s._lib:
-            raise Error("SO_SESSION_FOREIGN_RUN: the run handle was made through another library than the session's")
-        return sql_stream_run(self.door._s, text, under)
-
-    def _rows(self, var answer: PlanAnswer) raises -> Table:
-        self._ok(answer.status)
-        return answer.table.take()
-
-    def _sql_refused(self, var answer: PlanAnswer, text: String) raises -> SoRefusal:
-        if answer.status == DOOR_OK:
-            raise Error(
-                String("SO_DOOR_ANSWERED: `") + text + "` was expected to be refused and answered "
-                + String(answer.table.value().num_rows()) + " row(s)"
-            )
-        return self.door._last_refusal(answer.status)
-
-    def sql(mut self, text: String) raises -> Table:
-        """komira_sql_stream: the rows of the one statement `text`, every
-        buffer copied, so they outlive the session."""
-        return self._rows(self._sql(text))
-
-    def sql(mut self, text: String, under: DoorRun) raises -> Table:
-        """`sql` through komira_sql_stream_run, under a run handle of this
-        library (`door.new_run()`)."""
-        return self._rows(self._sql(text, under))
-
-    def sql_refusal(mut self, text: String) raises -> SoRefusal:
-        """Why libkomira refuses the statement `text`."""
-        return self._sql_refused(self._sql(text), text)
-
-    def sql_refusal(mut self, text: String, under: DoorRun) raises -> SoRefusal:
-        """`sql_refusal` under a run handle of this library."""
-        return self._sql_refused(self._sql(text, under), text)
 
     # --- bindings and text ----------------------------------------------------
 
@@ -319,20 +201,20 @@ struct SoSession(Movable):
         self._need(String(symbol))
         return source_call[symbol](self.door._s, name, source, scope)
 
-    def add_sql_binding(mut self, name: String, source: List[UInt8], scope: Int32 = KOMIRA_BIND_SESSION) raises:
-        """komira_add_sql_binding: table `name` bound to the `WireBoundSource`
+    def bind_source(mut self, name: String, source: List[UInt8], scope: Int32 = KOMIRA_BIND_SESSION) raises:
+        """komira_bind_source: the source `name` bound to the `WireBoundSource`
         bytes `source`."""
-        self._ok(self._source["komira_add_sql_binding"](name, source, scope))
+        self._ok(self._source["komira_bind_source"](name, source, scope))
 
-    def add_sql_binding_refusal(
+    def bind_source_refusal(
         mut self, name: String, source: List[UInt8], scope: Int32 = KOMIRA_BIND_SESSION
     ) raises -> SoRefusal:
         return self._refused(
-            self._source["komira_add_sql_binding"](name, source, scope), String("add_sql_binding ") + name
+            self._source["komira_bind_source"](name, source, scope), String("bind_source ") + name
         )
 
     def bound_source(mut self, name: String) raises -> List[UInt8]:
-        """komira_bound_source: the `WireParquetSource` bytes of the table the
+        """komira_bound_source: the `WireParquetSource` bytes of the source the
         session binds as `name`."""
         return self._bytes(self._path["komira_bound_source"](name))
 

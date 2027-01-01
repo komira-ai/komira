@@ -1,9 +1,9 @@
 # A plan of a source bound on the session, run by the plan door of libkomira.
 #
 # The file loads the built libkomira and links no engine: a session is opened
-# on it (`SoSession`), a source is bound by name (`add_sql_binding`, the call
-# `komira_bind_source` shares) on a fake S3 or Azure store, and the plan is a
-# scan of the bound table carrying that name (`WireParquetSource.bound_source`),
+# on it (`SoSession`), a source is bound by name (`bind_source`, the call
+# `komira_bind_source`) on a fake S3 or Azure store, and the plan is a
+# scan of the bound source carrying that name (`WireParquetSource.bound_source`),
 # run with komira_plan_stream. The stores are komira_test_fake_s3's and
 # komira_test_fake_azure's in-memory fakes served on a loopback port
 # (`LoopbackStore`); a source names the endpoint of its store, and libkomira
@@ -16,7 +16,7 @@
 # What each test proves (each through libkomira, over the fakes on loopback):
 #   * test_a_plan_reads_a_bound_s3_source_with_its_credential: a plan of an
 #     S3 glob bound under `trips` with AwsKeys `s3-etl` answers both objects'
-#     rows through the plan door, the rows SQL answers for the same table.
+#     rows through the plan door.
 #   * test_a_plan_reads_a_bound_azure_source: the same for an Azure blob read
 #     with an AzureKey.
 #   * test_the_plan_bytes_hold_no_credential_value: the bytes of those plans
@@ -46,6 +46,7 @@ from arrow.schema import Field, RecordBatch, RecordBatchBuilder, Schema, SchemaB
 from arrow.table import Table
 from komira_so_session import KOMIRA_BIND_SESSION, SoSession
 from komira_so_stores import LoopbackStore
+from file_binding.read_options import HIVE_PARTITIONING_ON
 from komira_test_fake_azure import FakeAzureConnector
 from komira_test_fake_s3 import FakeS3Connector
 from parquet_footers.parquet_files import resolve_parquet_source
@@ -66,8 +67,6 @@ from proto_codec import decode_proto, encode_proto
 from runtime_paths import test_tmpdir
 from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
-from sql.sql_catalog import catalog_relation_schema
-from sql.sql_tvf_options import HIVE_PARTITIONING_ON
 
 # The constants of komira.h (src/so/abi/komira.tsv): the credential kinds and
 # fields, the Hive mode and the steps a refusal is recorded at.
@@ -195,7 +194,7 @@ def _source(
 
 def _bind_s3(mut s: SoSession, endpoint: String) raises:
     """`trips`: the glob s3://lake/t/*.parquet, read with `s3-etl`."""
-    s.add_sql_binding(
+    s.bind_source(
         "trips",
         _source("s3://lake/t/*.parquet", "s3-etl", endpoint, "us-east-1"),
         KOMIRA_BIND_SESSION,
@@ -204,7 +203,7 @@ def _bind_s3(mut s: SoSession, endpoint: String) raises:
 
 def _bind_azure(mut s: SoSession, endpoint: String) raises:
     """`boxed`: the blob az://box/t/a.parquet, read with `az-key`."""
-    s.add_sql_binding(
+    s.bind_source(
         "boxed",
         _source("az://box/t/a.parquet", "az-key", endpoint, ""),
         KOMIRA_BIND_SESSION,
@@ -220,8 +219,20 @@ def _schema() raises -> Schema:
     return sb.build()
 
 
+def _scan_schema(source: ParquetSource) -> Schema:
+    """The columns a scan of `source` yields: the files' data columns, then
+    the Hive partition columns."""
+    var data = source.schema()
+    var sb = SchemaBuilder()
+    for i in range(data.num_columns()):
+        sb.add_field(data.field_at_unchecked(i))
+    for i in range(len(source.partition_cols)):
+        sb.add_field(source.partition_cols[i].copy())
+    return sb.build()
+
+
 def _bound_plan_bytes(mut s: SoSession, name: String) raises -> List[UInt8]:
-    """The bytes of a scan of the table bound as `name`, carrying the name: the
+    """The bytes of a scan of the source bound as `name`, carrying the name: the
     source komira_bound_source answers (its keys and schema, `bound_source`
     set, `fs_is_local` false) in place of the source of the scan of a template
     plan written here, as a frontend that bound the source writes it."""
@@ -299,8 +310,6 @@ def test_a_plan_reads_a_bound_s3_source_with_its_credential() raises:
     var plan = _bound_plan_bytes(s, "trips")
     var got = _sorted(_ints(s.door.run(plan), 0))
     _same(got, want, "the plan of trips")
-    var sql = s.sql("SELECT id FROM trips")
-    _same(_sorted(_ints(sql, 0)), want, "the SQL of trips")
     _ = store^.stop()
 
 
@@ -412,7 +421,7 @@ def test_a_plan_reads_hive_parquet_from_komira_parquet_source_facts() raises:
     var source = resolve_parquet_source(
         ParquetFooters(), dir, HIVE_PARTITIONING_ON, True
     )
-    var schema = catalog_relation_schema(source)
+    var schema = _scan_schema(source)
     var plan = LogicalPlan.scan_from_source(SourceVariant(source^), schema^)
     var bytes = plan_to_bytes(plan)
     var env = decode_proto[WirePlanEnvelope](bytes.copy())

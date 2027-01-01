@@ -1,7 +1,7 @@
 """The UDF runtime of one session: a plan that carries Python UDFs
 (`WirePlanEnvelope.udfs`) runs through the komira/python runtime library of
 the wheel (`libkomira_udf_python.so` in `komira/_lib/`, `.dylib` on macOS), which libkomira opens
-by path (`komira_udf_runtime_set`, ABI 1.18).
+by path (`komira_udf_runtime_set`).
 
 `UdfRuntime` is a session's private scratch tree (`code/`, the code root, and
 `rt/`, the runtime's scratch) and the one-time `komira_udf_runtime_set`.
@@ -58,8 +58,7 @@ class UdfRuntime:
     def prepare(self, native: _native.Native, ctx: int, plan: bytes) -> None:
         """Gets the session ready to run `plan`: nothing when its envelope
         names no UDF, or when its bytes are not an envelope at all; the
-        engine then refuses them with its own error (on a library older than
-        the plan door, the error naming the version it needs)."""
+        engine then refuses them with its own error."""
         from google.protobuf.message import DecodeError
 
         from .plan.v1 import plan_pb2

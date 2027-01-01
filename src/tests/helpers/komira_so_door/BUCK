@@ -92,6 +92,7 @@ mojo_library(
             "standin/old_abi.lib": "//src/komira:standin_old_abi",
             "standin/partial.lib": "//src/komira:standin_partial",
             "standin/wrong_row.lib": ":standin_wrong_row",
+            "standin/wrong_row_no_runs.lib": ":standin_wrong_row_no_runs",
             "trips_by_fare.hex": ":trips_by_fare",
             "trips_by_fare.tsv": "tests/fixtures/trips_by_fare.tsv",
         },
@@ -173,6 +174,42 @@ mojo_shared_lib(
         "//src/tests/conformance/komira_sql_conformance:",
         "//src/tests/e2e/komira_read_orc_e2e:",
     ],
+)
+
+# The same stand-in with no run handle: the run calls are kept out of its
+# dynamic symbol table (`unlisted_exports`, made local by `exports_exact`), so
+# test_standins holds what `SoDoor.new_run` says of a library without them.
+mojo_shared_lib(
+    name = "standin_wrong_row_no_runs",
+    srcs = ["tests/standin/wrong_row.mojo"],
+    exports = [
+        "komira_abi_version",
+        "komira_arrow_binding",
+        "komira_ctx_free",
+        "komira_ctx_new_with_options",
+        "komira_last_error",
+        "komira_last_error_code",
+        "komira_last_error_step",
+        "komira_orc_binding",
+        "komira_parquet_schema",
+        "komira_parquet_source",
+        "komira_plan_stream",
+    ],
+    exports_exact = True,
+    unlisted_exports = [
+        "komira_plan_stream_run",
+        "komira_run_cancel",
+        "komira_run_free",
+        "komira_run_new",
+        "komira_run_progress",
+    ],
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/byte_buffer:byte_buffer",
+        "//src/containers:containers",
+    ],
+    visibility = ["komira//release:"],
 )
 
 # Test-only: SQL text run by the published libkomira. `SqlDoor`
@@ -294,10 +331,9 @@ mojo_library(
 # Test-only: the rest of libkomira's calls on a session, and the tests of
 # src/so that check what those calls do. `SoSession`
 # (komira_so_session/so_session.mojo) is a `SoDoor` and libkomira's calls on
-# its tables, SQL and credentials on the same context: komira_register_parquet,
-# _csv, _json and _arrow_stream, komira_sql_stream and komira_sql_stream_run,
-# komira_csv_binding (with a skip too), komira_json_binding, komira_plan_render,
-# komira_credential_add, _set and _seal, komira_add_sql_binding,
+# its bindings and credentials on the same context: komira_csv_binding (with a
+# skip too), komira_json_binding, komira_parquet_schema, komira_plan_render,
+# komira_credential_add, _set and _seal, komira_bind_source,
 # komira_bound_source and komira_udf_runtime_set. Its C calls are
 # komira_plan_harness/door_ffi.mojo's, beside the DoorSession whose context
 # they use; it holds no foreign pointer of its own. It imports no engine code, so a test over it
@@ -309,6 +345,16 @@ mojo_library(
 # (//tools/build/selftest/graph:libkomira_engine_free).
 #
 # The welded tests (each file's header says what each case holds):
+#   test_bind_source     a plan that scans a source bound by name on the S3
+#                        and Azure fakes: its rows, no credential in its
+#                        bytes, a name the session does not bind refused.
+#   test_bind_source_stores  a local file, S3 objects and globs and Azure
+#                        blobs bound by name and read by a plan, the value
+#                        sealed when the plan runs, a rebound name, and
+#                        every refusal word for word.
+#   test_bound_source    komira_bound_source: the WireParquetSource of a
+#                        bound source, with no store or credential in it,
+#                        and a plan built from it.
 #   test_plan_cancel     a plan under a run handle: rows and progress, a
 #                        cancelled run's named refusal, a decode or lower
 #                        refusal that keeps its own text, a cancelled write
@@ -317,18 +363,9 @@ mojo_library(
 #                        echo.so: refused at bind with no runtime, run once
 #                        komira_udf_runtime_set gives one, its failures by
 #                        code, and each refusal of setting a runtime.
-#   test_register_arrow  a table drained from an Arrow C stream: queried by
-#                        name, replacing a table, refused names and types.
-#   test_register_patterns  a CSV or JSON Lines glob pattern read as one
-#                        table (komira_register_csv, _json, read_csv,
-#                        read_json and FROM '<pattern>'), and its refusals.
-#   test_register_text   CSV and JSON files registered by name, each CSV
-#                        dialect argument, and their refusals.
-#   test_sources         the session's operations on values: Parquet and
-#                        JSON tables, bindings, a plan rendered, SQL answers
-#                        and refusals, a plan answering what its SQL answers.
-#   test_sql_cancel      SQL under a run handle: answered with its progress,
-#                        cancelled by name, a refusal that keeps its own text.
+#   test_sources         the session's operations on values: a Parquet file
+#                        bound by name, the CSV and JSON bindings, a plan
+#                        rendered, and what a plan answers or refuses.
 #   test_sqlite_write_plan  a plan that writes into a SQLite table: each mode,
 #                        no rows, a refused row rolled back, a cancelled
 #                        write, messages that quote no value.
@@ -360,8 +397,6 @@ mojo_library(
     readme = False,
     test_data = {
         "tests/test_plan_result_udfs.mojo": {"echo.so": "//src/tests/helpers/komira_udf_spike_abi:echo"},
-        "tests/test_register_arrow.mojo": _TWO_COLUMNS,
-        "tests/test_register_text.mojo": _TWO_COLUMNS,
         "tests/test_sources.mojo": _TWO_COLUMNS,
         "tests/test_url_path_refused.mojo": _TWO_COLUMNS,
     },
@@ -373,6 +408,7 @@ mojo_library(
         "//src/db:db",
         "//src/db_source_sqlite:db_source_sqlite",
         "//src/db_sqlite:db_sqlite",
+        "//src/file_binding:file_binding",
         "//src/parquet_footers:parquet_footers",
         "//src/parquet_writer:parquet_writer",
         "//src/plan_expr:plan_expr",
@@ -381,24 +417,18 @@ mojo_library(
         "//src/plan_wire:plan_wire",
         "//src/proto_codec:proto_codec",
         "//src/scan_source:scan_source",
-        "//src/sql:sql",
-        "//src/sql_parquet_catalog:sql_parquet_catalog",
         "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
         "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
         "//src/tests/helpers/komira_test_udf_host:komira_test_udf_host",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
-        "tests/test_add_sql_binding.mojo",
         "tests/test_bind_source.mojo",
+        "tests/test_bind_source_stores.mojo",
         "tests/test_bound_source.mojo",
         "tests/test_plan_cancel.mojo",
         "tests/test_plan_result_udfs.mojo",
-        "tests/test_register_arrow.mojo",
-        "tests/test_register_patterns.mojo",
-        "tests/test_register_text.mojo",
         "tests/test_sources.mojo",
-        "tests/test_sql_cancel.mojo",
         "tests/test_sqlite_write_plan.mojo",
         "tests/test_url_path_refused.mojo",
     ],

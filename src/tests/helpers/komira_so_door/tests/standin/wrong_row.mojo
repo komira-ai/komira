@@ -27,8 +27,9 @@ A context of 5 workers refuses every plan and every path instead, as
 libkomira refuses (status -3, an error that reads whole), at step bind with the
 code `WRONG_REFUSAL` and a message that is that of no refusal of libkomira.
 
-It reports ABI version 1.16, whatever libkomira's is; the test expects that
-number of it.
+It reports ABI version 2.0, the major of the library it stands in for, so a
+loader that holds a 2.x floor opens it; a test passes that number to the
+door.
 """
 
 from arrow.arrow_types import ArrowType
@@ -83,7 +84,7 @@ def _answer() raises -> RecordBatch:
 
 @export
 def komira_abi_version() abi("C") -> Int32:
-    return 1016
+    return 2000
 
 
 @export

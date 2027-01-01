@@ -1,10 +1,10 @@
-"""komira's query handle, `InProcessQuery`: against the stand-in of ABI 1.12
+"""komira's query handle, `InProcessQuery`: against the stand-in of ABI 2.0
 (standin/runs.c), whose komira_plan_stream_run answers by the context word,
-the ABI 1.11 stand-in (standin/modes.mojo), and libkomira itself (a group_by
-over a local Parquet file, written under the test's scratch directory as CSV
-text and turned into Parquet with `scan_csv(...).sink_parquet(...)`).
+and libkomira itself (a group_by over a local Parquet file, written under the
+test's scratch directory as CSV text and turned into Parquet with
+`scan_csv(...).sink_parquet(...)`).
 
-What it holds, against the stand-ins:
+What it holds, against the stand-in:
 - a run that holds until its handle is cancelled: `fetch` answers nothing
   while it holds, `progress` reads 0 of 1, and after `cancel` the fetch
   raises QUERY_CANCELLED at stage RUNTIME, step `execute`, with the message
@@ -23,9 +23,7 @@ What it holds, against the stand-ins:
   PHYSICAL_PLAN, step `lower`, status -3);
 - dropping a handle cancels its run and returns, whether the run still holds,
   was cancelled first, or had returned with or without a cancel; and SIGINT's
-  action is left as it was while the handle runs (no latch is taken);
-- an ABI 1.11 library has no run handle: LIBRARY_VERSION_UNSUPPORTED at stage
-  SETUP, naming komira_plan_stream_run, ABI 1.12 and the library.
+  action is left as it was while the handle runs (no latch is taken).
 
 Against libkomira itself:
 - `collect_background` answers what `collect` answers, and its progress, read
@@ -56,7 +54,6 @@ from komira._session import Session
 from komira_error import KomiraError, Stage
 
 comptime _RUNS = "standin/runs.lib"
-comptime _MODES = "standin/modes.lib"
 
 # The stand-in's context words (standin/runs.c). Its mode 4 raises SIGINT,
 # which a query handle leaves to the program's action, so it is not used here.
@@ -227,21 +224,6 @@ def test_dropping_a_handle_cancels_its_run() raises:
     _until_returned(answered)
     _ = answered^
     assert_equal(external_call["komira_mojo_sigint_mode", Int32](_LEAVE), before)
-
-
-def test_a_query_handle_needs_abi_1_12() raises:
-    var why = String("")
-    try:
-        _ = _query(_MODES, 1000)
-    except e:
-        assert_true(e.stage == Stage.SETUP)
-        assert_equal(e.code.value(), "LIBRARY_VERSION_UNSUPPORTED")
-        why = String(e)
-    assert_equal(
-        why,
-        "a query handle needs komira_plan_stream_run, libkomira ABI version 1.12; the library at"
-        " standin/modes.lib is 1.11",
-    )
 
 
 def _scratch(name: String) raises -> String:

@@ -52,11 +52,11 @@
 #   * test_the_production_connectors_open_file_systems_without_dialing:
 #     kernel_store_connectors serves an S3 and an Azure entry and opens them
 #     with nothing dialed.
-#   * test_bound_source_bytes_are_the_catalogs_scan_source: the bytes
+#   * test_bound_source_bytes_are_the_sessions_scan_source: the bytes
 #     bound_source_bytes answers for an S3 glob, an Azure blob and a local file
-#     bound by name (add_sql_binding_with over these fakes) occur in the plan a
-#     frontend writes from the session's catalog (the catalog's source, with
-#     the bound name set for a store). What a plan of those bytes answers is
+#     bound by name (bind_source_with over these fakes) occur in the plan a
+#     frontend writes from the session's bound source (that source, with the
+#     bound name set for a store). What a plan of those bytes answers is
 #     held on libkomira by komira_so_session's test_bound_source.
 # =============================================================================
 
@@ -66,7 +66,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_raises, as
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
-from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
+from arrow.schema import Field, RecordBatch, RecordBatchBuilder, Schema, SchemaBuilder
 from arrow.string_array import StringArray
 from aws_core import AwsCredential, FixedClock, SystemAwsClock
 from azure_blob import (
@@ -99,6 +99,7 @@ from plan_proto.bound_source import (
 from plan_wire import plan_to_bytes
 from proto_codec import encode_proto
 from runtime_paths import test_tmpdir
+from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
 
 from komira_test_fake_azure import FakeAzureConnector
@@ -114,7 +115,7 @@ from so import (
     KOMIRA_FIELD_KEY_ID,
     KOMIRA_FIELD_SECRET,
     Session,
-    add_sql_binding_with,
+    bind_source_with,
     bound_source_bytes,
 )
 from so.gcs_access import GcsAccess, KernelGcsBackend
@@ -615,16 +616,28 @@ def _bound(
     return encode_proto(WireBoundSource(1, Optional[WireFileSource](files^)))
 
 
-def _catalog_plan_bytes(s: Session, name: String) raises -> List[UInt8]:
-    """The bytes of a scan of the table `name`, as a frontend writes it from
-    the session's catalog: the catalog's source with the name set when the
-    table is bound to a store."""
-    var table = s.engine.catalog.table_of(name)
-    var source = table.source._parquet.value().copy()
+def _scan_schema(source: ParquetSource) -> Schema:
+    """The columns a scan of `source` yields: the files' data columns, then
+    the Hive partition columns."""
+    var data = source.schema()
+    var sb = SchemaBuilder()
+    for i in range(data.num_columns()):
+        sb.add_field(data.field_at_unchecked(i))
+    for i in range(len(source.partition_cols)):
+        sb.add_field(source.partition_cols[i].copy())
+    return sb.build()
+
+
+def _session_plan_bytes(s: Session, name: String) raises -> List[UInt8]:
+    """The bytes of a scan of the source `name`, as a frontend writes it from
+    the session's bound source: that source with the name set when it is
+    bound to a store."""
+    var source = s.bound_sources.source_of(name)
     if not source.fs_descriptor.is_local():
         source.bound_source = name
+    var schema = _scan_schema(source)
     return plan_to_bytes(
-        LogicalPlan.scan_from_source(SourceVariant(source^), table.schema.copy())
+        LogicalPlan.scan_from_source(SourceVariant(source^), schema^)
     )
 
 
@@ -643,7 +656,7 @@ def _occurs(bytes: List[UInt8], needle: List[UInt8]) -> Bool:
     return False
 
 
-def test_bound_source_bytes_are_the_catalogs_scan_source() raises:
+def test_bound_source_bytes_are_the_sessions_scan_source() raises:
     var s = Session()
     var aws = s.credentials.add(KOMIRA_CRED_AWS_KEYS, "s3-etl")
     s.credentials.set(aws, KOMIRA_FIELD_KEY_ID, String(_KEY_ID).as_bytes())
@@ -653,14 +666,14 @@ def test_bound_source_bytes_are_the_catalogs_scan_source() raises:
     s.credentials.set(az, KOMIRA_FIELD_ACCOUNT, String(_ACCOUNT).as_bytes())
     s.credentials.set(az, KOMIRA_FIELD_KEY, String(_FAKE_KEY).as_bytes())
     s.credentials.seal(az, KOMIRA_BIND_SESSION)
-    add_sql_binding_with(
+    bind_source_with(
         s,
         "trips",
         _bound("s3://lake/t/*.parquet", "s3-etl", "http://127.0.0.1:9000", "us-east-1"),
         KOMIRA_BIND_SESSION,
         _connectors(),
     )
-    add_sql_binding_with(
+    bind_source_with(
         s,
         "boxed",
         _bound("az://box/t/a.parquet", "az-key", "http://127.0.0.1:10000", ""),
@@ -673,14 +686,14 @@ def test_bound_source_bytes_are_the_catalogs_scan_source() raises:
     var fh = open(path, "w")
     fh.write_bytes(Span(_bytes_b()))
     fh^.close()
-    add_sql_binding_with(
+    bind_source_with(
         s, "rows", _bound(path, "", "", ""), KOMIRA_BIND_SESSION, _connectors()
     )
     var names: List[String] = [String("trips"), String("boxed"), String("rows")]
     for i in range(len(names)):
         assert_true(
             _occurs(
-                _catalog_plan_bytes(s, names[i]), bound_source_bytes(s, names[i])
+                _session_plan_bytes(s, names[i]), bound_source_bytes(s, names[i])
             ),
             names[i] + ": the plan's scan is the answered source",
         )

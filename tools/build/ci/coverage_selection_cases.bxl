@@ -1,0 +1,163 @@
+# The cases of the coverage a pull request's check leaves out, run by cases.bxl:run.
+#
+# buildrules' `mojo_package` gives every package `:coverage`, which runs each test again under
+# kcov (`<stem>__cov` of the -O0 build `<stem>__cov_bin`) and for its branch counts (the bitcode
+# `<stem>__bc`, then `__pgo`, `__profdata`, `__ir`, `__info`). In a package with a
+# `coverage_floor.txt`, `:coverage_floor` reads it and is a check of the pull request. In one
+# without, nothing of the check set reads it, and rules.bzl EXCLUDED leaves it out
+# (`unfloored_coverage_pattern`): coverage.yml builds it after the merge. Held over the real
+# graph, through rules.bzl's row, the aggregates' closures and affected.bxl's configuration and
+# graph:
+#
+#   - UNFLOORED_COVERAGE_PACKAGES, the packages the row names, is exactly those whose
+#     `:coverage` no floor reads;
+#   - in `_UNFLOORED`, the row names `:coverage` and every coverage target of each test, and
+#     nothing else of the package (its test runs and their release compiles stay);
+#   - in `_FLOORED`, the row names nothing, and the floor still reads the branch records;
+#   - neither aggregate reaches a target of the row, and both still reach the test runs of
+#     `_UNFLOORED` and the branch records of `_FLOORED`;
+#   - a change to a test of `_UNFLOORED` selects its run and none of its coverage, and a change
+#     to a test of `_FLOORED` still selects its branch records.
+#
+# The cases first hold that the two packages are still what they stand for (a package with no
+# floor and tests, one whose floor reads branch records), so they cannot pass over packages that
+# have changed.
+
+load("@buildrules//rules/affected:defs.bzl", "AFFECTED", "make_graph", "without_left_out")
+load(":affected.bxl", "CONFIG", "selector_answer")
+load(":rules.bzl", "AGGREGATE", "DEFAULT", "EXCLUDED", "UNFLOORED_COVERAGE_PACKAGES", "UNIVERSE", "unfloored_coverage_pattern")
+
+# The row as rules.bzl EXCLUDED ships it.
+_ROW = unfloored_coverage_pattern(UNFLOORED_COVERAGE_PACKAGES)
+
+# A package with no floor whose tests load pinned system libraries (its graph has several
+# subdirs, so its coverage runs have the linux-64 copies of their own), and the test of it a
+# change below edits.
+_UNFLOORED = "komira//src/komira"
+_UNFLOORED_TEST = "test_library"
+
+# A package whose floor reads branch records (`branches` in its coverage_floor.txt).
+_FLOORED = "komira//src/json"
+_FLOORED_TEST = "test_json_value"
+
+# What the row names for each test of a package: kcov's run and its compile, then the branch
+# counts' bitcode, link, run, annotation and classification.
+_PER_TEST = ["__bc", "__cov", "__cov_bin", "__info", "__ir", "__pgo", "__profdata"]
+
+def _labels(targets):
+    return sorted([str(t.label) for t in targets])
+
+def _query(ctx, expr):
+    return _labels(ctx.uquery().eval(expr))
+
+def _source(label):
+    """`komira//src/komira:test_library` -> `src/komira/tests/test_library.mojo`."""
+    package, _, name = label.partition(":")
+    return "{}/tests/{}.mojo".format(package.split("//", 1)[1], name)
+
+def _stand_for(ctx):
+    out = []
+    if _query(ctx, "kind('^zig_coverage_floor_rule$', {}:)".format(_UNFLOORED)):
+        out.append("coverage selection: {} has a coverage floor now: name a package with none in _UNFLOORED".format(_UNFLOORED))
+    if not _query(ctx, "kind('^mojo_test_run_rule$', {}:)".format(_UNFLOORED)):
+        out.append("coverage selection: {} has no test: name a package with tests in _UNFLOORED".format(_UNFLOORED))
+    if not _query(ctx, "attrregexfilter(name, '^syslib_.+__linux_64$', {}:)".format(_UNFLOORED)):
+        out.append("coverage selection: {} has no linux-64 copy of a system library: name a package whose tests load one in _UNFLOORED".format(_UNFLOORED))
+    floor = "{}:coverage_floor".format(_FLOORED)
+    if not _query(ctx, "kind('^zig_coverage_floor_rule$', {})".format(floor)):
+        out.append("coverage selection: {} is not a coverage floor: name a package with one in _FLOORED".format(floor))
+    elif not _query(ctx, "kind('^mojo_cov_branch_classify_rule$', deps({}))".format(floor)):
+        out.append("coverage selection: {} reads no branch records: name a package whose floor has `branches` in _FLOORED".format(floor))
+    return out
+
+def _list_cases(ctx):
+    """UNFLOORED_COVERAGE_PACKAGES is exactly the packages whose `:coverage` no floor reads,
+    found here by walking the graph (which the row itself cannot do)."""
+    summaries = "kind('^mojo_cov_summary_rule$', komira//src/...)"
+    floored = "deps(kind('^zig_coverage_floor_rule$', komira//src/...), 1)"
+    want = sorted([l[:-len(":coverage")] for l in _query(ctx, "{} - {}".format(summaries, floored)) if l.endswith(":coverage")])
+    have = list(UNFLOORED_COVERAGE_PACKAGES)
+    out = []
+    if have != sorted(have):
+        out.append("coverage selection: UNFLOORED_COVERAGE_PACKAGES (tools/build/ci/rules.bzl) is not in sorted order")
+    add = [p for p in want if p not in have]
+    delete = [p for p in have if p not in want]
+    if add:
+        out.append("coverage selection: add to UNFLOORED_COVERAGE_PACKAGES (tools/build/ci/rules.bzl), in its sorted place, each package whose :coverage no floor reads: {}".format(add))
+    if delete:
+        out.append("coverage selection: delete from UNFLOORED_COVERAGE_PACKAGES (tools/build/ci/rules.bzl) each package that has a floor or no :coverage: {}".format(delete))
+    return out
+
+def _row_cases(ctx):
+    out = []
+    if _ROW not in [p for p, _ in EXCLUDED]:
+        out.append("coverage selection: rules.bzl EXCLUDED holds no row `unfloored_coverage_pattern(UNFLOORED_COVERAGE_PACKAGES)`: the pull request check builds the coverage of every package with no floor")
+    named = _query(ctx, _ROW)
+    stems = [l.partition(":")[2] for l in _query(ctx, "kind('^mojo_test_run_rule$', {}:)".format(_UNFLOORED))]
+    libs = _query(ctx, "attrregexfilter(name, '^syslib_.+__linux_64$', {}:)".format(_UNFLOORED))
+    want = sorted(["{}:coverage".format(_UNFLOORED)] + ["{}:{}{}".format(_UNFLOORED, s, p) for s in stems for p in _PER_TEST] + libs)
+    got = [l for l in named if l.startswith(_UNFLOORED + ":")]
+    if got != want:
+        extra = [l for l in got if l not in want]
+        missing = [l for l in want if l not in got]
+        out.append("coverage selection: the row must name {}'s `:coverage`, each test's {} and the coverage runs' system libraries, and nothing else of it: names besides {}, misses {}".format(_UNFLOORED, _PER_TEST, extra[:10], missing[:10]))
+    kept = ["{}:{}".format(_UNFLOORED, s) for s in stems] + ["{}:{}__bin".format(_UNFLOORED, s) for s in stems] + ["{}:lib".format(_UNFLOORED)]
+    kept += [l[:-len("__linux_64")] for l in libs]
+    dropped = [l for l in kept if l in named]
+    if dropped:
+        out.append("coverage selection: the row must leave {}'s test runs, their compiles, its library and the test runs' system libraries in the check, names {}".format(_UNFLOORED, dropped[:10]))
+    floored = [l for l in named if l.startswith(_FLOORED + ":")]
+    if floored:
+        out.append("coverage selection: the row must name nothing of {}, whose floor reads its coverage, names {}".format(_FLOORED, floored[:10]))
+    return out
+
+def _aggregate_cases(ctx):
+    out = []
+    floored_ir = "{}:{}__ir".format(_FLOORED, _FLOORED_TEST)
+    unfloored_run = "{}:{}".format(_UNFLOORED, _UNFLOORED_TEST)
+    for aggregate in [AGGREGATE, DEFAULT]:
+        reached = _query(ctx, "deps({}) intersect ({})".format(aggregate, _ROW))
+        if reached:
+            out.append("coverage selection: {} reaches {} target(s) of the row, first {}: the pull request check builds the coverage of a package with no floor".format(aggregate, len(reached), reached[:10]))
+        for want, what in [(unfloored_run, "a test run of a package with no floor"), (floored_ir, "the branch records a floor reads")]:
+            if not _query(ctx, "deps({}) intersect {}".format(aggregate, want)):
+                out.append("coverage selection: {} must reach {}, {}".format(aggregate, want, what))
+    return out
+
+def _selector_cases(ctx):
+    out = []
+    g = make_graph(ctx, UNIVERSE, "komira//ci:")
+    left_out = [p for p, _ in CONFIG.excluded]
+    drop = lambda targets: without_left_out(ctx, targets, left_out)
+    named = {l: True for l in _query(ctx, _ROW)}
+
+    def answer(label):
+        path = _source(label)
+        r = selector_answer([path], g, drop, [], "HEAD", CONFIG.aggregate)
+        if r.kind != AFFECTED:
+            out.append("coverage selection: a change to {}: {} ({}), wanted AFFECTED".format(path, r.kind, r.reason))
+            return None
+        return r.labels
+
+    unfloored = "{}:{}".format(_UNFLOORED, _UNFLOORED_TEST)
+    labels = answer(unfloored)
+    if labels != None:
+        for want in [unfloored, unfloored + "__bin"]:
+            if want not in labels:
+                out.append("coverage selection: a change to {} must select {}".format(_source(unfloored), want))
+        coverage = [l for l in labels if l in named]
+        if coverage:
+            out.append("coverage selection: a change to {} must select none of the row's coverage, selected {}".format(_source(unfloored), coverage[:10]))
+    floored = "{}:{}".format(_FLOORED, _FLOORED_TEST)
+    labels = answer(floored)
+    if labels != None:
+        for want in [floored, floored + "__ir", "{}:coverage_floor".format(_FLOORED)]:
+            if want not in labels:
+                out.append("coverage selection: a change to {} must select {}, which its floor reads".format(_source(floored), want))
+    return out
+
+def coverage_selection_cases(ctx):
+    out = _stand_for(ctx)
+    if out:
+        return out
+    return _list_cases(ctx) + _row_cases(ctx) + _aggregate_cases(ctx) + _selector_cases(ctx)
