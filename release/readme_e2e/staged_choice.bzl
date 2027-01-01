@@ -6,9 +6,10 @@
                            packages the build made. Hermetic: the pull request check builds
                            it, offline.
   stage                    //release/staged_set:taken, the files `mopm stage` wrote in the
-                           release workflow (job `mopm-stage`), the set that is published,
-                           copied by one action so that the farm gets them once (not once
-                           per target).
+                           release workflow (job `mopm-stage`), checked against their plan
+                           and written into the checkout by the job that tries them (job
+                           `mopm-try`), the set that is published, copied by one action so
+                           that the farm gets them once (not once per target).
                            `mopm stage` asks the registry about each version, so it cannot
                            run as a build action. The workflow gives every package the version
                            of its run first, so the release passes

@@ -1,0 +1,16 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_test")
+
+# The cases of //src/cgroup on the host's real cgroup v2: the own cgroup and the kernel's own
+# files, and a child made below the own cgroup when its user may write there (skipped, with the
+# reason printed, when it may not). It reads /proc/self/cgroup and /sys/fs/cgroup, so it is a
+# named target the farm runs (`buck2 test //src/cgroup/integration:cgroup_integration`) and is
+# left out of the pull request check (tools/build/ci/rules.bzl, EXCLUDED). Its own package, so
+# that the coverage of //src/cgroup, which the scratch-tree tests measure, does not count this
+# file that no pull request runs.
+mojo_test(
+    name = "cgroup_integration",
+    srcs = ["test_cgroup_integration.mojo"],
+    # cgroup v2 is Linux's; macOS has no /proc/self/cgroup or cgroup mount.
+    target_compatible_with = ["prelude//os/constraints:linux"],  # komira-limit:cgroup-linux
+    deps = ["//src/cgroup:cgroup"],
+)

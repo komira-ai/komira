@@ -984,6 +984,20 @@ polars-shaped (`kpl`):
 - `kpl.concat(frames, how="vertical")`
 - `lf.unpivot(on, index=, variable_name=, value_name=)`
 
+### `unnest`
+
+Plan: UNNEST of the list column, which keeps an empty list as one row holding NULL with `keep_empty` and a NULL list likewise with `keep_null`: pandas sets both; polars sets `keep_empty` from `empty_as_null` and `keep_null` from `keep_nulls`, as polars 1.44.2 does (`empty_as_null` omitted is true and raises polars' DeprecationWarning).
+
+Engine today: cut as a fused morsel operator; a column that is not a list is refused by name when the plan is built.
+
+pandas-shaped (`km`):
+
+- `df.explode(column)`, one column by name; `ignore_index` accepted and ignored; a list of columns raises `UnsupportedOperation`
+
+polars-shaped (`kpl`):
+
+- `lf.explode(column, empty_as_null=, keep_nulls=)`, one column by name
+
 ### `view`
 
 Plan: VIEW_REF.
@@ -1197,7 +1211,6 @@ frame verbs do not), the second points at `Session.register` of a table pyarrow 
 | `empty` | `DataFrame` | `.<name> needs a query to run: count rows with df.agg(n=(column, "size")).materialize()` |
 | `eval` | `DataFrame` | `.<name>() takes an expression as text, which komira does not parse; write df[df["a"] > 1]` |
 | `expanding` | both | `.<name>() is not supported yet` |
-| `explode` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `ffill` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `iat` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
 | `iloc` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
@@ -1266,7 +1279,6 @@ frame verbs do not), the second points at `Session.register` of a table pyarrow 
 | `cache` | `LazyFrame` | `.<name>() is not supported: komira runs a plan only at .collect()` |
 | `collect_async` | `LazyFrame` | `.<name>() is not supported: komira runs a plan only at .collect()` |
 | `day` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
-| `explode` | `LazyFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `fetch` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
 | `first` | `Expr`, `LazyGroupBy` | `.<name>() is not supported yet; use .min() or .max() of an ordered key` |
 | `hour` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
