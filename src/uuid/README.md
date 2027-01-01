@@ -29,55 +29,59 @@ check the version of a UUID it parses.
 
 Parse, inspect and format a known UUIDv7:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises, assert_true
 from uuid import Uuid
 from uuid.uuid import from_hyphenated
 
-var u = from_hyphenated("0190AB1C-3D4E-7F80-8A1B-2C3D4E5F6071")
-assert_equal(u.to_hyphenated(), "0190ab1c-3d4e-7f80-8a1b-2c3d4e5f6071")
-assert_equal(u.version(), 7)
-assert_equal(u.variant(), 2)  # 0b10, the RFC 9562 variant
-assert_equal(u.unix_ts_ms(), 0x0190AB1C3D4E)
-assert_equal(u.byte_at(0), 0x01)
-assert_true(Uuid() < u)  # the nil UUID sorts first
-assert_equal(String(Uuid()), "00000000-0000-0000-0000-000000000000")
 
-with assert_raises():
-    _ = from_hyphenated("0190ab1c-3d4e")  # too short
-with assert_raises():
-    _ = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f607g")  # not hex
-with assert_raises():
-    _ = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f6-071")  # `-` inside a byte
-# A `-` at a byte boundary is skipped; text after the 16th byte is ignored.
-assert_true(from_hyphenated("0190ab1c3d4e7f808a1b2c3d4e5f6071") == u)
-assert_true(from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f6071ffzz") == u)
+def main() raises:
+    var u = from_hyphenated("0190AB1C-3D4E-7F80-8A1B-2C3D4E5F6071")
+    assert_equal(u.to_hyphenated(), "0190ab1c-3d4e-7f80-8a1b-2c3d4e5f6071")
+    assert_equal(u.version(), 7)
+    assert_equal(u.variant(), 2)  # 0b10, the RFC 9562 variant
+    assert_equal(u.unix_ts_ms(), 0x0190AB1C3D4E)
+    assert_equal(u.byte_at(0), 0x01)
+    assert_true(Uuid() < u)  # the nil UUID sorts first
+    assert_equal(String(Uuid()), "00000000-0000-0000-0000-000000000000")
+
+    with assert_raises():
+        _ = from_hyphenated("0190ab1c-3d4e")  # too short
+    with assert_raises():
+        _ = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f607g")  # not hex
+    with assert_raises():
+        _ = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f6-071")  # `-` inside a byte
+    # A `-` at a byte boundary is skipped; text after the 16th byte is ignored.
+    assert_true(from_hyphenated("0190ab1c3d4e7f808a1b2c3d4e5f6071") == u)
+    assert_true(from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f6071ffzz") == u)
 ```
 
 Mint IDs with a pinned clock. The timestamp is the one passed in; the
 monotonic generator stays strictly increasing within one millisecond and
 even when the clock goes backwards:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from uuid import Uuidv7Generator, generate_uuidv7
 from uuid.uuid import from_hyphenated
 
-var now: UInt64 = 1_700_000_000_000
-var one = generate_uuidv7(now)
-assert_equal(one.unix_ts_ms(), now)
-assert_equal(one.version(), 7)
-assert_true(from_hyphenated(one.to_hyphenated()) == one)
 
-var gen = Uuidv7Generator()
-var prev = gen.generate(now)
-for _ in range(1000):  # all in the same millisecond
-    var next = gen.generate(now)
-    assert_true(prev < next)
-    prev = next
-var after_step_back = gen.generate(now - 5)  # the clock went backwards
-assert_true(prev < after_step_back)
-assert_equal(after_step_back.unix_ts_ms(), now)
+def main() raises:
+    var now: UInt64 = 1_700_000_000_000
+    var one = generate_uuidv7(now)
+    assert_equal(one.unix_ts_ms(), now)
+    assert_equal(one.version(), 7)
+    assert_true(from_hyphenated(one.to_hyphenated()) == one)
+
+    var gen = Uuidv7Generator()
+    var prev = gen.generate(now)
+    for _ in range(1000):  # all in the same millisecond
+        var next = gen.generate(now)
+        assert_true(prev < next)
+        prev = next
+    var after_step_back = gen.generate(now - 5)  # the clock went backwards
+    assert_true(prev < after_step_back)
+    assert_equal(after_step_back.unix_ts_ms(), now)
 ```
 
 ## Build files

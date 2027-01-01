@@ -73,6 +73,9 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # - test_no_sql: no call the package makes or requires of a library is a SQL
 #   call, with no library.
 # - test_plan: a frame's plan, its types and its refusals, with no library.
+# - test_quantile_methods: quantile by each of polars' interpolation methods
+#   against libkomira itself, over every row and per group, equal to the
+#   answers polars' documented rule gives.
 # - test_query_handle: InProcessQuery, the handle of collect_background, against
 #   the ABI 2.0 stand-in of runs below (each way a run stops, what its fetch
 #   raises, and a handle dropped while it runs) and against libkomira

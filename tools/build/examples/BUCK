@@ -104,14 +104,14 @@ mojo_test(
 
 # The rules' default optimization levels, read at analysis from the level
 # each compile puts on its `mojo build` command line (mojo/opt_level.bzl):
-# a mojo_test and a library's welded tests at -O1; a binary and its
+# a mojo_test and a library's welded tests at -O0; a binary and its
 # `[shared]` (the library hello_bundle ships) at -O3. Building this target
 # is the check: a row that does not hold fails analysis.
 mojo_opt_level_check(
     name = "opt_levels",
     rows = [
-        (":test_hellopkg", "mojo_build_test", "1"),
-        ("//tools/build/examples/libgate_ok:libgate_ok", "mojo_build_test", "1"),
+        (":test_hellopkg", "mojo_build_test", "0"),
+        ("//tools/build/examples/libgate_ok:libgate_ok", "mojo_build_test", "0"),
         (":hello", "mojo_build", "3"),
         (":hello", "mojo_build_shared", "3"),
         (":hello_pkg_user", "mojo_build", "3"),

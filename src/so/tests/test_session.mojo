@@ -15,10 +15,9 @@
 # The last error's step and code: a fresh session has step NONE and code "";
 # set_error stores the step given (NONE by default) and the code of its whole
 # text; set_refusal stores "<step>: <reason>", the step's number and the code
-# of the reason; clear_error resets all three. error_code: the three SQL
-# front-end prefixes, an upper-case word of two or more parts followed by ": ",
-# and the texts that have none (no prefix, one part, lower case, no colon-space,
-# a trailing underscore, an empty text). step_number: each of the five step
+# of the reason; clear_error resets all three. The rule that reads the code
+# (sdk_exec's error_code) is held by sdk_exec/tests/test_error_code.mojo.
+# step_number: each of the five step
 # names and an unknown one. refuse_at_bind answers -3 and stores the error's
 # text at step bind with its code; refuse_too_large answers -5 and stores
 # "<refusal> is above 67108864 bytes" with no step and no code.
@@ -36,7 +35,6 @@ from so import (
     KOMIRA_STEP_OPTIMIZE,
     KOMIRA_STEP_PARSE,
     Session,
-    error_code,
     session_options,
     step_number,
     try_new_session,
@@ -140,72 +138,6 @@ def test_move_keeps_step_and_code() raises:
     var b = a^
     assert_equal(b.last_error_step(), KOMIRA_STEP_BIND)
     assert_equal(b.last_error_code(), String("SQL_BIND_ERROR"))
-
-
-def test_error_code_sql_prefixes() raises:
-    assert_equal(error_code(String("SQL syntax error: x")), String("SQL_SYNTAX_ERROR"))
-    assert_equal(error_code(String("SQL bind error: x")), String("SQL_BIND_ERROR"))
-    assert_equal(error_code(String("SQL not supported: x")), String("SQL_NOT_SUPPORTED"))
-
-
-def test_error_code_upper_word_prefix() raises:
-    assert_equal(
-        error_code(String("LOWERING_WINDOW_UNSERVED: a window")),
-        String("LOWERING_WINDOW_UNSERVED"),
-    )
-    assert_equal(
-        error_code(String("STATEMENT_NOT_A_QUERY: DDL")),
-        String("STATEMENT_NOT_A_QUERY"),
-    )
-    assert_equal(
-        error_code(String("OPTIMIZE_UNRESOLVED_SCALAR: s")),
-        String("OPTIMIZE_UNRESOLVED_SCALAR"),
-    )
-    assert_equal(
-        error_code(String("CREDENTIALS_INVALID: add credential: x")),
-        String("CREDENTIALS_INVALID"),
-    )
-    assert_equal(
-        error_code(String("STORAGE_URL_REFUSED: s3://x")),
-        String("STORAGE_URL_REFUSED"),
-    )
-    assert_equal(error_code(String("A1_B2: x")), String("A1_B2"))
-
-
-def test_error_code_of_a_memory_refusal_wrapped_by_the_worker_runtime() raises:
-    assert_equal(
-        error_code(String("[Processor] MEMORY_BUDGET_EXCEEDED: pipeline_exec: x")),
-        String("MEMORY_BUDGET_EXCEEDED"),
-    )
-    assert_equal(
-        error_code(String("MEMORY_BUDGET_EXCEEDED: pipeline_exec: x")),
-        String("MEMORY_BUDGET_EXCEEDED"),
-    )
-    # Only that code is read through the wrapper.
-    assert_equal(error_code(String("[Processor] LOWERING_WINDOW_UNSERVED: x")), String(""))
-    assert_equal(error_code(String("[Processor] MEMORY_BUDGET_EXCEEDED:x")), String(""))
-
-
-def test_error_code_texts_without_a_code() raises:
-    assert_equal(error_code(String("[Processor] pipeline failed")), String(""))
-    assert_equal(error_code(String("parquet footer 'x': bad magic")), String(""))
-    assert_equal(error_code(String("ArrowCStreamExport: column x")), String(""))
-    assert_equal(error_code(String("komira_plan_stream: plan or out is NULL")), String(""))
-    assert_equal(error_code(String("ERR: x")), String(""))
-    assert_equal(error_code(String("SQL: x")), String(""))
-    assert_equal(error_code(String("")), String(""))
-    # Near misses of the word rule.
-    assert_equal(error_code(String("LOWERING_WINDOW_UNSERVED")), String(""))
-    assert_equal(error_code(String("LOWERING_WINDOW_UNSERVED:x")), String(""))
-    assert_equal(error_code(String("LOWERING_WINDOW_UNSERVED :x")), String(""))
-    assert_equal(error_code(String("lowering_window: x")), String(""))
-    assert_equal(error_code(String("Lowering_Window: x")), String(""))
-    assert_equal(error_code(String("_LOWERING: x")), String(""))
-    assert_equal(error_code(String("1ABC_DEF: x")), String(""))
-    assert_equal(error_code(String("LOWERING_: x")), String(""))
-    assert_equal(error_code(String("LOWERING__WINDOW: x")), String(""))
-    assert_equal(error_code(String("SQL syntax error:x")), String(""))
-    assert_equal(error_code(String("an SQL syntax error: x")), String(""))
 
 
 def test_step_number() raises:
@@ -320,10 +252,6 @@ def main() raises:
     test_refuse_too_large_names_the_input_and_the_bound()
     test_clear_error_resets_step_and_code()
     test_move_keeps_step_and_code()
-    test_error_code_sql_prefixes()
-    test_error_code_upper_word_prefix()
-    test_error_code_of_a_memory_refusal_wrapped_by_the_worker_runtime()
-    test_error_code_texts_without_a_code()
     test_step_number()
     test_engine_that_cannot_start_gives_no_session()
     test_engine_that_starts_gives_a_session()

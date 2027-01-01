@@ -5,7 +5,7 @@
 # (the options are not read); a library that is not there is -3 UDF_RUNTIME_OPEN_FAILED, a negative
 # deadline -3 UDF_RUNTIME_CONFIG_INVALID, and options that are not UTF-8 -3, each with its code where
 # the text has one and its step (2, bind). That a set
-# runtime runs a plan's UDFs is held by the welded test test_plan_result_udfs, on the reference
+# runtime runs a plan's UDFs is held by komira_so_session's welded test test_plan_result_udfs, on the reference
 # runtime; this driver holds the C surface.
 #
 # A gate driver of //src/so:libkomira. It has no dependency: it opens the library with dlopen

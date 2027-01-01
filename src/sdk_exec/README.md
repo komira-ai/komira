@@ -26,6 +26,7 @@ into the context yet.
 
 | module | does |
 |---|---|
+| `error_code` | `error_code(reason)`: the named code of an engine error read from its text, empty when it has none: `SQL_SYNTAX_ERROR`, `SQL_BIND_ERROR` and `SQL_NOT_SUPPORTED` for the three messages the file-source readers (`read_csv`, `read_json`, `read_orc` bindings) raise, the leading upper-case word of two or more underscore-joined parts followed by `: ` (`LOWERING_WINDOW_UNSERVED: ...`), and `MEMORY_BUDGET_EXCEEDED` through the worker runtime's `[Processor] ` wrapper. libkomira's last error code (`so`) is this rule |
 | `sink_variant_tags` | the 16 `SINK_VARIANT_FILE_*` arm-lookup tags (`UInt8`), with no imports, so a module that needs only the integers does not pull in the write stack |
 | `plan_compile_cache` | the two-layer plan-compile cache (`PlanCompileCache`): Layer 1 keyed by the plan's structural hash, Layer 2 keyed by `compose_full_cache_key` (structural hash, log2-bucketed cardinality fingerprint from `compute_stats_hash`, and a per-sink-kind salt that excludes the output path); capped at `RESOLVED_CACHE_CAP` entries with LRU eviction that skips pinned entries and raises when every entry is pinned |
 | `plan_validation_routes` | the ledger of terminal execution routes and what the plan validation gate does about each (`COVERED`, `WIRED_UNPROVEN`, `UNCOVERED`, test harness); `route_index_for_entry` looks an entry token up and `ledger_self_check` refuses a contradictory ledger |
@@ -38,6 +39,26 @@ into the context yet.
 | `materialized_view_handle` | `MaterializedViewHandle`: the same shape for a view whose result is stored |
 | `secret_capability` | `SecretCapability`: the handle a plan holds for a secret-bearing node, carrying only the node id (never the value, never the secret ref); `open_connection_for` lifts the plan's `SecretBindings` into a `SecretRegistry` over the supplied store and reveals that node's secret to a `CredentialConsumer` inside the call, on the caller's reactor (it starts no runtime), so the value never escapes |
 | `session_stats` | `SessionStats`: a plain snapshot of the worker counts |
+
+A reason's code is the one libkomira's last error code names:
+
+```mojo module
+from std.testing import assert_equal
+from sdk_exec.error_code import error_code
+
+
+def main() raises:
+    assert_equal(error_code(String("SQL bind error: unknown table 't'")), String("SQL_BIND_ERROR"))
+    assert_equal(
+        error_code(String("LOWERING_WINDOW_UNSERVED: a window")),
+        String("LOWERING_WINDOW_UNSERVED"),
+    )
+    assert_equal(
+        error_code(String("[Processor] MEMORY_BUDGET_EXCEEDED: pipeline_exec: x")),
+        String("MEMORY_BUDGET_EXCEEDED"),
+    )
+    assert_equal(error_code(String("ERR: x")), String(""))
+```
 
 ### The engine context and the plan door
 
@@ -560,6 +581,7 @@ The tests of this package:
 | `test_copy_partitioned_write` | `write_partitioned_result`, `check_partitioned_target`, `partition_value_segment`, `partition_file_name` | none fits | 7 / 37 | stays: internal functions on hand-built batches |
 | `test_copy_text_encoding` | the encoders and writers of `engine_write` and `engine_write_text` | none fits | 14 / 64 | stays: internal functions on hand-built batches |
 | `test_engine_database` | `engine_database_reactor` | none fits | 2 / 2 | stays: internal function, called on a runtime worker thread of the test's own |
+| `test_error_code` | `error_code` | none fits | 4 / 31 | stays: internal function on texts |
 | `test_plan_cache_full_sink_hash` | `compose_full_cache_key` | none fits | 5 / 5 | stays: internal function |
 | `test_plan_validation_gate_direct` | `plan_validation_outcome`, `validate_plan_at_entry` | none fits | 7 / 27 | stays: internal functions on hand-built plans |
 | `test_plan_validation_routes_ledger` | `plan_validation_routes`, `ledger_self_check`, `scan_binding_gate_wiring` | none fits | 18 / 34 | stays: internal ledger |

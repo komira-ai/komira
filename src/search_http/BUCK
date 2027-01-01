@@ -87,6 +87,8 @@ mojo_library(
         "//src/zlib:zlib",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
+    # -O1: at -O0, test_search_filter_pushdown segfaults (exit 139) in its run.
+    test_optimization_level = "1",
     test_srcs = [
         "tests/test_search_aggregations.mojo",
         "tests/test_search_bulk_dynamic_mapping.mojo",

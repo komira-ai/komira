@@ -630,11 +630,11 @@ Each `mojo_opt_level_check` target (the rule in
 [`mojo/opt_level.bzl`](../mojo/opt_level.bzl)) reads, at analysis, the level
 each named target's compiles put on the `mojo build` command line
 (`MojoOptLevelInfo`), and fails analysis unless every row holds.
-`komira//tools/build/examples:opt_levels`: `-O1` for `mojo_test`
+`komira//tools/build/examples:opt_levels`: `-O0` for `mojo_test`
 (`test_hellopkg`) and for a library's gated tests (`libgate_ok`); `-O3` for
 `mojo_binary` (`hello`, `hello_pkg_user`) and for `hello`'s shared library,
 the one `hello_bundle` ships. `:opt_levels` in `examples/aws_lc` and
-`examples/s2n_tls`: their test programs override the binary default to `-O1`.
+`examples/s2n_tls`: their test programs override the binary default to `-O0`.
 [`tests//functional/opt_level:levels`](functional/opt_level/BUCK): each
 override in that package (a test and a library's gated test at `-O3`, a
 binary and its shared library at `-O1`). All four are in the pull-request

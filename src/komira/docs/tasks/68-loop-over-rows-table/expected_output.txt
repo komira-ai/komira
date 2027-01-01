@@ -1,0 +1,12 @@
+1 Ana 120
+2 Bo 80
+3 Cy 200
+4 Ana 45
+Ana 120
+Bo 80
+Cy 200
+Ana 45
+Di has no amount
+Ana spent 165
+Bo spent 80
+Cy spent 200

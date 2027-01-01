@@ -15,7 +15,7 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 
 ## Related
 
-- How do I count rows per group? (rank 35, no Mojo page yet)
+- [How do I count rows per group?](../35-count-rows-per-group/page.md) (rank 35)
 - [How do I compute a running total per group?](../48-compute-running-total-per-group/page.md) (rank 48, partial)
 - [How do I rank rows within a group?](../49-rank-rows-within-group/page.md) (rank 49)
 - [How do I group by a column and sum another column?](../4-group-by-column-and-sum/page.md) (rank 4)

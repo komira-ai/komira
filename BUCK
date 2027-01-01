@@ -334,6 +334,19 @@ zig_test(
     zig = "komira//tools/build/toolchains:zig_next",
 )
 
+# The cases of corpus.yml, the engine's reading of the build files after each merge
+# (.github/workflows/corpus_workflow_test.zig says what each catches): a push to main alone, check-corpus
+# run from the pinned buildrules release against Buck2's uquery with --listed docs/corpus-differences.md and
+# without --allow-empty, in a step that fails the run when it fails. A build action.
+zig_test(
+    name = "corpus_workflow_cases",
+    exec_compatible_with = LINUX_X86_64,
+    src = ".github/workflows/corpus_workflow_test.zig",
+    data = {"workflows/corpus.yml": ".github/workflows/corpus.yml"},
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
 workflow_lint(
     name = "workflow_lint",
     srcs = WORKFLOWS,

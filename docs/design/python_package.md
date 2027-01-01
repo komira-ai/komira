@@ -546,7 +546,7 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
     `STORAGE_THROTTLED`, `STORAGE_TRANSPORT`, `STORAGE_MALFORMED`, `STORAGE_OBJECT_CHANGED`,
     `STORAGE_IO`, and a database server's connection and TLS failures `DATABASE_TLS_REQUIRED`,
     `DATABASE_TLS_VERIFY_FAILED` and `DATABASE_TRANSPORT`.
-  - The code rule, in the library (`error_code` in `src/so/session.mojo`): the prose prefixes
+  - The code rule, in the library (`error_code` in `src/sdk_exec/error_code.mojo`): the prose prefixes
     `SQL syntax error`, `SQL bind error` and `SQL not supported` give `SQL_SYNTAX_ERROR`,
     `SQL_BIND_ERROR` and `SQL_NOT_SUPPORTED`; otherwise a leading `CODE: ` (upper-case words joined
     by underscores) is the code; otherwise there is none. The rows for credentials, storage and

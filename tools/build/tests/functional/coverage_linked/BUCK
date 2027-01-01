@@ -57,6 +57,10 @@ mojo_library(
     coverage_debug = _COV_LINK,
     lib_dirs = [":covduo[mojo_host_dist]"],
     readme = False,
+    # -O1 on purpose, not the tests' default: at -O0 the coverage binary would
+    # be the same with or without `coverage_at_test_level`, so cov_levels
+    # could not tell them apart.
+    test_optimization_level = "1",
     test_srcs = ["tests/test_lean_load.mojo"],
 )
 
@@ -107,8 +111,8 @@ linked_runs_cases(name = "linked_runs_cases")
 
 # The level of each coverage binary, as its `mojo build` command line gives it
 # (MojoOptLevelInfo, tools/build/mojo/opt_level.bzl): covlean's test at the
-# level its plain build has, -O1, leanreadme's README (leanreadme/BUCK) at the
-# same level, and covload's, which measures its own code, at -O0. Fails
+# level its plain build has, -O1 (set on covlean), leanreadme's README
+# (leanreadme/BUCK) at the same level, and covload's, which measures its own code, at -O0. Fails
 # analysis when a linked test's coverage compile is at another level than its
 # plain one.
 mojo_opt_level_check(
