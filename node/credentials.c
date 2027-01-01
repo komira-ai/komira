@@ -127,15 +127,12 @@ static napi_value enqueue_bind(napi_env env, napi_value *argv, Session *s, Op op
 // bindSource(session, name, source, credential): seals the credential and
 // binds the source (komira_bind_source), then reads komira_bound_source of
 // the name, as one queued call, so no other call of the session comes between
-// them. A library that has komira_bound_source (1.15) has komira_bind_source
-// (1.14) and the credential calls (1.10), or load refused it, so one check
-// refuses an older library before anything is sealed or bound.
+// them.
 napi_value js_bind_source(napi_env env, napi_callback_info info) {
   napi_value argv[4];
   if (!get_args(env, info, 4, argv) || !require_loaded(env)) return NULL;
   Session *s = get_session(env, argv[0]);
   if (s == NULL) return NULL;
-  if (g_api.bound_source == NULL) return too_old(env, "komira_bound_source", 15, "");
   return enqueue_bind(env, argv, s, OP_BIND_SOURCE);
 }
 
@@ -147,9 +144,6 @@ napi_value js_seal_credential(napi_env env, napi_callback_info info) {
   if (!get_args(env, info, 2, argv) || !require_loaded(env)) return NULL;
   Session *s = get_session(env, argv[0]);
   if (s == NULL) return NULL;
-  if (g_api.credential_add == NULL || g_api.credential_set == NULL || g_api.credential_seal == NULL) {
-    return too_old(env, "komira_credential_add", 2, " and does not export it");
-  }
   napi_valuetype t = napi_undefined;
   if (napi_typeof(env, argv[1], &t) != napi_ok || t != napi_object) {
     return fail_type(env, "KOMIRA_ARG", "the credential must be an object");

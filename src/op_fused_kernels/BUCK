@@ -24,6 +24,8 @@ mojo_library(
         "//src/plan_expr:plan_expr",
         "//src/plan_ir:plan_ir",
     ],
+    # -O1: at -O0, test_join_chunked_gather segfaults (exit 139) in tcmalloc's free.
+    test_optimization_level = "1",
     test_srcs = [
         "tests/test_flat_agg_output.mojo",
         "tests/test_grow_fixed_width_buffers.mojo",

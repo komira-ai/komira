@@ -19,7 +19,9 @@ load("//src/app_record:buildrules.mojo.lock.bzl", app_record = "GRAPH")
 load("//src/arrow:buildrules.mojo.lock.bzl", arrow = "GRAPH")
 load("//src/arrow_ipc:buildrules.mojo.lock.bzl", arrow_ipc = "GRAPH")
 load("//src/async_api:buildrules.mojo.lock.bzl", async_api = "GRAPH")
+load("//src/async_rt:buildrules.mojo.lock.bzl", async_rt = "GRAPH")
 load("//src/atomic_alias:buildrules.mojo.lock.bzl", atomic_alias = "GRAPH")
+load("//src/auth_store:buildrules.mojo.lock.bzl", auth_store = "GRAPH")
 load("//src/awslc:buildrules.mojo.lock.bzl", awslc = "GRAPH")
 load("//src/bench:buildrules.mojo.lock.bzl", bench = "GRAPH")
 load("//src/bench_report:buildrules.mojo.lock.bzl", bench_report = "GRAPH")
@@ -41,14 +43,21 @@ load("//src/counters:buildrules.mojo.lock.bzl", counters = "GRAPH")
 load("//src/crm_proto:buildrules.mojo.lock.bzl", crm_proto = "GRAPH")
 load("//src/crypto:buildrules.mojo.lock.bzl", crypto = "GRAPH")
 load("//src/datetime:buildrules.mojo.lock.bzl", datetime = "GRAPH")
+load("//src/db:buildrules.mojo.lock.bzl", db = "GRAPH")
+load("//src/db_sqlite:buildrules.mojo.lock.bzl", db_sqlite = "GRAPH")
+load("//src/directory:buildrules.mojo.lock.bzl", directory = "GRAPH")
 load("//src/dynamic_filter:buildrules.mojo.lock.bzl", dynamic_filter = "GRAPH")
 load("//src/encoding:buildrules.mojo.lock.bzl", encoding = "GRAPH")
 load("//src/fork_join:buildrules.mojo.lock.bzl", fork_join = "GRAPH")
 load("//src/group_ratchet:buildrules.mojo.lock.bzl", group_ratchet = "GRAPH")
 load("//src/hashing:buildrules.mojo.lock.bzl", hashing = "GRAPH")
 load("//src/host_probe:buildrules.mojo.lock.bzl", host_probe = "GRAPH")
+load("//src/http_core:buildrules.mojo.lock.bzl", http_core = "GRAPH")
+load("//src/identity_token:buildrules.mojo.lock.bzl", identity_token = "GRAPH")
 load("//src/job_report_proto:buildrules.mojo.lock.bzl", job_report_proto = "GRAPH")
+load("//src/jose:buildrules.mojo.lock.bzl", jose = "GRAPH")
 load("//src/json:buildrules.mojo.lock.bzl", json = "GRAPH")
+load("//src/jwks:buildrules.mojo.lock.bzl", jwks = "GRAPH")
 load("//src/kafka_server:buildrules.mojo.lock.bzl", kafka_server = "GRAPH")
 load("//src/kg_code:buildrules.mojo.lock.bzl", kg_code = "GRAPH")
 load("//src/kg_mode:buildrules.mojo.lock.bzl", kg_mode = "GRAPH")
@@ -58,6 +67,7 @@ load("//src/komira:buildrules.mojo.lock.bzl", komira = "GRAPH")
 load("//src/komira_error:buildrules.mojo.lock.bzl", komira_error = "GRAPH")
 load("//src/libc:buildrules.mojo.lock.bzl", libc = "GRAPH")
 load("//src/log:buildrules.mojo.lock.bzl", log = "GRAPH")
+load("//src/login_tokens:buildrules.mojo.lock.bzl", login_tokens = "GRAPH")
 load("//src/lz4:buildrules.mojo.lock.bzl", lz4 = "GRAPH")
 load("//src/mail_address:buildrules.mojo.lock.bzl", mail_address = "GRAPH")
 load("//src/mail_auth:buildrules.mojo.lock.bzl", mail_auth = "GRAPH")
@@ -68,6 +78,7 @@ load("//src/metrics:buildrules.mojo.lock.bzl", metrics = "GRAPH")
 load("//src/name_registry:buildrules.mojo.lock.bzl", name_registry = "GRAPH")
 load("//src/oci_runtime:buildrules.mojo.lock.bzl", oci_runtime = "GRAPH")
 load("//src/parquet_api:buildrules.mojo.lock.bzl", parquet_api = "GRAPH")
+load("//src/password:buildrules.mojo.lock.bzl", password = "GRAPH")
 load("//src/plan_proto:buildrules.mojo.lock.bzl", plan_proto = "GRAPH")
 load("//src/plist:buildrules.mojo.lock.bzl", plist = "GRAPH")
 load("//src/proto_codec:buildrules.mojo.lock.bzl", proto_codec = "GRAPH")
@@ -80,6 +91,7 @@ load("//src/runtime_paths:buildrules.mojo.lock.bzl", runtime_paths = "GRAPH")
 load("//src/scalar_arithmetic:buildrules.mojo.lock.bzl", scalar_arithmetic = "GRAPH")
 load("//src/scip_markdown:buildrules.mojo.lock.bzl", scip_markdown = "GRAPH")
 load("//src/scip_mojo:buildrules.mojo.lock.bzl", scip_mojo = "GRAPH")
+load("//src/secret_store:buildrules.mojo.lock.bzl", secret_store = "GRAPH")
 load("//src/simd_ops:buildrules.mojo.lock.bzl", simd_ops = "GRAPH")
 load("//src/snapshotter:buildrules.mojo.lock.bzl", snapshotter = "GRAPH")
 load("//src/spsc_ring:buildrules.mojo.lock.bzl", spsc_ring = "GRAPH")
@@ -90,7 +102,9 @@ load("//src/test_run_id:buildrules.mojo.lock.bzl", test_run_id = "GRAPH")
 load("//src/test_verdict:buildrules.mojo.lock.bzl", test_verdict = "GRAPH")
 load("//src/textproto:buildrules.mojo.lock.bzl", textproto = "GRAPH")
 load("//src/toml:buildrules.mojo.lock.bzl", toml = "GRAPH")
+load("//src/totp:buildrules.mojo.lock.bzl", totp = "GRAPH")
 load("//src/trace:buildrules.mojo.lock.bzl", trace = "GRAPH")
+load("//src/tstr_codec:buildrules.mojo.lock.bzl", tstr_codec = "GRAPH")
 load("//src/unicode_norm:buildrules.mojo.lock.bzl", unicode_norm = "GRAPH")
 load("//src/uuid:buildrules.mojo.lock.bzl", uuid = "GRAPH")
 load("//src/validation_run:buildrules.mojo.lock.bzl", validation_run = "GRAPH")
@@ -131,7 +145,9 @@ _GRAPHS = {
     "arrow": arrow,
     "arrow_ipc": arrow_ipc,
     "async_api": async_api,
+    "async_rt": async_rt,
     "atomic_alias": atomic_alias,
+    "auth_store": auth_store,
     "awslc": awslc,
     "bench": bench,
     "bench_report": bench_report,
@@ -153,14 +169,21 @@ _GRAPHS = {
     "crm_proto": crm_proto,
     "crypto": crypto,
     "datetime": datetime,
+    "db": db,
+    "db_sqlite": db_sqlite,
+    "directory": directory,
     "dynamic_filter": dynamic_filter,
     "encoding": encoding,
     "fork_join": fork_join,
     "group_ratchet": group_ratchet,
     "hashing": hashing,
     "host_probe": host_probe,
+    "http_core": http_core,
+    "identity_token": identity_token,
     "job_report_proto": job_report_proto,
+    "jose": jose,
     "json": json,
+    "jwks": jwks,
     "kafka_server": kafka_server,
     "kg_code": kg_code,
     "kg_mode": kg_mode,
@@ -170,6 +193,7 @@ _GRAPHS = {
     "komira_error": komira_error,
     "libc": libc,
     "log": log,
+    "login_tokens": login_tokens,
     "lz4": lz4,
     "mail_address": mail_address,
     "mail_auth": mail_auth,
@@ -180,6 +204,7 @@ _GRAPHS = {
     "name_registry": name_registry,
     "oci_runtime": oci_runtime,
     "parquet_api": parquet_api,
+    "password": password,
     "plan_proto": plan_proto,
     "plist": plist,
     "proto_codec": proto_codec,
@@ -192,6 +217,7 @@ _GRAPHS = {
     "scalar_arithmetic": scalar_arithmetic,
     "scip_markdown": scip_markdown,
     "scip_mojo": scip_mojo,
+    "secret_store": secret_store,
     "simd_ops": simd_ops,
     "snapshotter": snapshotter,
     "spsc_ring": spsc_ring,
@@ -202,7 +228,9 @@ _GRAPHS = {
     "test_verdict": test_verdict,
     "textproto": textproto,
     "toml": toml,
+    "totp": totp,
     "trace": trace,
+    "tstr_codec": tstr_codec,
     "unicode_norm": unicode_norm,
     "uuid": uuid,
     "validation_run": validation_run,

@@ -28,40 +28,42 @@ Everything is imported from `snapshotter.change_stream_trait`.
 Each constructor gives its op the matching images, and `validate()` refuses a
 record that breaks the shape:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from rowcell import RowCell, make_long_cell, make_string_cell
 from snapshotter.change_stream_trait import CDC_OP_INSERT, ChangeRecord
 from snapshotter.change_stream_trait import make_insert_record, make_modify_record, make_remove_record
 
-var key: List[RowCell] = [make_long_cell(7)]
-var before: List[RowCell] = [make_long_cell(7), make_string_cell("bob")]
-var after: List[RowCell] = [make_long_cell(7), make_string_cell("bobby")]
 
-var ins = make_insert_record(key.copy(), after.copy(), "seq-100")
-assert_true(ins.is_insert())
-assert_equal(len(ins.old_image), 0)  # an insert has no row before
-ins.validate()
+def main() raises:
+    var key: List[RowCell] = [make_long_cell(7)]
+    var before: List[RowCell] = [make_long_cell(7), make_string_cell("bob")]
+    var after: List[RowCell] = [make_long_cell(7), make_string_cell("bobby")]
 
-var upd = make_modify_record(key.copy(), before.copy(), after.copy(), "seq-101")
-assert_equal(upd.op_name(), "MODIFY")
-assert_equal(upd.old_image[1].as_string(), "bob")
-assert_equal(upd.new_image[1].as_string(), "bobby")
-assert_equal(upd.sequence_number, "seq-101")  # carried, not interpreted
-upd.validate()
+    var ins = make_insert_record(key.copy(), after.copy(), "seq-100")
+    assert_true(ins.is_insert())
+    assert_equal(len(ins.old_image), 0)  # an insert has no row before
+    ins.validate()
 
-var rem = make_remove_record(key.copy(), before.copy(), "seq-102")
-assert_equal(len(rem.new_image), 0)  # a remove has no row after
-rem.validate()
+    var upd = make_modify_record(key.copy(), before.copy(), after.copy(), "seq-101")
+    assert_equal(upd.op_name(), "MODIFY")
+    assert_equal(upd.old_image[1].as_string(), "bob")
+    assert_equal(upd.new_image[1].as_string(), "bobby")
+    assert_equal(upd.sequence_number, "seq-101")  # carried, not interpreted
+    upd.validate()
 
-# Built by hand, an INSERT that also carries a before-image is refused.
-var bad = ChangeRecord(CDC_OP_INSERT, key.copy(), after.copy(), before.copy(), "seq-1")
-var refused = False
-try:
-    bad.validate()
-except e:
-    refused = String(e).find("INSERT with non-empty old_image").or_else(-1) >= 0
-assert_true(refused)
+    var rem = make_remove_record(key.copy(), before.copy(), "seq-102")
+    assert_equal(len(rem.new_image), 0)  # a remove has no row after
+    rem.validate()
+
+    # Built by hand, an INSERT that also carries a before-image is refused.
+    var bad = ChangeRecord(CDC_OP_INSERT, key.copy(), after.copy(), before.copy(), "seq-1")
+    var refused = False
+    try:
+        bad.validate()
+    except e:
+        refused = String(e).find("INSERT with non-empty old_image").or_else(-1) >= 0
+    assert_true(refused)
 ```
 
 A listener is any struct that implements the trait. This one replays two
@@ -69,8 +71,8 @@ canned polls from memory; the loop below is the shape a consumer runs against
 any provider: thread the cursor, keep polling through empty batches, stop at
 the end of the segment.
 
-<!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo module
+from std.testing import assert_equal
 from rowcell import RowCell, make_long_cell
 from snapshotter.change_stream_trait import ChangeBatch, ChangeRecord, ChangeStreamListener
 from snapshotter.change_stream_trait import make_insert_record, make_remove_record

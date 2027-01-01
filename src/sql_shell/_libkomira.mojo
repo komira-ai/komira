@@ -23,7 +23,7 @@
 #   asks for the length into a List[UInt64] it owns, then for the bytes into
 #   a List[UInt8] of exactly that length, and copies them into a String. Both
 #   lists are dropped when it returns.
-# - A run handle (`void *` from komira_run_new, ABI 1.12): made by
+# - A run handle (`void *` from komira_run_new): made by
 #   `stream_plan_run` for one plan, carried as an Int word, freed once with
 #   komira_run_free after the call that used it has returned, on every path.
 # - The job of native/komira_mojo_run.c (`//src/komira:komira_mojo_run`) that
@@ -43,8 +43,8 @@
 that take and return Mojo values.
 
 The library is opened by path, or by its file name (`SONAME`) from the
-loader's search path. Once opened, its ABI version must be 1.8 or a later 1.x
-(`komira_plan_stream` is 1.8), and every call in `calls()` must be there.
+loader's search path. Once opened, its ABI version must be 2.0 or a later 2.x,
+and every call in `calls()` must be there.
 
 After komira_plan_stream returns a status other than KOMIRA_OK, `refusal`
 reads the context's last error before any other call on it: its step
@@ -73,14 +73,10 @@ from .refusal import (
 comptime SONAME: StaticString = "libkomira.dylib" if CompilationTarget.is_macos() else "libkomira.so"
 """The library's file name, opened from the loader's search path."""
 
-comptime ABI_MAJOR = 1
-comptime ABI_MINOR = 8
-"""The oldest ABI the shell can use: 1.8, the version that added
-komira_plan_stream."""
-
-comptime RUN_ABI = 1012
-"""The ABI (1.12) whose komira_plan_stream_run runs a plan under a run handle
-that another thread cancels."""
+comptime ABI_MAJOR = 2
+comptime ABI_MINOR = 0
+"""The oldest ABI the shell can use: 2.0. A library of a later 2.x is used as
+it is."""
 
 comptime POLL_MS: Int32 = 50
 """How long the calling thread waits for a run before it asks the SIGINT
@@ -108,6 +104,10 @@ def calls() -> List[String]:
         "komira_ctx_new_with_options",
         "komira_ctx_free",
         "komira_plan_stream",
+        "komira_run_new",
+        "komira_run_free",
+        "komira_run_cancel",
+        "komira_plan_stream_run",
         "komira_last_error_step",
         "komira_last_error",
     ]
@@ -115,7 +115,7 @@ def calls() -> List[String]:
 
 def check_abi_version(path: String, version: Int) raises:
     """Refuses a library whose `komira_abi_version` (major * 1000 + minor) is
-    not 1.8 or a later 1.x: LIBKOMIRA_VERSION_UNSUPPORTED, naming both
+    not 2.0 or a later 2.x: LIBKOMIRA_VERSION_UNSUPPORTED, naming both
     versions."""
     if version < 0:
         raise Error(
@@ -231,29 +231,6 @@ def free_context(lib: Libkomira, ctx: Int):
     """Frees the context `ctx` of `lib` (komira_ctx_free). Called once per
     context, when its SqlShell is dropped."""
     lib.handle[].call["komira_ctx_free", NoneType](ctx)
-
-
-def run_calls() -> List[String]:
-    """The calls a plan run under a run handle makes, beside `calls()`: there
-    in every library of ABI 1.12 or later."""
-    return [
-        "komira_run_new",
-        "komira_run_free",
-        "komira_run_cancel",
-        "komira_plan_stream_run",
-    ]
-
-
-def can_cancel(lib: Libkomira) -> Bool:
-    """Whether `lib` runs a plan under a run handle: its ABI is 1.12 or later
-    and every call of `run_calls()` is there."""
-    if lib.version < RUN_ABI:
-        return False
-    var names = run_calls()
-    for i in range(len(names)):
-        if not lib.handle[].check_symbol(names[i]):
-            return False
-    return True
 
 
 def step_name(step: Int) -> String:
@@ -404,8 +381,7 @@ def stream_plan_run(
     thread, while this thread waits for it POLL_MS milliseconds at a time
     and cancels the handle once a SIGINT came after `mark`. A
     cancelled run is the library's refusal (`QUERY_CANCELLED: execute: ...`);
-    a run that answered before the cancel landed answers. `lib` must be one
-    `can_cancel` takes."""
+    a run that answered before the cancel landed answers."""
     # The library refuses a NULL plan even when it is empty, and an empty list
     # may hold no buffer: one byte is kept past the end of the bytes.
     var bytes = plan.copy()
@@ -413,7 +389,7 @@ def stream_plan_run(
     var run = lib.handle[].call["komira_run_new", Int]()
     var box = _stream_box()
     # SAFETY: the address of the library's komira_plan_stream_run, which
-    # can_cancel checked is there; the library is never closed, so it stays
+    # open_libkomira checked is there; the library is never closed, so it stays
     # valid. It is only handed to the job, which calls it with the C signature
     # of src/so/abi/komira.tsv.
     var call = lib.handle[].get_symbol[NoneType]("komira_plan_stream_run")

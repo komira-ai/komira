@@ -14,6 +14,7 @@ Nothing is compiled on the runner.
 |---|---|
 | push to `main` | [`release.yml`](#releaseyml-the-release): builds the release set and publishes the mopm packages to the prod registry, on every push (no schedule, no switch); when that run ends, [`main_red.yml`](#main_redyml-the-main-red-alert). And, when the push changes more than documentation, the TestPyPI half of [`pypi.yml`](#pypiyml-publishing-the-python-package): builds the `komira` wheel on the farm, installs the wheel file on a fresh runner per supported Python, uploads it to TestPyPI, installs it from there per supported Python and runs the quickstart, and records the version when all of that passed. And, on the same pushes, [the macOS arm64 wheel in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel of the same version, in jobs of the same run. And, on the same pushes, [`npm.yml`](#npmyml-publishing-the-npm-packages): builds the npm packages on the farm and runs their install test on each pinned Node.js, the macOS arm64 package's on the farm's macOS workers ([the macOS package in `npm.yml`](#the-macos-package-in-npmyml)); it publishes them while `release/npm_publish.txt` says `publish: on`, which it does |
 | push to `main` that changes more than documentation, and manual (`workflow_dispatch`) | [`release-macos.yml`](#the-macos-build-of-the-release): builds the macOS set with its welded tests, the macOS Python harness tests and every `//src` library for darwin-arm64 on the farm's Macs, then configures and analyses the release's macOS set; the only macOS check of the code, after the merge |
+| push to `main` | [`corpus.yml`](#corpusyml-the-build-files-as-the-engine-reads-them-not-a-gate): buildrules' build engine reads every `BUCK` file of the merged commit, and its targets are compared with Buck2's uquery of the same commit; informational |
 | push to `main` | [`coverage.yml`](#coverageyml-the-coverage-of-each-merge-not-a-gate): the coverage of the Mojo packages the push touches, as the check run `coverage` on the merged commit; informational |
 | pull request from a branch of this repository | `pr / check`, which builds nothing for macOS |
 | merge group of the [merge queue](#the-merge-queue) (`merge_group`) | `pr / check` on the group's head commit, which is what `main` becomes, and in the same run the job `group_watch`, which cancels the run once the queue drops the group ([A dropped group's run stops](#a-dropped-groups-run-stops)) |
@@ -665,7 +666,7 @@ with the build report's per-target results:
 | a build with no remote cache (`--no-remote-cache`, a new daemon): every action run again on the Macs | `8026 (cached: 0, remote: 8026, local: 0)` before the farm cut it off | stopped at 5 h 44 min | 193 | 222, every one on the farm's errors, none on a test |
 
 The 11 stopped targets stop on one action, `//src/sdk_exec:sdk_exec`'s welded test
-`test_run_sql_make_date` (exit 132 on macOS, komira-ai/komira#2531): `sdk_exec` and the ten libraries that depend on it
+`test_run_sql_make_date` (exit 132 on macOS, komira-ai/komira#2531; the test has since moved to `//src/sql_shell:sql_linked_tests`): `sdk_exec` and the ten libraries that depend on it
 (`//src/so:so`, `//src/so:libkomira`, `bench_runner`, `bench_q6_phases`, `sql_e2e` and the decimal
 compare, Iceberg scan, multifile scan, `read_json` and SQL conformance suites), whose own tests did not
 run. The one remote action of the warm run is that test again: a failed action is not cached.
@@ -1043,8 +1044,8 @@ would be handed two files for one name.
    Then `mopm add komira-ai/<name> --registry prod` for packages of
    [`packages.bzl`](../release/readme_e2e/packages.bzl): a library with no dependency (`json`), one with
    dependencies (`uuid`: `atomic_alias`, `awslc`, `clock`), and every package that ships a native
-   (the keys of `RELEASE_NATIVES` in [`release/BUCK`](../release/BUCK): `async_api`, `awslc`, `compression`,
-   `crypto`, `komira`, `libc`, `log`, `lz4`, `metrics`), each by its own name; then
+   (the keys of `RELEASE_NATIVES` in [`release/BUCK`](../release/BUCK), `add_set` of
+   [`prod_add.zig`](../tools/build/ci/release_beta_fetch/prod_add.zig)), each by its own name; then
    `mopm sync --registry prod --cache <its own directory>`. `//tools/build/ci:prod_add_set_cases` fails the
    build when a package of `RELEASE_NATIVES` is not in that list or a name of the list is no package of
    `packages.bzl`, so a native package that joins the release is added from prod from its first release
@@ -1405,10 +1406,8 @@ the environment to `komira` at the built version and the distributions its `Requ
 and nothing else; no `modular` package is importable; and
 the quickstart, the program the README and the install page show (held byte for byte by
 `//python/smoke:readme_shows_quickstart` and `//python/smoke:install_page_shows_quickstart`), runs and must
-print exactly what `python/examples/quickstart.expected` says. Today that is import, the version, the
-engine's ABI version, a Parquet file the program writes itself, an aggregate and a GROUP BY with an ORDER BY
-over it read as rows, a pyarrow Table, a reader and the PyCapsule interface, and the two `KomiraError` messages
-of a missing file and a SQL syntax error. When the quickstart grows (a pandas result, say),
+print exactly what `python/examples/quickstart.expected` says: the import, the version and the
+engine's ABI version, then the steps `python/examples/quickstart.py` shows. When the quickstart grows (a pandas result, say),
 this job and the index smokes run the new program with no change here. A local directory does not lag, so
 the install is tried once (`--attempts` and `--delay` are refused with `--index dist`).
 
@@ -1618,8 +1617,8 @@ and make no network request; the live indexes are reached only by a run of this 
    the quickstart runs with `python -I` in a directory holding only the example (it writes its own Parquet
    file there, so no data file is passed): it must exit 0 and print what `python/examples/quickstart.expected`
    says, compared exactly, with `<version>` replaced by the version, `<abi_version>` by the ABI version of the
-   `--abi-table` file (`src/so/abi/komira.tsv`: `major * 1000 + minor`, so `1.17` is 1017) and `<cwd>` by the real
-   path (symlinks resolved) of that directory, which the missing-file message names. A failed step names the command, its exit
+   `--abi-table` file (`src/so/abi/komira.tsv`: `major * 1000 + minor`, so `2.0` is 2000) and `<cwd>` by the real
+   path (symlinks resolved) of that directory, which the expected output may name. A failed step names the command, its exit
    status and the last lines of its stderr.
 
 The user test of the wheel file is the first gate: `testpypi` `needs` `wheel-user-test`, so a wheel that does
@@ -1627,11 +1626,8 @@ not install and run from its own file is uploaded nowhere. The TestPyPI smoke is
 version whose TestPyPI smoke passed on every Python gets a record, and only a record is promoted to PyPI.
 
 The quickstart is [`python/examples/quickstart.py`](../python/examples/README.md). Today it asserts the
-version and the engine's C ABI version; that it writes a small Parquet file with pyarrow, registers it and runs an
-aggregate and a GROUP BY with an aggregate and an ORDER BY; that the answers read as rows, as a pyarrow Table with
-its schema, with `to_reader()` and through the Arrow PyCapsule interface; that a missing file and a SQL syntax
-error raise `KomiraError` with messages naming the file's absolute path and the line and column; and that the
-session closes. The README's block under "What works"
+version and the engine's C ABI version, then runs the steps the file shows, and prints what
+`quickstart.expected` holds. The README's block under "What works"
 is the same text, and the README's output block is `quickstart.expected`, both held byte for byte by
 `//python/smoke:readme_shows_quickstart`. The pull request check runs the same quickstart against the installed
 wheel on the farm, `//python:wheel_install_test` (`python/tests/test_installed.py`), which compares its stdout with
@@ -2269,6 +2265,21 @@ The job holds `actions: write` (the cancel, and the job's status), `pull-request
 tool's cases are `//tools/build/ci:group_watch_unit` and
 `//tools/build/ci:group_watch_cli_cases`.
 
+## corpus.yml: the build files as the engine reads them (not a gate)
+
+[`.github/workflows/corpus.yml`](../.github/workflows/corpus.yml) runs on each push to `main`, never on a pull request or a
+merge group. It runs `buildrules check-corpus`, from the buildrules release this repository pins
+([tools/build/side_by_side/buildrules_pins.bzl](../tools/build/side_by_side/buildrules_pins.bzl)), over the checkout: the
+build engine evaluates every `BUCK` file of the root cell as [RULES.toml](../RULES.toml) describes the cells, and its targets
+are compared with those `./buck2 uquery --output-all-attributes --json '//...'` prints for the same commit. The query runs on
+the runner before the farm connection, so it reads `.buckconfig` alone; the farm builds the command line and the trees of the
+external cells RULES.toml pins ([tools/build/check_corpus](../tools/build/check_corpus/README.md)).
+
+The run prints one line per difference and the counts, and fails on a difference
+[docs/corpus-differences.md](corpus-differences.md) does not list, on a row of that page no difference matches, and on a run
+that compares no node. It is **informational**: it runs after the merge and blocks nothing, and `main_red.yml` does not watch
+it. A change that adds or removes a difference updates the page in the same pull request, or a later one when the run shows it.
+
 ## coverage.yml: the coverage of each merge (not a gate)
 
 [`.github/workflows/coverage.yml`](../.github/workflows/coverage.yml) runs on
@@ -2345,7 +2356,8 @@ push run builds the npm packages and runs their install test (and, once its gate
 them). The macOS
 workflow `release-macos` is not named: a Mac build is reported, not blocking
 ([The macOS build of the release](#the-macos-build-of-the-release)), so its red run opens no issue. Nor is
-`coverage` named: it reports each push's coverage and breaks nothing. The macOS
+`coverage` named: it reports each push's coverage and breaks nothing. Nor is
+`corpus` named: it compares the build engine's reading of the build files with Buck2's and breaks nothing. The macOS
 wheel's jobs are in `pypi.yml`, so a red macOS chain makes the `pypi` run red and is reported; the
 macOS packages the release publishes are built by `release`'s own `mopm-stage`, so a macOS build of them
 that fails there is a red `release` run. A green run of

@@ -412,7 +412,7 @@ call and returns the `BoundStatement` (a query, a COPY or a CREATE TABLE AS).
 `output_schema` is the result's schema (names, Arrow types and nullability, as
 the binder derives them), and refuses a COPY or CREATE TABLE AS with an
 `Error` starting `STATEMENT_NOT_A_QUERY`; `query_plan(bound)` is that refusal
-over a statement already bound (`sdk_exec`'s `run_sql` runs a COPY itself). Every
+over a statement already bound (`sql_run`'s `run_sql`, test-only, runs a COPY itself). Every
 other failure is the tokenizer's, parser's or binder's own `Error`, unchanged.
 Nothing is optimized, lowered or run.
 
@@ -472,127 +472,141 @@ comparison against a DATE column gives the same rows.
 
 Lexing a statement:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from sql.sql_token import tokenize, TK_LE, TK_EOF
 
-var toks = tokenize("SELECT Price FROM t WHERE qty <= 10")
-assert_equal(toks[1].text, "price")  # lower-folded
-assert_equal(Int(toks[6].kind), Int(TK_LE))
-assert_equal(toks[7].int_val, Int64(10))
-assert_equal(Int(toks[8].kind), Int(TK_EOF))
+
+def main() raises:
+    var toks = tokenize("SELECT Price FROM t WHERE qty <= 10")
+    assert_equal(toks[1].text, "price")  # lower-folded
+    assert_equal(Int(toks[6].kind), Int(TK_LE))
+    assert_equal(toks[7].int_val, Int64(10))
+    assert_equal(Int(toks[8].kind), Int(TK_EOF))
 ```
 
 An expression that holds an aggregate below its top node:
 
-<!-- mojo-hidden from std.testing import assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_false, assert_true
 from sql.sql_ast import SqlExpr, SXAGG_SUM, SXOP_ADD
 
-var e = SqlExpr.binary(
-    SXOP_ADD, SqlExpr.int_lit(1), SqlExpr.agg(SXAGG_SUM, SqlExpr.column("x"))
-)
-assert_false(e.is_aggregate())
-assert_true(e.contains_aggregate())
-assert_true(e.copy().contains_aggregate())
+
+def main() raises:
+    var e = SqlExpr.binary(
+        SXOP_ADD, SqlExpr.int_lit(1), SqlExpr.agg(SXAGG_SUM, SqlExpr.column("x"))
+    )
+    assert_false(e.is_aggregate())
+    assert_true(e.contains_aggregate())
+    assert_true(e.copy().contains_aggregate())
 ```
 
 A series call in FROM:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from sql.sql_parser import parse_sql
 from sql.sql_series_ast import SERIES_ARG_INT
 from sql.sql_token import tokenize
 
-var st = parse_sql(tokenize("SELECT * FROM range(2, 9) AS t(n)"))
-var rel = st.query.from_tables[0].copy()
-assert_equal(rel.rel_alias, "t")
-var call = rel.series.value().copy()
-assert_equal(call.fn_name, "range")
-assert_equal(call.column_names[0], "n")
-assert_equal(Int(call.args[1].kind), Int(SERIES_ARG_INT))
-assert_equal(Int(call.args[1].int_val), 9)
+
+def main() raises:
+    var st = parse_sql(tokenize("SELECT * FROM range(2, 9) AS t(n)"))
+    var rel = st.query.from_tables[0].copy()
+    assert_equal(rel.rel_alias, "t")
+    var call = rel.series.value().copy()
+    assert_equal(call.fn_name, "range")
+    assert_equal(call.column_names[0], "n")
+    assert_equal(Int(call.args[1].kind), Int(SERIES_ARG_INT))
+    assert_equal(Int(call.args[1].int_val), 9)
 ```
 
 Looking up a function name:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from sql.sql_fn_table import sql_scalar_fn_spec, FNK_STRING_FN, FNK_REFUSED, FNK_NONE
 
-var up = sql_scalar_fn_spec("ucase")  # an alias of upper
-assert_equal(Int(up.kind), Int(FNK_STRING_FN))
-assert_equal(up.min_args, 1)
-assert_true(up.lowers_to_a_node)
-var nx = sql_scalar_fn_spec("nextafter")
-assert_equal(Int(nx.kind), Int(FNK_REFUSED))
-assert_true(nx.reason.startswith("SQL not supported"))
-assert_false(nx.lowers_to_a_node)
-assert_equal(Int(sql_scalar_fn_spec("no_such_fn").kind), Int(FNK_NONE))
+
+def main() raises:
+    var up = sql_scalar_fn_spec("ucase")  # an alias of upper
+    assert_equal(Int(up.kind), Int(FNK_STRING_FN))
+    assert_equal(up.min_args, 1)
+    assert_true(up.lowers_to_a_node)
+    var nx = sql_scalar_fn_spec("nextafter")
+    assert_equal(Int(nx.kind), Int(FNK_REFUSED))
+    assert_true(nx.reason.startswith("SQL not supported"))
+    assert_false(nx.lowers_to_a_node)
+    assert_equal(Int(sql_scalar_fn_spec("no_such_fn").kind), Int(FNK_NONE))
 ```
 
 Parsing a query:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from sql.sql_token import tokenize
 from sql.sql_parser import parse_sql
 from sql.sql_ast import STMT_QUERY, JK_LEFT
 
-var st = parse_sql(tokenize(
-    "SELECT o.k, sum(i.v) FROM orders o LEFT JOIN items i ON o.k = i.k"
-    " GROUP BY o.k LIMIT 10"
-))
-assert_equal(Int(st.kind), Int(STMT_QUERY))
-assert_equal(st.query.from_tables[0].rel_alias, "o")
-assert_equal(Int(st.query.joins[0].kind), Int(JK_LEFT))
-assert_true(Bool(st.query.joins[0].on_pred))
-assert_equal(st.query.limit.value(), 10)
+
+def main() raises:
+    var st = parse_sql(tokenize(
+        "SELECT o.k, sum(i.v) FROM orders o LEFT JOIN items i ON o.k = i.k"
+        " GROUP BY o.k LIMIT 10"
+    ))
+    assert_equal(Int(st.kind), Int(STMT_QUERY))
+    assert_equal(st.query.from_tables[0].rel_alias, "o")
+    assert_equal(Int(st.query.joins[0].kind), Int(JK_LEFT))
+    assert_true(Bool(st.query.joins[0].on_pred))
+    assert_equal(st.query.limit.value(), 10)
 ```
 
 A star with an EXCLUDE list, and a table-qualified one:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from sql.sql_token import tokenize
 from sql.sql_parser import parse_sql
 
-var st = parse_sql(tokenize("SELECT * EXCLUDE (Region, note) FROM orders"))
-assert_true(st.query.select_items[0].is_star)
-assert_false(st.query.select_items[0].is_plain_star())
-assert_equal(st.query.select_items[0].star_qualifier, "")
-assert_equal(st.query.select_items[0].star_exclude[0], "region")  # lower-folded
-assert_equal(st.query.select_items[0].star_exclude[1], "note")
-var q = parse_sql(tokenize("SELECT o.* FROM orders AS o"))
-assert_equal(q.query.select_items[0].star_qualifier, "o")
-var plain = parse_sql(tokenize("SELECT * FROM orders"))
-assert_true(plain.query.select_items[0].is_plain_star())
+
+def main() raises:
+    var st = parse_sql(tokenize("SELECT * EXCLUDE (Region, note) FROM orders"))
+    assert_true(st.query.select_items[0].is_star)
+    assert_false(st.query.select_items[0].is_plain_star())
+    assert_equal(st.query.select_items[0].star_qualifier, "")
+    assert_equal(st.query.select_items[0].star_exclude[0], "region")  # lower-folded
+    assert_equal(st.query.select_items[0].star_exclude[1], "note")
+    var q = parse_sql(tokenize("SELECT o.* FROM orders AS o"))
+    assert_equal(q.query.select_items[0].star_qualifier, "o")
+    var plain = parse_sql(tokenize("SELECT * FROM orders"))
+    assert_true(plain.query.select_items[0].is_plain_star())
 ```
 
 Registering a table and resolving it:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from sql.sql_catalog import SqlCatalog
 
-var sb = SchemaBuilder()
-sb.add_field(Field(String("k"), ArrowType.INT64, False))
-var cat = SqlCatalog()
-cat.add_parquet(String("Orders"), String("orders.parquet"), sb.build())
-assert_true(cat.has(String("ORDERS")))
-assert_false(cat.has(String("items")))
-var scan = cat.build_scan(String("orders"))
-assert_equal(scan.output_schema.field_name(0), "k")
-assert_equal(cat.udfs.num_declared(), 0)
+
+def main() raises:
+    var sb = SchemaBuilder()
+    sb.add_field(Field(String("k"), ArrowType.INT64, False))
+    var cat = SqlCatalog()
+    cat.add_parquet(String("Orders"), String("orders.parquet"), sb.build())
+    assert_true(cat.has(String("ORDERS")))
+    assert_false(cat.has(String("items")))
+    var scan = cat.build_scan(String("orders"))
+    assert_equal(scan.output_schema.field_name(0), "k")
+    assert_equal(cat.udfs.num_declared(), 0)
 ```
 
 Binding a query to a plan:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from sql.sql_token import tokenize
@@ -601,25 +615,27 @@ from sql.sql_catalog import SqlCatalog
 from sql.sql_bind_parquet import NoParquetFooters
 from sql.sql_binder import bind_statement
 
-var tsb = SchemaBuilder()
-tsb.add_field(Field(String("k"), ArrowType.INT64, False))
-tsb.add_field(Field(String("v"), ArrowType.FLOAT64, True))
-var tcat = SqlCatalog()
-tcat.add_parquet(String("t"), String("t.parquet"), tsb.build())
-var bound = bind_statement(
-    parse_sql(tokenize("SELECT k, sum(v) AS total FROM t GROUP BY k")),
-    tcat,
-    NoParquetFooters(),
-)
-var plan = bound.take_plan()
-assert_equal(plan.output_schema.field_name(0), "k")
-assert_equal(plan.output_schema.field_name(1), "total")
+
+def main() raises:
+    var tsb = SchemaBuilder()
+    tsb.add_field(Field(String("k"), ArrowType.INT64, False))
+    tsb.add_field(Field(String("v"), ArrowType.FLOAT64, True))
+    var tcat = SqlCatalog()
+    tcat.add_parquet(String("t"), String("t.parquet"), tsb.build())
+    var bound = bind_statement(
+        parse_sql(tokenize("SELECT k, sum(v) AS total FROM t GROUP BY k")),
+        tcat,
+        NoParquetFooters(),
+    )
+    var plan = bound.take_plan()
+    assert_equal(plan.output_schema.field_name(0), "k")
+    assert_equal(plan.output_schema.field_name(1), "total")
 ```
 
 Text to a plan and its result schema, and the statement kind of a write:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from sql.sql_ast import STMT_COPY
@@ -627,130 +643,140 @@ from sql.sql_catalog import SqlCatalog
 from sql.sql_bind_parquet import NoParquetFooters
 from sql.sql_frontend import plan_from_sql, statement_from_sql
 
-var fsb = SchemaBuilder()
-fsb.add_field(Field(String("k"), ArrowType.INT64, False))
-fsb.add_field(Field(String("v"), ArrowType.FLOAT64, True))
-var fcat = SqlCatalog()
-fcat.add_parquet(String("t"), String("t.parquet"), fsb.build())
-var plan = plan_from_sql(
-    "SELECT k, avg(v) AS mean_v FROM t GROUP BY k", fcat, NoParquetFooters()
-)
-assert_equal(plan.output_schema.field_name(1), "mean_v")
-assert_true(plan.output_schema.field_arrow_type(1) == ArrowType.FLOAT64)
-var copy = statement_from_sql(
-    "COPY (SELECT k FROM t) TO 'out.csv' (FORMAT csv)", fcat, NoParquetFooters()
-)
-assert_equal(Int(copy.kind), Int(STMT_COPY))
+
+def main() raises:
+    var fsb = SchemaBuilder()
+    fsb.add_field(Field(String("k"), ArrowType.INT64, False))
+    fsb.add_field(Field(String("v"), ArrowType.FLOAT64, True))
+    var fcat = SqlCatalog()
+    fcat.add_parquet(String("t"), String("t.parquet"), fsb.build())
+    var plan = plan_from_sql(
+        "SELECT k, avg(v) AS mean_v FROM t GROUP BY k", fcat, NoParquetFooters()
+    )
+    assert_equal(plan.output_schema.field_name(1), "mean_v")
+    assert_true(plan.output_schema.field_arrow_type(1) == ArrowType.FLOAT64)
+    var copy = statement_from_sql(
+        "COPY (SELECT k FROM t) TO 'out.csv' (FORMAT csv)", fcat, NoParquetFooters()
+    )
+    assert_equal(Int(copy.kind), Int(STMT_COPY))
 ```
 
 The format a COPY takes from its destination:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.write_target import WCOMP_GZIP, WFMT_CSV, WFMT_PARQUET
 from sql.sql_copy_format import copy_codec_from_path, copy_format_from_path
 
-assert_equal(Int(copy_format_from_path("out/sales.parquet")), Int(WFMT_PARQUET))
-assert_equal(Int(copy_format_from_path("rows.csv.gz")), Int(WFMT_CSV))
-assert_equal(Int(copy_codec_from_path(WFMT_CSV, "rows.csv.gz")), Int(WCOMP_GZIP))
+
+def main() raises:
+    assert_equal(Int(copy_format_from_path("out/sales.parquet")), Int(WFMT_PARQUET))
+    assert_equal(Int(copy_format_from_path("rows.csv.gz")), Int(WFMT_CSV))
+    assert_equal(Int(copy_codec_from_path(WFMT_CSV, "rows.csv.gz")), Int(WCOMP_GZIP))
 ```
 
 A statement nested one level past the limit is refused by the parser:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from sql.sql_nesting import MAX_SQL_NESTING
 from sql.sql_parser import parse_sql
 from sql.sql_token import tokenize
 
-var deep = String("SELECT ")
-for _ in range(MAX_SQL_NESTING + 1):
-    deep += "("
-deep += "1"
-for _ in range(MAX_SQL_NESTING + 1):
-    deep += ")"
-var refused = String("")
-try:
-    _ = parse_sql(tokenize(deep))
-except e:
-    refused = String(e)
-assert_equal(refused, "SQL syntax error: the statement nests deeper than 100 levels")
+
+def main() raises:
+    var deep = String("SELECT ")
+    for _ in range(MAX_SQL_NESTING + 1):
+        deep += "("
+    deep += "1"
+    for _ in range(MAX_SQL_NESTING + 1):
+        deep += ")"
+    var refused = String("")
+    try:
+        _ = parse_sql(tokenize(deep))
+    except e:
+        refused = String(e)
+    assert_equal(refused, "SQL syntax error: the statement nests deeper than 100 levels")
 ```
 
 A multi-file parquet relation, built in memory (no file is opened), registered in
 a catalog and read back through its schema: the files' columns, then the Hive
 partition columns.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from scan_source.parquet_source import ParquetSource
 from sql.sql_catalog import SqlCatalog, catalog_relation_schema
 from sql.sql_bind_parquet import parquet_relation_schema
 
-var psb = SchemaBuilder()
-psb.add_field(Field(String("v"), ArrowType.INT64, False))
-var pcols = List[Field]()
-pcols.append(Field(String("year"), ArrowType.INT64, False))
-var pvals = List[List[String]]()
-var row0 = List[String]()
-row0.append(String("2028"))
-var row1 = List[String]()
-row1.append(String("2029"))
-pvals.append(row0^)
-pvals.append(row1^)
-var ppaths = List[String]()
-ppaths.append(String("y=2028/a.parquet"))
-ppaths.append(String("y=2029/b.parquet"))
-var psrc = ParquetSource.partitioned(ppaths^, psb.build(), pcols^, pvals^)
 
-var rel_schema = catalog_relation_schema(psrc)
-assert_equal(rel_schema.num_columns(), 2)
-assert_equal(rel_schema.field_name(0), "v")
-assert_equal(rel_schema.field_name(1), "year")
-assert_equal(parquet_relation_schema(psrc).field_name(1), "year")
+def main() raises:
+    var psb = SchemaBuilder()
+    psb.add_field(Field(String("v"), ArrowType.INT64, False))
+    var pcols = List[Field]()
+    pcols.append(Field(String("year"), ArrowType.INT64, False))
+    var pvals = List[List[String]]()
+    var row0 = List[String]()
+    row0.append(String("2028"))
+    var row1 = List[String]()
+    row1.append(String("2029"))
+    pvals.append(row0^)
+    pvals.append(row1^)
+    var ppaths = List[String]()
+    ppaths.append(String("y=2028/a.parquet"))
+    ppaths.append(String("y=2029/b.parquet"))
+    var psrc = ParquetSource.partitioned(ppaths^, psb.build(), pcols^, pvals^)
 
-var pcat = SqlCatalog()
-pcat.add_parquet_source(String("Events"), psrc^)
-assert_true(pcat.has(String("events")))
-assert_equal(pcat.schema_of(String("EVENTS")).field_name(1), "year")
-assert_false(pcat.has(String("other")))
+    var rel_schema = catalog_relation_schema(psrc)
+    assert_equal(rel_schema.num_columns(), 2)
+    assert_equal(rel_schema.field_name(0), "v")
+    assert_equal(rel_schema.field_name(1), "year")
+    assert_equal(parquet_relation_schema(psrc).field_name(1), "year")
+
+    var pcat = SqlCatalog()
+    pcat.add_parquet_source(String("Events"), psrc^)
+    assert_true(pcat.has(String("events")))
+    assert_equal(pcat.schema_of(String("EVENTS")).field_name(1), "year")
+    assert_false(pcat.has(String("other")))
 ```
 
 The resolved relations the binder keeps, by path and `hive_partitioning` mode:
 the same path under two modes is two entries, and a path never recorded raises.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from scan_source.parquet_source import ParquetSource
 from sql.sql_bind_parquet import ParquetFacts
 from sql.sql_tvf_options import HIVE_PARTITIONING_AUTO, HIVE_PARTITIONING_OFF
 
-var fsb2 = SchemaBuilder()
-fsb2.add_field(Field(String("v"), ArrowType.INT64, False))
-var facts = ParquetFacts()
-assert_false(facts.has_relation(String("d/*.parquet"), HIVE_PARTITIONING_AUTO))
-facts.add_relation(
-    String("d/*.parquet"),
-    HIVE_PARTITIONING_AUTO,
-    ParquetSource(String("d/a.parquet"), fsb2.build()),
-)
-assert_true(facts.has_relation(String("d/*.parquet"), HIVE_PARTITIONING_AUTO))
-assert_false(facts.has_relation(String("d/*.parquet"), HIVE_PARTITIONING_OFF))
-var got = facts.source_of(String("d/*.parquet"), HIVE_PARTITIONING_AUTO)
-assert_equal(got.path, "d/a.parquet")
 
-var refused = False
-try:
-    _ = facts.source_of(String("d/*.parquet"), HIVE_PARTITIONING_OFF)
-except e:
-    refused = True
-    assert_equal(
-        String(e),
-        "SQL bind error: no parquet footer was read for 'd/*.parquet'",
+def main() raises:
+    var fsb2 = SchemaBuilder()
+    fsb2.add_field(Field(String("v"), ArrowType.INT64, False))
+    var facts = ParquetFacts()
+    assert_false(facts.has_relation(String("d/*.parquet"), HIVE_PARTITIONING_AUTO))
+    facts.add_relation(
+        String("d/*.parquet"),
+        HIVE_PARTITIONING_AUTO,
+        ParquetSource(String("d/a.parquet"), fsb2.build()),
     )
-assert_true(refused)
+    assert_true(facts.has_relation(String("d/*.parquet"), HIVE_PARTITIONING_AUTO))
+    assert_false(facts.has_relation(String("d/*.parquet"), HIVE_PARTITIONING_OFF))
+    var got = facts.source_of(String("d/*.parquet"), HIVE_PARTITIONING_AUTO)
+    assert_equal(got.path, "d/a.parquet")
+
+    var refused = False
+    try:
+        _ = facts.source_of(String("d/*.parquet"), HIVE_PARTITIONING_OFF)
+    except e:
+        refused = True
+        assert_equal(
+            String(e),
+            "SQL bind error: no parquet footer was read for 'd/*.parquet'",
+        )
+    assert_true(refused)
 ```

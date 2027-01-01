@@ -334,6 +334,19 @@ zig_test(
     zig = "komira//tools/build/toolchains:zig_next",
 )
 
+# The cases of corpus.yml, the engine's reading of the build files after each merge
+# (.github/workflows/corpus_workflow_test.zig says what each catches): a push to main alone, check-corpus
+# run from the pinned buildrules release against Buck2's uquery with --listed docs/corpus-differences.md and
+# without --allow-empty, in a step that fails the run when it fails. A build action.
+zig_test(
+    name = "corpus_workflow_cases",
+    exec_compatible_with = LINUX_X86_64,
+    src = ".github/workflows/corpus_workflow_test.zig",
+    data = {"workflows/corpus.yml": ".github/workflows/corpus.yml"},
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
 workflow_lint(
     name = "workflow_lint",
     srcs = WORKFLOWS,
@@ -495,6 +508,52 @@ _TESTS_LINTS = [
     # The metadata of the release-order fixture that requires that package
     # (tools/build/package/BUCK), so that its exemption cannot come back.
     unchecked = ["tools/build/package/release_order/requires_" + "komira" + "_native.json"],
+) for _ in _TESTS_LINTS[:1]]
+
+# Removed exports: libkomira ABI 2.0 has no call that runs SQL text or
+# registers a table, and the Python, TypeScript and Mojo packages run frames
+# only (SQL text runs in the SQL shell, src/sql_shell). The documents a user
+# of libkomira or of a package reads may not name one of the calls that left
+# them. The design docs, docs/architecture.md, docs/index.md and the
+# changelogs are not listed: they record which calls ABI 2.0 removed. Nor is
+# the SQL shell's README, whose `register_parquet` is the shell's own. This
+# target passing while those files hold the names is what shows `checked`
+# narrows the tree.
+[retired_names(
+    name = "removed_exports",
+    checked = [
+        "docs/install.md",
+        "node/README.md",
+        "node/docs/",
+        "python/README.md",
+        "python/docs/",
+        "python/examples/README.md",
+        "src/komira/README.md",
+        "src/komira/docs/",
+        "src/so/README.md",
+    ],
+    names = [
+        "BindError",
+        "ParseError",
+        "Session.register",
+        "Session.sql",
+        "addSqlBinding",
+        "add_sql_binding",
+        "komira.sql(",
+        "komira_add_sql_binding",
+        "komira_register_arrow_stream",
+        "komira_register_csv",
+        "komira_register_json",
+        "komira_register_parquet",
+        "komira_sql_stream",
+        "registerCsv",
+        "registerNdjson",
+        "registerParquet",
+        "register_csv",
+        "register_json",
+        "register_parquet",
+    ],
+    tree = ":doc_tree",
 ) for _ in _TESTS_LINTS[:1]]
 
 # Test welding (tools/build/lint/test_weld.bzl): every tests/test_*.mojo under

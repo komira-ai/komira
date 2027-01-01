@@ -5,11 +5,11 @@ the `buildrules-cli-<version>-linux-x86_64.tar.gz` asset, which the release's no
 SHA256SUMS give.
 """
 
-BUILDRULES_VERSION = "0.0.113"
+BUILDRULES_VERSION = "0.0.125"
 
 BUILDRULES_CLI = {
     "member": "buildrules-cli-{v}-linux-x86_64/buildrules".format(v = BUILDRULES_VERSION),
-    "sha256": "a3dc84b440ac2b8cdbc51b206051e2c5788dcd1ae473b969635d5c86b1d73beb",
-    "size": 2103611,
+    "sha256": "8d76ce78135b3df0a0a715739a44f7a0d4330816468e559726e8e32e06fcfd10",
+    "size": 3200426,
     "url": "https://github.com/komira-ai/buildrules/releases/download/v{v}/buildrules-cli-{v}-linux-x86_64.tar.gz".format(v = BUILDRULES_VERSION),
 }

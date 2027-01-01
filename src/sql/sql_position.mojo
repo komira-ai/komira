@@ -5,10 +5,9 @@
 #
 #   String(position_of("SELECT a\nFROM t", 9)) == "line 2, column 1"
 #
-# `SqlPosition` is a plain value and this module imports nothing, so a module
-# that must not import the SQL front end (`sdk_exec.engine_plan`) can carry
-# one. `sql.sql_parse_text.parse_sql_text` is what finds the place a text
-# stopped parsing.
+# `SqlPosition` is a plain value and this module imports nothing.
+# `sql.sql_parse_text.parse_sql_text` is what finds the place a text stopped
+# parsing.
 
 
 @fieldwise_init

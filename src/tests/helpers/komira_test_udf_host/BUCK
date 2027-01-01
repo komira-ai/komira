@@ -39,6 +39,7 @@ mojo_library(
         "//src/pipeline_exec:",
         "//src/sdk_exec:",
         "//src/so:",
+        "//src/tests/helpers/komira_so_door:",
         "//src/udf_host:",
     ],
 )

@@ -15,54 +15,60 @@ both clouds. The package has no dependencies.
 Build the two keys from one prefix; a prefix one of the clouds would reject
 raises:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from validation_run.validation_run_tag import is_valid_tag_key_prefix, resource_retention_tag_key, validation_run_tag_key
 
-assert_equal(validation_run_tag_key("acme"), "acme-run-id")
-assert_equal(resource_retention_tag_key("acme"), "acme-retention")
-assert_false(is_valid_tag_key_prefix("Acme"))
 
-var refused = False
-try:
-    _ = validation_run_tag_key("my.tool")
-except:
-    refused = True
-assert_true(refused)
+def main() raises:
+    assert_equal(validation_run_tag_key("acme"), "acme-run-id")
+    assert_equal(resource_retention_tag_key("acme"), "acme-retention")
+    assert_false(is_valid_tag_key_prefix("Acme"))
+
+    var refused = False
+    try:
+        _ = validation_run_tag_key("my.tool")
+    except:
+        refused = True
+    assert_true(refused)
 ```
 
 Check a run id before stamping it: empty, uppercase and over-length ids are
 refused:
 
-<!-- mojo-hidden from std.testing import assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_false, assert_true
 from validation_run.validation_run_tag import VALIDATION_RUN_ID_MAX_LEN, is_valid_validation_run_id
 
-assert_true(is_valid_validation_run_id("run-20261006-a1b2"))
-assert_false(is_valid_validation_run_id(""))
-assert_false(is_valid_validation_run_id("Run-1"))
-assert_false(is_valid_validation_run_id(String("a") * (VALIDATION_RUN_ID_MAX_LEN + 1)))
+
+def main() raises:
+    assert_true(is_valid_validation_run_id("run-20261006-a1b2"))
+    assert_false(is_valid_validation_run_id(""))
+    assert_false(is_valid_validation_run_id("Run-1"))
+    assert_false(is_valid_validation_run_id(String("a") * (VALIDATION_RUN_ID_MAX_LEN + 1)))
 ```
 
 Project a manifest `Retention` ordinal onto the retention mark; an unknown
 ordinal raises instead of picking a side:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from validation_run.validation_run_tag import is_valid_retention_tag_value, retention_tag_value
 
-assert_equal(retention_tag_value(0), "delete")
-assert_equal(retention_tag_value(1), "delete")
-assert_equal(retention_tag_value(2), "retain")
-assert_true(is_valid_retention_tag_value("retain"))
-assert_false(is_valid_retention_tag_value("keep"))
 
-var raised = False
-try:
-    _ = retention_tag_value(3)
-except:
-    raised = True
-assert_true(raised)
+def main() raises:
+    assert_equal(retention_tag_value(0), "delete")
+    assert_equal(retention_tag_value(1), "delete")
+    assert_equal(retention_tag_value(2), "retain")
+    assert_true(is_valid_retention_tag_value("retain"))
+    assert_false(is_valid_retention_tag_value("keep"))
+
+    var raised = False
+    try:
+        _ = retention_tag_value(3)
+    except:
+        raised = True
+    assert_true(raised)
 ```
 
 ## Build files

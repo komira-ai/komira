@@ -311,7 +311,7 @@
       "sql": {"status": "partial"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3090"]}
     }
   },
   {
@@ -324,7 +324,7 @@
       "sql": {"status": "works"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial"}
     }
   },
   {
@@ -337,7 +337,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -360,7 +360,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -376,7 +376,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2592"]},
       "python": {"status": "partial"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2369"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#2369"]}
     }
   },
   {
@@ -389,7 +389,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -402,7 +402,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -415,10 +415,10 @@
       "komira-ai/komira#2337"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "not-shown", "reason": "SQL reads a bucket under the process's own identity only, which reads none yet (CREDENTIALS_NOT_FOUND), since a statement names no credential (CREATE SECRET is refused, docs/design/credentials_and_writes.md); and no program runs the SQL tree yet"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial"}
     }
   },
   {
@@ -441,7 +441,7 @@
       "sql": {"status": "no-tab", "reason": "a SQL statement returns rows to the SDK that runs it; making a pandas, polars or Arrow object of them is a call of that SDK, which SQL text cannot make"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -454,7 +454,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3086"]}
     }
   },
   {
@@ -467,7 +467,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -480,7 +480,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -493,7 +493,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -506,7 +506,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -519,7 +519,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3088"]}
     }
   },
   {
@@ -532,7 +532,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "not-shown", "reason": "the Mojo package has no regular-expression function yet: no str.extract, and str.contains takes only literal text", "issues": ["komira-ai/komira#3087"]}
     }
   },
   {
@@ -545,7 +545,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -558,7 +558,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3075"]}
     }
   },
   {
@@ -571,7 +571,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -587,7 +587,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2375"]},
       "python": {"status": "partial"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2375"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "not-shown", "reason": "the Mojo package has no str.split, str.split_exact or str.extract to cut a string into parts (komira-ai/komira#3093)"}
     }
   },
   {
@@ -629,7 +629,7 @@
       "sql": {"status": "works"},
       "python": {"status": "partial", "issues": ["komira-ai/komira#2377"]},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -642,7 +642,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3092"]}
     }
   },
   {
@@ -655,7 +655,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -668,7 +668,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3075"]}
     }
   },
   {
@@ -681,7 +681,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -694,7 +694,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -707,7 +707,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "python": {"status": "works"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -720,7 +720,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -736,7 +736,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2401"]},
       "python": {"status": "partial"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2401"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#2401"]}
     }
   },
   {
@@ -749,7 +749,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3075"]}
     }
   },
   {
@@ -762,7 +762,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -775,7 +775,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -788,7 +788,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -804,7 +804,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2402"]},
       "python": {"status": "partial"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2402"]},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#2402", "komira-ai/komira#3111"]}
     }
   },
   {
@@ -817,7 +817,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -830,7 +830,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -843,7 +843,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -866,7 +866,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -879,7 +879,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -892,7 +892,7 @@
       "sql": {"status": "no-tab", "reason": "a list of dicts is a value of the language that runs the statement (a Python list, a JavaScript array); a SQL statement returns rows to the SDK that runs it, and SQL text cannot make that SDK's values"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -905,7 +905,7 @@
       "sql": {"status": "no-tab", "reason": "SQL has no loop over rows: a statement returns its rows to the SDK that runs it, and the loop over them is code of that SDK's language"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -918,7 +918,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -931,7 +931,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -944,7 +944,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -967,7 +967,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -980,7 +980,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -1006,7 +1006,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3107"]}
     }
   },
   {
@@ -1019,7 +1019,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3106"]}
     }
   },
   {
@@ -1042,7 +1042,7 @@
       "sql": {"status": "works"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3088", "komira-ai/komira#3090", "komira-ai/komira#3108"]}
     }
   },
   {
@@ -1235,10 +1235,10 @@
       "komira-ai/komira#2337"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "not-shown", "reason": "SQL reads a bucket under the process's own identity only, which reads none yet (CREDENTIALS_NOT_FOUND), since a statement names no credential (CREATE SECRET is refused, docs/design/credentials_and_writes.md); and no program runs the SQL tree yet"},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "typescript": {"status": "partial"},
+      "mojo": {"status": "partial"}
     }
   },
   {

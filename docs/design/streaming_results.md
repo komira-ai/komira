@@ -3,6 +3,16 @@
 Status: design, not built. **EXISTS** names code on `main`; **PROPOSED** is new. Statements the author
 deduced rather than read are marked *(inferred)*.
 
+ABI 2.0 removed `komira_sql_stream` and `komira_sql_stream_run` (with `komira_add_sql_binding` and the
+`komira_register_*` calls): `libkomira` runs plans only, and SQL runs in the SQL shell, which sends a plan
+([sql_frontend.md](sql_frontend.md)). This design was written while those calls existed. What it says of
+`komira_sql_stream`, `komira_sql_stream_run`, `komira_sql_open` (the stream call designed beside
+`komira_plan_open`) and `komira_register_arrow_stream` is the design as written and the record of what the
+engine did then; the plan calls (`komira_plan_stream`, `komira_plan_stream_run`, `komira_plan_open`)
+stand, and the SQL shell takes streams through the plan door. The same holds for what it says of the
+SDKs' `sql()` and `register` calls, of `run_sql_with` and of `sdk_exec`'s `engine_sql.mojo`: they
+describe the code before ABI 2.0, and the SDKs now run frames only.
+
 Today a query's answer leaves libkomira as an Arrow C stream (`komira_sql_stream`, `komira_plan_stream`),
 but the stream is a cursor over an answer that was computed whole before the call returned. The first
 row reaches the caller only after the last row was computed, and the whole answer is in memory at once.
@@ -605,7 +615,7 @@ A claim's bytes in the stream's counter are:
     set of batches
   keeps alive, with every shared buffer counted once. Today a column holds its buffers as
   `SharedAlignedBuffer`s, and nothing sums what a column keeps alive or tells two views of one buffer
-  apart (`src/arrow/column.mojo`). The function counts each underlying buffer once by its identity: the
+  apart (`src/arrow/src/arrow/column.mojo`). The function counts each underlying buffer once by its identity: the
   whole region behind a `SharedAlignedBuffer`, not the view's length, identified by the region's shared
   pointer. So the many morsels of one decoded row group are counted once, at the first that reaches the
   sink. A column whose buffers borrow a file mapping counts its window (its rows, not the whole column
@@ -1520,7 +1530,7 @@ Every batch a stream hands out goes through one step in the result sink, in this
 5. **Offsets.** Which columns of a handed-out batch can start at a non-zero offset:
    - The morsel split leaves only non-nullable fixed-width and dictionary columns at a non-zero offset,
      as zero-copy views (`morsel.mojo:838-841`, `Column.supports_zero_copy_slice`,
-     `src/arrow/column.mojo:634-660`). It gives strings, binaries, booleans and nullable fixed-width
+     `src/arrow/src/arrow/column.mojo:634-660`). It gives strings, binaries, booleans and nullable fixed-width
      columns offset 0: strings get rebased offsets (`morsel.mojo:863`), and the rest are copied (`:975`).
    - It refuses nested, large string and large binary columns outright (§5.3), so a cut morsel never
      holds one. Such a column reaches the step before queueing only uncut:
@@ -1548,7 +1558,7 @@ Every batch a stream hands out goes through one step in the result sink, in this
        per morsel.
 
      A morsel's column is a slice that shares the whole buffer (`Column.slice`,
-     `src/arrow/column.mojo:662-716`), so copying the buffer instead of the window would copy the whole
+     `src/arrow/src/arrow/column.mojo:662-716`), so copying the buffer instead of the window would copy the whole
      column chunk once per morsel. The copy is counted (§5.3). The file-change rule (§5.9) depends on
      this, and `a_mapping_backed_column_has_its_window_copied_at_hand_out` (§9.2) shows the copy is made.
 6. **Export check.** The batch is checked as `check_record_batch_stream` checks every batch of a
@@ -1614,7 +1624,7 @@ komira_sql_open	Int32	Handle,CStr,Handle,ArrowStream	1.12
 komira_plan_open	Int32	Handle,ConstBytes,UInt64,Handle,ArrowStream	1.13
 ```
 
-`main`'s golden is at 1.18 (`komira_udf_runtime_set`), so the next free minor is 1.19. The minors shown
+`main`'s golden is at 2.0 (a new major is a new baseline, with `komira_udf_runtime_set` among its calls), so the next free minor is 2.1. The minors shown
 are examples: each change takes the next minor at the time it lands (§6.6).
 
 ```c
@@ -1838,8 +1848,8 @@ array.
   `komira_run_free` (`src/so/_c_abi.mojo`). The fourth pull request adds a shared cell (an `ArcPointer`,
   like the claim cell) that holds the failed run's error text and the engine's step string. The code and
   the `KOMIRA_STEP_*` number are derived from them in `so` when `komira_run_error_code` and
-  `komira_run_error_step` are called, by `error_code` and `step_number` (`src/so/session.mojo:25`,
-  `:72`), because `sdk_exec` cannot import `so`. The cell is shared so the stream's share of the control
+  `komira_run_error_step` are called, by `error_code` (`src/sdk_exec/error_code.mojo`) and `step_number`
+  (`src/so/session.mojo`), the second in `so` because `sdk_exec` cannot import `so`. The cell is shared so the stream's share of the control
   can set them after the caller has freed the handle, and the fifth pull request's two calls read it.
   From then on today's run calls given a handle set them as well, so one way of reading a run's error
   serves both kinds of call.
@@ -2036,9 +2046,9 @@ draining it.
 ### 7.3 Mojo
 
 This document leaves the Mojo SDK out. Its design is pull request komira-ai/komira#2496, which is open:
-there the `komira` package goes over the C interface (its `session.sql` runs `komira_sql_stream` and
-reads
-the stream into a table), and the in-process engine is a separate package, `komira_direct`, which links
+there the `komira` package goes over the C interface (its `session.sql` ran `komira_sql_stream` and
+read
+the stream into a table, before ABI 2.0 removed both), and the in-process engine is a separate package, `komira_direct`, which links
 `sdk_exec`. A streamed form there would call `komira_sql_open` and need a reader that takes one batch at
 a
 time, which its whole-stream drain (`c_stream_table`) is not. That is for its own design, once the fifth

@@ -36,6 +36,15 @@
 #       member here fills slots 2 or 3; those are carried and refused by
 #       `test_the_two_unread_agg_slots_are_carried_and_refused`
 #       (test_plan_wire_round_trip_ir.mojo).
+#   test_quantile_cont_keeps_its_interpolation_method
+#       quantile_cont(y, 0.25) with the string literal 'midpoint' in slot 2
+#       decodes with all three slots and slot 3 empty. Red on: the decoder
+#       dropping slot 2 (the quantile would answer linear) or the door
+#       refusing the slot the sink reads.
+#   test_quantile_cont_refuses_a_fourth_argument
+#       the same aggregate with slot 3 populated is refused by the arity rule,
+#       naming slot 3 and a ceiling of 3. Red on: a ceiling of 4, which would
+#       carry an argument nothing reads.
 #   test_every_agg_fn_bytes_are_frozen
 #       the same plan, frozen as `tests/fixtures/golden/aggregate_every_fn.hex`
 #       and held to protoc by `plan_wire_golden_fixtures` (BUCK): the `.txtpb`
@@ -75,7 +84,7 @@ from scan_source.scan_binding import (
 from scan_source.scan_params import ScanParams
 from scan_source.source_variant import SourceVariant, SOURCE_VARIANT_ORC
 
-from plan_wire import plan_to_bytes, plan_from_bytes
+from plan_wire import PLAN_WIRE_AGG_ARG_DROPPED, plan_to_bytes, plan_from_bytes
 from plan_wire.plan_wire_vocabulary import AGG_FN_WIRE_MEMBERS
 
 
@@ -374,6 +383,59 @@ def test_quantile_cont_keeps_its_value_and_its_fraction() raises:
         "quantile_cont: a slot it does not read came back populated",
     )
     _assert_agg_slots(String("quantile_cont"), plan, back)
+
+
+def _quantile_by(method: String) -> AggExpr:
+    var agg = AggExpr(
+        AGG_QUANTILE_CONT,
+        Optional(Expr.col_ref("y")),
+        Optional(Expr.literal(ScalarValue.from_float(0.25))),
+        Optional(String("q25")),
+    )
+    agg.child2 = Optional(Expr.literal(ScalarValue.from_string(method)))
+    return agg^
+
+
+def test_quantile_cont_keeps_its_interpolation_method() raises:
+    """quantile_cont(y, 0.25, 'midpoint'): the method in slot 2 comes back as
+    the same string, beside the value and the fraction."""
+    var ax = AggExprArray()
+    ax.append(_quantile_by("midpoint"))
+    var plan = _aggregate(ax^)
+    var back = _round_trip(plan)
+    ref c = back.aggregate_data_ref().agg_exprs[0]
+    assert_equal(Int(c.func), Int(AGG_QUANTILE_CONT))
+    assert_true(Bool(c.child) and Bool(c.child1), "quantile_cont lost a slot")
+    assert_true(Bool(c.child2), "quantile_cont lost its method slot")
+    assert_equal(
+        c.child2.value().literal_value().string_val,
+        String("midpoint"),
+        "quantile_cont: the method changed on the wire",
+    )
+    assert_true(not c.child3, "quantile_cont: slot 3 came back populated")
+    _assert_agg_slots(String("quantile_cont by midpoint"), plan, back)
+
+
+def test_quantile_cont_refuses_a_fourth_argument() raises:
+    var agg = _quantile_by("lower")
+    agg.child3 = Optional(Expr.col_ref("x"))
+    var ax = AggExprArray()
+    ax.append(agg^)
+    var bytes = plan_to_bytes(_aggregate(ax^))
+    var said = String("")
+    try:
+        _ = plan_from_bytes(bytes^)
+    except e:
+        said = String(e)
+    assert_true(
+        said.startswith(PLAN_WIRE_AGG_ARG_DROPPED),
+        "a fourth argument is refused by the arity rule: " + said,
+    )
+    assert_true(
+        "is `quantile_cont`, which this engine evaluates with at most 3"
+        " argument(s), and this plan POPULATES argument slot 3" in said,
+        said,
+    )
 
 
 # =============================================================================

@@ -186,6 +186,7 @@ from plan_expr.expr import (
     STRFNN_TRANSLATE,
     STRFNN_JARO, STRFNN_JARO_WINKLER, STRFNN_JACCARD,
     STRFNN_TRIM, STRFNN_LTRIM, STRFNN_RTRIM,
+    STRFNN_STRPTIME, STRFNN_TRY_STRPTIME,
     string_fn_n_arity,
     REGEXP_LIKE, REGEXP_MATCH, REGEXP_REPLACE, REGEXP_EXTRACT,
     EXTRACT_DAYOFWEEK, EXTRACT_ISODOW, EXTRACT_DAYOFYEAR,
@@ -2530,16 +2531,17 @@ def test_every_string_fn_n_member_round_trips() raises:
         STRFNN_TRANSLATE,
         STRFNN_JARO, STRFNN_JARO_WINKLER, STRFNN_JACCARD,
         STRFNN_TRIM, STRFNN_LTRIM, STRFNN_RTRIM,
+        STRFNN_STRPTIME, STRFNN_TRY_STRPTIME,
     ]
     assert_equal(
-        len(sfnn_ops), 17,
-        "the corpus does not carry seventeen StringFnN members; a short list"
+        len(sfnn_ops), 19,
+        "the corpus does not carry nineteen StringFnN members; a short list"
         + " silently stops testing the members it omits.",
     )
     assert_equal(
-        STRING_FN_N_WIRE_MEMBERS, 17,
-        "the DERIVED StringFnN vocabulary no longer has seventeen members and"
-        + " this corpus still enumerates seventeen. Add the new STRFNN_* to"
+        STRING_FN_N_WIRE_MEMBERS, 19,
+        "the DERIVED StringFnN vocabulary no longer has nineteen members and"
+        + " this corpus still enumerates nineteen. Add the new STRFNN_* to"
         + " `sfnn_ops` above and bump both numbers together.",
     )
     # ⭐ THE TWO NUMBERS MUST AGREE, NOT ONLY EACH MATCH A LITERAL. Two
@@ -3665,12 +3667,12 @@ def test_a_four_slot_agg_expr_round_trips() raises:
 
 
 def test_the_two_unread_agg_slots_are_carried_and_refused() raises:
-    """★★ SLOTS 2 AND 3 ARE CARRIED BY THE CODEC AND READ BY NOTHING.
+    """★★ SLOTS 2 AND 3 ARE CARRIED BY THE CODEC; COUNT READS NEITHER.
 
-    The format declares four `AggExpr` argument slots for a multi-argument
-    aggregate this build does not have; the bivariate aggregates read slot 1
-    and no member of the vocabulary reads 2 or 3. An expression in one of them
-    is therefore DISCARDED — the engine answers the query without it and
+    The format declares four `AggExpr` argument slots; the bivariate
+    aggregates read slot 1, only `quantile_cont` reads slot 2 and no member
+    reads slot 3. An expression in a slot its aggregate does not read is
+    DISCARDED — the engine answers the query without it and
     reports nothing, which is the silent wrong answer
     `PLAN_WIRE_AGG_ARG_DROPPED` names.
 

@@ -1,0 +1,21 @@
+order_id, customer, region, amount, note
++--------+----------+----------+
+| amount | order_id | customer |
+| i64    | i64      | str      |
++--------+----------+----------+
+|    120 |        1 | Ana      |
+|     80 |        2 | Bo       |
+|    200 |        3 | Cy       |
++--------+----------+----------+
+3 rows
++----------+-------+
+| order_id | total |
+| i64      | i64   |
++----------+-------+
+|        1 |   120 |
+|        2 |    80 |
+|        3 |   200 |
++----------+-------+
+3 rows
+order_id, customer, amount
+column "price" not found; the columns are: order_id, customer, region, amount, note

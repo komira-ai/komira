@@ -3,9 +3,11 @@
 # that runs plans, behind functions that take and return Mojo values.
 # =============================================================================
 #
-# Two clients share it: door.mojo's PlanDoor (a plan door, a library named on
-# the command line) and komira_so_door's SoDoor (libkomira, found by name). It
-# is the only code of either that holds a foreign pointer. It says what a call
+# Its clients: door.mojo's PlanDoor (a plan door, a library named on the
+# command line), komira_so_door's SoDoor (libkomira, found by name), and
+# komira_so_door's SoSession (libkomira's other calls on a SoDoor's context,
+# the functions at the end of this file). It is the only code of any of them
+# that holds a foreign pointer. It says what a call
 # returned; which library is accepted, and how a refusal is worded, is the
 # client's.
 #
@@ -42,6 +44,30 @@
 #   int32_t komira_run_progress(void *run, uint64_t *done, uint64_t *total)
 #                                                                     SoDoor
 #
+# The calls of SoSession, on a DoorSession's context (the functions after
+# `DoorSession`; src/so/abi/komira.tsv has their types):
+#
+#   int32_t komira_csv_binding(void *ctx, const char *path, uint8_t sep,
+#                              int32_t has_header, int32_t all_varchar,
+#                              uint8_t *out, uint64_t cap, uint64_t *out_len)
+#   int32_t komira_csv_binding_with_skip(void *ctx, const char *path,
+#                              uint8_t sep, int32_t has_header,
+#                              int32_t all_varchar, int64_t skip,
+#                              uint8_t *out, uint64_t cap, uint64_t *out_len)
+#   int32_t komira_plan_render(void *ctx, const uint8_t *plan, uint64_t len,
+#                              uint8_t *out, uint64_t cap, uint64_t *out_len)
+#   int32_t komira_credential_add(void *ctx, int32_t kind, const char *name,
+#                                 int32_t *out_id)
+#   int32_t komira_credential_set(void *ctx, int32_t id, int32_t field,
+#                                 const uint8_t *value, uint64_t len)
+#   int32_t komira_credential_seal(void *ctx, int32_t id, int32_t scope)
+#   int32_t komira_bind_source(void *ctx, const char *name,
+#                              const uint8_t *source, uint64_t len,
+#                              int32_t scope)
+#   int32_t komira_udf_runtime_set(void *ctx, const char *library,
+#                                  const char *code_root, int64_t deadline_ms,
+#                                  const uint8_t *options, uint64_t len)
+#
 # komira_last_error has two C signatures under one name: a plan door's and
 # libkomira's. A client calls the method of the library it opened:
 # `last_error_text` or `copied_text`.
@@ -66,6 +92,12 @@
 #     runs, and drain_record_batch_stream calls it.
 #   - an `*out_len` slot and an output buffer: Lists of the call, passed by
 #     their own (tracked) pointers; the buffer is returned.
+#   - SoSession's calls borrow the DoorSession's library slot and ctx for one
+#     synchronous call and keep none of them.
+#   - credential value, source and option bytes: the caller's List, borrowed
+#     for the call; the library copies them and keeps no pointer. An empty
+#     List is passed as NULL with length 0.
+#   - an `*out_id` slot: an Int32 of the call, read after it.
 # =============================================================================
 
 from std.ffi import OwnedDLHandle
@@ -593,3 +625,171 @@ struct DoorSession(Movable):
                 overran = True
         buf.resize(n, 0)
         return BytesAnswer(rc, len_slot[0], buf^, overran)
+
+
+# ---- SoSession's calls -------------------------------------------------------
+
+
+comptime UNWRITTEN_ID: Int32 = -0x5A5A5A5A
+"""What an `*out_id` slot holds before komira_credential_add, so a slot the
+library left alone is told from one it wrote."""
+
+
+def c_text(text: String) -> List[UInt8]:
+    """`text` as the bytes of a C string: its bytes, then a NUL."""
+    var out = List[UInt8](capacity=text.byte_length() + 1)
+    out.extend(text.as_bytes())
+    out.append(0)
+    return out^
+
+
+comptime _ConstBytes = Pointer[UInt8, ImmUntrackedOrigin]
+
+
+def _bytes_arg(bytes: List[UInt8]) -> _ConstBytes:
+    """The buffer of `bytes` for a `(const uint8_t *, uint64_t)` pair: NULL for
+    an empty List, whose length 0 the library reads nothing for."""
+    if len(bytes) == 0:
+        # SAFETY: Optional of a pointer has the layout of the bare pointer,
+        # and None is the all-zero (NULL) pattern; the result is only passed
+        # as a C NULL argument, never dereferenced.
+        var none: Optional[_ConstBytes] = None
+        return Pointer(to=none).unsafe_bitcast[_ConstBytes]()[]
+    # SAFETY: the caller's List outlives the one call this is passed to, and
+    # the library only reads `len(bytes)` bytes of it, never writing.
+    return bytes.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
+
+
+def _two_call_answer(symbol: String, rc: Int32, need: UInt64, n: Int, var bytes: List[UInt8]) raises -> PathAnswer:
+    """The fill's answer of a two-call protocol whose probe reported `n`."""
+    if rc != DOOR_OK:
+        raise bad_return(symbol, rc, String(FILL_STEP))
+    if need != UInt64(n):
+        raise Error(
+            String("PLAN_DOOR_LENGTH_MISMATCH: the probe of ") + symbol + " reported " + String(n)
+            + " bytes, the fill reported " + String(need)
+        )
+    return PathAnswer(DOOR_OK, bytes^)
+
+
+def csv_binding(
+    session: DoorSession, path: String, separator: UInt8, has_header: Int32, all_varchar: Int32
+) raises -> PathAnswer:
+    """komira_csv_binding by the two-call protocol (door_ffi.mojo's
+    `path_bytes`): a status of the probe other than "too small" is an answer
+    with no bytes."""
+    var p = c_text(path)
+    var need: List[UInt64] = [0]
+    # SAFETY: the library slot and ctx are the live DoorSession's; the path
+    # ends in a NUL; the probe's `out` is NULL with `cap` 0, so the library
+    # may write only `need[0]`.
+    var rc = session._lib[].call["komira_csv_binding", Int32](
+        session._ctx, p.unsafe_ptr(), separator, has_header, all_varchar, _null_bytes(), UInt64(0), need.unsafe_ptr()
+    )
+    if rc != DOOR_ERR_BUFFER_TOO_SMALL:
+        return PathAnswer(rc, List[UInt8]())
+    var n = Int(need[0])
+    var bytes = List[UInt8](length=n, fill=0)
+    # SAFETY: `bytes` holds `n` bytes and `cap` says `n`; the Lists are this
+    # call's and are read after it.
+    rc = session._lib[].call["komira_csv_binding", Int32](
+        session._ctx, p.unsafe_ptr(), separator, has_header, all_varchar, bytes.unsafe_ptr(), UInt64(n), need.unsafe_ptr()
+    )
+    return _two_call_answer(String("komira_csv_binding"), rc, need[0], n, bytes^)
+
+
+def csv_binding_with_skip(
+    session: DoorSession, path: String, separator: UInt8, has_header: Int32, all_varchar: Int32, skip: Int64
+) raises -> PathAnswer:
+    """komira_csv_binding_with_skip by the two-call protocol, as
+    `csv_binding`: the first `skip` lines are skipped before the header."""
+    var p = c_text(path)
+    var need: List[UInt64] = [0]
+    # SAFETY: as `csv_binding`; `skip` is a value.
+    var rc = session._lib[].call["komira_csv_binding_with_skip", Int32](
+        session._ctx, p.unsafe_ptr(), separator, has_header, all_varchar, skip, _null_bytes(), UInt64(0), need.unsafe_ptr()
+    )
+    if rc != DOOR_ERR_BUFFER_TOO_SMALL:
+        return PathAnswer(rc, List[UInt8]())
+    var n = Int(need[0])
+    var bytes = List[UInt8](length=n, fill=0)
+    # SAFETY: `bytes` holds `n` bytes and `cap` says `n`; the Lists are this
+    # call's and are read after it.
+    rc = session._lib[].call["komira_csv_binding_with_skip", Int32](
+        session._ctx, p.unsafe_ptr(), separator, has_header, all_varchar, skip, bytes.unsafe_ptr(), UInt64(n), need.unsafe_ptr()
+    )
+    return _two_call_answer(String("komira_csv_binding_with_skip"), rc, need[0], n, bytes^)
+
+
+def plan_render(session: DoorSession, plan: List[UInt8]) raises -> PathAnswer:
+    """komira_plan_render by the two-call protocol, as `csv_binding`."""
+    var need: List[UInt64] = [0]
+    # SAFETY: the library slot and ctx are the live DoorSession's; the plan is
+    # the caller's List, read for `len(plan)` bytes; the probe's `out` is NULL
+    # with `cap` 0, so the library may write only `need[0]`.
+    var rc = session._lib[].call["komira_plan_render", Int32](
+        session._ctx, _bytes_arg(plan), UInt64(len(plan)), _null_bytes(), UInt64(0), need.unsafe_ptr()
+    )
+    if rc != DOOR_ERR_BUFFER_TOO_SMALL:
+        return PathAnswer(rc, List[UInt8]())
+    var n = Int(need[0])
+    var bytes = List[UInt8](length=n, fill=0)
+    # SAFETY: `bytes` holds `n` bytes and `cap` says `n`; the Lists are this
+    # call's and are read after it.
+    rc = session._lib[].call["komira_plan_render", Int32](
+        session._ctx, _bytes_arg(plan), UInt64(len(plan)), bytes.unsafe_ptr(), UInt64(n), need.unsafe_ptr()
+    )
+    return _two_call_answer(String("komira_plan_render"), rc, need[0], n, bytes^)
+
+
+def credential_add(session: DoorSession, kind: Int32, name: String) -> Tuple[Int32, Int32]:
+    """komira_credential_add: its status and what its `*out_id` slot then held
+    (UNWRITTEN_ID when the library left it alone)."""
+    var n = c_text(name)
+    var id: List[Int32] = [UNWRITTEN_ID]
+    # SAFETY: the library slot and ctx are the live DoorSession's; the name
+    # ends in a NUL; `id` is this call's List, read after it.
+    var rc = session._lib[].call["komira_credential_add", Int32](session._ctx, kind, n.unsafe_ptr(), id.unsafe_ptr())
+    return (rc, id[0])
+
+
+def credential_set(session: DoorSession, id: Int32, field: Int32, value: List[UInt8]) -> Int32:
+    """komira_credential_set of `value`'s bytes."""
+    # SAFETY: the library slot and ctx are the live DoorSession's; the value is
+    # the caller's List, read for `len(value)` bytes.
+    return session._lib[].call["komira_credential_set", Int32](
+        session._ctx, id, field, _bytes_arg(value), UInt64(len(value))
+    )
+
+
+def credential_seal(session: DoorSession, id: Int32, scope: Int32) -> Int32:
+    """komira_credential_seal."""
+    # SAFETY: the library slot and ctx are the live DoorSession's; the rest are
+    # values.
+    return session._lib[].call["komira_credential_seal", Int32](session._ctx, id, scope)
+
+
+def source_call[symbol: StaticString](session: DoorSession, name: String, source: List[UInt8], scope: Int32) -> Int32:
+    """`int32_t <symbol>(ctx, name, source, len, scope)`:
+    komira_bind_source."""
+    var n = c_text(name)
+    # SAFETY: the library slot and ctx are the live DoorSession's; the name
+    # ends in a NUL; the source is the caller's List, read for `len(source)`
+    # bytes.
+    return session._lib[].call[symbol, Int32](
+        session._ctx, n.unsafe_ptr(), _bytes_arg(source), UInt64(len(source)), scope
+    )
+
+
+def udf_runtime_set(
+    session: DoorSession, library: String, code_root: String, deadline_ms: Int64, options: List[UInt8]
+) -> Int32:
+    """komira_udf_runtime_set."""
+    var lib = c_text(library)
+    var root = c_text(code_root)
+    # SAFETY: the library slot and ctx are the live DoorSession's; both texts
+    # end in a NUL; the options are the caller's List, read for `len(options)`
+    # bytes.
+    return session._lib[].call["komira_udf_runtime_set", Int32](
+        session._ctx, lib.unsafe_ptr(), root.unsafe_ptr(), deadline_ms, _bytes_arg(options), UInt64(len(options))
+    )

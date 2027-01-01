@@ -339,12 +339,15 @@ struct Expr(Copyable, Movable):
         return self._agg(AggFn.AGG_MEDIAN)
 
     def quantile(self, quantile: Float64, interpolation: String = "nearest") -> Expr:
-        """The `quantile` quantile, a float64, by linear interpolation
-        between the two nearest values (SQL's quantile_cont); NULL when there
-        are none. Only `interpolation="linear"` is served: polars' default,
-        "nearest", and its other methods are refused when the frame is
-        collected (EXPRESSION_UNSUPPORTED), and so is a `quantile` outside 0
-        to 1 (ARGUMENT_INVALID)."""
+        """The `quantile` quantile, a float64, as polars computes it; NULL
+        when there are none. Over the n values that are not NULL, sorted, the
+        index is (n - 1) * quantile, and `interpolation` is polars' method:
+        "nearest" (the default) takes the value at that index rounded half
+        away from zero, "lower" the value at its floor, "higher" the value at
+        its ceiling, "midpoint" the mean of those two, and "linear"
+        interpolates between them (SQL's quantile_cont). Another method is
+        refused when the frame is collected (EXPRESSION_UNSUPPORTED), and so
+        is a `quantile` outside 0 to 1 (ARGUMENT_INVALID)."""
         var out = self._agg(AggFn.AGG_QUANTILE_CONT)
         out._float = quantile
         out._text = interpolation

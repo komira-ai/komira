@@ -44,7 +44,7 @@ Part of the [port audit](../port_audit.md). Each row is one non-test source file
 
 ### Glob, multi-file and Hive Parquet scans in the SQL path
 - Earlier files: komira_parquet/materialize_parquet.mojo
-- Served: register_parquet takes a file, a glob or a directory; read_parquet('<glob>') in SQL expands a glob; Hive key=value directories become partition columns (DATE, TIMESTAMP, BIGINT or VARCHAR), and a filter on one prunes files. Row order across files is not promised. Refused by name: PARQUET_GLOB_NO_MATCH, PARQUET_PATH_IS_DIRECTORY, PARQUET_FILES_SCHEMA_MISMATCH, HIVE_PARTITION_LAYOUT_MISMATCH, HIVE_PARTITION_VALUE_UNSUPPORTED (including NULL partitions), HIVE_PARTITION_COLUMN_IN_FILE. Still refused by lowering: the lazy Hive shapes (LOWERING_SCAN_NOT_TOTAL).
+- Served: register_parquet (of sql_run and the SQL shell) takes a file, a glob or a directory; read_parquet('<glob>') in SQL expands a glob; Hive key=value directories become partition columns (DATE, TIMESTAMP, BIGINT or VARCHAR), and a filter on one prunes files. Row order across files is not promised. Refused by name: PARQUET_GLOB_NO_MATCH, PARQUET_PATH_IS_DIRECTORY, PARQUET_FILES_SCHEMA_MISMATCH, HIVE_PARTITION_LAYOUT_MISMATCH, HIVE_PARTITION_VALUE_UNSUPPORTED (including NULL partitions), HIVE_PARTITION_COLUMN_IN_FILE. Still refused by lowering: the lazy Hive shapes (LOWERING_SCAN_NOT_TOTAL).
 - Task: pysdk-engine-multifile-scan (Parquet part done)
 
 ### CSV and NDJSON sources in the SQL and DataFrame path

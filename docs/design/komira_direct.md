@@ -37,14 +37,15 @@ open: its section and slice numbers cited here are those of its branch, and a sl
 one of its slices waits for it to land.
 
 - The untyped Mojo SDK is the package `komira`. It calls the shared library `libkomira` through its
-  C interface with SQL text or a logical plan, as the Python and TypeScript packages do, and it does
+  C interface with a logical plan, as the Python and TypeScript packages do (SQL text is not a surface of
+  any of them; it runs in the SQL shell), and it does
   not link the engine. The owner gave the reason: "compiling the engine was so expensive that it
   didn't make sense for the untyped path to do that".
 - `komira_direct` is the typed Mojo SDK ("the typed mojo SDK is komira_direct"). It is the one
   surface that links the engine's Mojo libraries, and the one for writing physical plans.
-- The two look nothing alike, on purpose. The untyped `komira` is the frame-and-SQL surface the
-  other languages have, the polars-like one: a session, SQL text, and later a logical-plan frame
-  API (the Mojo SDK design's slice 5). `komira_direct` is a completely different, typed surface:
+- The two look nothing alike, on purpose. The untyped `komira` is the frame surface the
+  other languages have, the polars-like one: a lazy frame that builds a logical plan, with no SQL
+  text (the Mojo SDK design's slice 5). `komira_direct` is a completely different, typed surface:
   the user writes the physical plan itself (pipelines, operators, sinks) and has no frame verbs, no
   SQL text and no optimizer. Nothing in this design gives `komira_direct` a polars-shaped name.
 - There is no third Mojo SDK.
@@ -455,7 +456,7 @@ welded tests, and no user program changes.
 A task page shows the Mojo tab (`komira`) and the Mojo direct tab (`komira_direct`) for the same
 task. Both must print the same rows. Four things make that hold:
 
-1. **One executor.** A `komira` query runs in `libkomira`: parse, bind, optimize, lower, then
+1. **One executor.** A `komira` query runs in `libkomira`: optimize, lower, then
    `run_lowered_plan_with`. A `komira_direct` plan runs `run_lowered_plan_with` in the user's
    process. Both are the engine at one commit, because every package of a release is built at one
    commit and pinned in lockstep (`packaging/conda/README.md`: dependencies at "the same version and
@@ -480,12 +481,13 @@ task. Both must print the same rows. Four things make that hold:
 
 Three checks hold it, each in the pull request check:
 - **The cross-check test** (welded into `komira_direct`, slice 2). For each typed plan of the
-  README and of the task tree, a test runs the task's SQL text through `sdk_exec.run_sql`
-  (**EXISTS**) on one `EngineContext`, takes the one batch of the `SqlOutcome` it returns (a refusal
+  README and of the task tree, a test runs the task's SQL text through `run_sql` of `sql_run`
+  (**EXISTS**, `src/sql_shell/sql_run`; `sdk_exec.run_sql` was removed in ABI 2.0) on one `EngineContext`, takes the one batch of the `SqlOutcome` it returns (a refusal
   fails the test, naming its code), runs the typed plan on another, and asserts the two
   `RecordBatch`es are equal: the schema field by field, then every cell. It calls the engine
   in-process, not through the shared library, because `komira_direct` must not depend on `komira`.
-  The shared library runs the same engine code at the same commit: its SQL call is `sdk_exec.run_sql_with` (`sql_result` in `src/so/sources.mojo`, **EXISTS**).
+  The shared library runs the same engine code at the same commit, through `sdk_exec`'s plan door
+  (`komira_plan_stream`); it has no SQL call since ABI 2.0.
 - **The two trees' outputs are one text.** For a task shown in both Mojo forms, the
   `expected_output.txt` of `src/komira/docs/tasks/<task>/` and of
   `src/komira_direct/docs/tasks/<task>/` are byte for byte equal. This is a new rule of the task
@@ -558,7 +560,7 @@ package's README.
   `copy_runner`, and each welded test of `sdk_exec` (the `test_srcs` of `src/sdk_exec/BUCK`): each
   file in `test_srcs` is built against the package as a program of its own
   ([tools/build/mojo/README.md](../../tools/build/mojo/README.md)), so over the same closure. A
-  test program is built at `-O1`, not the `-O3` of the measurement above, so its time differs; it is
+  test program is built at `-O0`, not the `-O3` of the measurement above, so its time differs; it is
   not measured here. They run as remote actions in parallel, and come from the cache when nothing
   in their closure changed.
 - `komira_direct` adds programs of the same kind: its welded test programs, its README examples
@@ -597,8 +599,8 @@ package's README.
 - **A narrower closure.** The executor alone (`pipeline_exec`) has a smaller closure than
   `sdk_exec` (compare `./buck2 uquery "kind(mojo_library, deps(//src/pipeline_exec:pipeline_exec))"`
   with the same query over `//src/sdk_exec:sdk_exec`). `komira_direct` needs `sdk_exec` for
-  `EngineContext` and `run_lowered_plan_with`, which bring the SQL catalog and the footer cache with
-  them. An execution context outside `sdk_exec` is a refactor of its own, after this design; slice 2
+  `EngineContext` and `run_lowered_plan_with`, which bring the footer cache with
+  them (ABI 2.0 removed the SQL catalog from the context). An execution context outside `sdk_exec` is a refactor of its own, after this design; slice 2
   measures how much of the build time the difference accounts for, before anyone proposes it.
 
 ## 6. Which engine libraries become public API, and what that promises

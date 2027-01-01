@@ -742,7 +742,7 @@ def test_scan_node(mut L: _Ledger) raises:
         _same(encode_proto(g), h, q)
 
 
-# ---- the bound source: a source as `komira_add_sql_binding` takes it ----------------
+# ---- the bound source: a source as `komira_bind_source` takes it ----------------
 
 
 def _access(mut L: _Ledger) raises -> List[UInt8]:

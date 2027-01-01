@@ -425,6 +425,12 @@ integer or decimal constant into that float literal). `agg_is_bivariate` is
 false for it, so no row-pairing rule applies: a row is skipped when `x` is
 NULL, and `q` is read once, never per row.
 
+A third input, `child2`, is optional: a string literal naming one of polars'
+other interpolation methods, "nearest", "lower", "higher" or "midpoint", by
+which the aggregate picks a value or blends two instead of interpolating
+(`pipeline_exec.agg_values`). The dataframe frontends send it; the SQL binder
+never does, so SQL's `quantile_cont` is always the linear one.
+
 The output is a nullable FLOAT64 for every input type (like `AGG_MEDIAN`,
 which is `quantile_cont(x, 0.5)`); NULL over a group with no non-NULL value."""
 

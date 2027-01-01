@@ -22,8 +22,8 @@ mojo_binary(
     name = "test_s2n_handshake",
     srcs = ["handshake_test.mojo"],
     deps = [":handshake"],
-    # A test program, not shipped: tests compile at -O1.
-    optimization_level = "1",
+    # A test program, not shipped: tests compile at -O0.
+    optimization_level = "0",
     expected_stdout = "s2n_init: ok\nhandshake: TLS 1.3, certificate verified, ping/pong exchanged\n",
 )
 
@@ -36,19 +36,19 @@ mojo_binary(
     name = "test_s2n_handshake_static",
     srcs = ["handshake_test.mojo"],
     deps = [":handshake"],
-    optimization_level = "1",
+    optimization_level = "0",
     expected_stdout = "s2n_init: ok\nhandshake: TLS 1.3, certificate verified, ping/pong exchanged\n",
     static = True,
 )
 
 # test_s2n_handshake and test_s2n_handshake_static override the binary
-# default: their compiles are at -O1 (read at analysis from their `mojo
+# default: their compiles are at -O0 (read at analysis from their `mojo
 # build` command lines, mojo/opt_level.bzl).
 mojo_opt_level_check(
     name = "opt_levels",
     rows = [
-        (":test_s2n_handshake", "mojo_build", "1"),
-        (":test_s2n_handshake", "mojo_build_shared", "1"),
-        (":test_s2n_handshake_static", "mojo_build_static", "1"),
+        (":test_s2n_handshake", "mojo_build", "0"),
+        (":test_s2n_handshake", "mojo_build_shared", "0"),
+        (":test_s2n_handshake_static", "mojo_build_static", "0"),
     ],
 )

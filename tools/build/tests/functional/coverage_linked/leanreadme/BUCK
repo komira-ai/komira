@@ -11,5 +11,7 @@ mojo_library(
     coverage_at_test_level = True,
     coverage_debug = "komira//tools/build/coverage/kcov:cov_link",
     lib_dirs = ["//functional/coverage_linked:covduo[mojo_host_dist]"],
+    # -O1, as covlean's (../BUCK): a level that is not the coverage default.
+    test_optimization_level = "1",
     visibility = ["//functional/coverage_linked:"],
 )

@@ -1,6 +1,6 @@
 # The corpus cases komira refuses by name, each with its refusal word for
-# word: <corpus>/<case> TAB the message komira_sql_stream's last error holds
-# (`<step>: <reason>`), the text a session's sql call rejects with. A case's
+# word: <corpus>/<case> TAB the refusal the SQL shell prints for it
+# (`<step>: <reason>`). A case's
 # query is its lines but the comment lines, trimmed and joined with a space,
 # so a parse refusal's position reads line 1. Every runner of the corpus reads
 # this list (README.md, "Runners"): a case listed here that komira answers, or
@@ -22,7 +22,6 @@ cast_boundaries/ar_i8_plus_i16	execute: [Processor] PipelineCompiler: unsupporte
 cast_boundaries/ar_u64_plus_1	execute: [Processor] _eval_binary_col_scalar: unsupported type 9
 cast_boundaries/ar_u8_plus_1	execute: [Processor] _eval_binary_col_scalar: unsupported type 6
 cast_boundaries/ar_u8_plus_i8	execute: [Processor] PipelineCompiler: unsupported column types for binary op: uint8 and int8
-cast_boundaries/cast_str_to_date	bind: SQL not supported: CAST to DATE. This engine converts to INTEGER / BIGINT / REAL / DOUBLE — the four targets its cast kernels reach from every numeric source — and refuses every other target BY NAME rather than approximating it with the nearest one: a CAST that answered a number of the wrong type would be a wrong answer with a success code.
 cast_boundaries/cast_to_bool	bind: SQL not supported: CAST to BOOLEAN. This engine converts to INTEGER / BIGINT / REAL / DOUBLE — the four targets its cast kernels reach from every numeric source — and refuses every other target BY NAME rather than approximating it with the nearest one: a CAST that answered a number of the wrong type would be a wrong answer with a success code.
 cast_boundaries/cast_to_decimal	bind: SQL not supported: CAST to DECIMAL(18,4) over anything but a LITERAL. The DECIMAL TARGET is not what is missing — a literal argument is FOLDED at bind time into a DECIMAL128 value that compares against a DECIMAL128 column — what is missing is a `<numeric column> -> decimal128` CAST. Lowering one to FLOAT64 would answer 0.30000000000000004 where DuckDB answers 0.3000, so this refuses instead. Compare against a DECIMAL literal, or cast to DOUBLE.
 cast_boundaries/cast_uint_target	bind: SQL not supported: CAST to UBIGINT. This engine converts to INTEGER / BIGINT / REAL / DOUBLE — the four targets its cast kernels reach from every numeric source — and refuses every other target BY NAME rather than approximating it with the nearest one: a CAST that answered a number of the wrong type would be a wrong answer with a success code.
@@ -266,11 +265,8 @@ fn_positions/mathfn_joinon	execute: [Processor] pipeline_exec: OP_FILTER refuses
 fn_positions/mathfn_where	execute: [Processor] pipeline_exec: OP_FILTER refuses its predicate: `EXPR_MATH_FN` has no arm in the NULL-collapse walk (`predicate_null_scope._collect_predicate_col_refs`), so the columns whose validity this predicate depends on cannot be derived
 fn_positions/regexp_aggarg	execute: pipeline_exec: MAX (output column 0) cannot produce the declared output type string of column 0
 fn_positions/regexp_subq	execute: pipeline_exec: MAX (output column 0) cannot produce the declared output type string of column 0
-fn_positions/str_strpos_where	execute: [Processor] pipeline_exec: OP_FILTER refuses its predicate: `EXPR_STRING_FN_N` has no arm in the NULL-collapse walk (`predicate_null_scope._collect_predicate_col_refs`), so the columns whose validity this predicate depends on cannot be derived
 fn_positions/strfn_aggarg	execute: pipeline_exec: MAX (output column 0) cannot produce the declared output type string of column 0
 fn_positions/strfn_subq	execute: pipeline_exec: MAX (output column 0) cannot produce the declared output type string of column 0
-fn_positions/strfnn_joinon	execute: [Processor] pipeline_exec: OP_FILTER refuses its predicate: `EXPR_STRING_FN_N` has no arm in the NULL-collapse walk (`predicate_null_scope._collect_predicate_col_refs`), so the columns whose validity this predicate depends on cannot be derived
-fn_positions/strfnn_where	execute: [Processor] pipeline_exec: OP_FILTER refuses its predicate: `EXPR_STRING_FN_N` has no arm in the NULL-collapse walk (`predicate_null_scope._collect_predicate_col_refs`), so the columns whose validity this predicate depends on cannot be derived
 fn_positions/stringpred_aggarg	execute: pipeline_exec: MAX (output column 0) cannot produce the declared output type bool of column 0
 fn_positions/stringpred_caseresult	execute: [Processor] PipelineCompiler: CASE/WHEN only supports INT64, FLOAT64, and STRING output, got bool
 fn_positions/stringpred_subq	execute: pipeline_exec: MAX (output column 0) cannot produce the declared output type bool of column 0
@@ -311,7 +307,6 @@ fn_postagg_positions/strfn_corrpred	bind: SQL not supported: scalar function 'up
 fn_postagg_positions/strfn_havingagg	bind: SQL not supported: scalar function 'upper' applied to an aggregate result. The aggregate itself is allowed in this position — `HAVING SUM(v) > 10` binds; what this engine cannot lower yet is a call WRAPPING one, outside the math families whose aggregate arguments it hoists
 fn_postagg_positions/strfn_postagg	bind: SQL not supported: scalar function 'upper' applied to an aggregate result. The aggregate itself is allowed in this position — `HAVING SUM(v) > 10` binds; what this engine cannot lower yet is a call WRAPPING one, outside the math families whose aggregate arguments it hoists
 fn_postagg_positions/strfnn_corrpred	bind: SQL not supported: scalar function 'strpos' inside a correlated subquery predicate
-fn_postagg_positions/strfnn_having	execute: [Processor] pipeline_exec: OP_FILTER refuses its predicate: `EXPR_STRING_FN_N` has no arm in the NULL-collapse walk (`predicate_null_scope._collect_predicate_col_refs`), so the columns whose validity this predicate depends on cannot be derived
 fn_postagg_positions/strfnn_havingagg	bind: SQL not supported: scalar function 'strpos' applied to an aggregate result. The aggregate itself is allowed in this position — `HAVING SUM(v) > 10` binds; what this engine cannot lower yet is a call WRAPPING one, outside the math families whose aggregate arguments it hoists
 fn_postagg_positions/strfnn_postagg	bind: SQL not supported: scalar function 'strpos' applied to an aggregate result. The aggregate itself is allowed in this position — `HAVING SUM(v) > 10` binds; what this engine cannot lower yet is a call WRAPPING one, outside the math families whose aggregate arguments it hoists
 fn_postagg_positions/stringpred_corrpred	bind: SQL not supported: scalar function 'starts_with' inside a correlated subquery predicate

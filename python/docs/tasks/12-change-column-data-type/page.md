@@ -9,7 +9,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 - `astype` takes a pyarrow type, a komira name (`"int64"`, `"float64"`, `"string"`), a pandas spelling (`"Int64"`, `"str"`) or `int`, `float` and `str`. `dtypes` shows the result.
 - Text to a number works in `astype` and in polars `cast` (the example does it), and each reads text as its own library does: `astype` as pandas (Python's `int()` and `float()`: spaces and `_` between digits are allowed, `'2.5'` is no integer), polars `cast` as polars (ASCII digits and a sign, no spaces).
 - Number to number, and integer to text, work in both (the example's last line casts an integer column to `"string"` and another to `"float64"`). A float to an integer rounds half to even (2.5 becomes 2) in `astype`, where pandas truncates toward zero (komira-ai/komira#2376); polars `cast` truncates, as polars does. Check a float column before casting it down.
-- Parsing text into a date is a task of its own: it is not done by `astype("date32")` or `cast`, which refuse or fail on text (rank 23).
+- `astype("date32[pyarrow]")` on a string column reads `YYYY-MM-DD` text as pandas does (rank 23); a bare `"date32"` is pandas' `TypeError`. The polars-shaped `cast` of text to a date is not changed.
 - A value that does not convert fails the query; `astype(errors="ignore")` is refused.
 - `DataFrame.astype` and `Series.astype` are newer than the PyPI release 0.1.1623.
 

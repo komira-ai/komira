@@ -142,7 +142,7 @@ conformance suite (staged as `echo.so`), and on `echo_variant.so`, the same
 runtime with one thing wrong in its table or answers (chosen by
 `KOMIRA_UDF_ECHO_VARIANT`). The Python runtime is driven end to end by
 `//python:udf_installed_test`, and the plan door by
-`so`'s `test_plan_result_udfs`.
+`komira_so_session`'s `test_plan_result_udfs`, through the built libkomira.
 
 - `test_udf_host_runtime`: opening a runtime and admitting a plan's UDFs, each
   refusal by its code (a library that does not load, an init that refuses, a

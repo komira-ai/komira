@@ -86,10 +86,11 @@ wide[wide["pen"] > 5].materialize()
   `code`. Examples: a missing file, or a key of a type the grouped aggregate does not serve yet
   (`LOWERING_SINK_UNSERVED`; the key types are listed in `src/lowering/cut_aggregate.mojo`, header).
 - **The pivot is a snapshot.** Running `wide` twice reads the pivot's held result twice and does not read
-  the input again, so a change to the input file after the call is not seen. That is how a registered
-  table behaves: "later changes to whatever the rows were copied from are not seen" (`register_arrow`,
-  `src/so/sources.mojo`), and the open `Session.register` of komira-ai/komira#2467 copies a frame's rows
-  at the call for the same reason.
+  the input again, so a change to the input file after the call is not seen. That is how a table
+  registered from rows behaved while `komira_register_arrow_stream` existed (removed in ABI 2.0): later
+  changes to whatever the rows were copied from were not seen, and `Session.register` of
+  komira-ai/komira#2467 (removed from the Python package) copied a frame's rows at the call for the same
+  reason.
 
 ### 3.2 The steps, reading the big input once
 
@@ -107,8 +108,8 @@ the frame's own session:
    `komira_plan_stream`. This is the only read of the input, and its result has one row per distinct
    (`index`, `columns`) pair.
 2. **Hold it.** Register the Arrow result with the session under a private name that no user name can
-   take, through `komira_register_arrow_stream` (ABI 1.9). That call exists; the Python
-   `Session.register` that binds it is open as komira-ai/komira#2467. Make a frame over it (`from_arrow`, below).
+   take, through `komira_register_arrow_stream` (ABI 1.9; ABI 2.0 removed it, and no in-memory table is held by the library). That call existed when this was written; the Python
+   `Session.register` that bound it (komira-ai/komira#2467) is removed from the package too. Make a frame over it (`from_arrow`, below).
 3. **The values.** Run a second, small plan over the held table: the distinct `product` values in
    ascending order, at most `pivot_limit + 1` of them, built as a plan and never as SQL text. If it
    returns more than `pivot_limit` values, the verb raises (section 3.3). Otherwise the values, in order,
@@ -222,9 +223,9 @@ Signatures are pandas 3.0.6's, unchanged:
   - the values joined by `_` for several `ON` columns;
   - a numeric suffix for a name that equals an earlier one without case: `pen_1` beside `Pen`, and
     `region_1` beside the group column `region`.
-- **SQL's unlisted `PIVOT` statement is refused by name.** `Session.sql` hands the statement text to one
-  `komira_sql_stream` call ([libkomira_run_abi.md](libkomira_run_abi.md) section 3), and the SQL parser
-  and binder are the engine's (`src/sql`). An SDK has no parser with which to find the pivot in a
+- **SQL's unlisted `PIVOT` statement is refused by name.** `Session.sql` handed the statement text to one
+  `komira_sql_stream` call (both removed in ABI 2.0; SQL runs in the SQL shell) ([libkomira_run_abi.md](libkomira_run_abi.md) section 3), and the SQL parser
+  and binder were the engine's (`src/sql`). An SDK has no parser with which to find the pivot in a
   statement and run Route A's first query for it.
   - The parser's refusal becomes specific: `SQL not supported: PIVOT without an IN list (the output columns would come from the data). List the values: PIVOT t ON c IN ('a', 'b') ...`.
   - This is a parity gap ([query_semantics.md](query_semantics.md), "PARITY GAP"): refused, not answered
@@ -300,12 +301,12 @@ one. Every test writes its files in its own scratch directory and talks to no ne
 
 | # | slice | what works after it | tests, beyond the happy path |
 |---|---|---|---|
-| 1 | `from_arrow` and a frame over a table the session registered: the wire scan source naming a session table, bound at the plan door (depends on `Session.register`, komira-ai/komira#2467) | `komira.from_arrow(table)` and `komira.pl.from_arrow(table)` as [dataframe_surface.md](dataframe_surface.md) section 4 designs them | an unknown or replaced name; a frame of another session; an empty table; the cross-version tests rule B8 names, for the new scan source |
+| 1 | `from_arrow` and a frame over a table the session registered: the wire scan source naming a session table, bound at the plan door (depended on `Session.register`, komira-ai/komira#2467, removed from the Python package) | `komira.from_arrow(table)` and `komira.pl.from_arrow(table)` as [dataframe_surface.md](dataframe_surface.md) section 4 designs them | an unknown or replaced name; a frame of another session; an empty table; the cross-version tests rule B8 names, for the new scan source |
 | 2 | `DataFrame.pivot_table` and `komira.pivot_table` on Route A, with `Session(pivot_limit=)` | `read_parquet("sales.parquet").pivot_table(index="region", columns="product", values="amount", aggfunc="sum")`, then `wide[wide["pen"] > 5].materialize()`, equal to pandas | an empty input; one value; exactly `pivot_limit` values and `pivot_limit + 1`; a NULL key; a value whose cells are all NULL (`mean`) and one whose cells sum to 0; a missing cell for each `aggfunc`, with and without `fill_value`; a NaN in a float `values` column; `dropna=False` and `observed=False` refused; a value equal to an `index` name; a non-string value as a name; the input read once (counted at the scan's opener); each refused argument by full text |
 | 3 | `komira.crosstab` | pandas' `crosstab` of two `Series` | a pair that never occurs counts 0; `normalize` refused |
 | 4 | `DataFrame.pivot` | pandas' `pivot` | a duplicate cell raises pandas' message; `index` missing is refused |
 | 5 | `DataFrame.unstack` | `df.groupby([a, b])[v].sum().unstack()` | `level` by name and by position; after a sort it works; after a filter, a projection, or on a frame that is not a `groupby` on two or more keys it is refused |
-| 6 | SQL: the listed `PIVOT` forms as an aggregate, and the unlisted statement refused by name | `Session.sql` answers DuckDB's rows and names for the listed forms | each naming rule above, against DuckDB 1.5.6; the refusal by full text |
+| 6 | SQL: the listed `PIVOT` forms as an aggregate, and the unlisted statement refused by name | the SQL shell answers DuckDB's rows and names for the listed forms | each naming rule above, against DuckDB 1.5.6; the refusal by full text |
 | 7 | `komira.pl.LazyFrame.pivot` | polars' lazy `pivot` | each argument against polars; nothing runs at the call |
 
 The failure and boundary cases above are the complete set for Route A, because they are the inputs that
@@ -319,7 +320,7 @@ Everything else a user sees is pandas', polars', DuckDB's or Spark's, as cited a
 | name or behaviour | where | why |
 |---|---|---|
 | a pivot verb runs a query when it is called | `pivot_table`, `pivot`, `crosstab`, `unstack` | Route A; the one named exception to "No verb runs a query" |
-| a pivoted frame is a snapshot of its input at the call | the same | the held long form, as `Session.register` copies rows at the call |
+| a pivoted frame is a snapshot of its input at the call | the same | the held long form, as `Session.register` copied rows at the call (removed) |
 | `Session(pivot_limit=...)`, default 10,000, and its refusal message | Python `Session` | the cap; the name is DuckDB's setting and the default is Spark's |
 | non-string pivot values become string column names | pandas-shaped pivots | komira's column names are strings |
 | a value equal to an `index` column's name is refused | pandas-shaped pivots | pandas keeps the index apart and has no clash |

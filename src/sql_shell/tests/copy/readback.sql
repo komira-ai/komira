@@ -1,6 +1,6 @@
 -- For each case of cases.sql, one row comparing komira's file (komira/<file>,
--- written by run_sql) with DuckDB's (<file>, written by the same line): the
--- rows of each, the rows in one and not the other (as multisets, NULL equal to
+-- written through the shell and libkomira) with DuckDB's (<file>, written by
+-- the same line): the rows of each, the rows in one and not the other (as multisets, NULL equal to
 -- NULL), and the columns' names and types as DuckDB reads them. For a CSV or
 -- JSON file with no compression, also whether the two files hold the same
 -- bytes (`same_bytes`). For a partitioned case (a directory), the files of

@@ -1,5 +1,5 @@
 """The pandas-shaped DataFrame on the real libkomira: each reader and verb is
-run through komira_plan_stream (no SQL text) over files written here, and its
+run through komira_plan_stream_run (no SQL text) over files written here, and its
 rows are compared with the rows worked out by hand:
 
 - read_parquet: the file's rows, column names and types come back; a frame
@@ -34,9 +34,6 @@ rows are compared with the rows worked out by hand:
   bytes that are not a plan envelope reach the engine, which refuses them
   with status -3 and its `decode: ` last error (not a protobuf DecodeError
   raised before the call);
-- an ABI 1.7 stand-in (in a new interpreter) refuses the plan door with the
-  message that names the call, the version it needs and the library, and the
-  call that renders a plan still answers;
 - importing komira imports no protobuf; the first reader does.
 
 The test is of the `run/` family (python/tests/BUCK): `frame_run_test` runs
@@ -45,17 +42,14 @@ with the generated plan modules, protobuf 7.36.2 and pyarrow.
 
     test_frame_run.py --lib-dir <dir> --runtime-dir <dir>
 
-`<dir>/libkomira/` is `//src/so:libkomira[runnable]` and
-`<dir>/fake_v1_7/libkomira.so` the stand-in reporting ABI 1.7
+`<dir>/libkomira/` is `//src/so:libkomira[runnable]`
 (`--runtime-dir`, which the rule passes, is not read).
 """
 
 import collections
 import contextlib
-import ctypes
 import json
 import os
-import subprocess
 import sys
 import tempfile
 import types
@@ -68,16 +62,6 @@ from komira import KomiraError
 from komira import _native, _session
 
 assert "google.protobuf" not in sys.modules, "importing komira imported protobuf"
-
-# Starts this file again in a new interpreter with the test's `sys.path` and
-# temporary directory (`-I -S`, as the test itself runs, sees no other site).
-_BOOT = (
-    "import json, runpy, sys, tempfile\n"
-    "sys.path[:] = json.loads(sys.argv[1])\n"
-    "tempfile.tempdir = sys.argv[2]\n"
-    "sys.argv = sys.argv[3:]\n"
-    "runpy.run_path(sys.argv[0], run_name='__main__')\n"
-)
 
 ALREADY_READ = "the result was already read: run the query again to read it again"
 CLOSED = "the session is closed"
@@ -188,57 +172,6 @@ def workspace():
         paths = write_files(work)
         with komira.Session() as s:
             yield s, paths
-
-
-def child(scenario, *args):
-    """Runs this file as `--child <scenario> <args>` in a new interpreter and
-    returns its stdout; a non-zero exit, a signal among them, fails here."""
-    argv = [sys.executable, "-I", "-S", "-c", _BOOT, json.dumps(sys.path), tempfile.gettempdir(),
-            os.path.abspath(__file__), "--child", scenario] + list(args)
-    proc = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True)
-    if proc.returncode != 0:
-        how = "exited {}".format(proc.returncode)
-        if proc.returncode < 0:
-            import signal
-
-            how = "was killed by {}".format(signal.Signals(-proc.returncode).name)
-        raise AssertionError(
-            "child {} {}\n--- stdout ---\n{}--- stderr ---\n{}".format(scenario, how, proc.stdout, proc.stderr)
-        )
-    return proc.stdout
-
-
-def stand_in(args):
-    """The ABI 1.7 stand-in: the plan door needs 1.8, and says so."""
-    directory = os.path.abspath(os.path.join(args[0], "fake_v1_7"))
-    native = _native.load(directory)
-    assert native.abi_version == 1007, native.abi_version
-    assert _native._FUNCTIONS["komira_plan_stream"][0] == 8
-    want = "komira_plan_stream needs libkomira ABI version 1.8; the library at {} is 1.7".format(
-        os.path.join(directory, _native._LIB_NAME)
-    )
-
-    def check(call):
-        e = refused(call, KomiraError, want)
-        assert (e.status, e.code, e.step) == (None, None, None), (e.status, e.code, e.step)
-
-    ctx = native.ctx_new()
-    check(lambda: native.plan_stream(ctx, b"plan"))
-    native.ctx_free(ctx)
-    with komira.Session() as s:
-        check(lambda: s._plan_stream(b"plan"))
-        # Only the plan door is refused: the 1.7 call that renders a plan still answers. The
-        # stand-in answers in the mode the last registered name sets, so its "ok" is set first,
-        # on the library directly.
-        register = ctypes.CDLL(native.path, mode=ctypes.RTLD_LOCAL).komira_register_parquet
-        register.restype = ctypes.c_int32
-        register.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
-        assert register(s._ctx, b"ok", b"f.parquet") == 0
-        assert s._plan_render(b"abc") == "plan:3:616263"
-    print("stand-in: done")
-
-
-CHILDREN = {"stand_in": stand_in}
 
 
 # ---- the tests -----------------------------------------------------------------
@@ -1159,11 +1092,6 @@ def test_malformed_plan_refused_by_the_engine(lib_dir):
         assert by_id(rows_of(komira.read_parquet(p.parquet, session=s))) == ROWS
 
 
-def test_stand_in_refuses_plan_stream(lib_dir):
-    """On an ABI 1.7 library the plan door refuses with the version message, and nothing else is refused."""
-    assert child("stand_in", lib_dir) == "stand-in: done\n"
-
-
 TESTS = [
     test_protobuf_loads_at_first_reader,  # first: it needs a process that has made no frame yet
     test_read_parquet_rows_and_schema,
@@ -1203,19 +1131,15 @@ TESTS = [
     test_default_session,
     test_series_of_another_frame_refused,
     test_malformed_plan_refused_by_the_engine,
-    test_stand_in_refuses_plan_stream,
 ]
 
 
 def main(args):
-    if "--child" in args:
-        CHILDREN[args[args.index("--child") + 1]](args[args.index("--child") + 2:])
-        return
     # Absolute, since the paths the rule passes are relative to where the
     # action started.
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     _native.load(os.path.join(lib_dir, "libkomira"))
-    assert komira.abi_version() >= 1008, komira.abi_version()
+    assert komira.abi_version() >= 2000, komira.abi_version()
     for test in TESTS:
         test(lib_dir)
         print("ok", test.__name__)

@@ -38,19 +38,21 @@ Every example below runs as a test when the package is built.
 
 ## Mapping a URL
 
-```mojo
+```mojo module
 from plan_expr.fs_descriptor_pod import FS_SCHEME_AZURE, FS_SCHEME_FILE, FS_SCHEME_S3
 from source_url import source_scheme_for_url
 from std.testing import assert_equal, assert_raises
 
-assert_equal(source_scheme_for_url("data/trips.parquet"), FS_SCHEME_FILE)
-assert_equal(source_scheme_for_url("S3://lake/trips.parquet"), FS_SCHEME_S3)
-assert_equal(
-    source_scheme_for_url("abfss://lake@myacct.dfs.core.windows.net/trips.parquet"),
-    FS_SCHEME_AZURE,
-)
-with assert_raises(contains="no source serves 'ftp://' URLs"):
-    _ = source_scheme_for_url("ftp://files.example/trips.parquet")
+
+def main() raises:
+    assert_equal(source_scheme_for_url("data/trips.parquet"), FS_SCHEME_FILE)
+    assert_equal(source_scheme_for_url("S3://lake/trips.parquet"), FS_SCHEME_S3)
+    assert_equal(
+        source_scheme_for_url("abfss://lake@myacct.dfs.core.windows.net/trips.parquet"),
+        FS_SCHEME_AZURE,
+    )
+    with assert_raises(contains="no source serves 'ftp://' URLs"):
+        _ = source_scheme_for_url("ftp://files.example/trips.parquet")
 ```
 
 A refusal names the scheme, or for `https://` the host, and never the rest of
@@ -61,13 +63,15 @@ the URL, so a token pasted into a query string is not repeated in an error.
 A scheme code that arrives in a plan (from a descriptor, or off the wire) is
 held to the same four codes.
 
-```mojo
+```mojo module
 from plan_expr.fs_descriptor_pod import FS_SCHEME_GCS, FsDescriptorPod
 from source_url import check_source_descriptor, check_source_scheme
 from std.testing import assert_equal, assert_raises
 
-var desc = FsDescriptorPod.cloud(FS_SCHEME_GCS, "lake", 7)
-assert_equal(check_source_descriptor(desc), FS_SCHEME_GCS)
-with assert_raises(contains="unknown file system scheme 9 (bucket 'lake', node 7)"):
-    _ = check_source_scheme(UInt8(9), "lake", 7)
+
+def main() raises:
+    var desc = FsDescriptorPod.cloud(FS_SCHEME_GCS, "lake", 7)
+    assert_equal(check_source_descriptor(desc), FS_SCHEME_GCS)
+    with assert_raises(contains="unknown file system scheme 9 (bucket 'lake', node 7)"):
+        _ = check_source_scheme(UInt8(9), "lake", 7)
 ```

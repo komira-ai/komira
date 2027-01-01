@@ -1,6 +1,6 @@
 """A LazyFrame's plan: its verbs over a Parquet source or a CSV or JSON
 binding, as the bytes of a `komira.plan.v1.WirePlanEnvelope` for
-komira_plan_stream, with a write target when the frame is written to a file.
+komira_plan_stream_run, with a write target when the frame is written to a file.
 
 Every node carries its output schema, which the library derives again and
 compares (`PLAN_WIRE_OUTPUT_SCHEMA_DIVERGED` when they differ), so the types
@@ -178,7 +178,7 @@ from .expr import (
     _STRING,
     _WHEN,
 )
-from ._statistics import check_statistic, has_no_window, is_statistic, quantile_fraction, statistic_name
+from ._statistics import check_statistic, has_no_window, is_statistic, quantile_fraction, quantile_method, statistic_name
 from ._window import (
     Windows,
     broadcasts,
@@ -912,7 +912,9 @@ def _one_agg(e: Expr, index: Int, fields: List[WireField], verb_name: String) ra
     var c = List[WireExpr]()
     c.append(child.expr.copy())
     var fraction = quantile_fraction(inner)
-    var wire = WireAggExpr(AggFn(op), True, c^, op == AggFn.AGG_QUANTILE_CONT, fraction^, False, List[WireExpr](), False, List[WireExpr](), True, slot)
+    var method = quantile_method(inner)
+    var has_method = len(method) > 0
+    var wire = WireAggExpr(AggFn(op), True, c^, op == AggFn.AGG_QUANTILE_CONT, fraction^, has_method, method^, False, List[WireExpr](), True, slot)
     if op != AggFn.AGG_SUM:
         return _Agg(wire^, f.copy(), Typed(_alias(col_ref(slot), name), _renamed(f, name)))
     var zero: WireExpr

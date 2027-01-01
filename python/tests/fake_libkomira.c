@@ -1,46 +1,35 @@
-// A stand-in for libkomira with the calls of ABI 1.1 that the Python loader
-// binds, and, when FAKE_VERSION is 1.2 or later, the three credential calls of
-// ABI 1.2 over a fake store, when it is 1.3 or later, komira_sql_stream
-// answering a stand-in Arrow C stream, when it is 1.5 or later,
-// komira_register_csv and komira_register_json, when it is 1.6 or later, the
-// run handle calls and komira_sql_stream_run, and when it is 1.7 or later,
-// komira_last_error_code and komira_last_error_step, when it is 1.12 or
-// later, komira_plan_stream_run, when it is 1.13 or later,
-// komira_arrow_binding, when it is 1.14 or later, komira_bind_source, when it
-// is 1.15 or later, komira_bound_source, when it is 1.16 or later,
-// komira_orc_binding, and when it is 1.17 or later,
-// komira_csv_binding_with_skip, whose answer names the skip it is given
-// (all below). The tests load it to reach what the real
-// library never does:
+// A stand-in for libkomira with every call the Python loader binds: the
+// context, last-error, binding, plan-render, credential (over a fake store),
+// run handle, plan, Arrow IPC binding, bind-source, bound-source, ORC binding,
+// CSV-with-skip and UDF-runtime calls of ABI 2.0, which the loader requires of
+// every library of major 2. The tests load it to reach what the real library
+// never does:
 //
-// - FAKE_VERSION sets the ABI version it reports (default 1001, which is 1.1):
-//   a library of another major version must be refused, any minor accepted.
-// - FAKE_ABI_1_0 leaves out the five calls ABI 1.1 added, as a 1.0 library
-//   would: it must load, and those calls must raise when used.
+// - FAKE_VERSION sets the ABI version it reports (default 2000, which is
+//   2.0): a library of another major version must be refused, any minor of
+//   major 2 accepted.
 // - FAKE_OMIT_PARQUET_SCHEMA leaves out komira_parquet_schema, and
 //   FAKE_OMIT_ABI_VERSION leaves out komira_abi_version: the loader must
-//   refuse each by the symbol's name. FAKE_OMIT_REGISTER leaves out
-//   komira_register_parquet, a SQL call: the loader must bind it all the same.
-// - Otherwise komira_register_parquet takes its `name` as the mode of every
-//   later call and answers by it, so one library drives each case of the
-//   two-call protocol and of the error path (see komira_last_error below):
-//   "ok", "empty_out" and "null_ctx" succeed; "null_arg" fails with -2; every
-//   other name fails with -3. After "null_ctx", komira_ctx_new returns NULL.
-//   The four output calls fail with the same status; when they succeed they
-//   answer with text naming the arguments they were given, and with nothing
-//   in "empty_out". komira_fake_set_mode(name) (not part of the ABI) sets the
-//   mode directly, so a test reaches a mode through a call a frame makes,
-//   such as komira_parquet_schema, with no registration call.
-// - From ABI 1.8, komira_plan_stream answers a plan holding a command between
-//   two `@@` (a frame's scan path carries it) as komira_sql_stream answers
-//   that text, so a frame's terminal reaches each stream, refusal and
-//   interrupt below; a plan with no command answers by the mode.
+//   refuse each by the symbol's name.
+// - komira_fake_set_mode(name) (not part of the ABI) takes `name` as the mode
+//   of every later call and the calls answer by it, so one library drives each
+//   case of the two-call protocol and of the error path (see
+//   komira_last_error below): "ok", "empty_out" and "null_ctx" succeed;
+//   "null_arg" fails with -2; every other name fails with -3. After
+//   "null_ctx", komira_ctx_new returns NULL. The output calls fail with the
+//   same status; when they succeed they answer with text naming the arguments
+//   they were given, and with nothing in "empty_out". komira_bind_source also
+//   takes its `name` as the mode.
+// - komira_plan_stream answers a plan holding a command between two `@@` (a
+//   frame's scan path carries it) with the stream or the refusal that command
+//   names (see query_stream below), so a frame's terminal reaches each stream,
+//   refusal and interrupt below; a plan with no command answers by the mode.
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #ifndef FAKE_VERSION
-#define FAKE_VERSION 1001
+#define FAKE_VERSION 2000
 #endif
 
 #define EXPORT __attribute__((visibility("default")))
@@ -67,12 +56,12 @@ static int32_t copy_out(const char *text, uint64_t len, uint8_t *b, uint64_t cap
   return 0;
 }
 
-// The last error of a credential call or of komira_sql_stream (below);
-// empty when the last one had none.
+// The last error of a credential call or of a plan's command (query_stream,
+// below); empty when the last one had none.
 static char cred_error[256];
 
 // The code and step of that error, which komira_last_error_code and
-// komira_last_error_step (ABI 1.7, below) answer: empty and 0 when it has
+// komira_last_error_step (below) answer: empty and 0 when it has
 // none. Every call that sets or clears cred_error sets or clears them too.
 static char err_code[64];
 static int32_t err_step;
@@ -128,27 +117,15 @@ EXPORT int32_t komira_last_error(void *ctx, uint8_t *b, uint64_t cap, uint64_t *
   return 0;
 }
 
-#ifndef FAKE_ABI_1_0
-
-// The status every call of a 1.1 library answers with in this mode.
+// The status every call answers with in this mode.
 static int32_t mode_status(void) {
   if (is("ok") || is("empty_out") || is("null_ctx")) return 0;
   if (is("null_arg")) return -2;
   return -3;
 }
 
-// Sets the mode as a registration call's name does, for the tests that reach
-// it through the calls a frame makes.
+// Sets the mode, for the tests that reach it through the calls a frame makes.
 EXPORT void komira_fake_set_mode(const char *name) { snprintf(mode, sizeof mode, "%s", name); }
-
-#ifndef FAKE_OMIT_REGISTER
-EXPORT int32_t komira_register_parquet(void *ctx, const char *name, const char *path) {
-  (void)ctx;
-  (void)path;
-  snprintf(mode, sizeof mode, "%s", name);
-  return mode_status();
-}
-#endif
 
 // An output call's answer: `text` in "ok", nothing in "empty_out", else the
 // mode's failure.
@@ -197,9 +174,7 @@ EXPORT int32_t komira_plan_render(void *ctx, const uint8_t *plan, uint64_t plan_
   for (uint64_t i = 0; i < plan_len && k + 3 < (int)sizeof out; i++) k += snprintf(out + k, sizeof out - k, "%02x", plan[i]);
   return answer(out, b, cap, n);
 }
-#endif
 
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 2
 
 // The fake store: each credential call appends one line saying what it was
 // given, and komira_fake_store hands the lines back, so a test sees exactly
@@ -306,11 +281,9 @@ EXPORT int32_t komira_fake_store(uint8_t *b, uint64_t cap, uint64_t *n) {
   return status;
 }
 
-#endif
 
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 3
-
-// komira_sql_stream of ABI 1.3, answering by its SQL text (the whole text):
+// query_stream, answering by a command (the whole text), which
+// komira_plan_stream takes from the plan's bytes:
 //   "rows"          a stream of the struct schema {n: int32, nullable} with
 //                   two batches, [1, 2] and [3];
 //   "no_rows"       that schema and no batch;
@@ -318,17 +291,17 @@ EXPORT int32_t komira_fake_store(uint8_t *b, uint64_t cap, uint64_t *n) {
 //                   "lower: the stand-in has no schema";
 //   "next_fails"    the batch [1, 2], then get_next fails with EIO and the
 //                   error "execute: the stand-in fails at batch 2";
-//   "too_large"     -5 and the last error "komira_sql_stream: the stand-in
+//   "too_large"     -5 and the last error "komira_plan_stream: the stand-in
 //                   takes no text this long";
 //   "refuse <status> <step> [<code>]"
 //                   <status> (a number) and the last error "stand-in refusal
-//                   status <status> step <step> code <code>"; with ABI 1.7 the
-//                   last error's step is the number <step> and its code the
-//                   word <code>, empty when it is left out;
+//                   status <status> step <step> code <code>"; the last error's
+//                   step is the number <step> and its code the word <code>,
+//                   empty when it is left out;
 //   anything else   -3 and the last error "bind: the stand-in runs no query
 //                   <text>", so a test sees the bytes that arrived.
 // A text that starts "interrupted:" first raises SIGINT in the calling thread,
-// as a Ctrl-C during a query does, and then answers as the rest of the text.
+// as a Ctrl-C during a call does, and then answers as the rest of the text.
 // A refusal leaves *out as it was given. komira_fake_stream_counts (not part
 // of the ABI) writes the streams made and released, the schemas made and
 // released and the batches made and released since the library was loaded,
@@ -475,7 +448,7 @@ static void stream_release(struct ArrowArrayStream *s) {
   counts[1]++;
 }
 
-EXPORT int32_t komira_sql_stream(void *ctx, const char *sql, struct ArrowArrayStream *out) {
+static int32_t query_stream(void *ctx, const char *sql, struct ArrowArrayStream *out) {
   (void)ctx;
   clear_error();
   if (!sql || !out) return -2;
@@ -502,7 +475,7 @@ EXPORT int32_t komira_sql_stream(void *ctx, const char *sql, struct ArrowArraySt
     err_step = step;
     return status;
   } else if (strcmp(sql, "too_large") == 0) {
-    snprintf(cred_error, sizeof cred_error, "komira_sql_stream: the stand-in takes no text this long");
+    snprintf(cred_error, sizeof cred_error, "komira_plan_stream: the stand-in takes no text this long");
     return -5;
   } else {
     snprintf(cred_error, sizeof cred_error, "bind: the stand-in runs no query %s", sql);
@@ -524,11 +497,7 @@ EXPORT int32_t komira_sql_stream(void *ctx, const char *sql, struct ArrowArraySt
 
 EXPORT void komira_fake_stream_counts(int64_t *out) { memcpy(out, counts, sizeof counts); }
 
-#endif
-
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 4
-// ABI 1.4: komira_ctx_new_with_options, which a loader of that minor requires.
-// It keeps the two options it was given (komira_fake_options reads them) and
+// komira_ctx_new_with_options keeps the two options it was given (komira_fake_options reads them) and
 // refuses, with NULL, a worker count of 99, as the engine refuses an option it
 // cannot start with.
 static int64_t options[2];
@@ -540,36 +509,10 @@ EXPORT void *komira_ctx_new_with_options(int64_t worker_count, int64_t memory_bu
 }
 
 EXPORT void komira_fake_options(int64_t *out) { memcpy(out, options, sizeof options); }
-#endif
 
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 5
-// ABI 1.5: komira_register_csv and komira_register_json, which a library of
-// that minor has and the package does not bind; like komira_register_parquet,
-// the name sets the mode.
-EXPORT int32_t komira_register_csv(void *ctx, const char *name, const char *path, uint8_t delimiter,
-                                   int32_t has_header, int32_t all_varchar) {
-  (void)ctx;
-  (void)path;
-  (void)delimiter;
-  (void)has_header;
-  (void)all_varchar;
-  snprintf(mode, sizeof mode, "%s", name);
-  return mode_status();
-}
-
-EXPORT int32_t komira_register_json(void *ctx, const char *name, const char *path) {
-  (void)ctx;
-  (void)path;
-  snprintf(mode, sizeof mode, "%s", name);
-  return mode_status();
-}
-#endif
-
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 6
-// ABI 1.6: the run handle calls, which a loader of that minor requires, and
-// komira_sql_stream_run, which it does not bind. A handle is a cancel flag and a progress of 0 of 0
-// segments; komira_sql_stream_run answers as komira_sql_stream does and never
-// reads the flag, so a run here is never cancelled.
+// The run handle calls. A handle is a cancel flag and a progress of 0 of 0
+// segments; komira_plan_stream_run (below) never reads the flag, so a run here
+// is never cancelled.
 typedef struct {
   int cancelled;
 } FakeRun;
@@ -591,17 +534,9 @@ EXPORT int32_t komira_run_progress(void *run, uint64_t *done, uint64_t *total) {
   return 0;
 }
 
-EXPORT int32_t komira_sql_stream_run(void *ctx, const char *sql, void *run, struct ArrowArrayStream *out) {
-  if (run == NULL) return -2;
-  return komira_sql_stream(ctx, sql, out);
-}
-#endif
-
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 7
-
-// ABI 1.7: the last error's code, by the two-call protocol (empty when there
-// is none), and its step number. A mode of komira_last_error's own (set by
-// komira_register_parquet) has no code and no step.
+// The last error's code, by the two-call protocol (empty when there is none),
+// and its step number. A mode of komira_last_error's own (set by
+// komira_fake_set_mode) has no code and no step.
 EXPORT int32_t komira_last_error_code(void *ctx, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx;
   return copy_out(err_code, strlen(err_code), b, cap, n);
@@ -611,12 +546,6 @@ EXPORT int32_t komira_last_error_step(void *ctx) {
   (void)ctx;
   return err_step;
 }
-
-#endif
-
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 8
-// ABI 1.8 to 1.11: the calls of those minors, answering by the mode as the
-// registration calls do.
 
 // The command of a plan: the bytes between the first two `@@` of `plan`,
 // NUL-terminated in `cmd`; whether the plan has one.
@@ -637,25 +566,37 @@ static int plan_command(const uint8_t *plan, uint64_t len, char *cmd, size_t cap
 EXPORT int32_t komira_plan_stream(void *ctx, const char *plan, uint64_t plan_len, struct ArrowArrayStream *out) {
   char cmd[256];
   if (plan != NULL && plan_command((const uint8_t *)plan, plan_len, cmd, sizeof cmd)) {
-    return komira_sql_stream(ctx, cmd, out);
+    return query_stream(ctx, cmd, out);
   }
   (void)out;
   return mode_status();
 }
-#endif
 
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 9
-EXPORT int32_t komira_register_arrow_stream(void *ctx, const char *name, struct ArrowArrayStream *stream) {
+EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive_partitioning, uint8_t *b,
+                                     uint64_t cap, uint64_t *n) {
   (void)ctx;
-  (void)stream;
-  snprintf(mode, sizeof mode, "%s", name);
-  return mode_status();
+  snprintf(out, sizeof out, "parquet_source:%s:%d", path, (int)hive_partitioning);
+  return answer(out, b, cap, n);
 }
-#endif
 
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 10
-EXPORT int32_t komira_add_sql_binding(void *ctx, const char *name, const char *source, uint64_t source_len,
-                                      int32_t scope) {
+// komira_plan_stream_run answers as komira_plan_stream does and never reads the run's cancel flag.
+EXPORT int32_t komira_plan_stream_run(void *ctx, const char *plan, uint64_t plan_len, void *run,
+                                      struct ArrowArrayStream *out) {
+  if (run == NULL) return -2;
+  return komira_plan_stream(ctx, plan, plan_len, out);
+}
+
+// komira_arrow_binding answers with text naming the path it was given.
+EXPORT int32_t komira_arrow_binding(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx;
+  snprintf(out, sizeof out, "arrow:%s", path);
+  return answer(out, b, cap, n);
+}
+
+// komira_bind_source takes its `name` as the mode, as the stand-in's other
+// calls answer by it.
+EXPORT int32_t komira_bind_source(void *ctx, const char *name, const char *source, uint64_t source_len,
+                                  int32_t scope) {
   (void)ctx;
   (void)source;
   (void)source_len;
@@ -663,69 +604,22 @@ EXPORT int32_t komira_add_sql_binding(void *ctx, const char *name, const char *s
   snprintf(mode, sizeof mode, "%s", name);
   return mode_status();
 }
-#endif
 
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 11
-EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive_partitioning, uint8_t *b,
-                                     uint64_t cap, uint64_t *n) {
-  (void)ctx;
-  snprintf(out, sizeof out, "parquet_source:%s:%d", path, (int)hive_partitioning);
-  return answer(out, b, cap, n);
-}
-#endif
-
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 12
-// ABI 1.12: komira_plan_stream_run, which a loader of that minor requires. It
-// answers as komira_plan_stream does and never reads the run's cancel flag.
-EXPORT int32_t komira_plan_stream_run(void *ctx, const char *plan, uint64_t plan_len, void *run,
-                                      struct ArrowArrayStream *out) {
-  if (run == NULL) return -2;
-  return komira_plan_stream(ctx, plan, plan_len, out);
-}
-#endif
-
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 13
-// ABI 1.13: komira_arrow_binding, which a loader of that minor requires. It
-// answers with text naming the path it was given.
-EXPORT int32_t komira_arrow_binding(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
-  (void)ctx;
-  snprintf(out, sizeof out, "arrow:%s", path);
-  return answer(out, b, cap, n);
-}
-#endif
-
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 14
-// ABI 1.14: komira_bind_source, which a loader of that minor requires. It
-// answers as komira_add_sql_binding does.
-EXPORT int32_t komira_bind_source(void *ctx, const char *name, const char *source, uint64_t source_len,
-                                  int32_t scope) {
-  return komira_add_sql_binding(ctx, name, source, source_len, scope);
-}
-#endif
-
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 15
-// ABI 1.15: komira_bound_source, which a loader of that minor requires. It
-// answers with text naming the name it was given.
+// komira_bound_source answers with text naming the name it was given.
 EXPORT int32_t komira_bound_source(void *ctx, const char *name, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx;
   snprintf(out, sizeof out, "bound_source:%s", name);
   return answer(out, b, cap, n);
 }
-#endif
 
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 16
-// ABI 1.16: komira_orc_binding, which a loader of that minor requires. It
-// answers with text naming the path it was given.
+// komira_orc_binding answers with text naming the path it was given.
 EXPORT int32_t komira_orc_binding(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx;
   snprintf(out, sizeof out, "orc:%s", path);
   return answer(out, b, cap, n);
 }
-#endif
 
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 17
-// ABI 1.17: the CSV binding with a skip, whose answer names the skip it was
-// given.
+// The CSV binding with a skip, whose answer names the skip it was given.
 EXPORT int32_t komira_csv_binding_with_skip(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
                                             int32_t all_varchar, int64_t skip, uint8_t *b, uint64_t cap,
                                             uint64_t *n) {
@@ -735,4 +629,15 @@ EXPORT int32_t komira_csv_binding_with_skip(void *ctx, const char *path, uint8_t
            (long long)skip);
   return answer(out, b, cap, n);
 }
-#endif
+
+// komira_udf_runtime_set answers by the mode and keeps nothing.
+EXPORT int32_t komira_udf_runtime_set(void *ctx, const char *library, const char *code_root,
+                                      int64_t batch_deadline_ms, const char *options, uint64_t options_len) {
+  (void)ctx;
+  (void)library;
+  (void)code_root;
+  (void)batch_deadline_ms;
+  (void)options;
+  (void)options_len;
+  return mode_status();
+}
