@@ -223,7 +223,7 @@ def test_an_s3_source_with_no_region_is_refused_by_the_library_without_the_keys(
     assert_equal(e.code.value(), "STORAGE_REGION_UNKNOWN")
     assert_equal(
         String(e),
-        "STORAGE_REGION_UNKNOWN: add_sql_binding name=#frame-source-1: s3://lake/trips.parquet names no region;"
+        "STORAGE_REGION_UNKNOWN: bind_source name=#frame-source-1: s3://lake/trips.parquet names no region;"
         " give the source its region",
     )
     assert_false("AKIDSECRET" in String(e))
@@ -251,7 +251,7 @@ def test_a_gs_source_with_a_plaintext_endpoint_is_refused_before_any_dial() rais
     assert_equal(e.code.value(), "STORAGE_URL_REFUSED")
     assert_equal(
         String(e),
-        "STORAGE_URL_REFUSED: add_sql_binding name=#frame-source-1: a gs:// endpoint must start with https://:"
+        "STORAGE_URL_REFUSED: bind_source name=#frame-source-1: a gs:// endpoint must start with https://:"
         " Cloud Storage is read over gRPC on TLS, with no plaintext route",
     )
     assert_false("TOKENSECRET" in String(e))

@@ -13,9 +13,9 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # `komira._lib` is the one module that holds a foreign pointer
 # (tests/pointer_lint_ffi.tsv); every public name holds a value. It compiles
 # no engine code: the engine is the shared library, opened by name from the
-# loader's search path by each `collect` and sink. On a library of ABI 1.12 a
-# frame's plan runs under a run handle, on a helper thread, with a SIGINT
-# latch, both in the C of native/komira_mojo_run.c, the one C this package
+# loader's search path by each `collect` and sink. A frame's plan runs under a
+# run handle, on a helper thread, with a SIGINT latch, both in the C of
+# native/komira_mojo_run.c, the one C this package
 # links.
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build
@@ -77,8 +77,8 @@ load(":buildrules.mojo.bzl", "mojo_package")
 #   against libkomira itself, over every row and per group, equal to the
 #   answers polars' documented rule gives.
 # - test_query_handle: InProcessQuery, the handle of collect_background, against
-#   the stand-ins of ABI 1.12 and 1.11 below (each way a run stops, what its
-#   fetch raises, and a handle dropped while it runs) and against libkomira
+#   the ABI 2.0 stand-in of runs below (each way a run stops, what its fetch
+#   raises, and a handle dropped while it runs) and against libkomira
 #   itself (its progress, a cancel of a frame and of a join, and the session's
 #   next plan after a cancel).
 # - test_readers_writers: scan_csv, scan_ndjson and the three sinks against
@@ -90,9 +90,8 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # - test_rows_plan: the plans of those verbs and expressions, and each of
 #   their refusals, with no library.
 # - test_run_handle: a plan's run under a run handle against the stand-in of
-#   ABI 1.12 below, whose run answers at once or holds until it is
-#   cancelled: each reading, each way a run stops and what it raises, and a
-#   progress refused on an ABI 1.11 library.
+#   ABI 2.0 below, whose run answers at once or holds until it is
+#   cancelled: each reading, each way a run stops and what it raises.
 # - test_session: frame queries that answer, and the engine a plan runs in,
 #   against libkomira itself.
 # - test_sink: what the sinks and readers take and refuse before the library
@@ -156,11 +155,9 @@ mojo_package(
             "standin/partial.lib": ":standin_partial",
         },
         "tests/test_query_handle.mojo": {
-            "standin/modes.lib": ":standin_modes",
             "standin/runs.lib": ":standin_runs",
         },
         "tests/test_run_handle.mojo": {
-            "standin/modes.lib": ":standin_modes",
             "standin/runs.lib": ":standin_runs",
         },
         # The pinned DuckDB's table and its answers to every statistic of it.
@@ -293,6 +290,11 @@ mojo_shared_lib(
         "komira_last_error_step",
         "komira_parquet_source",
         "komira_plan_stream",
+        "komira_plan_stream_run",
+        "komira_run_cancel",
+        "komira_run_free",
+        "komira_run_new",
+        "komira_run_progress",
     ],
     exports_exact = True,
     visibility = [
@@ -341,7 +343,7 @@ mojo_shared_lib(
     ],
 )
 
-# The stand-in of ABI 1.12 whose komira_plan_stream_run holds a run until its
+# The stand-in of ABI 2.0 whose komira_plan_stream_run holds a run until its
 # handle is cancelled, which needs a lock and a condition variable: C, built
 # for the target's OS.
 c_shared_lib(

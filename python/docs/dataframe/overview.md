@@ -47,9 +47,7 @@ again. The install test runs this program on the installed wheel.
   rows = top.materialize(progress=show).to_arrow()
   ```
 
-Both need libkomira ABI 1.12 (`komira_plan_stream_run`). On an older library
-the plan runs with `komira_plan_stream` and cannot be interrupted, and a
-`progress` raises `KomiraError` naming the call and the version it needs.
+Both run the plan under a run handle (`komira_plan_stream_run`).
 
 - [Readers](readers.md):
   - `read_csv`

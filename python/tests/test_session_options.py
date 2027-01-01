@@ -1,4 +1,4 @@
-"""Session(threads=, memory_limit=) on the ABI 1.7 stand-in of fake_libkomira.c,
+"""Session(threads=, memory_limit=) on the stand-in of fake_libkomira.c,
 which records the two options of komira_ctx_new_with_options:
 
 - Session() and Session(threads=None, memory_limit=None) call komira_ctx_new
@@ -15,7 +15,7 @@ which records the two options of komira_ctx_new_with_options:
 
     test_session_options.py --lib-dir <dir> --runtime-dir <dir>
 
-`<dir>/fake_v1_7/libkomira.so` is the stand-in (`--runtime-dir`, which the
+`<dir>/fake_modes/libkomira.so` is the stand-in (`--runtime-dir`, which the
 rule passes, is not read).
 """
 
@@ -37,8 +37,8 @@ def raised(call, kind):
 
 def main(args):
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
-    native = _native.load(os.path.join(lib_dir, "fake_v1_7"))
-    assert native.abi_version == 1007, native.abi_version
+    native = _native.load(os.path.join(lib_dir, "fake_modes"))
+    assert native.abi_version == 2000, native.abi_version
     read = ctypes.CDLL(native.path).komira_fake_options
     read.argtypes = [ctypes.POINTER(ctypes.c_int64)]
 

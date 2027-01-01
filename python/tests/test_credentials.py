@@ -1,5 +1,5 @@
 """Credential objects (komira/_credentials.py) and `Session._seal_credential`
-on the stand-in's fake store (fake_libkomira.c, built as ABI 1.2).
+on the stand-in's fake store (fake_libkomira.c).
 
 What a credential holds and refuses before any library call: the name's
 grammar and reserved names, each field's type, emptiness, UTF-8 and 4096-byte
@@ -12,7 +12,7 @@ library's message, every other failure as a plain `KomiraError`.
 
     test_credentials.py --lib-dir <dir> --runtime-dir <dir>
 
-`<dir>/fake_store/libkomira.so` is the stand-in (`--runtime-dir`, which the
+`<dir>/fake_modes/libkomira.so` is the stand-in (`--runtime-dir`, which the
 rule passes, is not read).
 """
 
@@ -391,8 +391,8 @@ def main(args):
     check_file_paths(lib_dir)
     assert _native._loaded is None
 
-    native = _native.load(os.path.join(lib_dir, "fake_store"))
-    assert komira.abi_version() == 1002
+    native = _native.load(os.path.join(lib_dir, "fake_modes"))
+    assert komira.abi_version() == 2000
     store = Store(native.path)
     with komira.Session() as s:
         check_seal(s, store)

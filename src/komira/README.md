@@ -197,7 +197,7 @@ def main() raises:
 
 ### Ctrl-C and progress
 
-`collect` runs the plan under a run handle (libkomira ABI 1.12 or later). A
+`collect` runs the plan under a run handle. A
 Ctrl-C while it waits cancels the run, and `collect` raises `QUERY_CANCELLED`
 at stage `RUNTIME`; the program goes on. The sinks (`sink_parquet`,
 `sink_csv`, `sink_ndjson`) run their plan the same way, and a Ctrl-C cancels
@@ -209,8 +209,7 @@ does not cancel the run.
 `collect(progress=p)` gives `p`, a `Progress`, each new reading of the run as
 `(done, total)` plan segments, on the calling thread, and the last reading when
 the run answers. A `KomiraError` that `p` raises cancels the run and is raised
-from `collect`. On a library older than ABI 1.12 `collect(progress=p)` refuses
-with `LIBRARY_VERSION_UNSUPPORTED`; `collect()` runs the plan as before.
+from `collect`.
 
 ```mojo module
 from komira import Progress, col, scan_csv
@@ -243,9 +242,8 @@ def main() raises:
 
 `collect_background()` starts the plan and returns at once with an
 `InProcessQuery`, the handle polars' `collect(background=True)` returns; the
-program goes on while the plan runs (libkomira ABI 1.12 or later; an older
-library refuses with `LIBRARY_VERSION_UNSUPPORTED`). The names, types and
-sources are checked before it returns, as `collect` checks them.
+program goes on while the plan runs. The names, types and sources are checked
+before it returns, as `collect` checks them.
 
 | call | what it does |
 |---|---|
@@ -818,8 +816,7 @@ the frame's own session seals the credential in the engine and binds the source
 there as `#frame-source-<n>`; the plan carries that name, the file keys and the
 schema, never a secret, and no error text holds one. A local path takes only
 `ambient()` and none of the settings, and a credential of another store than
-the URL's is refused by `files`. A library older than ABI 1.15 refuses a frame
-over a `files` source (`LIBRARY_VERSION_UNSUPPORTED`) before it seals anything.
+the URL's is refused by `files`.
 
 A local `files` source reads as the path does. An object-store source is
 refused by the library by name, here for lack of a region, with no request

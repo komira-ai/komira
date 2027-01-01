@@ -3,8 +3,8 @@
 # =============================================================================
 #
 # A `RunControl` is what a caller holds to stop a run and watch it from another
-# thread. `run_sql` given one passes a clone of its token to the run, so the
-# run sees a cancel at the plan's next check (before each segment, and at each
+# thread. A run given one (`engine_plan.run_plan_with`) passes a clone of its
+# token to the run, so the run sees a cancel at the plan's next check (before each segment, and at each
 # morsel boundary inside one), and counts the run's segments into its
 # progress. `share()` makes a second handle on the same token and counts.
 #

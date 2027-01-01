@@ -11,7 +11,7 @@
 # the largest unsigned value and the unsigned image of -1.
 from std.testing import assert_equal
 
-from sql.sql_ast import HIVE_PARTITIONING_AUTO, HIVE_PARTITIONING_OFF, HIVE_PARTITIONING_ON
+from file_binding.read_options import HIVE_PARTITIONING_AUTO, HIVE_PARTITIONING_OFF, HIVE_PARTITIONING_ON
 
 from so import (
     ABI_MAJOR,
@@ -69,7 +69,7 @@ def test_hive_modes() raises:
 
 def test_version_scheme() raises:
     var v = abi_version()
-    assert_equal(v, Int32(1018))
+    assert_equal(v, Int32(2000))
     assert_equal(v // Int32(1000), ABI_MAJOR)
     assert_equal(v % Int32(1000), ABI_MINOR)
 

@@ -7,21 +7,20 @@
 # (`run_plan`, `run_plan_write`). Each statement is bound against the
 # SqlEngine's own catalog and footers and its plan is run by sdk_exec's
 # run_plan_with on the SqlEngine's context. Here are: run_sql beside run_plan
-# and the statements_parsed count of each; a statement the parser refuses; the
-# registration of an Iceberg table on the catalog; the scalar_fn conformance
-# cases of codec_refused.tsv, whose plans cannot travel to libkomira, run
-# through run_sql; and SQL COPY's partition tree, and its CSV options, beside
-# a plan's.
+# and the statements_parsed count of the SQL door; a statement the parser
+# refuses; the registration of an Iceberg table on the catalog; the scalar_fn
+# conformance cases of codec_refused.tsv, whose plans cannot travel to
+# libkomira, run through run_sql; the corpus cases the shell cannot run
+# (tests/corpus_gaps.tsv), held to the corpus's lists; and SQL COPY's
+# partition tree, and its CSV options, beside a plan's.
 #
 # What each test proves:
 #   * test_run_plan_answers_what_run_sql_answers: a filter with a sort and an
 #     aggregate over a three-row Parquet file give the rows `run_sql` gives,
-#     the fresh context's `statements_parsed` stays 0 and the SQL door's goes
-#     up by one per query. Catches a `run_plan` that goes through the SQL door
-#     and one that needs the table registered.
+#     and the SQL door's `statements_parsed` goes up by one per query. Catches
+#     a `run_plan` that needs the table registered.
 #   * test_a_refused_statement_is_counted: a statement the parser refuses
-#     still counts as parsed, and a plan run after it counts on neither the
-#     SqlEngine nor its engine context.
+#     still counts as parsed, and a plan run after it does not count.
 #   * test_an_iceberg_table_has_its_schema_and_no_rows: a registered table with
 #     no snapshot answers its three columns in schema order with their types
 #     and no row, under a projection, a filter and count(*), and an
@@ -241,7 +240,6 @@ def test_run_plan_answers_what_run_sql_answers() raises:
         var by_plan = _i64_rows(run_plan(fresh, _plan(authoring, queries[i])))
         var by_sql = _i64_rows(run_sql(authoring, queries[i]))
         _assert_rows(by_plan, by_sql)
-        assert_equal(fresh.statements_parsed, 0)
         assert_equal(authoring.statements_parsed, i + 1)
     var sorted = _i64_rows(run_plan(fresh, _plan(authoring, queries[0])))
     assert_equal(len(sorted), 2)
@@ -265,7 +263,6 @@ def test_a_refused_statement_is_counted() raises:
     )
     assert_equal(len(_i64_rows(run_plan(ctx.engine, _plan(ctx, String("select k from three"))))), 3)
     assert_equal(ctx.statements_parsed, 1)
-    assert_equal(ctx.engine.statements_parsed, 0)
 
 
 # ---------------------------------------------------------------------------
@@ -303,7 +300,6 @@ def test_an_iceberg_table_has_its_schema_and_no_rows() raises:
     _register_iceberg(authoring, "Orders", catalog, "db", "bare")
     _register_iceberg(authoring, "orders_uri", catalog, "db", "uri")
     assert_true(authoring.catalog.has("orders"))
-    assert_equal(len(authoring.engine.tables), 0)
     var fresh = EngineContext(_options())
     var full = _answer(fresh, _plan(authoring, "select * from orders"))
     assert_equal(full.num_rows(), 0)
@@ -514,8 +510,8 @@ def _run_sql_line(mut ctx: SqlEngine, query: String, ordered: Bool, want: String
     if out.refusal:
         ref r = out.refusal.value()
         var reason = r.reason
-        if r.position:
-            reason += " at " + String(r.position.value())
+        if ctx.parse_position:
+            reason += " at " + String(ctx.parse_position.value())
         return _ListLine(String(_REFUSALS), r.step + ": " + reason)
     var corpus_text: String
     try:
