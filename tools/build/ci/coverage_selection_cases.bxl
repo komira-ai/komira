@@ -30,9 +30,10 @@ load(":rules.bzl", "AGGREGATE", "DEFAULT", "EXCLUDED", "UNFLOORED_COVERAGE_PACKA
 # The row as rules.bzl EXCLUDED ships it.
 _ROW = unfloored_coverage_pattern(UNFLOORED_COVERAGE_PACKAGES)
 
-# A package with no floor whose tests load pinned system libraries (its graph has several
-# subdirs, so its coverage runs have the linux-64 copies of their own), and the test of it a
-# change below edits.
+# A package with no floor, and the test of it a change below edits. While some package's
+# tests load pinned system libraries (a graph of several subdirs, whose coverage runs have the
+# linux-64 copies of their own, `syslib_<name>__linux_64`), it is one of those, so the row's
+# copies are held too; today no package loads one.
 _UNFLOORED = "komira//src/komira"
 _UNFLOORED_TEST = "test_library"
 
@@ -62,7 +63,9 @@ def _stand_for(ctx):
     if not _query(ctx, "kind('^mojo_test_run_rule$', {}:)".format(_UNFLOORED)):
         out.append("coverage selection: {} has no test: name a package with tests in _UNFLOORED".format(_UNFLOORED))
     if not _query(ctx, "attrregexfilter(name, '^syslib_.+__linux_64$', {}:)".format(_UNFLOORED)):
-        out.append("coverage selection: {} has no linux-64 copy of a system library: name a package whose tests load one in _UNFLOORED".format(_UNFLOORED))
+        loading = sorted({l.partition(":")[0]: None for l in _query(ctx, "attrregexfilter(name, '^syslib_.+__linux_64$', komira//src/...)")}.keys())
+        if loading:
+            out.append("coverage selection: {} has no linux-64 copy of a system library, and {} have: name one with no floor in _UNFLOORED".format(_UNFLOORED, loading))
     floor = "{}:coverage_floor".format(_FLOORED)
     if not _query(ctx, "kind('^zig_coverage_floor_rule$', {})".format(floor)):
         out.append("coverage selection: {} is not a coverage floor: name a package with one in _FLOORED".format(floor))
