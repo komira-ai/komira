@@ -115,20 +115,22 @@ def main() raises:
 The values of the seam: a wake's data, the transport names and the
 outcomes:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from push_provider import DeliveryOutcome, DeviceTransport, NotifyResponse, wake_data
 
-assert_equal(wake_data(String("evt-0001"), String("job.failed")).serialize(), '{"id":"evt-0001","kind":"job.failed"}')
 
-assert_true(DeviceTransport.webpush().is_known())
-assert_false(DeviceTransport(String("carrier-pigeon")).is_known())
-assert_equal(DeviceTransport.wns().name(), "wns")
+def main() raises:
+    assert_equal(wake_data(String("evt-0001"), String("job.failed")).serialize(), '{"id":"evt-0001","kind":"job.failed"}')
 
-var outcomes = List[DeliveryOutcome]()
-outcomes.append(DeliveryOutcome.transient())
-outcomes.append(DeliveryOutcome.dead())
-var response = NotifyResponse(outcomes^)
-assert_equal(response.accepted() + response.dead() + response.transient(), response.sent())
-assert_equal(DeliveryOutcome.transient().name(), "transient")
+    assert_true(DeviceTransport.webpush().is_known())
+    assert_false(DeviceTransport(String("carrier-pigeon")).is_known())
+    assert_equal(DeviceTransport.wns().name(), "wns")
+
+    var outcomes = List[DeliveryOutcome]()
+    outcomes.append(DeliveryOutcome.transient())
+    outcomes.append(DeliveryOutcome.dead())
+    var response = NotifyResponse(outcomes^)
+    assert_equal(response.accepted() + response.dead() + response.transient(), response.sent())
+    assert_equal(DeliveryOutcome.transient().name(), "transient")
 ```

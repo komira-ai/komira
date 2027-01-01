@@ -41,12 +41,6 @@ build; nothing generated is committed (tools/build/gen/README.md).
     mojo_library); `<name>[gen][<file>]` one file of it. The client is
     imported as `<name>.<name>`.
 
-A client that still commits its sources (tools/build/gen/transition.bzl) is built
-from `generated/<name>/` of its package instead, has no `[gen]`, and has a third
-target, `<name>_fresh`, its first gate: it regenerates through `<name>_gen`,
-compares with the directory and fails, with the command that rewrites it, when
-the two differ.
-
 Environment scan. `<name>_gen[_no_env_reads.mojo]` is a test written at
 analysis for this client, welded as the library's second `test_srcs` entry,
 with every file of the package staged as its data at `gen/<file>`, the
@@ -133,7 +127,7 @@ protocol is restXml.
 Runtime. `deps` is required and non-empty, and nothing is added to it: the
 generated code imports its runtime (aws_core; json for a JSON
 protocol, xml for restXml, awsQuery and ec2Query; and in client mode
-http_core, http_client and retry), which the caller
+async_rt, http_core, http_client and retry), which the caller
 names as `komira//` labels, or as stubs in a test. They are the library's
 `deps`, so they take what `mojo_library.deps` takes; `<name>_gen` sees only
 their count.
@@ -142,7 +136,7 @@ Every refusal of the rule happens at analysis, in `<name>_gen`, so a BUCK
 file with one wrong mojo_aws_client still loads.
 """
 
-load("@komira//tools/build/gen:defs.bzl", "committed_data", "committed_sources", "declare_fresh", "declare_uncommitted", "generated_state")
+load("@komira//tools/build/gen:defs.bzl", "generated_target")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
@@ -192,6 +186,7 @@ _ENV_BANNED_WITH_RULES = ["resolve_endpoint("]
 # other import is refused, so a read through a module the banned names do
 # not spell (std.pathlib's Path.home, `from std import os`) is refused too.
 _ENV_IMPORTS = [
+    "async_rt",
     "aws_core",
     "http_client",
     "http_core",
@@ -510,7 +505,7 @@ def _aws_client_gen_impl(ctx):
             fail("{}: `operations` names `{}` twice".format(ctx.label, op))
         seen[op] = True
     if ctx.attrs.runtime_dep_count == 0:
-        fail("{}: `deps` is empty. The generated code imports its runtime (aws_core; json for a JSON protocol, xml for restXml, awsQuery and ec2Query; and in client mode http_core, http_client and retry); name it, as komira// labels. No runtime is added by default.".format(ctx.label))
+        fail("{}: `deps` is empty. The generated code imports its runtime (aws_core; json for a JSON protocol, xml for restXml, awsQuery and ec2Query; and in client mode async_rt, http_core, http_client and retry); name it, as komira// labels. No runtime is added by default.".format(ctx.label))
     if ctx.attrs.overrides and not ctx.attrs.hand_srcs:
         fail("{}: `overrides` is set and `hand_srcs` is empty: the manifest names hand-written owners, and they are its `hand_srcs`".format(ctx.label))
     if ctx.attrs.hand_srcs and not ctx.attrs.overrides:
@@ -621,31 +616,6 @@ _aws_client_gen = rule(
     },
 )
 
-def _committed_client(name, gen, state, deps, test_srcs, test_data, kwargs):
-    """The library of a client whose generated sources are committed (tools/build/gen/defs.bzl).
-
-    Its sources are `generated/<name>/*.mojo` less the layout probe, which is
-    its first test; the environment scan is still written by `<name>_gen`
-    (analysis only: it does not read the generator's output) and reads the
-    committed files. `<name>_fresh` is the first gate.
-    """
-    declare_fresh(name, ":" + gen, state, kwargs.get("visibility"))
-    srcs = committed_sources(state, [_LAYOUT_PROBE])
-    if not srcs:
-        declare_uncommitted(name, ":" + gen, state, kwargs.get("visibility"))
-        return
-    probe = [f for f in state.files if f.rsplit("/", 1)[-1] == _LAYOUT_PROBE]
-    scan_data = committed_data(name, "gen", ".mojo")
-    mojo_library(
-        name = name,
-        srcs = srcs,
-        deps = deps,
-        fresh_gate = ":" + name + "_fresh",
-        test_data = test_data | {_ENV_SCAN_PATH: scan_data},
-        test_srcs = probe + [":{}[{}]".format(gen, _ENV_SCAN)] + test_srcs,
-        **kwargs
-    )
-
 def _aws_client(
         name,
         model,
@@ -685,10 +655,8 @@ def _aws_client(
         **vis
     )
 
-    state = generated_state(name)
-    if state.committed:
-        _committed_client(name, gen, state, deps, test_srcs, test_data, vis | kwargs)
-        return
+    # Refuses, at load, a committed `generated/<name>/` directory.
+    generated_target(name)
 
     # The file names the generation action is held to (it refuses a missing,
     # empty or extra file), so they can be named here. A hand_srcs entry that

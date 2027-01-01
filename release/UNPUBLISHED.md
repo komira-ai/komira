@@ -31,13 +31,12 @@ grep -c '^| \[`[a-z0-9_]*`\](../src/[a-z0-9_]*/) | none |' release/UNPUBLISHED.m
 | test-only | it exists only to test or benchmark komira itself; nobody would depend on it |
 | internal | it belongs to a hosted service and is not meant to be a public package |
 | native dependency pending | it owns C, or links a vendored library, through a native shared library; a mopm package declares its native code as a static archive, and that move is not made yet |
-| build option pending | its tests need an option of komira's `mojo_library` that buildrules' `mojo_package`, which builds a package, does not take yet |
 | renamed or superseded | another library replaces it |
 | depends on an unpublished library | its own sources and README are ready, and it imports a library that is not published (named in the detail) |
 | none | nothing holds it back: every library it imports is published and its README has examples |
 
 A library is given the first reason of this order that applies to it: test-only, native dependency
-pending, build option pending, no README example, depends on an unpublished library, none. The imports counted are those of
+pending, no README example, depends on an unpublished library, none. The imports counted are those of
 the library's own sources, not of its tests, docstrings or comments. "internal" and "renamed or
 superseded" are read from the code by hand, and no library has either today. In the detail of a
 "depends on an unpublished library" row, only library names are in backticks.
@@ -164,14 +163,11 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`kernels`](../src/kernels/) | depends on an unpublished library | imports `column_kernels`, `plan_expr`, `udf` |
 | [`kg`](../src/kg/) | depends on an unpublished library | imports `kg_format`, `objectstore`, `parquet` |
 | [`kg_capture`](../src/kg_capture/) | depends on an unpublished library | imports `http_server`, `kg`, `kg_format`, `kg_sources`, `objectstore` |
-| [`kg_code`](../src/kg_code/) | none | every library it imports is published, and its README.md holds 1 example |
 | [`kg_enrich`](../src/kg_enrich/) | depends on an unpublished library | imports `objectstore` |
-| [`kg_fileindex`](../src/kg_fileindex/) | depends on an unpublished library | imports `kg_scip` |
+| [`kg_fileindex`](../src/kg_fileindex/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`kg_format`](../src/kg_format/) | depends on an unpublished library | imports `objectstore`, `parquet`, `parquet_writer` |
 | [`kg_llm`](../src/kg_llm/) | depends on an unpublished library | imports `http_client`, `kg`, `kg_format` |
-| [`kg_scip`](../src/kg_scip/) | none | every library it imports is published, and its README.md holds 4 examples |
 | [`kg_sources`](../src/kg_sources/) | depends on an unpublished library | imports `kg`, `kg_format`, `objectstore` |
-| [`komira`](../src/komira/) | native dependency pending | opens libkomira, the engine built as a shared library, which a mopm package cannot carry yet (mopm packs only static archives) |
 | [`log_index`](../src/log_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`log_query`](../src/log_query/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`lowering`](../src/lowering/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -240,10 +236,8 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`scan_planning`](../src/scan_planning/) | depends on an unpublished library | imports `fs`, `plan_expr` |
 | [`scan_resolver`](../src/scan_resolver/) | depends on an unpublished library | imports `plan_expr`, `scan_source` |
 | [`scan_source`](../src/scan_source/) | native dependency pending | owns C (native/komira_scan_source_inmem_id.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
-| [`scip_markdown`](../src/scip_markdown/) | depends on an unpublished library | imports `kg_scip` |
-| [`scip_mojo`](../src/scip_mojo/) | depends on an unpublished library | imports `kg_scip` |
-| [`scip_proto`](../src/scip_proto/) | depends on an unpublished library | imports `kg_scip` |
-| [`scip_zig`](../src/scip_zig/) | depends on an unpublished library | imports `kg_scip` |
+| [`scip_proto`](../src/scip_proto/) | none | every library it imports is published, and its README.md holds 4 examples |
+| [`scip_zig`](../src/scip_zig/) | none | every library it imports is published, and its README.md holds 4 examples |
 | [`sdk`](../src/sdk/) | depends on an unpublished library | imports `fs`, `parquet`, `plan_expr`, `plan_ir`, `scan_source`, `udf` |
 | [`sdk_exec`](../src/sdk_exec/) | depends on an unpublished library | imports `column_kernels`, `engine_runtime`, `fs`, `host_profile`, `iceberg_catalog`, `iceberg_scan`, `lowering`, `optimizer`, `parquet`, `parquet_footers`, `parquet_writer`, `phase_timers`, `physical_plan`, `pipeline_exec`, `plan_expr`, `plan_ir`, `plan_wire`, `scan_source`, `sdk`, `secret_registry`, `sql` |
 | [`search`](../src/search/) | depends on an unpublished library | imports `plan_expr`, `scan_source` |

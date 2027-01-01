@@ -345,6 +345,7 @@ jobs:
           darwin-properties: ${{ vars.FARM_DARWIN_ARM64_PROPERTIES }}
           darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}
           macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}
+          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
           # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
@@ -563,6 +564,7 @@ jobs:
           darwin-properties: ${{ vars.FARM_DARWIN_ARM64_PROPERTIES }}
           darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}
           macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}
+          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
           # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch

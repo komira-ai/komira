@@ -21,7 +21,13 @@
 #   * `AWS_STAGE_CURRENT`, `AWS_SELECTOR_VERSION_ID`,
 #     `AWS_SELECTOR_VERSION_STAGE`     the grammar's words.
 #
-# DEPENDENCIES: aws_secretsmanager (the client), aws_core (the
+# RUNTIME. `resolve` takes the caller's runtime and reactor, as the trait says,
+# and passes them to the generated client, which drives the call on that
+# reactor. The store starts no runtime, so it can be called from a task on any
+# runtime, `WorkStealingRuntime` included.
+#
+# DEPENDENCIES: async_rt (the runtime trait and the reactor `resolve` takes),
+# aws_secretsmanager (the client), aws_core (the
 # credential-source trait), http_core (the connector trait),
 # secret_store, crypto (the buffer wipe).
 # =============================================================================

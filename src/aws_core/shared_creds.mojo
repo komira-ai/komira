@@ -41,10 +41,16 @@
 # WHAT IT COSTS. Every `credentials()` takes the lock, briefly when the cache
 # is fresh. A refresh holds it for the duration of the provider's network
 # calls, and the waiters sleep in short steps (sync).
+#
+# `credentials[RT](reactor)` is the same call, under the same lock and with
+# the same named failure, with the refresh's requests sent on the caller's
+# reactor (`S.credentials[RT]`).
 # =============================================================================
 
 from std.memory import ArcPointer
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from sync import SpinMutex
 
 from .credential import AwsCredential
@@ -93,6 +99,23 @@ struct SharedCredsSource[S: AwsCredsSource & Movable & Deinitable](
         state.mutex.lock()
         try:
             var cred = state.source.credentials()
+            state.mutex.unlock()
+            return cred^
+        except e:
+            state.mutex.unlock()
+            raise Error(String(SHARED_CREDS_REFRESH_FAILED) + String(e))
+
+    def credentials[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> AwsCredential:
+        """`credentials()` with every request of a refresh sent on
+        `reactor`, the reactor of the caller's runtime `RT`
+        (`S.credentials[RT]`), under the same lock and with the same named
+        failure."""
+        ref state = self._state[]
+        state.mutex.lock()
+        try:
+            var cred = state.source.credentials[RT](reactor)
             state.mutex.unlock()
             return cred^
         except e:

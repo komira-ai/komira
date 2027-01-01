@@ -43,7 +43,7 @@ mojo_proto_library(
     srcs = ["team/team.proto"],
     bundle_proto_deps = True,
     import_prefix = "example",
-    proto_deps = [":person_proto_gen"],
+    proto_deps = [":person_proto"],
     deps = [":proto_codec"],
 )
 
@@ -100,7 +100,7 @@ mojo_proto_library(
     bundle_proto_deps = True,
     import_prefix = "example",
     proto_deps = [
-        ":person_proto_gen",
+        ":person_proto",
         "komira//tools/build/proto-codegen:db_options",
     ],
     deps = [":proto_codec"],

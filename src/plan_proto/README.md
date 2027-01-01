@@ -86,49 +86,53 @@ structs conform to `proto_codec`'s `Serializable`.
 
 Every example below runs as a test when the package is built.
 
-```mojo
+```mojo module
 from plan_proto.plan import WireColRef
 from plan_proto.plan_vocabulary import ColSide, PlanTag
 from proto_codec import decode_proto, encode_proto
 from std.testing import assert_equal
 
-var col = WireColRef(String("amount"), ColSide(ColSide.COL_SIDE_LEFT))
-var back = decode_proto[WireColRef](encode_proto(col))
-assert_equal(back.name, "amount")
-assert_equal(back.side.json_name(), "COL_SIDE_LEFT")
 
-# Wire number = engine tag + 1: the engine's first plan tag, SCAN, is 1 here.
-assert_equal(PlanTag.PLAN_WIRE_UNSPECIFIED, 0)
-assert_equal(PlanTag.PLAN_SCAN, 1)
+def main() raises:
+    var col = WireColRef(String("amount"), ColSide(ColSide.COL_SIDE_LEFT))
+    var back = decode_proto[WireColRef](encode_proto(col))
+    assert_equal(back.name, "amount")
+    assert_equal(back.side.json_name(), "COL_SIDE_LEFT")
+
+    # Wire number = engine tag + 1: the engine's first plan tag, SCAN, is 1 here.
+    assert_equal(PlanTag.PLAN_WIRE_UNSPECIFIED, 0)
+    assert_equal(PlanTag.PLAN_SCAN, 1)
 ```
 
 An `OptimizedPlan` carries its body as bytes, so a reader of the header
 never decodes the plan; the body decodes on its own as an
 `OptimizedPlanBody`:
 
-```mojo
+```mojo module
 from plan_proto.optimized_plan import DeclaredNeeds, OptimizedPlan, OptimizedPlanBody
 from plan_proto.optimized_plan import ProducerStamp, RuntimeNeed, ScanPin
 from proto_codec import decode_proto, encode_proto
 from std.testing import assert_equal, assert_true
 
-var fingerprint: List[UInt8] = [1, 2, 3]
-var pin = ScanPin(String("orders"), fingerprint^)
-var body = OptimizedPlanBody(None, [], [pin^], [])
-var needs = DeclaredNeeds(
-    [], [String("orders")], True, [RuntimeNeed(String("komira/python"), String("cp312"))]
-)
-var stamp = ProducerStamp([], UInt32(1), [], String("komira/mojo-sdk"))
-var header = OptimizedPlan(
-    UInt32(1), stamp^, [], [], needs^, None, None, encode_proto(body)
-)
 
-var back = decode_proto[OptimizedPlan](encode_proto(header))
-assert_true(back.needs.value().unbounded)
-assert_equal(back.producer.value().kind, "komira/mojo-sdk")
-# `body` is bytes until a reader chooses to decode it.
-var inner = decode_proto[OptimizedPlanBody](back.body.copy())
-assert_equal(inner.scan_pins[0].binding_key, "orders")
+def main() raises:
+    var fingerprint: List[UInt8] = [1, 2, 3]
+    var pin = ScanPin(String("orders"), fingerprint^)
+    var body = OptimizedPlanBody(None, [], [pin^], [])
+    var needs = DeclaredNeeds(
+        [], [String("orders")], True, [RuntimeNeed(String("komira/python"), String("cp312"))]
+    )
+    var stamp = ProducerStamp([], UInt32(1), [], String("komira/mojo-sdk"))
+    var header = OptimizedPlan(
+        UInt32(1), stamp^, [], [], needs^, None, None, encode_proto(body)
+    )
+
+    var back = decode_proto[OptimizedPlan](encode_proto(header))
+    assert_true(back.needs.value().unbounded)
+    assert_equal(back.producer.value().kind, "komira/mojo-sdk")
+    # `body` is bytes until a reader chooses to decode it.
+    var inner = decode_proto[OptimizedPlanBody](back.body.copy())
+    assert_equal(inner.scan_pins[0].binding_key, "orders")
 ```
 
 ## Build files

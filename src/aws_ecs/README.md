@@ -22,6 +22,8 @@ is given, retries as botocore's standard mode does, and returns the decoded
 result or raises `ECS.<Operation> failed: HTTP <status> <code> <message>`.
 When a `RunTask` caller leaves `clientToken` unset, the client fills it with
 a fresh UUID once per call, so a retry does not start a second task.
+Each call takes the caller's runtime type and its reactor:
+`client.list_clusters[Rt](input, rt.reactor())`.
 
 The package reads no environment variable and no credential file.
 
@@ -106,10 +108,15 @@ memory. A real program passes a connector that dials the network instead.
 
 ```mojo module
 from std.testing import assert_equal, assert_raises
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, StaticCredsSource
 from aws_ecs.aws_ecs import ECSClient, ECSEndpointConfig, ECSListClustersRequest, ECSStopTaskRequest
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
+
+comptime Rt = BlockingRuntime[NoopSink]
 
 
 def _answer(status: Int, reason: String, body: String) -> ScriptedStream:
@@ -150,8 +157,9 @@ def _ecs(mk: def () raises thin -> ScriptedConnector) raises -> ECSClient[Script
 
 
 def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     var client = _ecs(_clusters_answer)
-    var out = client.list_clusters(ECSListClustersRequest())
+    var out = client.list_clusters[Rt](ECSListClustersRequest(), rt.reactor())
     assert_equal(out.cluster_arns.value()[0], "arn:aws:ecs:us-east-1:000000000000:cluster/jobs")
     assert_equal(out.next_token.value(), "page-2")
 
@@ -159,5 +167,5 @@ def main() raises:
     stop.set_cluster(String("gone"))
     var failing = _ecs(_no_cluster_answer)
     with assert_raises(contains="ECS.StopTask failed: HTTP 400 ClusterNotFoundException Cluster not found."):
-        _ = failing.stop_task(stop)
+        _ = failing.stop_task[Rt](stop, rt.reactor())
 ```

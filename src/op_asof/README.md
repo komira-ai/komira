@@ -56,24 +56,26 @@ NaN is never within a finite distance of a number.
 
 ## Examples
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from std.math import nan
 from op_asof.asof_join_build import AsofJoinBuildTable, AsofKeyBundle0, PayloadBlock, PayloadSlot, asof_build_append_0_f64, asof_probe_forward_0, payload_slot
 
-# A FLOAT64-keyed table with one INT64 payload, rows in ascending key order.
-var t = AsofJoinBuildTable[AsofKeyBundle0, DType.float64, PayloadSlot[DType.int64]](
-    PayloadBlock[PayloadSlot[DType.int64]](payload_slot[DType.int64](4))
-)
-var keys: List[Float64] = [1.0, 2.0, nan[DType.float64]()]
-for i in range(len(keys)):
-    var pay: List[Float64] = [Float64(100 + i)]
-    asof_build_append_0_f64(t, keys[i], pay)
 
-# FORWARD: the first key at or after the probe. NaN sorts above every number.
-assert_equal(asof_probe_forward_0(t, Float64(1.5)), 1)
-assert_equal(asof_probe_forward_0(t, Float64(-0.0)), 0)
-assert_equal(asof_probe_forward_0(t, Float64(9.0)), 2)
-assert_equal(asof_probe_forward_0(t, nan[DType.float64]()), 2)
-assert_equal(t.payload[0].read_value(1), 101)
+def main() raises:
+    # A FLOAT64-keyed table with one INT64 payload, rows in ascending key order.
+    var t = AsofJoinBuildTable[AsofKeyBundle0, DType.float64, PayloadSlot[DType.int64]](
+        PayloadBlock[PayloadSlot[DType.int64]](payload_slot[DType.int64](4))
+    )
+    var keys: List[Float64] = [1.0, 2.0, nan[DType.float64]()]
+    for i in range(len(keys)):
+        var pay: List[Float64] = [Float64(100 + i)]
+        asof_build_append_0_f64(t, keys[i], pay)
+
+    # FORWARD: the first key at or after the probe. NaN sorts above every number.
+    assert_equal(asof_probe_forward_0(t, Float64(1.5)), 1)
+    assert_equal(asof_probe_forward_0(t, Float64(-0.0)), 0)
+    assert_equal(asof_probe_forward_0(t, Float64(9.0)), 2)
+    assert_equal(asof_probe_forward_0(t, nan[DType.float64]()), 2)
+    assert_equal(t.payload[0].read_value(1), 101)
 ```

@@ -150,9 +150,11 @@ carries them under, is the section "Static programs" of `NOTICE`:
 | musl, from the pinned zig | MIT |
 | zig's compiler runtime | MIT |
 
-A static program's closure links no C library yet (a closure that does is
-refused at analysis), so none of the libraries of `NOTICE`'s numbered list is
-in one.
+A static program whose closure holds C libraries carries those of them it
+links, compiled for musl: the libraries of `NOTICE`'s numbered list its closure
+links (aws-lc and s2n-tls for TLS, snappy, ...), under the notices that list
+gives them, and LLVM libc++ and libc++abi when one is C++. The last paragraph
+of `NOTICE`'s "Static programs" says so.
 
 ## Keeping this page true
 

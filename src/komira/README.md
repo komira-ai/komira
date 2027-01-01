@@ -13,8 +13,10 @@ Every example below runs as a test when the package is built.
 
 `scan_parquet(path)` starts a `LazyFrame` over Parquet files: one file, a
 directory's files, or a glob. Its verbs are polars': `filter`, `select`,
-`with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `unique` and
-`drop_nulls`, over expressions built with `col` and `lit`. Each verb returns a new frame and reads nothing;
+`with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `unique`,
+`drop_nulls`, and `join` and `join_where` with another frame (with `concat`,
+which puts frames one after another), over expressions built with `col` and
+`lit`. Each verb returns a new frame and reads nothing;
 `collect()` runs the query and returns its answer, a `Result`, which prints as
 a table.
 
@@ -208,6 +210,69 @@ def main() raises:
     assert_equal(segments.last_done, segments.last_total)
 ```
 
+### A query in the background: cancel and progress
+
+`collect_background()` starts the plan and returns at once with an
+`InProcessQuery`, the handle polars' `collect(background=True)` returns; the
+program goes on while the plan runs (libkomira ABI 1.12 or later; an older
+library refuses with `LIBRARY_VERSION_UNSUPPORTED`). The names, types and
+sources are checked before it returns, as `collect` checks them.
+
+| call | what it does |
+|---|---|
+| `progress()` | the run's reading now, a `QueryProgress` of `done` and `total` plan segments, without waiting: readings only grow, and once the run answered `done` equals `total` |
+| `cancel()` | stops the run at its next check and returns at once; the fetch then raises `QUERY_CANCELLED` at stage `RUNTIME`, step `execute`, and never answers rows, even when the run had answered before the cancel came |
+| `fetch()` | the `Result` if the run has returned, without waiting; nothing (`None`) while it runs |
+| `fetch_blocking()` | the `Result`, once the run returned: what `collect` answers |
+
+A fetch raises why the run has no answer: the library's refusal, or
+`QUERY_CANCELLED`. The answer is given once: a fetch after it is
+`ARGUMENT_INVALID`, and a cancel after it does nothing. Dropping a handle
+whose answer was not fetched cancels its run and waits for it to stop. Unlike
+`collect`, the handle does not set SIGINT's action aside: a Ctrl-C does what
+the program's SIGINT action does, and only `cancel()` stops the run.
+
+```mojo module
+from komira import col, scan_csv
+from std.testing import assert_equal, assert_true
+
+def main() raises:
+    with open("rides.csv", "w") as f:
+        f.write("city,fare\nParis,8.5\nLyon,12.0\nLyon,30.25\n")
+    var totals = scan_csv("rides.csv").group_by("city").agg(col("fare").sum().alias("total")).sort("city")
+
+    var running = totals.collect_background()
+    var answer = running.fetch_blocking()
+    var segments = running.progress()
+    assert_true(segments.total > 0)
+    assert_equal(segments.done, segments.total)
+    print(answer)
+
+    var stopped = totals.collect_background()
+    stopped.cancel()
+    var code = String("")
+    try:
+        _ = stopped.fetch_blocking()
+    except e:
+        code = e.code.value()
+    assert_equal(code, "QUERY_CANCELLED")
+    print(code)
+```
+
+It prints:
+
+```text
++-------+-------+
+| city  | total |
+| str   | f64   |
++-------+-------+
+| Lyon  | 42.25 |
+| Paris |   8.5 |
++-------+-------+
+2 rows
+QUERY_CANCELLED
+```
+
 ## Reading and writing files
 
 `scan_csv(path, separator=",", has_header=True)` and `scan_ndjson(path)` start
@@ -358,6 +423,75 @@ def main() raises:
     except e:
         why = String(e)
     assert_equal(why, "unique: keep='first' picks a row by row order, which a plan does not have; use keep='any'")
+```
+
+## Joins and concat
+
+`join`, `join_where` and `concat` take polars' names, defaults and output
+columns, as komira's Python frames do:
+
+- `a.join(b, on="id")` (or `on=["id", "day"]`, or `left_on=` and
+  `right_on=`, each a name or a list of names) pairs the rows whose keys are
+  equal. `how` is `"inner"` (the default), `"left"`, `"right"`, `"full"`,
+  `"semi"`, `"anti"` or `"cross"`, which takes no keys. The columns are
+  polars': `a`'s, then `b`'s, a name `a` has taken by `b` named with `suffix`
+  (`"_right"`); inner and left joins keep one key, a full join keeps both
+  (one merged key with `coalesce=True`), a right join gives `a`'s columns
+  but the key and then `b`'s, and semi and anti joins `a`'s columns only.
+  A NULL key matches nothing.
+- `a.join_where(b, *predicates)` pairs each row of `a` with each row of `b`
+  for which every predicate is true, as polars' `join_where`: the cross join
+  of the two under a filter, so it compares every pair of rows.
+- `concat([a, b])` puts the rows of the frames one after another; every
+  frame has the same column names, in the same order, and the same types.
+  A frame is a value that is not copied implicitly, so a list holds
+  `a.copy()` of a frame the program uses again.
+- A join and a concat give their rows in no order: sort them for one. What a
+  plan cannot honour is refused when the frame is collected, with komira's
+  Python frames' code and words: `nulls_equal=True`, a `validate` other than
+  `"m:m"`, a `maintain_order` other than `None` and `"none"`, keys of two
+  types, and a concat of frames whose columns differ
+  (`EXPRESSION_UNSUPPORTED`); an unknown `how`, keys given twice over or not
+  at all (`ARGUMENT_INVALID`).
+
+```mojo module
+from komira import col, concat, scan_csv
+from std.testing import assert_equal
+
+
+def main() raises:
+    with open("readings.csv", "w") as f:
+        f.write("id,reading\n1,5\n2,10\n3,19\n4,25\n5,40\n")
+    with open("bands.csv", "w") as f:
+        f.write("band,lo,hi\nlow,0,9\nmid,10,19\nhigh,20,29\n")
+    with open("names.csv", "w") as f:
+        f.write("id,name\n1,one\n2,two\n9,nine\n")
+    var readings = scan_csv("readings.csv")
+    var bands = scan_csv("bands.csv")
+    var names = scan_csv("names.csv")
+
+    var inside = readings.join_where(bands, col("reading") >= col("lo"), col("reading") < col("hi"))
+    var banded = inside.select("id", "band").sort("id").collect()
+    assert_equal(banded.num_rows(), 3)
+    assert_equal(banded.table().value_str(1, 2), "high")
+
+    var named = readings.join(names, on="id").sort("id").collect()
+    assert_equal(", ".join(named.column_names()), "id, reading, name")
+    assert_equal(named.num_rows(), 2)
+    assert_equal(readings.join(names, on="id", how="left").collect().num_rows(), 5)
+    assert_equal(readings.join(names, on="id", how="anti").collect().num_rows(), 3)
+    var both = readings.join(names, left_on="id", right_on="id", how="full").collect()
+    assert_equal(", ".join(both.column_names()), "id, reading, id_right, name")
+    assert_equal(both.num_rows(), 6)
+
+    var twice = concat([readings.copy(), readings.filter(col("id") > 3)]).collect()
+    assert_equal(twice.num_rows(), 7)
+    var why = String("")
+    try:
+        _ = readings.join(names, on="id", nulls_equal=True).collect()
+    except e:
+        why = String(e)
+    assert_equal(why, "join: nulls_equal=True is not supported: in a plan a null key matches nothing")
 ```
 
 ## Strings and dates
@@ -746,12 +880,46 @@ A `try` body that calls a komira function may call only functions that raise
   runtime is the one the library binds to.
 - Linux on x86_64 with an x86-64-v3 CPU (Haswell or newer), refused by name
   (`CPU_UNSUPPORTED`) otherwise, or macOS on Apple silicon.
-- `libkomira` on the loader's search path: `libkomira.so` on Linux,
-  with the Mojo runtime libraries in `lib/` beside it, or `libkomira.dylib` on macOS. Each `collect` and each sink
-  opens the library and an engine of its own; the library is never closed.
+- `libkomira`, one file: `libkomira.so` on Linux, `libkomira.dylib` on macOS.
+  The package carries it, and `mopm add komira-ai/komira` installs it in the
+  environment's `lib/`, where a program `mopm build` links finds it by name. Each `collect`, each
+  `collect_background` and each sink opens the library and an engine of its own; the library is never closed.
 
 ## Build files
 
-`BUCK` declares the library `komira`, its welded tests and the stand-in
-libraries one of them opens. The tests and these examples run against
-`//src/so:libkomira[mojo_host_dist]`, given as `lib_dirs`.
+This package is built with buildrules' `mojo_package` and packaged for mopm as `komira`, version 0.1.0
+(`mopm.toml`). The library is `src/komira/` (the modules above), its tests are `tests/`. It depends on
+`arrow`, `arrow_ipc`, `komira_error`, `plan_proto` and `proto_codec`, sibling directories (`[dependencies]` of
+`mopm.toml`), so the `.conda` of this package records each as a dependency and holds none of their files. It
+has two native libraries of its own (`[native.<id>]` in `mopm.toml`):
+
+- `komira_mojo_run`: `native/komira_mojo_run.c` (the helper thread a plan runs on and the SIGINT latch),
+  compiled into `libkomira_mojo_run.a` by the `native_library` `:mojo_run_native` of `BUCK` (whose archive
+  check allows `pthread_cond_timedwait_relative_np`, a libSystem function its list of libSystem names lacks)
+  and handed to `mojo_package` by the `natives` entry of `BUCK`. `mojo_package` links it into every test and
+  every program that imports the package, and packs it into the package under `lib/`.
+- `komira`: libkomira itself, `kind = "shared"`, `mode = "load"`, `provided = true`. The build makes it
+  (`//src/so:libkomira`, the `natives` entry of `BUCK`) and the package opens it by its bare name. Each test
+  finds it in `lib/` beside its binary, and the package holds it as `lib/libkomira.so` (`lib/libkomira.dylib`
+  on macOS).
+
+The files that are not sources:
+
+| file | what |
+|---|---|
+| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the dependencies, the two native libraries, where the library and its tests are |
+| `mopm.lock` | the toolchain pins and the path dependencies, as `mopm lock` writes them (no registry is reached: every dependency is a sibling) |
+| `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses (written by hand) |
+| `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the workspace of the siblings; `buildrules mojo check` fails when they are stale |
+
+`:lib` is the library file and exists only once every test of `tests/` has passed. After any change to a source, a test,
+the C file, a manifest of this package or of a sibling, run `buildrules mojo sync` with the packages staged, commit
+what it writes, and build `komira//src/komira:lib` on the farm.
+
+`:conda` is the `.conda` of the mopm package: the `.mojoc`, `lib/libkomira_mojo_run.a` and the shared library.
+`:komira` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`): a package that lists it in `deps`
+links the same archive, and its runs, like the README's examples above (`[tests][readme]`), are given
+`//src/so:libkomira[mojo_host_dist]` (`lib_dirs`) as a library directory. `BUCK` also declares the stand-in
+libraries `test_library`, `test_query_handle` and `test_run_handle` open. The release's install test (`//release/readme_e2e/verify:komira`)
+installs the staged package into an empty project, runs these examples against it, and runs two `LazyFrame`
+queries whose printed output it holds byte for byte.

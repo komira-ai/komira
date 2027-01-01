@@ -8,9 +8,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # Read a workload's CloudWatch metrics through metrics_reader:
 # GetMetricData's request body, response parse and error (pure), and
-# `CloudWatchMetricsReader`, a `MetricsReader` for one namespace and a fixed
-# set of dimensions that signs and sends each call through aws_core
-# over the transport it is given.
+# `CloudWatchMetricsReader`, a reader for one namespace and a fixed set of
+# dimensions with `MetricsReader`'s contract (its `read` takes the caller's
+# runtime and reactor, so it is not a `MetricsReader`) that signs and sends
+# each call through aws_core over the transport it is given, on the reactor
+# of the caller's runtime.
 #
 # Hand-written, not generated: generating the CloudWatch client from the
 # pinned botocore model (//third_party/botocore:cloudwatch) into this package
@@ -32,9 +34,12 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # tests), test_cloudwatch_requests
 # (the body byte for byte and the builder's refusals), test_cloudwatch_responses
 # (pages, parallel arrays, malformed bodies never echoed, the error shape),
-# test_cloudwatch_reader (the reader against the seam over a scripted
-# transport and over http_core's ScriptedConnector, the request as it
-# reached the wire) and test_no_env_reads (the sources read no environment).
+# test_cloudwatch_reader (the reader over a scripted transport and over
+# http_core's ScriptedConnector, on the reactor of a BlockingRuntime the test
+# builds and passes in, the request as it reached the wire),
+# test_cloudwatch_reader_on_a_work_stealing_task (a task on
+# WorkStealingRuntime builds the reader and reads, and finishes without
+# NestedRuntimeError) and test_no_env_reads (the sources read no environment).
 _CLOUDWATCH = botocore_model("cloudwatch")
 
 _ENDPOINT_TESTS = botocore_endpoint_tests_path("cloudwatch")
@@ -55,11 +60,14 @@ mojo_library(
     test_srcs = [
         "tests/test_cloudwatch_model.mojo",
         "tests/test_cloudwatch_reader.mojo",
+        "tests/test_cloudwatch_reader_on_a_work_stealing_task.mojo",
         "tests/test_cloudwatch_requests.mojo",
         "tests/test_cloudwatch_responses.mojo",
         "tests/test_no_env_reads.mojo",
     ],
     deps = [
+        # The reader's reads take the caller's runtime and reactor.
+        "//src/async_rt:async_rt",
         "//src/aws_core:aws_core",
         # For test_cloudwatch_reader's HttpClientConfig only: the library
         # imports nothing of it (mojo_library has no test-only deps).

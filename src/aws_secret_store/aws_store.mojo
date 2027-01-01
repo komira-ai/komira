@@ -3,11 +3,17 @@
 #   `SecretStore` over the generated Secrets Manager client.
 # =============================================================================
 #
-# `resolve(secret_ref)` parses the handle (aws_secret_ref.mojo) and sends one
+# `resolve[RT](secret_ref, reactor)` parses the handle (aws_secret_ref.mojo) and sends one
 # GetSecretValue for its SecretId, with its VersionId or VersionStage when
 # the handle pins one (none: the service answers the AWSCURRENT version). The
 # answer's SecretString bytes, or its SecretBinary bytes when it has no
 # SecretString, become the `SecretValue`; an answer with neither raises.
+#
+# The reactor. `resolve` takes the caller's runtime `RT` and reactor, as the
+# trait says, and passes them to the generated client's `get_secret_value[RT]`
+# (aws_secretsmanager, over aws_core), which drives the send and the credential
+# fetch on that reactor. The store starts no runtime, so it can be called from
+# a task on any runtime, `WorkStealingRuntime` included.
 #
 # Every failure raises: a handle outside the grammar (not quoted), a request
 # the client refuses, an error answer (`ResourceNotFoundException` for a
@@ -25,6 +31,8 @@
 # buffers.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsCredsSource
 from aws_secretsmanager.aws_secretsmanager import (
     SecretsManagerClient,
@@ -51,9 +59,14 @@ struct AwsSecretsManagerStore[C: Connector, T: AwsCredsSource](
     def __init__(out self, var client: SecretsManagerClient[Self.C, Self.T]):
         self._client = client^
 
-    def resolve(mut self, secret_ref: String) raises -> SecretValue:
+    def resolve[
+        RT: Runtime
+    ](
+        mut self, secret_ref: String, mut reactor: Reactor[RT.Sink]
+    ) raises -> SecretValue:
         """The value of the version `secret_ref` names. Raises as the module
-        header says."""
+        header says. `reactor` is passed to the client, which drives the call
+        on it (module header)."""
         var parsed: AwsSecretRef
         try:
             parsed = parse_aws_secret_ref(secret_ref)
@@ -64,7 +77,7 @@ struct AwsSecretsManagerStore[C: Connector, T: AwsCredsSource](
         req.version_stage = parsed.version_stage.copy()
         var got: SecretsManagerGetSecretValueResponse
         try:
-            got = self._client.get_secret_value(req)
+            got = self._client.get_secret_value[RT](req, reactor)
         except e:
             raise Error(
                 String("AwsSecretsManagerStore: resolve of secret_ref ")

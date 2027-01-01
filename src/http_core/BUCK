@@ -1,8 +1,13 @@
 load("@buildrules//rules/mojo:pack.bzl", "mojo_conda_holds")
+load("@buildrules//rules/native:defs.bzl", "native_library")
 load("@komira//tools/build/mojo:adopt.bzl", "mojo_adopted_library")
+load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_test")
+load("@komira//tools/build/one_definition:libraries.bzl", "third_party_upstream")
 load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
+load("//third_party/s2n-tls:files.bzl", S2N_FILES = "FILES", S2N_INCLUDES = "INCLUDES")
+load("//third_party/s2n-tls:flags.bzl", "S2N_C_FLAGS", "S2N_DEFINES")
 load(":buildrules.mojo.bzl", "mojo_package")
 
 # The part of the HTTP layer a client and a server share: the h1 and h2 codecs
@@ -18,10 +23,16 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # itself; s2n-tls is `[native.komira_s2n]` of mopm.toml, the archive
 # //third_party/s2n-tls:s2n_native builds (`libkomira_s2n.a`), which calls the aws-lc of awslc's
 # `libawslc.a`: `mojo_package` links it into every test of the package and of the packages that
-# depend on it, and packs it into `:conda` (`lib/libkomira_s2n.a`).
+# depend on it, and packs it into `:conda` (`lib/libkomira_s2n.a`). The certificates a server sent are
+# read by komira's C beside it, `[native.komira_http_core_peer_chain]`, the archive
+# `:komira_http_core_peer_chain_native` builds (`libkomira_http_core_peer_chain.a`), linked and packed
+# the same way.
 mojo_package(
     path = ".",
-    natives = {"libkomira_s2n.a": "//third_party/s2n-tls:s2n_native"},
+    natives = {
+        "libkomira_http_core_peer_chain.a": ":komira_http_core_peer_chain_native",
+        "libkomira_s2n.a": "//third_party/s2n-tls:s2n_native",
+    },
     test_data = {
         "tests/test_L1_tls_buffered_plaintext_lost_wakeup.mojo": {
             "src/http_core/tests/fixtures/tls/leaf_cert.pem": "tests/fixtures/tls/leaf_cert.pem",
@@ -136,7 +147,10 @@ mojo_adopted_library(
     # `c_deps` and `native` carry the older packaging below as the facts `mojo_library` gave it: its C
     # ships in `http_core_conda` as komira_http_core_native (lib/libkomira_http_core_native.so.1).
     # The mopm package ships s2n-tls as the static archive of `[native.komira_s2n]` instead.
-    c_deps = ["//third_party/s2n-tls:s2n"],
+    c_deps = [
+        ":komira_http_core_peer_chain",
+        "//third_party/s2n-tls:s2n",
+    ],
     lib = ":lib",
     native = ":komira_http_core_native",
     readme = "README.md",
@@ -162,7 +176,10 @@ mojo_conda_holds(
         "mojo-komira-ai.crypto >=0.1,<0.2",
         "mojo-komira-ai.encoding >=0.1,<0.2",
     ],
-    natives = {"libkomira_s2n.a": "//third_party/s2n-tls:s2n_native"},
+    natives = {
+        "libkomira_http_core_peer_chain.a": ":komira_http_core_peer_chain_native",
+        "libkomira_s2n.a": "//third_party/s2n-tls:s2n_native",
+    },
     package = "http_core",
     sole = True,
     visibility = ["PUBLIC"],
@@ -193,14 +210,53 @@ export_file(name = "tests/fixtures/tls/other_leaf_key.pem", visibility = ["PUBLI
 export_file(name = "tests/fixtures/tls/root_ca.pem", visibility = ["PUBLIC"])
 export_file(name = "tests/fixtures/smoke_cert.pem", visibility = ["PUBLIC"])
 
+# The certificates the peer of an s2n-tls connection sent, as it sent them,
+# which no call of s2n's API gives (native/komira_http_core_peer_chain.c):
+# built on s2n-tls's private headers. The older packaging links it into the
+# library's shared library with libs2n (`komira_http_core_native` below).
+staged_files(
+    name = "peer_chain_files",
+    srcs = ["native/komira_http_core_peer_chain.c"],
+)
+
+cxx_library(
+    name = "komira_http_core_peer_chain",
+    srcs = [":peer_chain_files[native/komira_http_core_peer_chain.c]"],
+    compiler_flags = ["-std=gnu99", "-O2"],
+    deps = ["//third_party/s2n-tls:private_headers"],
+    visibility = ["PUBLIC"],
+)
+
+# The same C as buildrules' native_library builds it, for the mopm package (`natives = {...}` above,
+# `[native.komira_http_core_peer_chain]` of mopm.toml): libkomira_http_core_peer_chain.a. It reads
+# struct s2n_connection, so it compiles against the s2n-tls tree libs2n is built from (`upstream`,
+# `includes`) with libs2n's flags and feature defines (//third_party/s2n-tls:flags.bzl), and sees the
+# struct as :s2n_native does. Its calls into libcrypto bind to awslc's komira_awslc_* names, as
+# :s2n_native's do: the awslc prefix header is force-included, and the names are left for the link to
+# resolve from libawslc.a. Its one global, komira_http_core_peer_cert_chain_wire, already begins
+# `komira_`, so it takes no prefix.
+native_library(
+    name = "komira_http_core_peer_chain_native",
+    soname = "libkomira_http_core_peer_chain.a",
+    upstream = third_party_upstream("third_party/s2n-tls", "s2n-tls-1.5.6", S2N_FILES),
+    srcs = ["native/komira_http_core_peer_chain.c"],
+    includes = S2N_INCLUDES,
+    cflags = S2N_C_FLAGS + [
+        "-include",
+        "$(location //src/awslc:awslc_native_prefix)",
+    ] + S2N_DEFINES,
+    deps = ["//src/awslc:awslc_native"],
+)
+
 # libkomira_http_core_native.so.1: the C this library owns, for the older packaging the release
-# machine still builds (`http_core_conda`); the mopm package holds the static archive above instead, as its own
+# machine still builds (`http_core_conda`); the mopm package holds the static archives above instead, as its own
 # shared library exporting the names its callers call
 # (tools/build/native/README.md, "Each library's shared library"). Built and
 # checked here, and packed into the library's conda package (`native`).
 native_shared_library(
     name = "komira_http_core_native",
     archives = [
+        ":komira_http_core_peer_chain",
         "//third_party/s2n-tls:s2n",
     ],
     callers = [

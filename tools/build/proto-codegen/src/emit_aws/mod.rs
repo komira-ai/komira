@@ -118,7 +118,12 @@ pub const SUPPORTED_JSON_VERSIONS: &[&str] = &["1.0", "1.1"];
 
 /// The generator version written into every generated header. Bump it when
 /// the emitted text changes for the same model, operation list and options.
-pub const AWS_GENERATOR_VERSION: &str = "15";
+pub const AWS_GENERATOR_VERSION: &str = "17";
+
+/// The argument every client send and operation takes after its request:
+/// the reactor of the caller's runtime `RT`, borrowed for the call. A
+/// generated client starts no runtime of its own.
+pub(super) const REACTOR_ARG: &str = "mut reactor: Reactor[RT.Sink]";
 
 /// The hand-written AWS core every generated module imports from: codecs,
 /// SigV4, credential providers, endpoints, retry and the signed-request
@@ -179,6 +184,18 @@ pub struct AwsImport {
 /// Rows of one module merge into one `from` statement, in table order, so
 /// the row order is the order of the emitted names.
 pub const AWS_IMPORTS: &[AwsImport] = &[
+    AwsImport {
+        module: "async_rt.reactor.reactor",
+        names: &["Reactor"],
+        mode: AwsImportMode::ClientOnly,
+        protocols: ALL_PROTOCOLS,
+    },
+    AwsImport {
+        module: "async_rt.runtime.runtime_trait",
+        names: &["Runtime"],
+        mode: AwsImportMode::ClientOnly,
+        protocols: ALL_PROTOCOLS,
+    },
     AwsImport {
         module: AWS_CORE,
         names: &[
@@ -1950,7 +1967,7 @@ impl<'a> AwsEmitter<'a> {
     /// rest, the endpoint's own first when `ruleset`.
     fn emit_send_assembly(&mut self, ruleset: bool, signed: bool) {
         if signed {
-            self.line("var cred = self._creds_source.credentials()");
+            self.line("var cred = self._creds_source.credentials[RT](reactor)");
         }
         self.line("var extra = List[Header]()");
         if ruleset {
@@ -2254,11 +2271,11 @@ impl<'a> AwsEmitter<'a> {
         };
         if ruleset {
             self.line(&format!(
-                "def send(mut self, var req: AwsRequest, target: AwsSigningTarget{s3_flag}) raises -> HttpResult:"
+                "def send[RT: Runtime](mut self, var req: AwsRequest, target: AwsSigningTarget, {REACTOR_ARG}{s3_flag}) raises -> HttpResult:"
             ));
         } else {
             self.line(&format!(
-                "def send(mut self, var req: AwsRequest{s3_flag}) raises -> HttpResult:"
+                "def send[RT: Runtime](mut self, var req: AwsRequest, {REACTOR_ARG}{s3_flag}) raises -> HttpResult:"
             ));
         }
         self.push();
@@ -2269,6 +2286,12 @@ impl<'a> AwsEmitter<'a> {
                 AWS_CORE
             ),
             "    tested against the AWS SigV4 test vectors.".to_string(),
+            String::new(),
+            "    Every attempt, and any request the credential source makes to".to_string(),
+            "    refresh its credential, is sent on `reactor`, the reactor of the".to_string(),
+            "    caller's runtime `RT`, borrowed for the call: a task passes a".to_string(),
+            "    reactor of its step, a synchronous program the reactor of the".to_string(),
+            "    `BlockingRuntime` it built. It starts no runtime.".to_string(),
         ];
         let notes = self.binding.send_notes();
         if !notes.is_empty() {
@@ -2293,12 +2316,13 @@ impl<'a> AwsEmitter<'a> {
             self.line(l);
         }
         self.emit_send_assembly(ruleset, true);
-        self.line("return send_sigv4_signed_request[Self.C](");
+        self.line("return send_sigv4_signed_request[RT](");
         self.push();
         self.line("self._mk_connector,");
         self.line("self._http_config.copy(),");
         self.line("self._retry_quota,");
         self.emit_send_args(ruleset, &p, true);
+        self.line("reactor,");
         if self.options.s3 {
             self.line("s3_200_error=s3_200_error,");
         }
@@ -2308,8 +2332,8 @@ impl<'a> AwsEmitter<'a> {
         self.blank();
 
         // -- the send over injected seams ----------------------------------
-        let seams = "X: AwsHttpTransport, K: AwsClock, L: MonotonicClock, S: Sleeper, R: RetryRng, B: RetryBudget";
-        let seam_args = "mut transport: X, mut clock: K, mut retry: RetryLoop[L, S, R], mut budget: B";
+        let seams = "X: AwsHttpTransport, K: AwsClock, L: MonotonicClock, S: Sleeper, R: RetryRng, B: RetryBudget, //, RT: Runtime";
+        let seam_args = "mut transport: X, mut clock: K, mut retry: RetryLoop[L, S, R], mut budget: B, mut reactor: Reactor[RT.Sink]";
         let target_arg = if ruleset { ", target: AwsSigningTarget" } else { "" };
         self.line(&format!(
             "def send_with[{seams}](mut self, var req: AwsRequest{target_arg}, {seam_args}{s3_flag}) raises -> HttpResult:"
@@ -2331,15 +2355,20 @@ impl<'a> AwsEmitter<'a> {
         self.line("    per client. `send` spends this client's own quota instead.");
         self.blank();
         self.line("    A request carrying `If-Match` or `If-None-Match` is resent only");
-        self.line("    when the service cannot have acted on it (`aws_request_is_conditional`).\"\"\"");
+        self.line("    when the service cannot have acted on it (`aws_request_is_conditional`).");
+        self.blank();
+        self.line("    Every attempt goes through `transport` on `reactor`, the reactor of");
+        self.line("    the caller's runtime `RT`, as `send`'s do; the credential source");
+        self.line("    refreshes on it too. It starts no runtime.\"\"\"");
         self.emit_send_assembly(ruleset, true);
-        self.line("return send_sigv4_signed_request_with(");
+        self.line("return send_sigv4_signed_request_with[RT](");
         self.push();
         self.line("transport,");
         self.line("clock,");
         self.line("retry,");
         self.line("budget,");
         self.emit_send_args(ruleset, &p, true);
+        self.line("reactor,");
         if self.options.s3 {
             self.line("s3_200_error=s3_200_error,");
         }
@@ -2365,7 +2394,7 @@ impl<'a> AwsEmitter<'a> {
             let in_ty = self.op_input_type(m);
             let out_ty = self.op_output_type(m);
             self.line(&format!(
-                "def {verb}(mut self, input: {in_ty}) raises -> {out_ty}:"
+                "def {verb}[RT: Runtime](mut self, input: {in_ty}, {REACTOR_ARG}) raises -> {out_ty}:"
             ));
             self.push();
             if let Some(ov) = overridden {
@@ -2412,9 +2441,9 @@ impl<'a> AwsEmitter<'a> {
             };
             self.emit_op_request(m, ruleset, &p)?;
             if ruleset {
-                self.line(&format!("var res = self.{send}(req^, target{s3_200})"));
+                self.line(&format!("var res = self.{send}[RT](req^, target, reactor{s3_200})"));
             } else {
-                self.line(&format!("var res = self.{send}(req^{s3_200})"));
+                self.line(&format!("var res = self.{send}[RT](req^, reactor{s3_200})"));
             }
             self.line("if not aws_is_error_status(res.status):");
             self.push();
@@ -2447,12 +2476,12 @@ impl<'a> AwsEmitter<'a> {
             let tgt = if ruleset { "target, " } else { "" };
             // The unsigned send reads no clock: nothing is signed.
             let seam_vals = if send == "send" {
-                "transport, clock, retry, budget"
+                "transport, clock, retry, budget, reactor"
             } else {
-                "transport, retry, budget"
+                "transport, retry, budget, reactor"
             };
             self.line(&format!(
-                "return self.{send}_with(req^, {tgt}{seam_vals}{s3_200})"
+                "return self.{send}_with[RT](req^, {tgt}{seam_vals}{s3_200})"
             ));
             self.pop();
             self.blank();
@@ -2937,7 +2966,7 @@ mod tests {
         assert!(src.contains("        self._retry_quota = AwsRetryQuota()\n"), "{src}");
         assert!(
             src.contains(
-                "        return send_sigv4_signed_request[Self.C](\n            \
+                "        return send_sigv4_signed_request[RT](\n            \
                  self._mk_connector,\n            self._http_config.copy(),\n            \
                  self._retry_quota,\n"
             ),

@@ -8,7 +8,7 @@
 # =============================================================================
 
 from lowering.lowered_plan import LoweredPlan
-from lowering.sink_capability import triple_name
+from physical_plan.sink_capability import triple_name
 from physical_plan.iceberg_scan_spec import IcebergScanSpec
 from physical_plan.udf_call_spec import UdfCallSpec
 from plan_expr.null_order_policy import derived_nulls_first

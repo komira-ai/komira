@@ -337,7 +337,7 @@ const Pkg = struct {
     deps: []const []const u8 = &.{},
 };
 
-/// The packages that ship a native archive (`RELEASE_NATIVES` of release/BUCK), in the order `add` adds them;
+/// The packages that ship a native library (`RELEASE_NATIVES` of release/BUCK), in the order `add` adds them;
 /// //tools/build/ci:prod_add_set_cases holds `add_set` to the real table.
 const NATIVES = [_][]const u8{
     "komira-ai/async_api",
@@ -347,6 +347,7 @@ const NATIVES = [_][]const u8{
     "komira-ai/crypto",
     "komira-ai/db_sqlite",
     "komira-ai/http_core",
+    "komira-ai/komira",
     "komira-ai/libc",
     "komira-ai/log",
     "komira-ai/lz4",
@@ -378,6 +379,7 @@ const SERVED = [_]Pkg{
     .{ .name = "komira-ai/db_sqlite", .bytes = "db_sqlite bytes and its archive" },
     .{ .name = "komira-ai/http_core", .bytes = "http_core bytes and its archive" },
     .{ .name = "komira-ai/json", .bytes = "json bytes, no dependency" },
+    .{ .name = "komira-ai/komira", .bytes = "komira bytes and its natives" },
     .{ .name = "komira-ai/libc", .bytes = "libc bytes and its archive" },
     .{ .name = "komira-ai/log", .bytes = "log bytes and its archive" },
     .{ .name = "komira-ai/lz4", .bytes = "lz4 bytes and its archive" },
@@ -606,6 +608,7 @@ test "add: prod serves the set; init, an add per package, then sync, and the loc
         "add komira-ai/crypto --registry prod",
         "add komira-ai/db_sqlite --registry prod",
         "add komira-ai/http_core --registry prod",
+        "add komira-ai/komira --registry prod",
         "add komira-ai/libc --registry prod",
         "add komira-ai/log --registry prod",
         "add komira-ai/lz4 --registry prod",
@@ -746,6 +749,7 @@ test "add: a mopm that locks for the Mojo init wrote gets the release before, an
         "  komira-ai/db_sqlite: the lock records version 0.1.8; this release published 0.1.9\n" ++
         "  komira-ai/http_core: the lock records version 0.1.8; this release published 0.1.9\n" ++
         "  komira-ai/json: the lock records version 0.1.8; this release published 0.1.9\n" ++
+        "  komira-ai/komira: the lock records version 0.1.8; this release published 0.1.9\n" ++
         "  komira-ai/libc: the lock records version 0.1.8; this release published 0.1.9\n" ++
         "  komira-ai/log: the lock records version 0.1.8; this release published 0.1.9\n" ++
         "  komira-ai/lz4: the lock records version 0.1.8; this release published 0.1.9\n" ++

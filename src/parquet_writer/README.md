@@ -66,51 +66,57 @@ The package reads no environment. Its tests are welded into the build.
 min/max describe the column's values, so a null slot never enters them,
 whatever bytes it holds.
 
-```mojo
+```mojo module
 from arrow.primitive_array import PrimitiveArray
 from parquet_writer import compute_statistics_int64
 from std.testing import assert_equal
 
-var col = PrimitiveArray[DType.int64].allocate_nullable(3)
-col.set(0, 7)
-col.set(1, -1000)
-col.set(2, 9)
-col._set_null(1)
-var stats = compute_statistics_int64(col)
-assert_equal(stats.null_count.value(), 1)
-assert_equal(Int(stats.min_value.value()[0]), 7)  # little-endian; -1000 is null
-assert_equal(Int(stats.max_value.value()[0]), 9)
+
+def main() raises:
+    var col = PrimitiveArray[DType.int64].allocate_nullable(3)
+    col.set(0, 7)
+    col.set(1, -1000)
+    col.set(2, 9)
+    col._set_null(1)
+    var stats = compute_statistics_int64(col)
+    assert_equal(stats.null_count.value(), 1)
+    assert_equal(Int(stats.min_value.value()[0]), 7)  # little-endian; -1000 is null
+    assert_equal(Int(stats.max_value.value()[0]), 9)
 ```
 
 ## Dictionary encoding
 
-```mojo
+```mojo module
 from arrow.string_array import StringArray
 from parquet_writer import encode_dict_column
 from std.testing import assert_equal, assert_true
 
-var strs: List[String] = ["red", "blue", "red"]
-var result = encode_dict_column(StringArray.from_strings(strs))
-assert_true(result.success)
-assert_equal(result.dictionary.length, 2)
-assert_equal(Int(result.indices.get(2)), 0)
+
+def main() raises:
+    var strs: List[String] = ["red", "blue", "red"]
+    var result = encode_dict_column(StringArray.from_strings(strs))
+    assert_true(result.success)
+    assert_equal(result.dictionary.length, 2)
+    assert_equal(Int(result.indices.get(2)), 0)
 ```
 
 ## The footer
 
-```mojo
+```mojo module
 from parquet_api import FileMetaData, ParquetType, RowGroup, SchemaElement
 from parquet_writer import serialize_file_metadata
 from std.testing import assert_true
 
-var schema = List[SchemaElement]()
-schema.append(SchemaElement(name="schema", num_children=1))
-schema.append(SchemaElement(name="id", type=ParquetType.INT64))
-var footer = FileMetaData(
-    version=2, schema=schema^, num_rows=0, row_groups=List[RowGroup]()
-)
-var thrift = serialize_file_metadata(footer)
-assert_true(len(thrift) > 0)
+
+def main() raises:
+    var schema = List[SchemaElement]()
+    schema.append(SchemaElement(name="schema", num_children=1))
+    schema.append(SchemaElement(name="id", type=ParquetType.INT64))
+    var footer = FileMetaData(
+        version=2, schema=schema^, num_rows=0, row_groups=List[RowGroup]()
+    )
+    var thrift = serialize_file_metadata(footer)
+    assert_true(len(thrift) > 0)
 ```
 
 ## A file
@@ -120,24 +126,26 @@ assert_true(len(thrift) > 0)
 nullability is its schema element's. `close_to_bytes` returns the whole file
 and ends the writer.
 
-```mojo
+```mojo module
 from arrow.primitive_array import PrimitiveArray
 from arrow.string_array import StringArray
 from parquet_api import CompressionCodec, ParquetType
 from parquet_writer import ParquetFileWriter, make_schema_elements
 from std.testing import assert_equal
 
-var names: List[String] = ["id", "city"]
-var types: List[ParquetType] = [ParquetType.INT64, ParquetType.BYTE_ARRAY]
-var writer = ParquetFileWriter.create(
-    make_schema_elements(names^, types^), CompressionCodec.SNAPPY
-)
-writer.write_batch[DType.int64](0, PrimitiveArray[DType.int64].from_list([1, 2, 3]))
-var cities: List[String] = ["oslo", "oslo", "rome"]
-writer.write_string_batch_dict(1, StringArray.from_strings(cities))
-var file = writer.close_to_bytes()
-assert_equal(Int(file[0]), 0x50)  # PAR1 at both ends
-assert_equal(Int(file[len(file) - 1]), 0x31)
+
+def main() raises:
+    var names: List[String] = ["id", "city"]
+    var types: List[ParquetType] = [ParquetType.INT64, ParquetType.BYTE_ARRAY]
+    var writer = ParquetFileWriter.create(
+        make_schema_elements(names^, types^), CompressionCodec.SNAPPY
+    )
+    writer.write_batch[DType.int64](0, PrimitiveArray[DType.int64].from_list([1, 2, 3]))
+    var cities: List[String] = ["oslo", "oslo", "rome"]
+    writer.write_string_batch_dict(1, StringArray.from_strings(cities))
+    var file = writer.close_to_bytes()
+    assert_equal(Int(file[0]), 0x50)  # PAR1 at both ends
+    assert_equal(Int(file[len(file) - 1]), 0x31)
 ```
 
 ## Arrow batches to a file
@@ -176,7 +184,7 @@ Iceberg read to find a column. An empty list, the default, writes no field ids
 and the same bytes as before; any other length than the column count is
 refused with both counts named.
 
-```mojo
+```mojo module
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -186,14 +194,16 @@ from parquet_api import CompressionCodec
 from parquet_writer import write_record_batch_to_parquet_bytes
 from std.testing import assert_equal
 
-var ids: List[Int64] = [10, 20, 30]
-var sb = SchemaBuilder()
-sb.add_field(Field("id", ArrowType.INT64, False))
-var builder = RecordBatchBuilder()
-builder.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(ids)))
-var batch = builder.build(sb.build())
-var file = write_record_batch_to_parquet_bytes(batch, CompressionCodec.SNAPPY)
-assert_equal(Int(file[len(file) - 1]), 0x31)  # PAR1
+
+def main() raises:
+    var ids: List[Int64] = [10, 20, 30]
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, False))
+    var builder = RecordBatchBuilder()
+    builder.add_column(Column.from_primitive[DType.int64](PrimitiveArray[DType.int64].from_list(ids)))
+    var batch = builder.build(sb.build())
+    var file = write_record_batch_to_parquet_bytes(batch, CompressionCodec.SNAPPY)
+    assert_equal(Int(file[len(file) - 1]), 0x31)  # PAR1
 ```
 
 ## Row groups, the page index, bloom filters, page CRCs
@@ -208,7 +218,7 @@ body (not CRC-32C), which `parquet`'s reader checks; dictionary chunks
 carry none. The OffsetIndex locates data pages (past a dictionary page), and a
 chunk with no min and max gets an OffsetIndex only.
 
-```mojo
+```mojo module
 from arrow.primitive_array import PrimitiveArray
 from parquet_api import ParquetType
 from parquet_writer import (
@@ -219,19 +229,21 @@ from parquet_writer import (
 )
 from std.testing import assert_equal
 
-var names: List[String] = ["id"]
-var types: List[ParquetType] = [ParquetType.INT64]
-var writer = AdvancedParquetWriter.create(
-    make_schema_elements(names^, types^), WriterConfig(enable_crc=True)
-)
-for g in range(2):  # two row groups
-    var vals: List[Int64] = [Int64(g * 10), Int64(g * 10 + 1)]
-    var ids = PrimitiveArray[DType.int64].from_list(vals)
-    writer.add_column_page_simple(encode_plain_column[DType.int64](0, ids, "id"))
-    writer.flush_row_group()
-var file = writer.close_to_bytes()
-assert_equal(Int(file[0]), 0x50)
-assert_equal(writer.total_num_rows, 4)
+
+def main() raises:
+    var names: List[String] = ["id"]
+    var types: List[ParquetType] = [ParquetType.INT64]
+    var writer = AdvancedParquetWriter.create(
+        make_schema_elements(names^, types^), WriterConfig(enable_crc=True)
+    )
+    for g in range(2):  # two row groups
+        var vals: List[Int64] = [Int64(g * 10), Int64(g * 10 + 1)]
+        var ids = PrimitiveArray[DType.int64].from_list(vals)
+        writer.add_column_page_simple(encode_plain_column[DType.int64](0, ids, "id"))
+        writer.flush_row_group()
+    var file = writer.close_to_bytes()
+    assert_equal(Int(file[0]), 0x50)
+    assert_equal(writer.total_num_rows, 4)
 ```
 
 ## Several arrays as one chunk
@@ -243,42 +255,46 @@ included), and `encode_n_primitives` takes any number of REQUIRED arrays as
 raw bytes. `writer_multi_batch_stats` folds a column's statistics across
 RecordBatches the same way.
 
-```mojo
+```mojo module
 from arrow.primitive_array import PrimitiveArray
 from parquet_writer import encode_plain_column, encode_two_primitives
 from std.testing import assert_equal
 
-var a = PrimitiveArray[DType.int64].from_list([1, 2])
-var b = PrimitiveArray[DType.int64].from_list([3, 4, 5])
-var both = PrimitiveArray[DType.int64].from_list([1, 2, 3, 4, 5])
-var two = encode_two_primitives[DType.int64](0, a, b, "n")
-var one = encode_plain_column[DType.int64](0, both, "n")
-assert_equal(len(two.data), len(one.data))
-for i in range(len(one.data)):
-    assert_equal(Int(two.data[i]), Int(one.data[i]))
+
+def main() raises:
+    var a = PrimitiveArray[DType.int64].from_list([1, 2])
+    var b = PrimitiveArray[DType.int64].from_list([3, 4, 5])
+    var both = PrimitiveArray[DType.int64].from_list([1, 2, 3, 4, 5])
+    var two = encode_two_primitives[DType.int64](0, a, b, "n")
+    var one = encode_plain_column[DType.int64](0, both, "n")
+    assert_equal(len(two.data), len(one.data))
+    for i in range(len(one.data)):
+        assert_equal(Int(two.data[i]), Int(one.data[i]))
 ```
 
 ## A PLAIN page
 
-```mojo
+```mojo module
 from arrow.primitive_array import PrimitiveArray
 from parquet_api import Encoding
 from parquet_writer import encode_plain_column
 from std.testing import assert_equal, assert_true
 
-var col = PrimitiveArray[DType.int32].allocate_nullable(3)
-col.set(0, 5)
-col.set(2, 7)
-col._set_null(1)
-var page = encode_plain_column[DType.int32](0, col, "n", nullable=True)
-assert_equal(page.num_values, 3)  # the null row counts
-assert_true(page.encodings[0] == Encoding.RLE)  # definition levels
-assert_equal(page.statistics.value().null_count.value(), 1)
-var other = PrimitiveArray[DType.int32].allocate_nullable(1)
-other._set_null(0)
-try:
-    _ = encode_plain_column[DType.int32](0, other, "n", nullable=False)
-    raise Error("not refused")
-except e:
-    assert_true("is REQUIRED but holds" in String(e))
+
+def main() raises:
+    var col = PrimitiveArray[DType.int32].allocate_nullable(3)
+    col.set(0, 5)
+    col.set(2, 7)
+    col._set_null(1)
+    var page = encode_plain_column[DType.int32](0, col, "n", nullable=True)
+    assert_equal(page.num_values, 3)  # the null row counts
+    assert_true(page.encodings[0] == Encoding.RLE)  # definition levels
+    assert_equal(page.statistics.value().null_count.value(), 1)
+    var other = PrimitiveArray[DType.int32].allocate_nullable(1)
+    other._set_null(0)
+    try:
+        _ = encode_plain_column[DType.int32](0, other, "n", nullable=False)
+        raise Error("not refused")
+    except e:
+        assert_true("is REQUIRED but holds" in String(e))
 ```

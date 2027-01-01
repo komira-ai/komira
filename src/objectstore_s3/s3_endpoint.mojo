@@ -18,7 +18,8 @@
 #
 # `s3_prod_fs` builds the production S3Fs that way, over http_client's
 # `KernelSchemeConnector` (a kernel TCP dial, plaintext or under TLS) with the
-# process's wall clock for signing. An S3Fs built directly over a factory
+# process's wall clock for signing, its stores sending on reactors of the
+# caller's runtime from the caller's factory. An S3Fs built directly over a factory
 # dials what that factory makes: a TLS connector refuses an http:// endpoint
 # on the first request (`HttpError[URL_INVALID]`).
 #
@@ -26,6 +27,8 @@
 # `S3Config` and the credential source the caller's value.
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsCredsSource, SystemAwsClock
 from http_client.client import HttpClientConfig
 from http_client.scheme_connector import (
@@ -90,20 +93,22 @@ def s3_connector_factory[
 
 
 def s3_prod_fs[
-    T: AwsCredsSource & Copyable
+    RT: Runtime, T: AwsCredsSource & Copyable
 ](
     var bucket: String,
     var config: S3Config,
+    mk_reactor: def () raises thin -> Reactor[RT.Sink],
     http_config: HttpClientConfig,
     var creds: T,
     options: S3FsOptions = S3FsOptions.standard(),
-) raises -> S3Fs[KernelSchemeConnector, T, SystemAwsClock]:
+) raises -> S3Fs[RT, KernelSchemeConnector, T, SystemAwsClock]:
     """The production S3Fs on `bucket`, dialing plaintext when
-    `config.endpoint` is `http://` and TLS otherwise (module header).
-    Dials nothing here."""
+    `config.endpoint` is `http://` and TLS otherwise (module header), each
+    store sending on a reactor of the caller's runtime `RT` from
+    `mk_reactor`. Dials nothing here."""
     var mk = s3_connector_factory[KernelSchemeConnector](
         config.endpoint, kernel_plain_scheme_connector, kernel_tls_scheme_connector, config.ca_file
     )
-    return S3Fs[KernelSchemeConnector, T, SystemAwsClock](
-        bucket^, config^, mk, http_config, creds^, SystemAwsClock(), options
+    return S3Fs[RT, KernelSchemeConnector, T, SystemAwsClock](
+        bucket^, config^, mk, mk_reactor, http_config, creds^, SystemAwsClock(), options
     )

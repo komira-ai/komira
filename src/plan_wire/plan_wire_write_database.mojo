@@ -79,8 +79,8 @@ does not publish."""
 comptime PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED: String = (
     "PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED"
 )
-"""A database write target with a file `format`, `codec` or `partition_by`
-set. Each belongs to the file arm."""
+"""A database write target with a file `format`, `codec`, `partition_by` or
+`csv` set. Each belongs to the file arm."""
 
 comptime PLAN_WIRE_DATABASE_CREDENTIAL_MISSING: String = (
     "PLAN_WIRE_DATABASE_CREDENTIAL_MISSING"
@@ -371,6 +371,7 @@ def database_target_to_wire(
         WriteFormat(0),
         WriteCompression(0),
         List[String](),
+        None,
         2,
         None,
         Optional(table^),
@@ -486,12 +487,13 @@ def database_target_from_wire(
         w.format.number() != 0
         or w.codec.number() != 0
         or len(w.partition_by) > 0
+        or w.csv
     ):
         raise Error(
             PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED
-            + ": the database write target sets a file `format`, `codec` or"
-            " `partition_by`; each belongs to the file arm and must be unset"
-            " here."
+            + ": the database write target sets a file `format`, `codec`,"
+            " `partition_by` or `csv`; each belongs to the file arm and must be"
+            " unset here."
         )
     return result^
 

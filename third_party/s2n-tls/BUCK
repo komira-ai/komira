@@ -7,7 +7,9 @@ load("@komira//tools/build/native:defs.bzl", "checked_cxx_library", "prefix_head
 load("@komira//tools/build/third_party_srcs:defs.bzl", "third_party_srcs")
 load(":features.bzl", "S2N_FEATURES")
 load(":features_macos.bzl", "S2N_FEATURES_MACOS")
+load(":features_musl.bzl", "S2N_FEATURES_MUSL")
 load(":files.bzl", "EXPORTED_INCLUDES", "FILES", "INCLUDES", FILES_SRCS = "SRCS")
+load(":flags.bzl", _C_FLAGS = "S2N_C_FLAGS", _DEFINES = "S2N_DEFINES")
 load(":srcs.bzl", "PRIVATE_HEADERS", "PROBES", "PUBLIC_HEADERS", "SRCS")
 
 # aws/s2n-tls 1.5.6, Apache-2.0 (LICENSE in the archive).
@@ -22,7 +24,8 @@ load(":srcs.bzl", "PRIVATE_HEADERS", "PROBES", "PUBLIC_HEADERS", "SRCS")
 # (held to a compile of every probe by tools/build/tests/c_libs_tests.sh).
 # For linux x86_64 and macOS arm64: the sources and flags are the same on
 # both (as in CMake, which adds nothing for Apple to the library's compile);
-# the features are each platform's own list.
+# the features are each platform's own list, and the closure of a static
+# program (built for musl on linux x86_64) has a list of its own.
 pinned_file(**third_party_archive("third_party/s2n-tls"))
 
 # srcs.bzl against the archive: :srcs_gen writes it, :srcs_drift (a test)
@@ -49,39 +52,13 @@ archive_files(
     visibility = ["PUBLIC"],
 )
 
-# CMake's flags for the library target in a Release build (its warning
-# flags aside), and one -D per passing feature probe (S2N_STACKTRACE follows
-# S2N_EXECINFO_AVAILABLE).
-_C_FLAGS = [
-    "-std=gnu99",
-    "-O3",
-    "-fvisibility=hidden",
-    "-Wa,--noexecstack",
-    "-w",
-]
-
 # Each feature defined for the compile is one a probe of tests/features/ has
 # shown to compile here (tests//functional/s2n_probes builds the probe of
 # every feature listed, and tests//negative/s2n_probes the rest), so a
 # feature with no probe of that name was never shown and is refused.
-_UNPROBED = [f for f in S2N_FEATURES + S2N_FEATURES_MACOS if f not in PROBES]
+_UNPROBED = [f for f in S2N_FEATURES + S2N_FEATURES_MACOS + S2N_FEATURES_MUSL if f not in PROBES]
 
-[fail("third_party/s2n-tls/features.bzl, features_macos.bzl: {} name(s) no probe of srcs.bzl's PROBES (tests/features/<name>.c), so nothing shows they compile here: {}".format(len(_UNPROBED), ", ".join(_UNPROBED))) for _ in _UNPROBED[:1]]
-
-_FEATURE_DEFINES = {
-    os: ["-D" + f for f in features] + (["-DS2N_STACKTRACE"] if "S2N_EXECINFO_AVAILABLE" in features else [])
-    for os, features in [("linux", S2N_FEATURES), ("macos", S2N_FEATURES_MACOS)]
-}
-
-_DEFINES = [
-    "-DNDEBUG",
-    "-DS2N_EXPORTS",
-    "-D_POSIX_C_SOURCE=200809L",
-    "-D_FORTIFY_SOURCE=2",
-] + select({
-    "DEFAULT": _FEATURE_DEFINES["linux"],
-    "prelude//os/constraints:macos": _FEATURE_DEFINES["macos"],
-})
+[fail("third_party/s2n-tls/features.bzl, features_macos.bzl, features_musl.bzl: {} name(s) no probe of srcs.bzl's PROBES (tests/features/<name>.c), so nothing shows they compile here: {}".format(len(_UNPROBED), ", ".join(_UNPROBED))) for _ in _UNPROBED[:1]]
 
 # Every argument of the libs2n compile but the prefix (below).
 _S2N = dict(
@@ -146,6 +123,21 @@ prefixed_archive_check(
         "//third_party/aws-lc:prefix_symbols_names",
     ],
     prefix = THIRD_PARTY_OWNERS["third_party/s2n-tls"].prefix,
+)
+
+# s2n-tls's private headers, with the defines libs2n is compiled with, for
+# komira's C that reads a field no call of s2n's API gives: compiled against
+# these, it sees each struct as libs2n does. Its one user is http_core's
+# native/komira_http_core_peer_chain.c (the certificates a peer sent, as it
+# sent them), linked into the same shared library as libs2n.
+cxx_library(
+    name = "private_headers",
+    exported_headers = {k: ":src[{}]".format(v) for k, v in PRIVATE_HEADERS.items()} |
+                       {h: ":src[{}]".format(h) for h in PUBLIC_HEADERS},
+    exported_preprocessor_flags = _DEFINES,
+    header_namespace = "",
+    exported_deps = [":s2n"],
+    visibility = ["//src/http_core/..."],
 )
 
 # libs2n as its users take it: every global symbol is komira_s2n_* (C

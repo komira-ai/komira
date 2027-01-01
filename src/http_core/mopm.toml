@@ -26,6 +26,16 @@ kind = "static"
 provided = true
 needs = ["libawslc.a"]
 
+# libkomira_http_core_peer_chain.a is built by the `native_library` target
+# komira_http_core_peer_chain_native of BUCK from native/komira_http_core_peer_chain.c: the certificates
+# the server of a TLS connection sent, read from s2n-tls's connection struct, which no call of s2n's API
+# gives. It compiles against s2n-tls's private headers with libs2n's defines, so it is an archive of the
+# build, not sources mopm compiles. Its calls into libcrypto are awslc's komira_awslc_* names.
+[native.komira_http_core_peer_chain]
+kind = "static"
+provided = true
+needs = ["libawslc.a"]
+
 [targets]
 lib = { path = "src/http_core" }
 tests = ["tests"]

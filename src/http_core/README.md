@@ -748,6 +748,213 @@ def main() raises:
     assert_equal(handshake(server, conn), "server DONE, client DONE")
 ```
 
+`server_cert_chain(conn)` is the chain the server of a client-mode connection
+sent, leaf first, each certificate as DER, in the order the server sent it.
+Read it once `handshake()` has returned DONE; no application data need have
+been sent.
+Before that it raises `SERVER_CERT_CHAIN_BEFORE_HANDSHAKE` (a handshake that
+failed never returns DONE), and on a server-mode connection
+`SERVER_CERT_CHAIN_SERVER_MODE`. On a connection that verifies it is the chain
+as sent, not the one the client built: a root the server did not send is not
+in it. s2n keeps at most seven certificates.
+
+Its one use without verification is a caller that pins a CA by hash and does
+not trust it yet. `UnverifiedChainProbe` is a client connection that verifies
+nothing and has no `send` or `recv`: the caller runs its handshake only to read
+the chain, checks the SHA-256 of the certificate the chain ends in, closes, and
+then opens a new connection that trusts that CA alone and verifies. The
+example serves the test leaf and its root, and runs both handshakes over
+loopback TCP:
+
+```mojo module
+from async_rt.reactor.socket_io import try_io_connect
+from async_rt.reactor.socket_setup import (
+    close_fd,
+    inet_loopback_be,
+    sockaddr_in_bytes,
+    socket_tcp_nonblocking,
+    wait_readable,
+)
+from async_rt.runtime.tcp_stream import TcpListener
+from crypto import sha256
+from encoding import pem_decode, pem_encode
+from http_core.tls import (
+    TLS_OUTCOME_BLOCKED_ON_WRITE,
+    TLS_OUTCOME_DONE,
+    TLS_OUTCOME_ERROR,
+    TlsConfig,
+    TlsConnection,
+    UnverifiedChainProbe,
+    server_cert_chain,
+)
+from std.testing import assert_equal, assert_true
+
+def pem(name: String) raises -> String:
+    """The text of one of the library's throwaway test certificates or keys
+    (tests/fixtures/tls), embedded so the example needs no file of the
+    repository."""
+    if name == "leaf_cert.pem":
+        return """-----BEGIN CERTIFICATE-----
+MIIDWDCCAkCgAwIBAgIUI9gxjQig0enNvsyCYkea74tMWB0wDQYJKoZIhvcNAQEL
+BQAwIzEhMB8GA1UEAwwYa29taXJhX2h0dHAgVGVzdCBSb290IENBMB4XDTI2MDkx
+NTAwMDAwMFoXDTMxMDkxNDAwMDAwMFowFDESMBAGA1UEAwwJbG9jYWxob3N0MIIB
+IjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnu9ybm4mdJzBlmn8D8vabkWB
+abwjRqJJkgr7tD/6yorl/eXbOdquH9Hjdp5eD3Q0UbKRc8yJaHK2TMB1r2i9TaV4
+1e/yccbc8pG9mtZ31/Ante2rU+5vCD6UrKNg3RZ4vvnHz5Vinrxit1rgKwZ2zphB
+GyEl+vSb8LEMvfZ4IB0lI6g7kul09oI8U3rUdd8PAUztdN12R8bgI12KNOFkGTMH
+EvmTGbRoyd0iMXJFZnFzpagPYamG9dzsW9Mqb6epT3A4MG72OPWIkeD4weIj02NA
+i/bdfuGNtXip/gg/nKsjdFQ2/n4JjkI8sdcVHApTrgwR2mt2t90aP47NvyWERwID
+AQABo4GSMIGPMBoGA1UdEQQTMBGCCWxvY2FsaG9zdIcEfwAAATAMBgNVHRMBAf8E
+AjAAMA4GA1UdDwEB/wQEAwIFoDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4E
+FgQUbTQyKoYFFxs9eLpkbXumW2EN8oswHwYDVR0jBBgwFoAUM2M353qchkPIcADf
+7MGqvGUzWbUwDQYJKoZIhvcNAQELBQADggEBALkbROiZWzsOHQTls4LXO5XJoS9v
+fBV5MeAYG0kMdtX5Ty8T5YpBbx5cgPulQ4BXB3bE+xrlUZKSSzjwB3IPrn5YhpKo
+n5D/KFHt5ActrLFir0jz/rFWeye5zvRzNEFcy2uPFTxoec4nDLwKGc8q0NjC8sAw
+3TW/orwz1tx02FRjASFFi6BNxFjOS933wNl2FlDeisI8rFNViVhdyhw2DioqDFhq
+kK7OOsRizL0fXGdA/EtxgAshT2rwPiNV6JhzbbKYDeuHr+Sk+WNgpfKa3Ss13Ggr
+ofTxbqx7qs8lPbP7uuYXBS1ArKL/eEb+xAmWpnO+5mg/2hu2r4ALfte60lw=
+-----END CERTIFICATE-----
+"""
+    if name == "leaf_key.pem":
+        return """-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCe73JubiZ0nMGW
+afwPy9puRYFpvCNGokmSCvu0P/rKiuX95ds52q4f0eN2nl4PdDRRspFzzIlocrZM
+wHWvaL1NpXjV7/Jxxtzykb2a1nfX8Ce17atT7m8IPpSso2DdFni++cfPlWKevGK3
+WuArBnbOmEEbISX69JvwsQy99nggHSUjqDuS6XT2gjxTetR13w8BTO103XZHxuAj
+XYo04WQZMwcS+ZMZtGjJ3SIxckVmcXOlqA9hqYb13Oxb0ypvp6lPcDgwbvY49YiR
+4PjB4iPTY0CL9t1+4Y21eKn+CD+cqyN0VDb+fgmOQjyx1xUcClOuDBHaa3a33Ro/
+js2/JYRHAgMBAAECggEABqV+JD7C/kQX7GcI6CLe7ZbxLy9zojPjM7z12GHckQp3
+TRjcWXJbBHBN54X+lP2HupWRyO/tccq/njy7hIGyzkPJ5oMe9mxvN6L/SjGx1/vu
+Yoif45CoYAXjSHJEo2TvLmgFAm9S1880/vSeme4D8JEkF92uWEJRIHhRpMK2ifvd
+IP6IPPO0i7A0v3MV6aOROqlzBff6yP0ifQ95N4mEN2D2YBapswPYD8vzSfEeQm1l
+d65sGVmzsA3Ss5n81WZfwmPP8NXxt4fncJO4AB01m3cNMCnYbY42XoHY8Ee2mMVy
+FmWczcC/jdPrZkcSAPr+7O0I/G5QK+NdJDby+cVxMQKBgQDXRawUNqL0iHvY952Y
+49xJdkIDXl3684m+ptuaAEYxyJnbsn7ncUTuWPsbHmVmYmUzjM4al95akowI0+X3
+Ql6/nM7IiqA38guQLKeR3qGygbbvMOzNLF/Q9yHMkzZ8vzpnEBNYpb592MVmVkaD
+kPcvuVqRSibJ0lGMzqhwXsIZ/QKBgQC9ATNGG9RHkeK6Upnp/RraIjziy03nt2Ib
+XY/cftQC94BoffYdBeLUdR3FA5GdvCfosO4HPfMOFZWBEgssoh5lvALsUWCoODDe
+odTHXNFwEqeWHWsHOWnk52snsh9FJ6oh+MzOVvvztijXpZ/cc6EhGUAs63/222A9
+Vh1NTip4kwKBgGLpAEfJUtZIX58xJpg5Gd4nF+20Tjof7ApNYFlCBv6YzRjEyspM
+oP9iov2y2aRRUW5+I7TUUrYK34yuz9rsA9zGj7xU9Yi/DdEQs22yfVkngIYmVKdw
+3BWHd2Anw8FNm+f+2uTAQuZP02NSANQyp2CmKZbYGzpgCFhKG9qFr2mBAoGASOft
+n12cxP7BNp4mQNwhP4N1eQZzRq62aVft5mAF6B8QqT3tccSTeuCyWwzFXtL1kgyt
+xJ1g5E3vHZqYNN9UWmnrtrytTDZgo4BJU526LEEF5CH05xR+hI3AB8/tv/9M4U3X
+ssBa7+eUWZrJz3/K57mVx74P3mlA9mgBZZCBUYECgYEArz/q+zaINEd9ywTEMG+7
+xQg931sRVS4NPjWwzICrq94guVit2O5zCqTdaGxeuQEd+EnSJBDolt6+GIqpyViz
+rDk0SBMtuaUQMnLQ9LeiLijq6GKvVw0X+sd1kxymCe13Syl9Mi2PQE2pAZWltaN9
+yO1yyz6SBTGY6m3ezKE9FAA=
+-----END PRIVATE KEY-----
+"""
+    if name == "root_ca.pem":
+        return """-----BEGIN CERTIFICATE-----
+MIIDOjCCAiKgAwIBAgIUL+tVwI06lBOxNkCi4+ybAbBf6vIwDQYJKoZIhvcNAQEL
+BQAwIzEhMB8GA1UEAwwYa29taXJhX2h0dHAgVGVzdCBSb290IENBMB4XDTI2MDkx
+NTAwMDAwMFoXDTM2MDkxMjAwMDAwMFowIzEhMB8GA1UEAwwYa29taXJhX2h0dHAg
+VGVzdCBSb290IENBMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz2xx
+ZC7stVW5viy1U4Hfg/OuwuieFX3Mh0bmy1M/Oqp/5VmbK9Ej9NWITuGdaDasVdF1
+Pwjtf2AAdUBMTj33ic7V6zBv2KJdKz0lX57OAvkXmFte6BzAfH4x9GD50FN0P5lR
+IKRqhqPvdWZ/JapzyT9qCHzAnawnyX7Omwg2lIFyAdxEfF78pHlo/bkmGZoNrWme
+ZD+EV1U0qn09AXfvOHu0EYmhS1x7UwtB7dXgVSjbd6QLFYtOootOreCRDvNZL4hb
+QrEQluWjrC+Jz+aizK1NFubpztpJzikvFltGipJjXfqdegiQ6AWkhntP88/KpcsB
+gbOrBsj0IGWf5v92rwIDAQABo2YwZDAdBgNVHQ4EFgQUM2M353qchkPIcADf7MGq
+vGUzWbUwHwYDVR0jBBgwFoAUM2M353qchkPIcADf7MGqvGUzWbUwEgYDVR0TAQH/
+BAgwBgEB/wIBADAOBgNVHQ8BAf8EBAMCAQYwDQYJKoZIhvcNAQELBQADggEBAGcV
+2S2P/mIMXEdqlWiuFtev7J0kR9UH+ArgER2uF/tBYmatuV1yyGYsUib8MU0YgWA7
+OPJRXmUh8r0pgQHJcgxb2rWykDOOLSJ3cCY9IHcCs6fHMgocYKYossVYa6zmZgpV
+C8tiCepgvvXdsgnyt3qqWApE/tqcp4Mtr5ivsYzjbnu8DBEt4a245sV/qHgAEz77
+moB8gb8OiOttvhmrDNkDaNlD85fPlwJLEUTsO4YpgRpsr+Dy4+xle9DeylZ8PSHB
+A5SMd2fS+AH2zDU4fjEJzk4XI4ztVlsOnX9fwPJGcgu6tEOBcNyRuod6wSqAkcdv
+syLPHd+jRNKe+6wHopk=
+-----END CERTIFICATE-----
+"""
+    raise Error("no embedded test PEM named " + name)
+
+
+def loopback_pair() raises -> Tuple[Int32, Int32]:
+    """The two ends (server, client) of a loopback TCP connection."""
+    var listener = TcpListener.bind_loopback(0, 1)
+    var client_fd = socket_tcp_nonblocking()
+    var addr = sockaddr_in_bytes(inet_loopback_be(), listener.local_port())
+    if try_io_connect(client_fd, Span[UInt8](addr)).is_error():
+        close_fd(client_fd)
+        raise Error("connect failed")
+    _ = wait_readable(listener.fd(), -1, -1)
+    var accepted = listener.try_accept()
+    if not accepted.is_ready():
+        close_fd(client_fd)
+        raise Error("accept failed")
+    return (Int32(accepted.value()), client_fd)
+
+
+def step(mut server: TlsConnection, s: UInt8, server_fd: Int32, c: UInt8, client_fd: Int32) raises -> UInt8:
+    """One server handshake step, after waiting for either end to be readable
+    when neither is blocked on a write."""
+    if s != TLS_OUTCOME_BLOCKED_ON_WRITE and c != TLS_OUTCOME_BLOCKED_ON_WRITE:
+        _ = wait_readable(server_fd if s != TLS_OUTCOME_DONE else -1, client_fd if c != TLS_OUTCOME_DONE else -1, 1000)
+    return server.handshake() if s != TLS_OUTCOME_DONE else s
+
+
+def ended(s: UInt8, c: UInt8) -> Bool:
+    return s == TLS_OUTCOME_ERROR or c == TLS_OUTCOME_ERROR or (s == TLS_OUTCOME_DONE and c == TLS_OUTCOME_DONE)
+
+
+def main() raises:
+    var server_config = TlsConfig()
+    server_config.load_cert(pem("leaf_cert.pem") + pem("root_ca.pem"), pem("leaf_key.pem"))
+    var root_pem = pem("root_ca.pem")
+    var pin = sha256(Span(pem_decode(root_pem.as_bytes(), "CERTIFICATE")))
+
+    # 1. Probe: verify nothing, send no application data, read the chain.
+    var fds = loopback_pair()
+    var server = TlsConnection(server_config)
+    server.bind_fd(fds[0])
+    var probe = UnverifiedChainProbe()
+    probe.set_server_name("localhost")
+    probe.bind_fd(fds[1])
+    var s = UInt8(255)
+    var c = UInt8(255)
+    for _ in range(64):
+        s = step(server, s, fds[0], c, fds[1])
+        if c != TLS_OUTCOME_DONE and s != TLS_OUTCOME_ERROR:
+            c = probe.handshake()
+        if ended(s, c):
+            break
+    assert_equal(c, TLS_OUTCOME_DONE)
+    var chain = probe.server_cert_chain()
+    close_fd(fds[0])
+    close_fd(fds[1])
+    assert_equal(len(chain), 2)  # the leaf, then the root, as the server sent them
+
+    # 2. The CA the chain ends in is the pinned one.
+    var ca = chain[len(chain) - 1].copy()
+    var got = sha256(Span(ca))
+    for i in range(32):
+        assert_equal(got[i], pin[i])
+
+    # 3. A new connection that trusts that CA alone and verifies.
+    var trusted = TlsConfig()
+    trusted.wipe_trust()
+    trusted.add_trust_pem(pem_encode("CERTIFICATE", Span(ca)))
+    fds = loopback_pair()
+    server = TlsConnection(server_config)
+    server.bind_fd(fds[0])
+    var conn = TlsConnection.new_client(trusted)
+    conn.set_server_name("localhost")
+    conn.bind_fd(fds[1])
+    s = UInt8(255)
+    c = UInt8(255)
+    for _ in range(64):
+        s = step(server, s, fds[0], c, fds[1])
+        if c != TLS_OUTCOME_DONE and s != TLS_OUTCOME_ERROR:
+            c = conn.handshake()
+        if ended(s, c):
+            break
+    assert_equal(c, TLS_OUTCOME_DONE)
+    assert_equal(len(server_cert_chain(conn)), 2)
+    close_fd(fds[0])
+    close_fd(fds[1])
+```
+
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `komira-ai/http_core`, version 0.1.0 (`mopm.toml`). The library is `src/http_core/`, its tests are `tests/`. It depends on async_rt, awslc, clock, containers, crypto and encoding, sibling directories (`[dependencies]` of `mopm.toml`), so the `.conda` of this package records `mojo-komira-ai.<name> >=0.1,<0.2` for each of them as a dependency and holds none of those packages' files: installing `http_core` installs them with it. The files that are not sources:
