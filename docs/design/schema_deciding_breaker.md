@@ -107,7 +107,7 @@ the frame's own session:
    `komira_plan_stream`. This is the only read of the input, and its result has one row per distinct
    (`index`, `columns`) pair.
 2. **Hold it.** Register the Arrow result with the session under a private name that no user name can
-   take, through `komira_register_arrow_stream` (ABI 1.9). That call exists; the Python
+   take, through `komira_register_arrow_stream` (ABI 1.9; ABI 2.0 removed it, and no in-memory table is held by the library). That call existed when this was written; the Python
    `Session.register` that binds it is open as komira-ai/komira#2467. Make a frame over it (`from_arrow`, below).
 3. **The values.** Run a second, small plan over the held table: the distinct `product` values in
    ascending order, at most `pivot_limit + 1` of them, built as a plan and never as SQL text. If it
@@ -222,9 +222,9 @@ Signatures are pandas 3.0.6's, unchanged:
   - the values joined by `_` for several `ON` columns;
   - a numeric suffix for a name that equals an earlier one without case: `pen_1` beside `Pen`, and
     `region_1` beside the group column `region`.
-- **SQL's unlisted `PIVOT` statement is refused by name.** `Session.sql` hands the statement text to one
-  `komira_sql_stream` call ([libkomira_run_abi.md](libkomira_run_abi.md) section 3), and the SQL parser
-  and binder are the engine's (`src/sql`). An SDK has no parser with which to find the pivot in a
+- **SQL's unlisted `PIVOT` statement is refused by name.** `Session.sql` handed the statement text to one
+  `komira_sql_stream` call (both removed in ABI 2.0; SQL runs in the SQL shell) ([libkomira_run_abi.md](libkomira_run_abi.md) section 3), and the SQL parser
+  and binder were the engine's (`src/sql`). An SDK has no parser with which to find the pivot in a
   statement and run Route A's first query for it.
   - The parser's refusal becomes specific: `SQL not supported: PIVOT without an IN list (the output columns would come from the data). List the values: PIVOT t ON c IN ('a', 'b') ...`.
   - This is a parity gap ([query_semantics.md](query_semantics.md), "PARITY GAP"): refused, not answered

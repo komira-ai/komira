@@ -108,7 +108,7 @@ committed answer, or to its line in one of two lists, which every runner
 reads, so two languages cannot disagree on what komira answers:
 
 - `refusals.tsv`: `<corpus>/<case>` TAB the refusal word for word, the last
-  error komira_sql_stream leaves (`<step>: <reason>`). A case's query is its
+  refusal the SQL shell prints (`<step>: <reason>`). A case's query is its
   lines but the comment lines, trimmed and joined with a space, so a parse
   refusal's position reads line 1.
 - `differences.tsv`: `<corpus>/<case>` TAB how komira's answer, written as
@@ -329,7 +329,6 @@ functions is the `common = yes` lines whose `row` is `FNK_REFUSED` or
 - `position`
 - `random`
 - `strftime`
-- `strptime`
 - `to_timestamp`
 - `typeof`
 

@@ -46,123 +46,137 @@ A spec with `set_stdin_pipe()` gives the child a stdin pipe: `write_stdin` write
 
 Capture both streams separately and read the exit code:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from supervisor import ChildSpec, Supervisor
 
-var sup = Supervisor()
-var pid = sup.spawn(ChildSpec.shell("echo out-1; echo err-1 >&2; echo out-2; exit 3"))
-assert_true(pid > 0)
-var out = sup.drain_pipe(sup.stdout_fd())
-var err = sup.drain_pipe(sup.stderr_fd())
-var info = sup.wait_exit()
-sup.close()
-assert_equal(out, "out-1\nout-2\n")
-assert_equal(err, "err-1\n")
-assert_equal(info.exit_code, 3)
-assert_equal(info.signal, -1)
+
+def main() raises:
+    var sup = Supervisor()
+    var pid = sup.spawn(ChildSpec.shell("echo out-1; echo err-1 >&2; echo out-2; exit 3"))
+    assert_true(pid > 0)
+    var out = sup.drain_pipe(sup.stdout_fd())
+    var err = sup.drain_pipe(sup.stderr_fd())
+    var info = sup.wait_exit()
+    sup.close()
+    assert_equal(out, "out-1\nout-2\n")
+    assert_equal(err, "err-1\n")
+    assert_equal(info.exit_code, 3)
+    assert_equal(info.signal, -1)
 ```
 
 Arguments and a closed environment (the child sees only what is passed):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from supervisor import ChildSpec, Supervisor
 
-var spec = ChildSpec("/bin/sh")
-spec.with_arg("-c")
-spec.with_arg('echo "$GREETING ${HOME:-no-home}"')
-var env: List[String] = ["GREETING=hello"]
-spec.set_env(env^)
 
-var sup = Supervisor()
-assert_true(sup.spawn(spec) > 0)
-assert_equal(sup.drain_pipe(sup.stdout_fd()), "hello no-home\n")
-_ = sup.drain_pipe(sup.stderr_fd())
-assert_equal(sup.wait_exit().exit_code, 0)
-sup.close()
+def main() raises:
+    var spec = ChildSpec("/bin/sh")
+    spec.with_arg("-c")
+    spec.with_arg('echo "$GREETING ${HOME:-no-home}"')
+    var env: List[String] = ["GREETING=hello"]
+    spec.set_env(env^)
+
+    var sup = Supervisor()
+    assert_true(sup.spawn(spec) > 0)
+    assert_equal(sup.drain_pipe(sup.stdout_fd()), "hello no-home\n")
+    _ = sup.drain_pipe(sup.stderr_fd())
+    assert_equal(sup.wait_exit().exit_code, 0)
+    sup.close()
 ```
 
 Stop a long-running child:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from supervisor import ChildSpec, SIGTERM, Supervisor
 
-var sup = Supervisor()
-assert_true(sup.spawn(ChildSpec.shell("exec sleep 30")) > 0)
-var info = sup.terminate(2000)  # SIGTERM; SIGKILL only if still alive after 2 s
-assert_equal(info.signal, SIGTERM)
-assert_equal(info.shell_code, 143)  # 128 + SIGTERM
-assert_equal(sup.terminate(2000).shell_code, 143)  # cached, not signalled again
-sup.close()
+
+def main() raises:
+    var sup = Supervisor()
+    assert_true(sup.spawn(ChildSpec.shell("exec sleep 30")) > 0)
+    var info = sup.terminate(2000)  # SIGTERM; SIGKILL only if still alive after 2 s
+    assert_equal(info.signal, SIGTERM)
+    assert_equal(info.shell_code, 143)  # 128 + SIGTERM
+    assert_equal(sup.terminate(2000).shell_code, 143)  # cached, not signalled again
+    sup.close()
 ```
 
 A path that does not exist starts nothing and says why:
 
-<!-- mojo-hidden from std.testing import assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_true
 from supervisor import ChildSpec, Supervisor
 
-var sup = Supervisor()
-var rc = sup.spawn(ChildSpec("/nonexistent/komira-readme-binary"))
-assert_true(rc < 0)  # -errno
-sup.close()
+
+def main() raises:
+    var sup = Supervisor()
+    var rc = sup.spawn(ChildSpec("/nonexistent/komira-readme-binary"))
+    assert_true(rc < 0)  # -errno
+    sup.close()
 ```
 
 Write to the child's stdin and read its answers as they come:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from supervisor import ChildSpec, Supervisor
 
-var spec = ChildSpec.shell("while IFS= read -r l; do echo \"echo $l\"; done")
-spec.set_stdin_pipe()
-var sup = Supervisor()
-assert_true(sup.spawn(spec) > 0)
-assert_true(sup.write_stdin("ping\n") > 0)
-var chunk = sup.read_blocking(sup.stdout_fd())  # one blocking read
-assert_equal(chunk.text, "echo ping\n")
-sup.close_stdin()  # the child reads end of file and exits
-assert_equal(sup.drain_pipe(sup.stdout_fd()), "")
-_ = sup.drain_pipe(sup.stderr_fd())
-assert_equal(sup.wait_exit().exit_code, 0)
-sup.close()
+
+def main() raises:
+    var spec = ChildSpec.shell("while IFS= read -r l; do echo \"echo $l\"; done")
+    spec.set_stdin_pipe()
+    var sup = Supervisor()
+    assert_true(sup.spawn(spec) > 0)
+    assert_true(sup.write_stdin("ping\n") > 0)
+    var chunk = sup.read_blocking(sup.stdout_fd())  # one blocking read
+    assert_equal(chunk.text, "echo ping\n")
+    sup.close_stdin()  # the child reads end of file and exits
+    assert_equal(sup.drain_pipe(sup.stdout_fd()), "")
+    _ = sup.drain_pipe(sup.stderr_fd())
+    assert_equal(sup.wait_exit().exit_code, 0)
+    sup.close()
 ```
 
 Run a command under a time limit and an output cap:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from supervisor import ChildSpec, SIGKILL, run_with_timeout
 
-var r = run_with_timeout(ChildSpec.shell("printf 0123456789; exit 2"), 60000, 4)
-assert_false(r.timed_out)
-assert_equal(r.exit.exit_code, Int32(2))
-assert_equal(r.stdout, "0123")  # the first 4 bytes
-assert_equal(r.stdout_bytes, 10)
-assert_true(r.stdout_cut())
 
-var slow = run_with_timeout(ChildSpec.shell("exec sleep 30"), 100, 4096)
-assert_true(slow.timed_out)
-assert_equal(slow.exit.signal, SIGKILL)  # killed with its process group
+def main() raises:
+    var r = run_with_timeout(ChildSpec.shell("printf 0123456789; exit 2"), 60000, 4)
+    assert_false(r.timed_out)
+    assert_equal(r.exit.exit_code, Int32(2))
+    assert_equal(r.stdout, "0123")  # the first 4 bytes
+    assert_equal(r.stdout_bytes, 10)
+    assert_true(r.stdout_cut())
+
+    var slow = run_with_timeout(ChildSpec.shell("exec sleep 30"), 100, 4096)
+    assert_true(slow.timed_out)
+    assert_equal(slow.exit.signal, SIGKILL)  # killed with its process group
 ```
 
 Start a child as a `Launch` says (here on this process's own stdin, stdout and
 stderr, in a new session) and name it by its identity:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from supervisor import ChildSpec, ChildStdio, Launch, LaunchedChild, process_identity
 
-var launch = Launch(ChildStdio(0, 1, 2))  # the descriptors the child gets
-launch.set_new_session()  # setsid: it leads a new session and process group
-var child = LaunchedChild()
-var pid = child.spawn(ChildSpec.shell("exit 3"), launch)
-assert_true(pid > 0)
-assert_equal(child.process_group(), pid)
-var id = process_identity(pid)  # its pid and start time
-assert_true(Bool(id))
-assert_equal(child.wait_exit().exit_code, 3)
-assert_false(id.value().alive())  # reaped: that process is gone
+
+def main() raises:
+    var launch = Launch(ChildStdio(0, 1, 2))  # the descriptors the child gets
+    launch.set_new_session()  # setsid: it leads a new session and process group
+    var child = LaunchedChild()
+    var pid = child.spawn(ChildSpec.shell("exit 3"), launch)
+    assert_true(pid > 0)
+    assert_equal(child.process_group(), pid)
+    var id = process_identity(pid)  # its pid and start time
+    assert_true(Bool(id))
+    assert_equal(child.wait_exit().exit_code, 3)
+    assert_false(id.value().alive())  # reaped: that process is gone
 ```

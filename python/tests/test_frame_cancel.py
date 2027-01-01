@@ -1,6 +1,6 @@
 """Ctrl-C and progress during a frame's terminal, `DataFrame.materialize` and
-the polars-shaped `LazyFrame.collect`, on a stand-in of ABI 1.12
-(fake_threads.c built with FAKE_RUN and FAKE_PLAN=12) whose
+the polars-shaped `LazyFrame.collect`, on a stand-in
+(fake_threads.c) whose
 komira_plan_stream_run takes a command from the plan's bytes (the frame's scan
 path carries it between `@@`), holds the run at a gate until the test opens it
 or the run is cancelled, journals each call on a context and on a run handle,
@@ -735,8 +735,8 @@ def main(args):
     log.setLevel(logging.DEBUG)
     native = _native.load(directory)
     path = os.path.join(directory, _native._LIB_NAME)
-    assert records.lines == [("DEBUG", "loaded libkomira ABI 1.12 from {}".format(path))], records.lines
-    assert native.abi_version == 1012 and native.has("komira_plan_stream_run"), native.abi_version
+    assert records.lines == [("DEBUG", "loaded libkomira ABI 2.0 from {}".format(path))], records.lines
+    assert native.abi_version == 2000 and native.has("komira_plan_stream_run"), native.abi_version
     fake = Fake(path)
 
     # Python's own handler, whatever the process was started with.

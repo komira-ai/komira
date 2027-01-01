@@ -1,5 +1,5 @@
 """`komira.read_parquet`, `komira.pl.scan_parquet` and the CSV and JSON readers
-over a `komira.files` source, on the real libkomira (ABI 1.15), against the
+over a `komira.files` source, on the real libkomira, against the
 loopback stand-ins of S3 and Azure Blob (objectstore_fakes.py), which check
 every request's signature or SAS:
 
@@ -386,7 +386,7 @@ def test_scan_parquet_of_a_source_takes_no_hive_partitioning_but_none():
 def main(args):
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     _native.load(os.path.join(lib_dir, "libkomira"))
-    assert komira.abi_version() >= 1015, komira.abi_version()
+    assert komira.abi_version() >= 2000, komira.abi_version()
     tests = [
         value
         for name, value in list(globals().items())

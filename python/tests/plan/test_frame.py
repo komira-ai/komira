@@ -1158,7 +1158,7 @@ def test_the_frame_modules_import_and_call_nothing_that_reaches_sql_or_the_libra
 
 def test_the_source_checks_fail_on_sql_entries_a_library_import_and_other_session_calls():
     assert sql_names("session.sql(q)") == ["sql"]
-    assert sql_names("lib.komira_sql_stream(ctx, text)") == ["komira_sql_stream"]
+    assert sql_names("lib.run_sql(ctx, text)") == ["run_sql"]
     assert sql_names("def to_sql(frame):\n    return frame") == ["to_sql"]
     assert sql_names("run(frame)") == []
     assert import_problems("from ._session import Session, sql_stream") == ["._session:sql_stream"]

@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package komira.plan.v1;
 
-// A SOURCE AS A CALLER DECLARES IT — the input of `komira_add_sql_binding`.
+// A SOURCE AS A CALLER DECLARES IT — the input of `komira_bind_source`.
 //
 // The design is docs/design/credentials_and_writes.md: decision 4 (the plan
 // carries a location and a credential name, never a value) and decision 8 (the
@@ -75,7 +75,7 @@ message WireFileSource {
   bool hive_partitioning = 3;
 }
 
-// The input of `komira_add_sql_binding`: a source as the caller declared it.
+// The input of `komira_bind_source`: a source as the caller declared it.
 // An empty message sets no kind, and a binding refuses it by name.
 message WireBoundSource {
   oneof kind {

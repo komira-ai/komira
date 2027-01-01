@@ -25,54 +25,58 @@ There is no facade: import from the sub-modules (`trace.tracer`,
 
 Record a parent and a child span on worker 0, then drain them into memory:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from trace.exporter import CapturingExporter
 from trace.span_record import SPAN_STATUS_CLOSED
 from trace.testing import MockClock
 from trace.tracer import Tracer
 
-var tracer = Tracer(num_workers=1)
-tracer.install_mock_clock(MockClock(start_ns=UInt64(5_000)))
-tracer.install_mock_ids(trace_seed=UInt64(1), span_seed=UInt64(100))
 
-var outer = tracer.start_span["query.execute"](worker_id=0)
-var inner = tracer.start_span["scan.read"](worker_id=0, parent_id=outer)
-assert_equal(tracer.depth_of(0), 2)
-tracer.end_span(inner, worker_id=0)
-tracer.end_span(outer, worker_id=0)
-assert_equal(tracer.depth_of(0), 0)
-assert_equal(tracer.name_registry_count(), 2)
+def main() raises:
+    var tracer = Tracer(num_workers=1)
+    tracer.install_mock_clock(MockClock(start_ns=UInt64(5_000)))
+    tracer.install_mock_ids(trace_seed=UInt64(1), span_seed=UInt64(100))
 
-var exporter = CapturingExporter()
-tracer.drain_into_capture(exporter)
-assert_equal(exporter.count(), 2)  # one record per span: OPEN joined with CLOSE
-ref first = exporter.captured_spans[0]
-assert_equal(first.span_id, UInt64(100))
-assert_true(first.is_root())
-assert_equal(first.status, SPAN_STATUS_CLOSED)
-assert_equal(first.start_ns, UInt64(5_000))
-ref second = exporter.captured_spans[1]
-assert_equal(second.parent_id, UInt64(100))
-assert_false(second.is_root())
-assert_equal(tracer.ring_size(0), 0)  # the drain emptied the ring
+    var outer = tracer.start_span["query.execute"](worker_id=0)
+    var inner = tracer.start_span["scan.read"](worker_id=0, parent_id=outer)
+    assert_equal(tracer.depth_of(0), 2)
+    tracer.end_span(inner, worker_id=0)
+    tracer.end_span(outer, worker_id=0)
+    assert_equal(tracer.depth_of(0), 0)
+    assert_equal(tracer.name_registry_count(), 2)
+
+    var exporter = CapturingExporter()
+    tracer.drain_into_capture(exporter)
+    assert_equal(exporter.count(), 2)  # one record per span: OPEN joined with CLOSE
+    ref first = exporter.captured_spans[0]
+    assert_equal(first.span_id, UInt64(100))
+    assert_true(first.is_root())
+    assert_equal(first.status, SPAN_STATUS_CLOSED)
+    assert_equal(first.start_ns, UInt64(5_000))
+    ref second = exporter.captured_spans[1]
+    assert_equal(second.parent_id, UInt64(100))
+    assert_false(second.is_root())
+    assert_equal(tracer.ring_size(0), 0)  # the drain emptied the ring
 ```
 
 The span line every producer writes, with its fixed key order:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from trace.exporter import format_span_json_line, trace_id_hex_128
 
-var hex = trace_id_hex_128(UInt64(0x0102030405060708), UInt64(0x090A0B0C0D0E0F10))
-assert_equal(hex, "0102030405060708090a0b0c0d0e0f10")
-var line = format_span_json_line(hex, 7, 3, "a.b", 100, 250, 2, 1)
-assert_equal(
-    line,
-    '{"trace_id":"0102030405060708090a0b0c0d0e0f10","span_id":7,'
-    + '"parent_id":3,"name":"a.b","start_ns":100,"end_ns":250,'
-    + '"worker_id":2,"flags":1}',
-)
+
+def main() raises:
+    var hex = trace_id_hex_128(UInt64(0x0102030405060708), UInt64(0x090A0B0C0D0E0F10))
+    assert_equal(hex, "0102030405060708090a0b0c0d0e0f10")
+    var line = format_span_json_line(hex, 7, 3, "a.b", 100, 250, 2, 1)
+    assert_equal(
+        line,
+        '{"trace_id":"0102030405060708090a0b0c0d0e0f10","span_id":7,'
+        + '"parent_id":3,"name":"a.b","start_ns":100,"end_ns":250,'
+        + '"worker_id":2,"flags":1}',
+    )
 ```
 
 ## Build files

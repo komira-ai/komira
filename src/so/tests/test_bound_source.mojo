@@ -1,8 +1,8 @@
-# komira_bound_source on values (`bound_source_bytes`): the WireParquetSource of a table bound on
+# komira_bound_source on values (`bound_source_bytes`): the WireParquetSource of a source bound on
 # the session, and the plan a frontend builds from it.
 #
-# Tables are bound by name (`add_sql_binding_with`) on the fake S3 and Azure stores of
-# test_bind_source, or from a local file; the plan is a scan of the table serialized with
+# Sources are bound by name (`bind_source_with`) on the fake S3 and Azure stores of
+# test_bind_source, or from a local file; the plan is a scan of the source serialized with
 # `plan_to_bytes` and run with `plan_result_with` over the same fakes.
 #
 # What each test proves:
@@ -11,16 +11,14 @@
 #     case it was asked), `fs_is_local` false.
 #   * test_the_bytes_of_a_binding_hold_no_store_or_credential: the bytes hold none of the key id,
 #     the secret, the credential name, the endpoint, the bucket or the Azure account and key.
-#   * test_a_plan_built_from_s3_bound_source_bytes_runs_like_sql: the bytes are the scan source of
-#     the plan of the table, and that plan answers the rows SQL answers.
+#   * test_a_plan_built_from_s3_bound_source_bytes_runs: the bytes are the scan source of
+#     the plan of the source, and that plan answers the rows of both objects.
 #   * test_a_plan_built_from_azure_bound_source_bytes_runs: the same for an Azure blob.
 #   * test_a_local_binding_answers_its_local_source: the bytes of a local file bound by name carry its
 #     path, `fs_is_local` true and no `bound_source`, are the scan source of a plan, and that plan runs
 #     on a session that bound nothing.
 #   * test_an_unbound_name_is_refused_by_name: the refusal is BIND_NAME_UNBOUND, word for word, with
 #     the sorted names the session binds when it binds some.
-#   * test_a_table_that_is_not_parquet_is_refused_by_name: a CSV table is BIND_SOURCE_UNSUPPORTED
-#     naming the table, word for word.
 #   * test_binding_a_name_again_answers_the_new_source: the same name bound to another glob answers
 #     the new keys.
 from std.os import makedirs
@@ -29,7 +27,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
-from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
+from arrow.schema import Field, RecordBatch, RecordBatchBuilder, Schema, SchemaBuilder
 from aws_core import FixedClock
 from parquet_writer.record_batch_writer import (
     write_record_batch_to_parquet_bytes,
@@ -45,15 +43,14 @@ from plan_proto.plan import WireParquetSource
 from plan_wire import BIND_NAME_UNBOUND, plan_to_bytes
 from proto_codec import decode_proto, encode_proto
 from runtime_paths import test_tmpdir
+from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
 from sdk_exec.arrow_result import ArrowResult
-from sdk_exec.run_control import RunControl
 
 from komira_test_fake_azure import FakeAzureConnector
 from komira_test_fake_s3 import FakeS3Connector
 from objectstore_gcs import FakeGcsStorageBackend
 from so import (
-    BIND_SOURCE_UNSUPPORTED,
     KOMIRA_BIND_SESSION,
     KOMIRA_CRED_AWS_KEYS,
     KOMIRA_CRED_AZURE_KEY,
@@ -64,12 +61,10 @@ from so import (
     GcsAccess,
     Session,
     StoreConnectors,
-    add_sql_binding_with,
+    bind_source_with,
     bound_source_bytes,
     plan_result,
     plan_result_with,
-    register_csv,
-    sql_result_with,
 )
 
 comptime _Connectors = StoreConnectors[
@@ -194,7 +189,7 @@ def _source(
 
 def _bind_s3(mut s: Session) raises:
     """`trips`: the glob s3://lake/t/*.parquet, read with `s3-etl`."""
-    add_sql_binding_with(
+    bind_source_with(
         s,
         "trips",
         _source("s3://lake/t/*.parquet", "s3-etl", _S3_ENDPOINT, "us-east-1"),
@@ -205,7 +200,7 @@ def _bind_s3(mut s: Session) raises:
 
 def _bind_azure(mut s: Session) raises:
     """`boxed`: the blob az://box/t/a.parquet, read with `az-key`."""
-    add_sql_binding_with(
+    bind_source_with(
         s,
         "boxed",
         _source("az://box/t/a.parquet", "az-key", _AZURE_ENDPOINT, ""),
@@ -273,16 +268,28 @@ def _has_bytes(bytes: List[UInt8], needle: List[UInt8]) -> Bool:
 
 
 
+def _scan_schema(source: ParquetSource) -> Schema:
+    """The columns a scan of `source` yields: the files' data columns, then
+    the Hive partition columns."""
+    var data = source.schema()
+    var sb = SchemaBuilder()
+    for i in range(data.num_columns()):
+        sb.add_field(data.field_at_unchecked(i))
+    for i in range(len(source.partition_cols)):
+        sb.add_field(source.partition_cols[i].copy())
+    return sb.build()
+
+
 def _plan_bytes(s: Session, name: String) raises -> List[UInt8]:
-    """The bytes of a scan of the table `name`, as a frontend writes it from the
-    bytes `bound_source_bytes` answers: the catalog's source with the name set when
-    the table is bound to a store."""
-    var table = s.engine.catalog.table_of(name)
-    var source = table.source._parquet.value().copy()
+    """The bytes of a scan of the source `name`, as a frontend writes it from the
+    bytes `bound_source_bytes` answers: the session's source with the name set when
+    the source is bound to a store."""
+    var source = s.bound_sources.source_of(name)
     if not source.fs_descriptor.is_local():
         source.bound_source = name
+    var schema = _scan_schema(source)
     return plan_to_bytes(
-        LogicalPlan.scan_from_source(SourceVariant(source^), table.schema.copy())
+        LogicalPlan.scan_from_source(SourceVariant(source^), schema^)
     )
 
 
@@ -349,7 +356,7 @@ def test_the_bytes_of_a_binding_hold_no_store_or_credential() raises:
 # ---- plans built from the bytes ----------------------------------------------
 
 
-def test_a_plan_built_from_s3_bound_source_bytes_runs_like_sql() raises:
+def test_a_plan_built_from_s3_bound_source_bytes_runs() raises:
     var s = _session()
     _bind_s3(s)
     var plan = _plan_bytes(s, "trips")
@@ -363,8 +370,6 @@ def test_a_plan_built_from_s3_bound_source_bytes_runs_like_sql() raises:
         want,
         "the plan of trips",
     )
-    var sql = sql_result_with(s, "SELECT id FROM trips", RunControl(), _connectors())
-    _same(_sorted(_ints(sql, 0)), want, "the SQL of trips")
 
 
 def test_a_plan_built_from_azure_bound_source_bytes_runs() raises:
@@ -385,7 +390,7 @@ def test_a_plan_built_from_azure_bound_source_bytes_runs() raises:
 def test_a_local_binding_answers_its_local_source() raises:
     var path = _write(test_tmpdir() + "/bound_source_local", "c.parquet", _bytes_c())
     var s = Session()
-    add_sql_binding_with(
+    bind_source_with(
         s,
         "rows",
         _source(path, "", "", ""),
@@ -427,28 +432,11 @@ def test_an_unbound_name_is_refused_by_name() raises:
     )
 
 
-def test_a_table_that_is_not_parquet_is_refused_by_name() raises:
-    var path = test_tmpdir() + "/bound_source_csv"
-    makedirs(path, exist_ok=True)
-    var file = path + "/k.csv"
-    var fh = open(file, "w")
-    fh.write("k\n1\n2\n")
-    fh^.close()
-    var s = Session()
-    register_csv(s, "plain", file, UInt8(ord(",")), True, False)
-    assert_equal(
-        _refusal(s, "plain"),
-        String(BIND_SOURCE_UNSUPPORTED)
-        + ": bound_source name=plain: the table is not a Parquet source, and only"
-        " a Parquet source is answered as a WireParquetSource",
-    )
-
-
 def test_binding_a_name_again_answers_the_new_source() raises:
     var s = _session()
     _bind_s3(s)
     assert_equal(len(_decoded(s, "trips").paths), 2)
-    add_sql_binding_with(
+    bind_source_with(
         s,
         "trips",
         _source("s3://lake/t/b.parquet", "s3-etl", _S3_ENDPOINT, "us-east-1"),

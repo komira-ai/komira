@@ -209,7 +209,6 @@ def test_q6_plan_gives_the_exact_decimal_and_no_timer_records() raises:
     var authoring = _authoring(_write_lineitem("timers", t))
     var ctx = EngineContext(EngineOptions(worker_count=4))
     _expect_revenue(run_plan(ctx, _plan(authoring, _q6())), want)
-    assert_equal(ctx.statements_parsed, 0)
     assert_equal(pt_lane_count(), 0)
     for lane in range(4):
         for phase in range(PH_COUNT):
