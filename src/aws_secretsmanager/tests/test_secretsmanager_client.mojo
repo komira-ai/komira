@@ -27,7 +27,9 @@ from aws_secretsmanager.aws_secretsmanager import (
     parse_create_secret_response,
 )
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import (
     AWS_ECHO_CODE,
     AwsClock,
@@ -205,9 +207,9 @@ struct _Recording(AwsHttpTransport, Movable, Deinitable):
         self.inner = AwsConnectorTransport[ScriptedConnector](c^)
         self.sent = List[CredentialHttpRequest]()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
         self.sent.append(req.copy())
-        return self.inner.send(req)
+        return self.inner.send[RT](req, reactor)
 
 
 def _loop() raises -> RetryLoop[ManualClock, RecordingSleeper, SplitMix64Rng]:

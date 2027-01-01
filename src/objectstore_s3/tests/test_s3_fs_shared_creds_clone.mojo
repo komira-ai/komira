@@ -14,6 +14,7 @@ from std.testing import assert_equal, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import (
     AWS_CREDENTIAL_ADVISORY_REFRESH_SECONDS,
     AwsClock,
@@ -68,9 +69,12 @@ struct _Endpoint(CredentialTransport, Copyable, Movable, Deinitable):
     def __init__(out self, script: ArcPointer[_Script]):
         self._script = script
 
-    def send(
-        mut self, req: CredentialHttpRequest
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
+        _ = reactor
         ref s = self._script[]
         s.calls += 1
         var expires = "2026-09-19T13:00:00Z" if s.calls == 1 else "2026-09-19T14:00:00Z"
