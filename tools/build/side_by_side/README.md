@@ -130,8 +130,11 @@ A twin speaks one protocol ([`twinkit.zig`](twinkit.zig)):
 - `side_by_side` answers each one with `buildrules uquery <expression> --json
   [--output-attribute <regex>]` over the store of its cell: `//...` for the
   root cell, `tests//functional/...` for `tests` (the rest of that cell fails
-  by design). The run makes one store for each cell and configuration and
-  shares it across cases.
+  by design). The store of `tests` also holds each package outside that tree
+  which a query names by a label, such as a row of `EXCLUDED` that names a
+  negative fixture: the script subtracts it, and Buck2 loads its package to do
+  so. The run makes one store for each cell, configuration and set of such
+  packages, and shares it across cases.
 - `<twin> answer --data <file> --query <name>=<json>... [--out <dir>]` exits 0
   with its lines on stdout, or 3 with its refusal, whose first line is the one
   compared with the script's `error:` line. A difference prints every line of
