@@ -526,8 +526,12 @@ environment's `lib/`; komira-ai/buildrules#198 pins that mopm and lets `mojo_pac
   opens the library. On a CPU without them it raises a `KomiraError` with code `CPU_UNSUPPORTED`
   naming the missing flags, where Python raises `UnsupportedCpuError`.
 - The variants directory of [isa_variants.md](isa_variants.md) (a `VARIANTS` manifest and an
-  x86-64-v2 floor) is built for libkomira (komira-ai/komira#2149) and needs the same selector in
-  Mojo as in Python. That is slice 5.
+  x86-64-v2 floor) is built for libkomira (komira-ai/komira#2149). **EXISTS:** the same selector in
+  Mojo as in Python, `komira._variants` (`select_variant`), which `open_library` uses for a path in a
+  directory with a manifest; its test `test_variants` reads the Python selector's fixtures and table.
+  Still slice 5: the package carrying that directory. A mopm provided shared native is one
+  `lib<id>.so` per platform, and `komira` opens it by its bare name, so neither the package nor the
+  open names a directory yet.
 
 **Licences.**
 - `komira` carries no Modular runtime library, so no Modular licence file *(inferred)*.

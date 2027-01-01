@@ -76,7 +76,6 @@ FRAME = _BOTH | _rows(
     (
         (
             "T",
-            "explode",
             "stack",
             "transpose",
             "unstack",

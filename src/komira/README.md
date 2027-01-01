@@ -906,8 +906,17 @@ A `try` body that calls a komira function may call only functions that raise
 
 - Mojo 1.3.0, the compiler the library is built with: the program's own Mojo
   runtime is the one the library binds to.
-- Linux on x86_64 with an x86-64-v3 CPU (Haswell or newer), refused by name
-  (`CPU_UNSUPPORTED`) otherwise, or macOS on Apple silicon.
+- Linux on x86_64 with an x86-64-v3 CPU (Haswell or newer), or macOS on Apple silicon. On Linux
+  x86_64 the package's `libkomira.so` is built for x86-64-v3. Before `komira` opens it, it reads the
+  `flags` line of every processor in `/proc/cpuinfo`, and refuses a CPU that lacks one of those flags
+  with `CPU_UNSUPPORTED`, naming the missing flags. A virtual machine whose CPU model hides AVX2 counts
+  as such a CPU.
+- A library directory with a `VARIANTS` manifest holds libkomira at more than one CPU level: the
+  x86-64-v2 floor at `libkomira.so`, and x86-64-v3 at `variants/x86-64-v3/libkomira.so`. Opened from
+  such a directory, `komira` takes the highest level whose flags every processor lists. So an
+  x86-64-v2 CPU (Nehalem or newer, or an emulator that stops at SSE4.2) runs the floor, and a CPU
+  below x86-64-v2 is refused with `CPU_UNSUPPORTED`, naming the floor's flags it lacks. The installed
+  package does not carry that directory yet: it holds the one x86-64-v3 file.
 - `libkomira`, one file: `libkomira.so` on Linux, `libkomira.dylib` on macOS.
   The package carries it, and `mopm add komira-ai/komira` installs it in the
   environment's `lib/`, where a program `mopm build` links finds it by name. Each `collect`, each

@@ -63,7 +63,8 @@ take and return Mojo values, and the checks made before the library is used.
 The library is opened by name, `libkomira.so` on Linux and `libkomira.dylib`
 on macOS, from the loader's search path: one file on both platforms, which
 the installed package puts in the environment's `lib/`. Before it is opened, on Linux x86_64,
-the CPU is checked against x86-64-v3, the level the library is built for. After
+the CPU is checked against x86-64-v3, the level the library is built for; a path
+in a directory with a `VARIANTS` manifest opens the level of it this CPU runs. After
 it is opened, its ABI version must be 1.11 or a later 1.x (`komira_parquet_source`
 is 1.11; `komira_csv_binding` and `komira_json_binding` are 1.1), and every call
 this package makes must be there.
@@ -110,6 +111,7 @@ from komira_error import (
 )
 
 from .progress import Progress
+from ._variants import variant_file
 
 comptime SONAME: StaticString = "libkomira.dylib" if CompilationTarget.is_macos() else "libkomira.so"
 """The library's file name, opened from the loader's search path."""
@@ -358,15 +360,19 @@ struct Library(Movable):
         self.handle.unsafe_free()
 
 
-def open_library(path: String) raises KomiraError -> Library:
-    """Checks the CPU, opens the library at `path` (a file name is looked up on
-    the loader's search path), checks its ABI version, and checks that every
-    call in `calls()` is there. Raises a KomiraError at stage SETUP:
+def open_library(name: String, cpuinfo_path: String = String(CPUINFO)) raises KomiraError -> Library:
+    """Checks the CPU, opens the library at `name` (a file name is looked up on
+    the loader's search path; in a directory with a `VARIANTS` manifest, the
+    variant `variant_file` picks by `cpuinfo_path`), checks its ABI version and
+    that every call in `calls()` is there. Raises a KomiraError at stage SETUP:
     CPU_UNSUPPORTED, LIBRARY_NOT_LOADED (the file cannot be opened) or
     LIBRARY_VERSION_UNSUPPORTED (no `komira_abi_version`, an ABI version this
     package cannot use, or a call missing). A library that is opened and then
     refused is left loaded."""
-    check_cpu()
+    var chosen = variant_file(name, cpuinfo_path)
+    if not chosen:
+        check_cpu()
+    var path = chosen.or_else(name.copy())
     # SAFETY: one heap slot for the handle, untracked because it outlives every
     # Mojo scope here: the Library takes it, or, when the library is refused
     # after it was opened, it is left to the process with the library in it
