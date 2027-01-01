@@ -32,6 +32,10 @@
 from std.os.path import exists
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsHttpTransport, HttpResult
 from aws_core.credential_transport import CredentialHttpRequest
 from libc.posix import _read_env
@@ -50,6 +54,8 @@ from komira_test_s3_adapter import (
     minio_health_request,
     shell_argv_for,
 )
+
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 def _spec(var cwd: String, die: Bool, var env: List[EnvEntry]) -> ProcessSpec:
@@ -177,7 +183,12 @@ struct RecordingTransport(AwsHttpTransport):
         self.fail = fail
         self.requests = List[CredentialHttpRequest]()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> HttpResult:
+        _ = reactor
         self.requests.append(req.copy())
         if self.fail:
             raise Error("HttpError[connect]: refused (injected)")
@@ -200,17 +211,18 @@ def test_health_probe() raises:
     assert_equal(req.target, MINIO_HEALTH_PATH)
     assert_equal(_host_header(req), String("127.0.0.1:9000"))
 
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     var ok = RecordingTransport(200)
-    assert_true(minio_health_live(ok, String("127.0.0.1"), 9000), "200 is live")
+    assert_true(minio_health_live[_RT](ok, String("127.0.0.1"), 9000, rt.reactor()), "200 is live")
     assert_equal(len(ok.requests), 1)
     assert_equal(ok.requests[0].target, MINIO_HEALTH_PATH)
     assert_equal(_host_header(ok.requests[0]), String("127.0.0.1:9000"))
 
     # CONTROL: a non-200 answer and a transport failure are not ready.
     var starting = RecordingTransport(503)
-    assert_false(minio_health_live(starting, String("127.0.0.1"), 9000), "503 is not live")
+    assert_false(minio_health_live[_RT](starting, String("127.0.0.1"), 9000, rt.reactor()), "503 is not live")
     var down = RecordingTransport(200, fail=True)
-    assert_false(minio_health_live(down, String("127.0.0.1"), 9000), "no answer is not live")
+    assert_false(minio_health_live[_RT](down, String("127.0.0.1"), 9000, rt.reactor()), "no answer is not live")
     assert_equal(len(down.requests), 1)
     print("  test_health_probe: PASS")
 
