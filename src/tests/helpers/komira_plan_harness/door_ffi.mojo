@@ -47,7 +47,7 @@
 # The calls of SoSession, on a DoorSession's context (the functions after
 # `DoorSession`; src/so/abi/komira.tsv has their types):
 #
-   int32_t komira_register_parquet(void *ctx, const char *name, const char *path)
+#   int32_t komira_register_parquet(void *ctx, const char *name, const char *path)
 #   int32_t komira_register_json(...)               as komira_register_parquet
 #   int32_t komira_register_csv(void *ctx, const char *name, const char *path,
 #                               uint8_t sep, int32_t has_header,
@@ -662,14 +662,21 @@ def c_text(text: String) -> List[UInt8]:
     return out^
 
 
-def _bytes_arg(bytes: List[UInt8]) -> _Bytes:
+comptime _ConstBytes = Pointer[UInt8, ImmUntrackedOrigin]
+
+
+def _bytes_arg(bytes: List[UInt8]) -> _ConstBytes:
     """The buffer of `bytes` for a `(const uint8_t *, uint64_t)` pair: NULL for
     an empty List, whose length 0 the library reads nothing for."""
     if len(bytes) == 0:
-        return _null_bytes()
+        # SAFETY: Optional of a pointer has the layout of the bare pointer,
+        # and None is the all-zero (NULL) pattern; the result is only passed
+        # as a C NULL argument, never dereferenced.
+        var none: Optional[_ConstBytes] = None
+        return Pointer(to=none).unsafe_bitcast[_ConstBytes]()[]
     # SAFETY: the caller's List outlives the one call this is passed to, and
-    # the library only reads `len(bytes)` bytes of it.
-    return bytes.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    # the library only reads `len(bytes)` bytes of it, never writing.
+    return bytes.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
 
 
 def two_texts[symbol: StaticString](session: DoorSession, first: String, second: String) -> Int32:
