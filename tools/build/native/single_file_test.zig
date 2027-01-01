@@ -1,6 +1,7 @@
 //! Unit tests of single_file.zig (run by `:single_file_unit`): the verdict on
-//! values, the arguments, the directory listing and the NEEDED entries read
-//! from the built shared object of native_elf_test.zig.
+//! values, the size ceiling at, under and one byte over the limit, the
+//! arguments, the directory listing and the NEEDED entries read from the built
+//! shared object of native_elf_test.zig.
 
 const std = @import("std");
 const elf = @import("native_elf.zig");
@@ -167,4 +168,90 @@ test "readNeeded: a missing file, a file that is not ELF, and the NEEDED entries
     const needed = (try sf.readNeeded(A, dir, "built.so", &why)).?;
     try expectLines(&.{ "libpthread.so.0", "libstray.so.1", "libc.so.6" }, needed);
     try t.expectEqualStrings("", why);
+}
+
+test "withSize: a size at the limit or under it adds nothing, one byte over adds the line last" {
+    const before = [_][]const u8{"libkomira.so: NEEDED libstray.so.1, which is neither glibc nor the Mojo runtime"};
+    try expectLines(&before, try sf.withSize(A, &before, "libkomira.so", 1000, 1000));
+    try expectLines(&before, try sf.withSize(A, &before, "libkomira.so", 999, 1000));
+    try expectLines(&before, try sf.withSize(A, &before, "libkomira.so", 0, 0));
+    try expectLines(&.{
+        "libkomira.so: NEEDED libstray.so.1, which is neither glibc nor the Mojo runtime",
+        "libkomira.so: 1001 bytes, over the limit of 1000",
+    }, try sf.withSize(A, &before, "libkomira.so", 1001, 1000));
+    try expectLines(&.{"libkomira.so: 1 bytes, over the limit of 0"}, try sf.withSize(A, &.{}, "libkomira.so", 1, 0));
+}
+
+test "withSize: no size to judge or no limit leaves the refusals as they are" {
+    try expectLines(&.{}, try sf.withSize(A, &.{}, "libkomira.so", null, 10));
+    try expectLines(&.{}, try sf.withSize(A, &.{}, "libkomira.so", 10, null));
+    try expectLines(&.{}, try sf.withSize(A, &.{}, "libkomira.so", null, null));
+}
+
+test "limitFor: none, a number, and the size less a number, which may not pass the size" {
+    try t.expectEqual(@as(?u64, null), try sf.limitFor(.none, 500));
+    try t.expectEqual(@as(?u64, 30), try sf.limitFor(.{ .max = 30 }, 500));
+    try t.expectEqual(@as(?u64, 499), try sf.limitFor(.{ .below_size = 1 }, 500));
+    try t.expectEqual(@as(?u64, 500), try sf.limitFor(.{ .below_size = 0 }, 500));
+    try t.expectEqual(@as(?u64, 0), try sf.limitFor(.{ .below_size = 500 }, 500));
+    try t.expectError(error.OverSize, sf.limitFor(.{ .below_size = 501 }, 500));
+}
+
+test "a library one byte over the limit it is given by its own size is refused, at the limit it is not" {
+    const size: u64 = 4096;
+    const over = (try sf.limitFor(.{ .below_size = 1 }, size)).?;
+    try expectLines(&.{"libkomira.so: 4096 bytes, over the limit of 4095"}, try sf.withSize(A, &.{}, "libkomira.so", size, over));
+    const at = (try sf.limitFor(.{ .below_size = 0 }, size)).?;
+    try expectLines(&.{}, try sf.withSize(A, &.{}, "libkomira.so", size, at));
+}
+
+test "fillExpect: {size} and {limit} are the numbers, each when known, and other lines stay as they are" {
+    const want = [_][]const u8{ "a: {size} bytes, over the limit of {limit}", "plain", "{size}{size}" };
+    try expectLines(&.{ "a: 4096 bytes, over the limit of 4095", "plain", "40964096" }, try sf.fillExpect(A, &want, 4096, 4095));
+    try expectLines(&.{ "a: 4096 bytes, over the limit of {limit}", "plain", "40964096" }, try sf.fillExpect(A, &want, 4096, null));
+    try expectLines(&.{ "a: {size} bytes, over the limit of 7", "plain", "{size}{size}" }, try sf.fillExpect(A, &want, null, 7));
+    try expectLines(&.{}, try sf.fillExpect(A, &.{}, 1, 1));
+}
+
+test "the expected size line, filled from the size the fixture has, is the line withSize gives" {
+    const size: u64 = 123456;
+    const limit = try sf.limitFor(.{ .below_size = 1 }, size);
+    const got = try sf.withSize(A, &.{}, "spike_native.so", size, limit);
+    const expect = try sf.fillExpect(A, &.{"spike_native.so: {size} bytes, over the limit of {limit}"}, size, limit);
+    try t.expect(sf.green(got, expect));
+    try t.expect(!sf.green(got, try sf.fillExpect(A, &.{"spike_native.so: {size} bytes, over the limit of {size}"}, size, limit)));
+}
+
+test "parseArgs: --max-bytes and --max-bytes-below-size, each alone, and none" {
+    const base = [_][]const u8{ "--result", "r", "--dir", "d", "--lib", "l.so" };
+    const none = try sf.parseArgs(A, &base);
+    try t.expectEqual(@as(sf.Limit, .none), none.limit);
+    const max = try sf.parseArgs(A, &(base ++ [_][]const u8{ "--max-bytes", "30000000" }));
+    try t.expectEqual(sf.Limit{ .max = 30000000 }, max.limit);
+    const below = try sf.parseArgs(A, &(base ++ [_][]const u8{ "--max-bytes-below-size", "1" }));
+    try t.expectEqual(sf.Limit{ .below_size = 1 }, below.limit);
+    const zero = try sf.parseArgs(A, &(base ++ [_][]const u8{ "--max-bytes", "0" }));
+    try t.expectEqual(sf.Limit{ .max = 0 }, zero.limit);
+}
+
+test "parseArgs: a limit that is no number, is negative, or is given twice is an error" {
+    const base = [_][]const u8{ "--result", "r", "--dir", "d", "--lib", "l.so" };
+    try t.expectError(error.BadNumber, sf.parseArgs(A, &(base ++ [_][]const u8{ "--max-bytes", "many" })));
+    try t.expectError(error.BadNumber, sf.parseArgs(A, &(base ++ [_][]const u8{ "--max-bytes", "-1" })));
+    try t.expectError(error.BadNumber, sf.parseArgs(A, &(base ++ [_][]const u8{ "--max-bytes-below-size", "" })));
+    try t.expectError(error.BadNumber, sf.parseArgs(A, &(base ++ [_][]const u8{ "--max-bytes", "1.5" })));
+    try t.expectError(error.TwoLimits, sf.parseArgs(A, &(base ++ [_][]const u8{ "--max-bytes", "1", "--max-bytes-below-size", "1" })));
+    try t.expectError(error.TwoLimits, sf.parseArgs(A, &(base ++ [_][]const u8{ "--max-bytes", "1", "--max-bytes", "2" })));
+    try t.expectError(error.Usage, sf.parseArgs(A, &(base ++ [_][]const u8{"--max-bytes"})));
+}
+
+test "libSize: the bytes of the library in the directory, null for one that is not there" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(.{ .sub_path = "libkomira.so", .data = "0123456789" });
+    try tmp.dir.writeFile(.{ .sub_path = "empty.so", .data = "" });
+    const dir = try tmp.dir.realpathAlloc(A, ".");
+    try t.expectEqual(@as(?u64, 10), try sf.libSize(A, dir, "libkomira.so"));
+    try t.expectEqual(@as(?u64, 0), try sf.libSize(A, dir, "empty.so"));
+    try t.expectEqual(@as(?u64, null), try sf.libSize(A, dir, "missing.so"));
 }

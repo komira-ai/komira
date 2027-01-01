@@ -6,7 +6,7 @@ other platforms nothing is read.
     test_cpu.py --lib-dir <dir> --runtime-dir <dir>
 
 `<dir>/cpuinfo_x86_64_v3.txt` is /proc/cpuinfo of an x86-64-v3 CPU (two
-processors) and `<dir>/fake_v1_3/libkomira.so` a stand-in library of
+processors) and `<dir>/fake_modes/libkomira.so` a stand-in library of
 fake_libkomira.c that loads (`--runtime-dir`, which the rule passes, is not
 read). The cpuinfo files the cases need beyond the fixture are written from it
 into the test's temporary directory.
@@ -173,7 +173,7 @@ def main(args):
     # load runs the check before it opens the library: with the cpuinfo
     # without avx2, the stand-in (which loads) is never handed to the dynamic
     # loader, and nothing is loaded.
-    fake = os.path.join(lib_dir, "fake_v1_3")
+    fake = os.path.join(lib_dir, "fake_modes")
     check = _native._check_cpu
     _native._check_cpu = lambda: check(no_avx2, system="linux", machine="x86_64")
     opened = []
@@ -199,7 +199,7 @@ def main(args):
         native = _native.load(fake)
         asked = list(_runtime.RUNTIME_LIBRARIES) if sys.platform == "linux" else []
         assert opened == asked + [os.path.join(fake, _native._LIB_NAME)], opened
-        assert native.abi_version == 1003 and _native._loaded is native
+        assert native.abi_version == 2000 and _native._loaded is native
     finally:
         ctypes.CDLL = cdll
         _native._check_cpu = check

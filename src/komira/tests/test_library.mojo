@@ -3,10 +3,10 @@ refusal is read, against stand-in libraries built for this test.
 
 What it holds:
 - a library that cannot be opened is LIBRARY_NOT_LOADED, with the loader's own
-  message; one with no komira_abi_version, one at ABI 1.10 and one that lacks a
+  message; one with no komira_abi_version, one at ABI 1.18 and one that lacks a
   call are LIBRARY_VERSION_UNSUPPORTED, naming the version and the call; every
-  ABI version from major 1 minor 11 up is accepted, and a negative one, another
-  major or an older minor is refused;
+  ABI version from major 2 minor 0 up is accepted, and a negative one or
+  another major is refused;
 - the CPU check reads the flags every processor lists, names the x86-64-v3
   flags missing in the order the Python package names them, and refuses a file
   it cannot read;
@@ -27,9 +27,6 @@ What it holds:
   komira_bind_source) answer their id or raise the library's refusal naming
   their call; komira_bound_source's bytes are read by the two-call protocol as
   a Parquet source's are, with the same three refusals;
-- a frame over a `files` source on a library older than ABI 1.15 is refused
-  naming komira_bound_source and 1.15 before any call that seals or binds is
-  made (LIBRARY_VERSION_UNSUPPORTED at stage SETUP);
 - a frame reads its source, refusing bytes that are not a WireParquetSource,
   or for CSV and JSON not a WireScanBinding (RESULT_NOT_READ at stage BIND),
   then runs its plan, raising the plan's refusal.
@@ -65,8 +62,7 @@ from komira._lib import (
     x86_64_v3_flags,
 )
 from komira._plan import Verb
-from komira._run import CSV, NDJSON, Scan, files_scan, parquet_scan, run_frame
-from komira.files import files
+from komira._run import CSV, NDJSON, Scan, parquet_scan, run_frame
 from komira_error import KomiraError, Stage
 
 comptime _MODES = "standin/modes.lib"
@@ -115,13 +111,13 @@ def test_an_older_library_is_refused() raises:
     var e = _open_refusal("standin/old_abi.lib")
     assert_true(e.stage == Stage.SETUP)
     assert_equal(e.code.value(), "LIBRARY_VERSION_UNSUPPORTED")
-    assert_equal(String(e), "libkomira at standin/old_abi.lib has ABI version 1.10; this package needs 1.11 or a later 1.x")
+    assert_equal(String(e), "libkomira at standin/old_abi.lib has ABI version 1.18; this package needs 2.0 or a later 2.x")
 
 
 def test_a_library_missing_a_call_is_refused() raises:
     var e = _open_refusal("standin/partial.lib")
     assert_equal(e.code.value(), "LIBRARY_VERSION_UNSUPPORTED")
-    assert_equal(String(e), "libkomira at standin/partial.lib has ABI version 1.11 and no symbol komira_ctx_new_with_options")
+    assert_equal(String(e), "libkomira at standin/partial.lib has ABI version 2.0 and no symbol komira_ctx_new_with_options")
 
 
 def _version_refusal(version: Int) -> String:
@@ -133,11 +129,11 @@ def _version_refusal(version: Int) -> String:
 
 
 def test_the_abi_versions_accepted_and_refused() raises:
-    assert_equal(_version_refusal(1011), "accepted")
-    assert_equal(_version_refusal(1999), "accepted")
-    assert_equal(_version_refusal(1010), "libkomira at lib has ABI version 1.10; this package needs 1.11 or a later 1.x")
-    assert_equal(_version_refusal(2000), "libkomira at lib has ABI version 2.0; this package needs 1.11 or a later 1.x")
-    assert_equal(_version_refusal(999), "libkomira at lib has ABI version 0.999; this package needs 1.11 or a later 1.x")
+    assert_equal(_version_refusal(2000), "accepted")
+    assert_equal(_version_refusal(2999), "accepted")
+    assert_equal(_version_refusal(1018), "libkomira at lib has ABI version 1.18; this package needs 2.0 or a later 2.x")
+    assert_equal(_version_refusal(3000), "libkomira at lib has ABI version 3.0; this package needs 2.0 or a later 2.x")
+    assert_equal(_version_refusal(999), "libkomira at lib has ABI version 0.999; this package needs 2.0 or a later 2.x")
     assert_equal(_version_refusal(-1), "libkomira at lib reports ABI version -1, which is not major * 1000 + minor")
 
 
@@ -250,21 +246,21 @@ def test_a_null_context_is_not_created() raises:
 def test_the_options_reach_the_library() raises:
     var lib = open_library(_MODES)
     assert_equal(new_context(lib, 1234, 0), 1234)
-    assert_equal(lib.version, 1011)
+    assert_equal(lib.version, 2000)
     assert_equal(lib.path, _MODES)
 
 
 def test_a_refusal_reads_its_text_code_and_step() raises:
     var lib = open_library(_MODES)
     # step 1 (parse), the text, no code
-    var e = refusal(lib, new_context(lib, 1, 0), "komira_plan_stream", -3)
+    var e = refusal(lib, new_context(lib, 1, 0), "komira_plan_stream_run", -3)
     assert_true(e.stage == Stage.PARSE)
     assert_equal(String(e), "stand-in refusal")
     assert_false(Bool(e.code))
     assert_equal(e.step.value(), "parse")
     assert_equal(e.status.value(), -3)
     # no step, the code PLAN_WIRE_MALFORMED: PARSE from the code
-    e = refusal(lib, new_context(lib, 100 + 1000, 0), "komira_plan_stream", -3)
+    e = refusal(lib, new_context(lib, 100 + 1000, 0), "komira_plan_stream_run", -3)
     assert_true(e.stage == Stage.PARSE)
     assert_equal(e.code.value(), "PLAN_WIRE_MALFORMED")
     assert_false(Bool(e.step))
@@ -283,19 +279,19 @@ def test_an_unreadable_last_error_names_the_call() raises:
     assert_true(e.stage == Stage.BIND)
     assert_false(Bool(e.code))
     assert_equal(e.step.value(), "bind")
-    e = refusal(lib, new_context(lib, 20 + 1000, 0), "komira_plan_stream", -3)
-    assert_equal(String(e), "komira_plan_stream failed with status -3; its last error could not be read: komira_last_error changed its length between the two calls")
+    e = refusal(lib, new_context(lib, 20 + 1000, 0), "komira_plan_stream_run", -3)
+    assert_equal(String(e), "komira_plan_stream_run failed with status -3; its last error could not be read: komira_last_error changed its length between the two calls")
     assert_true(e.stage == Stage.SETUP)
-    e = refusal(lib, new_context(lib, 40 + 1000, 0), "komira_plan_stream", -5)
-    assert_equal(String(e), "komira_plan_stream failed with status -5; its last error could not be read: komira_last_error returned status -2 for a buffer of its own length")
-    e = refusal(lib, new_context(lib, 200 + 1000, 0), "komira_plan_stream", -3)
-    assert_equal(String(e), "komira_plan_stream failed with status -3; its last error could not be read: komira_last_error_code returned status -2")
+    e = refusal(lib, new_context(lib, 40 + 1000, 0), "komira_plan_stream_run", -5)
+    assert_equal(String(e), "komira_plan_stream_run failed with status -5; its last error could not be read: komira_last_error returned status -2 for a buffer of its own length")
+    e = refusal(lib, new_context(lib, 200 + 1000, 0), "komira_plan_stream_run", -3)
+    assert_equal(String(e), "komira_plan_stream_run failed with status -3; its last error could not be read: komira_last_error_code returned status -2")
 
 
 def test_an_empty_last_error_names_the_call() raises:
     var lib = open_library(_MODES)
-    var e = refusal(lib, new_context(lib, 30 + 5, 0), "komira_plan_stream", -3)
-    assert_equal(String(e), "komira_plan_stream failed with status -3 and no message")
+    var e = refusal(lib, new_context(lib, 30 + 5, 0), "komira_plan_stream_run", -3)
+    assert_equal(String(e), "komira_plan_stream_run failed with status -3 and no message")
     assert_true(e.stage == Stage.RUNTIME)
     assert_equal(e.status.value(), -3)
 
@@ -485,23 +481,6 @@ def test_a_bound_sources_bytes_are_read_by_the_two_call_protocol() raises:
     assert_equal(String(e), "komira_bound_source changed its length between the two calls")
     assert_equal(e.code.value(), "RESULT_NOT_READ")
     assert_true(e.stage == Stage.BIND)
-
-
-def test_a_files_frame_on_a_library_before_1_15_is_refused_before_anything_is_sealed() raises:
-    var lib = open_library(_MODES)
-    # Were a credential or a bind call made, this context would refuse it
-    # with status -3; the refusal below is the ABI's.
-    var e: KomiraError
-    try:
-        _ = run_frame(lib, new_context(lib, 110000, 0), files_scan(files("/data/t.parquet")), List[Verb]())
-        e = KomiraError(Stage.RUNTIME, "answered")
-    except err:
-        e = err^
-    assert_true(e.stage == Stage.SETUP)
-    assert_equal(e.code.value(), "LIBRARY_VERSION_UNSUPPORTED")
-    assert_true("komira_bound_source" in String(e), String(e))
-    assert_true("ABI 1.15" in String(e), String(e))
-    assert_true("ABI version 1.11" in String(e), String(e))
 
 
 def main() raises:

@@ -1,5 +1,5 @@
 # =============================================================================
-# run_sql: unnest(list) in the SELECT list, run to rows
+# sql_run's run_sql: unnest(list) in the SELECT list, run to rows
 # =============================================================================
 #
 # The input is a derived table of FROM-less rows, so no file is read; the
@@ -28,10 +28,9 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import RecordBatch
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import SqlOutcome
-from sdk_exec.engine_sql import run_sql
+from sql_run.sql_run import SqlEngine, run_sql
 
 
 def _no_refusal(got: SqlOutcome, sql: String) raises:
@@ -48,7 +47,7 @@ def _rows(sql: String) raises -> List[String]:
     """`<id>|<element>` per row of every result batch, in result order (the
     queries order their rows). The id is the first column, the element the
     second."""
-    var ctx = EngineContext(EngineOptions(worker_count=2))
+    var ctx = SqlEngine(EngineOptions(worker_count=2))
     var out = run_sql(ctx, sql)
     _no_refusal(out, sql)
     var rows = List[String]()
@@ -105,7 +104,7 @@ def test_every_input_row_gives_its_elements_and_no_row_gives_none() raises:
 
 
 def test_a_from_less_unnest_runs() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var ctx = SqlEngine(EngineOptions(worker_count=1))
     var sql = String("SELECT unnest(string_split('a,b', ','))")
     var out = run_sql(ctx, sql)
     _no_refusal(out, sql)

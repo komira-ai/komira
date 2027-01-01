@@ -11,7 +11,7 @@ polars' `LazyFrame.collect(background=True)` returns, made here by
         print(query.fetch_blocking())
 
 The handle owns the Session its plan runs in and the plan's run under a run
-handle (libkomira ABI 1.12), on a helper thread, while the program goes on.
+handle, on a helper thread, while the program goes on.
 `progress()` reads the run's plan segments, `cancel()` stops it, `fetch()`
 answers at once (nothing while the run runs) and `fetch_blocking()` waits for
 the answer. A cancelled query never answers rows: its fetch raises
@@ -24,9 +24,9 @@ what the program's SIGINT action does, and only `cancel()` (or dropping the
 handle) stops the run.
 """
 
-from komira_error import ARGUMENT_INVALID, KomiraError, LIBRARY_VERSION_UNSUPPORTED, Stage
+from komira_error import ARGUMENT_INVALID, KomiraError, Stage
 
-from ._lib import ABI_MAJOR, PLAN_RUN_MINOR, QUERY_CANCELLED, _Running, runs_plans
+from ._lib import QUERY_CANCELLED, _Running
 from ._session import Session
 from .result import Result
 
@@ -67,17 +67,7 @@ struct InProcessQuery(Movable):
     var _state: Int
 
     def __init__(out self, var session: Session, plan: List[UInt8]) raises KomiraError:
-        """Starts the plan bytes `plan` in `session`, which the query now owns.
-        A library older than ABI 1.12 has no run handle: LIBRARY_VERSION_UNSUPPORTED
-        at stage SETUP, before the plan is given to it."""
-        if not runs_plans(session._lib):
-            raise KomiraError(
-                Stage.SETUP,
-                String("a query handle needs komira_plan_stream_run, libkomira ABI version ") + String(ABI_MAJOR)
-                + "." + String(PLAN_RUN_MINOR) + "; the library at " + session._lib.path + " is "
-                + String(session._lib.version // 1000) + "." + String(session._lib.version % 1000),
-                code=String(LIBRARY_VERSION_UNSUPPORTED),
-            )
+        """Starts the plan bytes `plan` in `session`, which the query now owns."""
         self._running = _Running(session._lib, session._ctx, plan, latch=False)
         self._session = session^
         self._state = _RUNNING

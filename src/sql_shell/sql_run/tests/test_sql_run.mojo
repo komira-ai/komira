@@ -14,7 +14,7 @@
 #
 # What each test proves:
 #   * test_an_engine_starts_empty_and_refuses_a_bad_option: a new SqlEngine
-#     holds no table and has parsed no statement; worker_count=0 is refused
+#     holds no table, has parsed no statement and has no parse position; worker_count=0 is refused
 #     with ENGINE_OPTIONS_INVALID and its text.
 #   * test_a_parquet_file_is_registered_and_queried: register_parquet makes a
 #     file a table, a query over it answers its rows, and a missing path
@@ -24,10 +24,11 @@
 #     rows, records allow_moved_paths, and an unknown table is refused with
 #     the catalog's text and registers nothing.
 #   * test_a_parse_refusal_carries_its_position: a parser error and a
-#     tokenizer error are step `parse` with their messages and the line and
-#     column where the text stopped, on line 1 and on line 2.
+#     tokenizer error are step `parse` with their messages, and
+#     `SqlEngine.parse_position` holds the line and column where the text
+#     stopped, on line 1 and on line 2.
 #   * test_a_bind_refusal_has_no_position: an unknown table is step `bind`
-#     with the binder's message and no position.
+#     with the binder's message and `parse_position` is none.
 #   * test_create_table_as_is_refused_at_bind: CREATE TABLE AS is step `bind`
 #     with STATEMENT_NOT_A_QUERY's full text.
 #   * test_a_copy_to_a_url_is_refused_at_bind_and_writes_nothing: a COPY to an
@@ -54,8 +55,7 @@
 #   * test_run_sql_with_reads_local_files: run_sql_with given LocalOnlyScanFs,
 #     alone and under a control, answers the same rows as run_sql.
 #   * test_statements_are_counted: a refused statement and an answered one
-#     each count one on statements_parsed, and the engine context's own count
-#     stays 0.
+#     each count one on statements_parsed.
 #   * test_a_file_replaced_between_statements_is_read_as_it_is_then: the next
 #     statement reads the file's new footer and rows.
 
@@ -281,6 +281,7 @@ def test_an_engine_starts_empty_and_refuses_a_bad_option() raises:
     var sql = SqlEngine()
     assert_equal(sql.statements_parsed, 0)
     assert_false(sql.catalog.has("t"))
+    assert_false(Bool(sql.parse_position))
     var failure = String("")
     try:
         var refused = SqlEngine(EngineOptions(worker_count=0))
@@ -354,26 +355,26 @@ def test_a_parse_refusal_carries_its_position() raises:
     var sql = SqlEngine(_options())
     var mid = run_sql(sql, "SELECT city, count(*) FROM weather GROUP city")
     _refused(mid, String(STEP_PARSE), "SQL syntax error: expected keyword 'by'")
-    assert_true(Bool(mid.refusal.value().position))
-    assert_equal(mid.refusal.value().position.value().line, 1)
-    assert_equal(mid.refusal.value().position.value().column, 42)
+    assert_true(Bool(sql.parse_position))
+    assert_equal(sql.parse_position.value().line, 1)
+    assert_equal(sql.parse_position.value().column, 42)
     var second = run_sql(sql, "SELECT city\nFROM weather GROUP city")
     assert_equal(second.refusal.value().step, String(STEP_PARSE))
-    assert_equal(second.refusal.value().position.value().line, 2)
-    assert_equal(second.refusal.value().position.value().column, 20)
+    assert_equal(sql.parse_position.value().line, 2)
+    assert_equal(sql.parse_position.value().column, 20)
     var lex = run_sql(sql, "SELECT 'abc")
     _refused(
         lex, String(STEP_PARSE), "SQL syntax error: unterminated string literal"
     )
-    assert_equal(lex.refusal.value().position.value().line, 1)
-    assert_equal(lex.refusal.value().position.value().column, 8)
+    assert_equal(sql.parse_position.value().line, 1)
+    assert_equal(sql.parse_position.value().column, 8)
 
 
 def test_a_bind_refusal_has_no_position() raises:
     var sql = SqlEngine(_options())
     var out = run_sql(sql, "select * from nowhere")
     _refused(out, String(STEP_BIND), "SQL bind error: unknown table 'nowhere'")
-    assert_false(Bool(out.refusal.value().position))
+    assert_false(Bool(sql.parse_position))
 
 
 def test_create_table_as_is_refused_at_bind() raises:
@@ -556,7 +557,6 @@ def test_statements_are_counted() raises:
     assert_equal(sql.statements_parsed, 1)
     _ = _i64_rows(run_sql(sql, "select id from t"))
     assert_equal(sql.statements_parsed, 2)
-    assert_equal(sql.engine.statements_parsed, 0)
 
 
 def test_a_file_replaced_between_statements_is_read_as_it_is_then() raises:

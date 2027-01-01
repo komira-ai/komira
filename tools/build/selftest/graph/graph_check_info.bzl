@@ -30,11 +30,14 @@ GraphCheckInfo = provider(
         # today, which only shrinks (graph_checks.zig).
         "surface": provider_field(list[str], default = []),
         "ceiling": provider_field(list[str], default = []),
-        # libkomira_engine_free and libkomira_no_cycle: the labels of the
-        # shared library, as strings; for the first also the labels a loader
-        # may not link, and its allowlist (a source file) or None.
+        # libkomira_engine_free, libkomira_no_cycle and
+        # libkomira_forbidden_dep: the labels of the shared library, as
+        # strings; for the first also the labels a loader may not link, and
+        # its allowlist (a source file) or None; for the last the labels the
+        # library's build closure may not hold.
         "library": provider_field(list[str], default = []),
         "engine": provider_field(list[str], default = []),
+        "forbid": provider_field(list[str], default = []),
         "allow": provider_field(typing.Any, default = None),
     },
 )

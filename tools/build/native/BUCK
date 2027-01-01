@@ -90,7 +90,7 @@ zig_exe(
 )
 
 # single_file: a native directory held to one ELF shared library NEEDED only
-# on glibc and the Mojo runtime (single_file.zig), the check of
+# on glibc and the Mojo runtime and under a size ceiling (single_file.zig), the check of
 # komira//tools/build/package/libkomira:libkomira_single_file_test. Its tests
 # judge values, list a directory and read the built shared object of
 # native_elf_test.zig.
