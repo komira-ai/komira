@@ -114,7 +114,7 @@ def _check_avro_column_types(schema: AvroSchema, path: String) raises:
             )
         if n.kind == AVRO_KIND_ENUM:
             raise _refused_column(
-                path, column, "AvroDecodeError.UNSUPPORTED_FIELD_KIND", "a enum"
+                path, column, "AvroDecodeError.UNSUPPORTED_FIELD_KIND", "an enum"
             )
         if n.kind == AVRO_KIND_RECORD:
             raise _refused_column(
