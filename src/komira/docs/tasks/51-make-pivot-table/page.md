@@ -11,7 +11,7 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 - For a count, `otherwise(None)` leaves the other products' amounts NULL, and `count()` counts the values that are not NULL, as the second table does.
 - SQL's `PIVOT` gives NULL for a pair that never occurs. A `sum` of no values is 0, as in polars, so the third table aggregates the sum and the count of each product and keeps the sum where the count is not 0.
 - The new columns are the products the program lists; a product it does not list, south's caps, makes no column, and south's row is all 0 or NULL.
-- polars' `pivot(on=..., index=..., values=..., aggregate_function=...)` is not in the Mojo package, nor in komira's other frames: komira-ai/komira#2400. The conditional aggregates above give the same table for the columns listed.
+- polars' `pivot(on=..., index=..., values=..., aggregate_function=...)` is not in the Mojo package. The conditional aggregates above give the same table for the columns listed.
 - Rows come back in no promised order, so the example sorts before it prints.
 
 ## Related

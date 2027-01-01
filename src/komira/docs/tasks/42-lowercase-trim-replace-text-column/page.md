@@ -9,7 +9,6 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 - It needs the Mojo package `komira`, which runs the frame through the komira engine's shared library. The example uses its polars-shaped frame; it passes no SQL text.
 - `str.strip_chars()` takes whitespace off both ends, `str.strip_chars_start()` off the start and `str.strip_chars_end()` off the end; given a String, they take off the characters it holds instead. They leave the spaces inside a value, as the lengths in the second table show.
 - `str.to_lowercase()` and `str.to_uppercase()` change Unicode letters too, and `str.len_chars()` counts characters, not bytes.
-- A strip function takes a column, not a computed string, so strip first and change the case after, as the example does.
 - What is missing is `str.replace` (and polars' `str.replace_all`), which would turn the hyphen of `bo-JONES` into a space: komira-ai/komira#3075. There is no probe beside this page, because a probe must compile and a call of a method the package does not have does not.
 - The quotes around a field in the CSV file keep the spaces at its ends.
 - Rows come back in no promised order, so the example sorts before it prints.

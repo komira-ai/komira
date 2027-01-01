@@ -9,7 +9,7 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 - It needs the Mojo package `komira`, which runs the frame through the komira engine's shared library. The example uses its polars-shaped frame; it passes no SQL text.
 - `sum()` inside `over("region")` is the total of the row's region, beside every row of it; `sum()` beside the rows with no `over` is the total of the whole frame, as the third table does.
 - The window is a column of its own first, `total` (or `grand`), and the percent reads it in a later `with_columns` or `select`.
-- The package computes `+`, `-`, `*`, `//` and `%`, but not `/`, and has no `round` (komira-ai/komira#3075). So the example rounds half up with integers alone, `(200 * amount + total) // (2 * total)`, which is the percent rounded to a whole number for amounts that are not negative. There is no probe beside this page, because a probe must compile and a call of an operator or a method the package does not have does not.
+- The package computes `+`, `-`, `*`, `//` and `%`, but not `/`, and has no `round` (komira-ai/komira#3075 names both). So the example rounds half up with integers alone, `(200 * amount + total) // (2 * total)`, which is the percent rounded to a whole number for amounts that are not negative. There is no probe beside this page, because a probe must compile and a call of an operator or a method the package does not have does not.
 - One decimal is the percent in tenths, `(2000 * amount + total) // (2 * total)`, written as text with `cast("string")` and `+`, with a point before its last digit.
 - Rows come back in no promised order, so the example sorts before it prints.
 
