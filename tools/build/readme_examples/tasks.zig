@@ -1,6 +1,7 @@
 //! The common-tasks check (`tool tasks-check`, cli.zig): the catalogue of
 //! common data-analysis tasks (docs/tasks/catalogue.json) and the task
-//! directories of one form's tree (python/docs/tasks, node/docs/tasks);
+//! directories of one form's tree (python/docs/tasks, node/docs/tasks,
+//! src/komira/docs/tasks);
 //! docs/tasks/README.md says what each file is, profiles.zig what a tree's
 //! file names and fence word are.
 //!
@@ -22,8 +23,6 @@
 //!     An entry that is not a gap has it, a gap does not. The entry's
 //!     `status` is the best of its forms ("works" when any form works,
 //!     else "partial"); an entry no form works or is partial for is a gap.
-//!     A form whose profile has no tree yet is neither works nor partial,
-//!     for no example of it runs.
 //!
 //! A task directory is named `<rank>-<slug>` after an entry that is not a
 //! gap and whose form of the checked profile works or is partial: the slug
@@ -427,12 +426,6 @@ fn readCatalogue(c: *Check, text: []const u8) Allocator.Error!Catalogue {
                     try c.refuse("{s}: rank {d}: no form works or is partial, so it is a gap and not \"{s}\"", .{ c.catalogue, rank, @tagName(s) });
                     bad = true;
                 }
-                for (profiles.PROFILES, 0..) |p, k| {
-                    if (p.tree == null and f[k].shown()) {
-                        try c.refuse("{s}: rank {d}: {s} {s}, but the {s} profile has no tree yet, so no example of it runs", .{ c.catalogue, rank, p.name, f[k].word(), p.name });
-                        bad = true;
-                    }
-                }
             } else bad = true;
         }
         if (!bad) out[i] = .{ .slug = slug.?, .question = question.?, .status = status.?, .forms = forms };
@@ -573,15 +566,13 @@ pub fn check(alloc: Allocator, profile: *const Profile, display: []const u8, cat
         const form = try checkTask(&c, task, cat) orelse continue;
         try directories.writer(alloc).print("{s} {s}\n", .{ task.name, form.word() });
     }
-    if (profile.tree != null) {
-        for (cat.entries, 0..) |maybe, i| {
-            const e = maybe orelse continue;
-            const forms = e.forms orelse continue;
-            if (!forms[c.index].shown()) continue;
-            const dir = try std.fmt.allocPrint(alloc, "{d}-{s}", .{ i + 1, e.slug });
-            if (!hasTask(tasks, dir)) {
-                try c.refuse("{s}: rank {d}: {s} {s}, and {s} has no directory {s}", .{ c.catalogue, i + 1, profile.name, forms[c.index].word(), display, dir });
-            }
+    for (cat.entries, 0..) |maybe, i| {
+        const e = maybe orelse continue;
+        const forms = e.forms orelse continue;
+        if (!forms[c.index].shown()) continue;
+        const dir = try std.fmt.allocPrint(alloc, "{d}-{s}", .{ i + 1, e.slug });
+        if (!hasTask(tasks, dir)) {
+            try c.refuse("{s}: rank {d}: {s} {s}, and {s} has no directory {s}", .{ c.catalogue, i + 1, profile.name, forms[c.index].word(), display, dir });
         }
     }
     if (c.refusals.items.len > 0) return .{ .refusals = c.refusals.items, .report = "" };

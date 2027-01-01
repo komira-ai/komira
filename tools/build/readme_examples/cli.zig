@@ -49,15 +49,14 @@
 //!         the profile --profile names (profiles.zig: sql, python,
 //!         typescript or mojo; files at the top of --root are not read).
 //!         Refusals name the catalogue --catalogue-display and the task files
-//!         under the profile's tree (`python/docs/tasks`). A profile with no
-//!         tree has no task directories to check: exit 2. Passing, writes to
+//!         under the profile's tree (`python/docs/tasks`). Passing, writes to
 //!         --out the report of tasks.zig: `<directory> <form status>` per
 //!         task directory, in name order, a line per entry with its status in
 //!         each form, and a line of counts per profile (exit 0); refused,
 //!         prints each refusal on its own line and writes nothing (exit 1).
 //!         The build runs it on docs/tasks/catalogue.json and each tree
-//!         (`:pages` of python/docs/tasks/BUCK, python/docs/sql_tasks/BUCK
-//!         and node/docs/tasks/BUCK).
+//!         (`:pages` of python/docs/tasks/BUCK, python/docs/sql_tasks/BUCK,
+//!         node/docs/tasks/BUCK and src/komira/docs/tasks/BUCK).
 //!     tool run-sql-task --program <komira-sql> --libkomira <libkomira>
 //!                       --tree <dir> --display <tree name> --scratch <dir> --out <file>
 //!                       (--task <rank>-<slug> | --probe <rank>-<slug>/<name>)
@@ -72,6 +71,17 @@
 //!         line, and writes `FAILED AS EXPECTED: <line>`. The build runs it
 //!         for each example and probe of python/docs/sql_tasks
 //!         (src/sql_shell/task_examples.bzl).
+//!     tool run-task-example --tree <dir> --display <name> (--task <rank>-<slug> | --probe <rank>-<slug>/<name>)
+//!                           --compile <file> --run <file> --work <dir> --out <file>
+//!                           [--lib-dir <dir>]... [--expect-failure <line>]
+//!         One example of the Mojo task tree, or one of its probes, compiled
+//!         with the words of --compile, run through the gate of --run from
+//!         an empty folder, and held to its expected_output.txt (a probe: to
+//!         the one line of its probe_<name>.error.txt). The verdict, a
+//!         refusal naming the file and line, is the last line printed (exit
+//!         1); passing, writes --out (exit 0). With --expect-failure, passes
+//!         only when the verdict is that line (task_example.zig, which
+//!         lists the verdicts; tools/build/mojo/task_examples.bzl).
 //!
 //! A flag is `--name value` or `--name=value`.
 //! Everything goes to stdout.
@@ -87,6 +97,7 @@ const tasks = @import("tasks.zig");
 const profiles = @import("profiles.zig");
 const expect_failure = @import("expect_failure.zig");
 const sql_task = @import("sql_task.zig");
+const task_example = @import("task_example.zig");
 const Allocator = std.mem.Allocator;
 
 /// What the process does: its exit status and the bytes it prints (main.zig
@@ -99,8 +110,9 @@ const USAGE = "usage: tool generate --readme F --display NAME --package NAME --l
     "       tool link --readme F --display NAME --out F\n" ++
     "       tool link-check --readme F --display NAME --expect F --out F\n" ++
     "       tool release-check --out F [--expect-refusal TEXT] (--member NAME DISPLAY F | --no-readme NAME DISPLAY)...\n" ++
-    "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F\n" ++
-    "       tool run-sql-task --program F --libkomira F --tree D --display NAME --scratch D --out F (--task NAME | --probe NAME/NAME) [--expect-failure LINE]\n";
+    "       tool run-sql-task --program F --libkomira F --tree D --display NAME --scratch D --out F (--task NAME | --probe NAME/NAME) [--expect-failure LINE]\n" ++
+    "       tool run-task-example --tree D --display NAME (--task T | --probe T/NAME) --compile F --run F --work D --out F [--lib-dir D]... [--expect-failure LINE]\n" ++
+    "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F\n";
 
 fn usage(alloc: Allocator, why: []const u8) Outcome {
     const text = std.mem.concat(alloc, u8, &.{ "readme-examples: ", why, "\n", USAGE }) catch oom();
@@ -401,9 +413,7 @@ fn tasksCheck(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outco
         .profile => |p| p,
         .refused => |o| return o,
     };
-    const tree = profile.tree orelse {
-        return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: the {s} profile has no tree yet, so it has no task directories to check\n", .{profile.name}) };
-    };
+    const tree = profile.tree;
     const catalogue = dir.readFileAlloc(alloc, v[1], std.math.maxInt(usize)) catch |e| {
         return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read {s}: {s}\n", .{ v[1], @errorName(e) }) };
     };
@@ -563,5 +573,9 @@ pub fn run(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome 
     if (std.mem.eql(u8, argv[1], "tasks-check")) return tasksCheck(alloc, dir, argv);
     if (std.mem.eql(u8, argv[1], "expect-failure")) return expectFailureCmd(alloc, dir, argv);
     if (std.mem.eql(u8, argv[1], "run-sql-task")) return runSqlTask(alloc, dir, argv);
+    if (std.mem.eql(u8, argv[1], "run-task-example")) {
+        const o = task_example.command(alloc, dir, argv[2..]);
+        return .{ .code = o.code, .stdout = o.stdout };
+    }
     return usage(alloc, fmt(alloc, "unknown subcommand {s}", .{argv[1]}));
 }

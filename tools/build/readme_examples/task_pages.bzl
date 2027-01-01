@@ -1,4 +1,4 @@
-"""The check of the common-task pages of every language's tree (python/docs/tasks/BUCK, node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK: `:pages`).
+"""The check of the common-task pages of every language's tree (python/docs/tasks/BUCK, node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK, src/komira/docs/tasks/BUCK: `:pages`).
 
 `task_pages_check(name, profile, catalogue, catalogue_display, tree)`
 runs `tasks-check --profile <profile>` of the README examples tool
@@ -78,8 +78,8 @@ def task_dirs(files):
 
 def task_probes(files, ext):
     """The sorted probes of `files`, `<task>/<name>` for each
-    `<task>/probe_<name><ext>` (`ext` the profile's probe extension, `.py` or
-    `.ts`)."""
+    `<task>/probe_<name><ext>` (`ext` the profile's probe extension, `.py`,
+    `.ts` or `.mojo`)."""
     return sorted([
         f.split("/")[0] + "/" + f.split("/")[1][len("probe_"):-len(ext)]
         for f in files

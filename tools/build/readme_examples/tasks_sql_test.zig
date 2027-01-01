@@ -91,7 +91,7 @@ test "a sql tree whose page links the example and its output and holds the steps
 }
 
 test "the sql tree is python/docs/sql_tasks, and its steps run the example with komira-sql" {
-    try t.expectEqualStrings("python/docs/sql_tasks", sql().tree.?);
+    try t.expectEqualStrings("python/docs/sql_tasks", sql().tree);
     try t.expect(sql().statements);
     const steps = sql().steps.?;
     try t.expectEqualStrings("To run the statements:\n\n1. Save [example.sql](example.sql) in an empty folder.\n2. In that folder, run `komira-sql -f example.sql`.\n", steps);

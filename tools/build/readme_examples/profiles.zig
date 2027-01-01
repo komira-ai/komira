@@ -1,7 +1,7 @@
 //! The checker's profile of each form (docs/design/task_examples_languages.md,
 //! section 6): the settings a task tree is held to, one row per form, in the
 //! order the site draws its tabs. A profile names the tree that holds the
-//! form's task directories (null while the form has none), the file its
+//! form's task directories (a form gets its row with its tree), the file its
 //! example is, the extension of its probes, the fence word that shows it and
 //! the near-miss word of that fence that a task page refuses by name. A
 //! profile may also name a steps text every page holds word for word (the
@@ -21,8 +21,8 @@ pub const Profile = struct {
     /// value of `--profile`.
     name: []const u8,
     /// The directory, from the repository root, whose subdirectories are the
-    /// form's task directories; null while the form has no tree.
-    tree: ?[]const u8,
+    /// form's task directories.
+    tree: []const u8,
     /// The file a task directory's program is.
     example: []const u8,
     /// The extension of the program and of a probe's program.
@@ -73,7 +73,7 @@ pub const PROFILES = [_]Profile{
     },
     .{ .name = "python", .tree = "python/docs/tasks", .example = "example.py", .ext = ".py", .word = "python", .near_miss = "py" },
     .{ .name = "typescript", .tree = "node/docs/tasks", .example = "example.ts", .ext = ".ts", .word = "typescript", .near_miss = "ts" },
-    .{ .name = "mojo", .tree = null, .example = "example.mojo", .ext = ".mojo", .word = "mojo", .near_miss = "Mojo" },
+    .{ .name = "mojo", .tree = "src/komira/docs/tasks", .example = "example.mojo", .ext = ".mojo", .word = "mojo", .near_miss = "Mojo" },
 };
 
 /// The profile named `name`, or null.

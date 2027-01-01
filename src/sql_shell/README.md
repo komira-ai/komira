@@ -328,23 +328,23 @@ beside an engine context of `sdk_exec` that holds no table. `run_sql` parses the
 against that catalog, checks a `COPY`'s destination at `bind`, runs the plan with sdk_exec's
 `run_plan_with` and writes a `COPY`'s file or partitioned directory at `execute`; each refusal
 names its step with the step's own message. `register_parquet` and `register_iceberg_table` add a
-table to the catalog. It links the engine, so no target whose runs load libkomira names it but
-the three tests listed in `tools/build/selftest/graph/libkomira_engine_allowed.tsv`. Each of its
-welded tests (`sql_run/tests/`) says in its header what it proves.
+table to the catalog. It links the engine, so no target whose runs load libkomira names it
+(`tools/build/selftest/graph/libkomira_engine_allowed.tsv` lists the tests that may). Each of its
+welded tests (`sql_run/tests/`) says in its header what it proves; among them, the corpus cases the
+shell cannot run (`tests/corpus_gaps.tsv`) are run through `run_sql` and held to the corpus's
+`refusals.tsv` and `differences.tsv`.
 
 ## Tests
 
 | test | what it proves |
 |---|---|
 | `test_cli` | `run_cli` in process against libkomira: each format's exact output, a script with `COPY`, `CREATE TABLE AS` and `CREATE OR REPLACE`, the REPL from a pipe, the REPL's prompts on a terminal, refusals with their step, code and position, the command lines it refuses, a library and a file that do not open, and Ctrl-C before a statement |
-| `test_corpus_slice` | the first 200 cases of the SQL conformance corpus, in byte order of `<corpus>/<case>`, run in process through `sql_run`'s `run_sql` (bound against its own catalog, the plan run by sdk_exec's `run_plan_with`) and through the shell and the plan door, answer the same canonical text or are refused with the same text, and the shell's refusals are exactly the slice's lines of the corpus's `refusals.tsv` |
-| `test_corpus_whole` | every case of the SQL conformance corpus runs through `sql_run`'s `run_sql` in process and through the shell and the plan door: the two answer the same canonical text (column types included) or refuse with the same text, and each path's line of the corpus's `refusals.tsv` and `differences.tsv` (its answer written as the corpus writes DuckDB's and compared with the committed one) is exactly the line the lists hold; the cases the shell does not yet answer as `run_sql` does are listed in `tests/corpus_gaps.tsv`, each with the shell's refusal word for word, and a gap that closes fails the test until its line is removed; on linux-x86_64, where the corpus's answers were written, every cell is held byte for byte, and on another host a NaN is alike a NaN of either sign and a transcendental case's DOUBLE is alike within 4 ulp (komira_corpus_answer's `difference.mojo`) |
 | `test_input` | lines of a pipe one at a time, a last line with no LF, the end of the input, a SIGINT while waiting, and a descriptor that cannot be read |
 | `test_interrupt` | the SIGINT latch counts each SIGINT and a mark sees those after it; a run the stand-in of ABI 1.12 holds is cancelled by a SIGINT after the mark, and one with no SIGINT is not |
 | `test_library` | the checks before libkomira is used (no file, not libkomira, a call missing, the ABI versions taken and refused, a context that does not start) and every way a plan door refusal is read, against komira's stand-in libraries |
 | `test_output` | the exact table and CSV text of answers built in process, every printed type, a type they do not print refused, and Arrow streams that read back |
 | `test_script` | SQL text split at `;` outside quotes and comments, the text after the last `;`, each statement's line and column, and block comments blanked in the parser text |
-| `test_shell` | queries, a `read_csv` relation and `COPY` files answer what `sql_run`'s `run_sql` answers and write the bytes it writes; refusals at `parse`, `bind` and `execute` are `run_sql`'s text; a removed file is refused and the shell runs on; a missing file is not registered |
+| `test_shell` | queries and a `read_csv` relation answer what the pinned DuckDB answers over the same rows; `COPY` to CSV and JSON writes the bytes DuckDB's `COPY` writes, and to Parquet reads back as DuckDB's rows; refusals at `parse`, `bind` and `execute` have their step and whole text; a removed file is refused with its text and the shell runs on; a missing file is not registered, with its text |
 | `test_shell_copy_csv_options` | `COPY ... TO` a CSV file with DuckDB's CSV options through the plan door: the bytes `run_sql` writes for each option, compressed and partitioned files in the same dialect, the refusals `run_sql` gives, and task examples 43 and 100 unchanged |
 | `test_shell_copy_partitioned` | `COPY ... (PARTITION_BY ...)` through the plan door: the Hive trees `run_sql` writes, escaped and NULL values, an empty result, the refusals `run_sql` gives with nothing touched, and task examples 97 and 98 unchanged |
 | `test_statement` | SQL text to plan bytes with no library: a query, a `COPY`'s write target with its partition columns and CSV options, and each refusal with its step and exact text |
