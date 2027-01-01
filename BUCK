@@ -501,8 +501,11 @@ _TESTS_LINTS = [
 # registers a table, and the Python, TypeScript and Mojo packages run frames
 # only (SQL text runs in the SQL shell, src/sql_shell). The documents a user
 # of libkomira or of a package reads may not name one of the calls that left
-# them; the design docs and the changelogs keep their history, and the SQL
-# shell's own README its own `register_parquet`.
+# them. The design docs, docs/architecture.md, docs/index.md and the
+# changelogs are not listed: they record which calls ABI 2.0 removed. Nor is
+# the SQL shell's README, whose `register_parquet` is the shell's own. This
+# target passing while those files hold the names is what shows `checked`
+# narrows the tree.
 [retired_names(
     name = "removed_exports",
     checked = [
