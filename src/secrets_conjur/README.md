@@ -65,11 +65,8 @@ Resolve a variable over a scripted connector (no socket), on the reactor of
 the `BlockingRuntime` the program built, and see the request shape and a
 refusal:
 
-<!-- mojo-hidden
-from std.testing import assert_equal, assert_true
--->
 ```mojo module
-from std.testing import assert_raises
+from std.testing import assert_equal, assert_raises, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
