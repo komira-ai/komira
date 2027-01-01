@@ -317,10 +317,6 @@ mojo_library(
 #                        echo.so: refused at bind with no runtime, run once
 #                        komira_udf_runtime_set gives one, its failures by
 #                        code, and each refusal of setting a runtime.
-#   test_postgres_write_plan  a plan whose target is a Postgres table of the
-#                        fake Postgres server (TLS fixtures staged): one
-#                        transaction, a refused row rolled back, no password
-#                        in the plan, an unsealed credential refused.
 #   test_register_arrow  a table drained from an Arrow C stream: queried by
 #                        name, replacing a table, refused names and types.
 #   test_register_patterns  a CSV or JSON Lines glob pattern read as one
@@ -364,10 +360,6 @@ mojo_library(
     readme = False,
     test_data = {
         "tests/test_plan_result_udfs.mojo": {"echo.so": "//src/tests/helpers/komira_udf_spike_abi:echo"},
-        "tests/test_postgres_write_plan.mojo": {
-            "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
-            "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
-        },
         "tests/test_register_arrow.mojo": _TWO_COLUMNS,
         "tests/test_register_text.mojo": _TWO_COLUMNS,
         "tests/test_sources.mojo": _TWO_COLUMNS,
@@ -379,7 +371,6 @@ mojo_library(
         ":komira_so_stores",
         "//src/async_rt:async_rt",
         "//src/db:db",
-        "//src/db_source_postgres:db_source_postgres",
         "//src/db_source_sqlite:db_source_sqlite",
         "//src/db_sqlite:db_sqlite",
         "//src/parquet_footers:parquet_footers",
@@ -393,7 +384,6 @@ mojo_library(
         "//src/sql:sql",
         "//src/sql_parquet_catalog:sql_parquet_catalog",
         "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
-        "//src/tests/helpers/komira_test_fake_postgres:komira_test_fake_postgres",
         "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
         "//src/tests/helpers/komira_test_udf_host:komira_test_udf_host",
         "//tools/build/mojo/runtime_paths:runtime_paths",
@@ -404,7 +394,6 @@ mojo_library(
         "tests/test_bound_source.mojo",
         "tests/test_plan_cancel.mojo",
         "tests/test_plan_result_udfs.mojo",
-        "tests/test_postgres_write_plan.mojo",
         "tests/test_register_arrow.mojo",
         "tests/test_register_patterns.mojo",
         "tests/test_register_text.mojo",

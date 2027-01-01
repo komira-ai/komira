@@ -58,5 +58,5 @@ mojo_library(
         "tests/test_fake_postgres_concurrent.mojo": _TLS_FIXTURES,
         "tests/test_fake_postgres_copy_in.mojo": _TLS_FIXTURES,
     },
-    visibility = ["//release:", "//src/db_source_postgres:", "//src/so:", "//src/tests/helpers/komira_so_door:"],
+    visibility = ["//release:", "//src/db_source_postgres:", "//src/so:"],
 )
