@@ -23,8 +23,8 @@ mojo_library(
         # the mixed fold's row ceiling is one derived number, over enough
         # groups to rehash the group table
         "tests/test_mixed_cd_fold_row_ceiling_is_derived.mojo",
-        # a string MIN/MAX costs nothing per row (peak RSS), and the byte
-        # order of the in-place compare
+        # a string MIN/MAX costs nothing per row (the peak RSS's slope over
+        # 1, 2 and 4 batches), and the byte order of the in-place compare
         "tests/test_mixed_fold_string_minmax_is_flat_in_rows.mojo",
         # the spill-envelope verdict vocabulary, the driver and route
         # witness slots, the string MIN/MAX arming slots and the 0-key stream

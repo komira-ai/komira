@@ -7,8 +7,8 @@
 //! README e2e), commit; and an abort that ends the open group when one of them failed or the run was
 //! cancelled. `checkGroup` holds those four jobs of one registry (`<registry>-stage`, `-test`,
 //! `-commit`, `-abort`), for beta and for prod alike. What the cases of the beta publish catch:
-//!  - each beta job is there once with exactly its `needs` (`beta-stage` needs `release` and
-//!    `mopm-stage`; then the chain; the abort needs all three), its gate (a push to main; the abort's
+//!  - each beta job is there once with exactly its `needs` (`beta-stage` needs `release`,
+//!    `mopm-stage` and `mopm-try`; then the chain; the abort needs all three), its gate (a push to main; the abort's
 //!    `failure() || cancelled()` with `needs.beta-stage.result != 'skipped'`), its environment
 //!    (`beta` for the three that talk to the registry, `build` for the test) and its permissions
 //!    (`contents: read`, and `id-token: write` for the OIDC exchange or farm-connect), ignoring no
@@ -150,14 +150,14 @@ const BETA_GROUP = Group{
     .staged_artifact = BETA_STAGED_ARTIFACT,
     .build_verify = BETA_BUILD_VERIFY,
     .verify_run = BETA_VERIFY_RUN,
-    // the same e2e line as prod-test's and mopm-stage's: the same set, at the version of this run
+    // the same e2e line as prod-test's and mopm-try's: the same set, at the version of this run
     .e2e_run = wf.PROD_E2E_RUN,
     .commit_run = BETA_COMMIT_RUN,
     .abort_cmd = BETA_ABORT_CMD,
 };
 
 const beta_jobs = [_]wf.JobSpec{
-    .{ .name = "beta-stage", .needs = "    needs: [release, mopm-stage]", .gate = wf.PROD_GATE, .environment = "    environment: beta", .id_token = true },
+    .{ .name = "beta-stage", .needs = "    needs: [release, mopm-stage, mopm-try]", .gate = wf.PROD_GATE, .environment = "    environment: beta", .id_token = true },
     .{ .name = "beta-test", .needs = "    needs: beta-stage", .gate = wf.PROD_GATE, .environment = "    environment: build", .id_token = true },
     .{ .name = "beta-commit", .needs = "    needs: beta-test", .gate = wf.PROD_GATE, .environment = "    environment: beta", .id_token = true },
     .{ .name = "beta-abort", .needs = "    needs: [beta-stage, beta-test, beta-commit]", .gate = BETA_ABORT_IF, .environment = "    environment: beta", .id_token = true },
@@ -174,7 +174,7 @@ fn namesRegistry(rest: []const u8, want: []const u8) bool {
 
 /// Null if every job names only its own registry and holds only its own registry's environment and
 /// artifacts, else the refusal. A job whose name starts with `beta-` is a beta job; every other job
-/// (`release`, `mopm-stage`, the prod jobs) is prod's: `mopm stage` plans S against prod.
+/// (`release`, `mopm-stage`, `mopm-try`, the prod jobs) is prod's: `mopm stage` plans S against prod.
 fn checkRegistries(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     var job: []const u8 = "";
     var in_jobs = false;
@@ -234,7 +234,7 @@ test "a beta job that is missing, twice, or under another gate, needs, environme
     const text = try wf.readWorkflow(ar);
     const nl = "\n";
     const runs = "    runs-on: ubuntu-24.04\n";
-    const stage_head = "  beta-stage:\n    needs: [release, mopm-stage]\n" ++ wf.PROD_GATE ++ nl ++ runs ++ "    environment: beta\n";
+    const stage_head = "  beta-stage:\n    needs: [release, mopm-stage, mopm-try]\n" ++ wf.PROD_GATE ++ nl ++ runs ++ "    environment: beta\n";
     const test_head = "  beta-test:\n    needs: beta-stage\n" ++ wf.PROD_GATE ++ nl ++ runs ++ "    environment: build\n";
     const commit_head = "  beta-commit:\n    needs: beta-test\n" ++ wf.PROD_GATE ++ nl ++ runs ++ "    environment: beta\n";
     const abort_head = "  beta-abort:\n    needs: [beta-stage, beta-test, beta-commit]\n" ++ BETA_ABORT_IF ++ nl ++ runs ++ "    environment: beta\n";
@@ -265,10 +265,11 @@ test "a beta job that is missing, twice, or under another gate, needs, environme
         "    if: (failure() || cancelled()) && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.prod-stage.result != 'skipped'\n",
     };
     for (abort_wrong) |w| try wf.expectRefused(ar, try wf.replaced(ar, text, BETA_ABORT_IF ++ nl, w), "beta-abort: the if is not the expected gate");
-    // the needs: the set mopm-stage tried after the release build, then the chain, and the abort sees all three
-    const stage_needs = "  beta-stage:\n    needs: [release, mopm-stage]\n";
-    for ([_][]const u8{ "  beta-stage:\n    needs: mopm-stage\n", "  beta-stage:\n    needs: [release]\n", "  beta-stage:\n" }) |w|
-        try wf.expectRefused(ar, try wf.replaced(ar, text, stage_needs, w), "beta-stage: needs is not exactly `needs: [release, mopm-stage]`");
+    // the needs: the set mopm-stage kept and mopm-try tried, after the release build, then the chain, and the
+    // abort sees all three
+    const stage_needs = "  beta-stage:\n    needs: [release, mopm-stage, mopm-try]\n";
+    for ([_][]const u8{ "  beta-stage:\n    needs: mopm-stage\n", "  beta-stage:\n    needs: [release]\n", "  beta-stage:\n    needs: [release, mopm-stage]\n", "  beta-stage:\n" }) |w|
+        try wf.expectRefused(ar, try wf.replaced(ar, text, stage_needs, w), "beta-stage: needs is not exactly `needs: [release, mopm-stage, mopm-try]`");
     try wf.expectRefused(ar, try wf.replaced(ar, text, "  beta-test:\n    needs: beta-stage\n", "  beta-test:\n    needs: [beta-stage, release]\n"), "beta-test: needs");
     try wf.expectRefused(ar, try wf.replaced(ar, text, "  beta-commit:\n    needs: beta-test\n", "  beta-commit:\n    needs: beta-stage\n"), "beta-commit: needs");
     try wf.expectRefused(ar, try wf.replaced(ar, text, "    needs: [beta-stage, beta-test, beta-commit]\n", "    needs: [beta-stage, beta-commit]\n"), "beta-abort: needs");
@@ -302,9 +303,9 @@ test "a beta job on the wrong registry, environment or artifact, and a prod job 
     // a line of the beta test that reads prod
     const verify_step = "      - name: check the files beta holds against the plan\n" ++ BETA_VERIFY_RUN ++ "\n";
     try wf.expectRefused(ar, try wf.replaced(ar, text, verify_step, verify_step ++ "      - run: mopm search json --registry prod\n"), "beta-test names a registry other than beta: " ++ beta_wrong);
-    // a job other than the beta jobs on the registry beta: mopm-stage's dry-run, the smoke of prod
+    // a job other than the beta jobs on the registry beta: mopm-try's dry-run, the smoke of prod
     const prod_wrong = "only the beta jobs name the registry beta";
-    try wf.expectRefused(ar, try wf.replaced(ar, text, "release/staged_set --registry prod --dry-run'", "release/staged_set --registry beta --dry-run'"), "mopm-stage names a registry other than prod: " ++ prod_wrong);
+    try wf.expectRefused(ar, try wf.replaced(ar, text, "release/staged_set --registry prod --dry-run'", "release/staged_set --registry beta --dry-run'"), "mopm-try names a registry other than prod: " ++ prod_wrong);
     try wf.expectRefused(ar, try wf.replaced(ar, text, "      - name: the prod channel serves the published files\n", "      - run: mopm search json --registry beta\n      - name: the prod channel serves the published files\n"), "prod-smoke names a registry other than prod: " ++ prod_wrong);
     // the environment beta outside the beta stage, commit and abort
     try wf.expectRefused(ar, try wf.replaced(ar, text, "  mopm-stage:\n    runs-on: ubuntu-24.04\n    environment: build\n", "  mopm-stage:\n    runs-on: ubuntu-24.04\n    environment: beta\n"), "mopm-stage holds the environment beta: only beta-stage, beta-commit and beta-abort do");

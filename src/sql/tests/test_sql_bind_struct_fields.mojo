@@ -117,13 +117,16 @@ def test_unnest_struct_expands_to_one_column_per_field() raises:
 
 
 def test_unnest_of_a_non_struct_is_refused_by_name() raises:
-    var want = "ERR: SQL not supported: unnest() over this argument — only unnest of a STRUCT column is built (it expands to one column per field); an unnest of a LIST needs a plan node this engine does not have, and DuckDB refuses unnest of a scalar"
+    # Neither a LIST nor a STRUCT column: the LIST binder (sql_bind_unnest),
+    # which takes every unnest that is not over a STRUCT column, names the type.
+    var want = "ERR: SQL bind error: unnest(...) takes a list or a STRUCT column, and the argument of `unnest(n)` is " + String(ArrowType.INT64)
+    var want_sum = "ERR: SQL bind error: unnest(...) takes a list or a STRUCT column, and the argument of `unnest((n + 1))` is " + String(ArrowType.INT64)
     assert_equal(_got("SELECT unnest(n) FROM t"), want)
-    assert_equal(_got("SELECT unnest(n + 1) FROM t"), want)
+    assert_equal(_got("SELECT unnest(n + 1) FROM t"), want_sum)
 
 
 def test_unnest_outside_the_select_list_is_refused_by_name() raises:
-    var want = "ERR: SQL not supported: unnest() outside the SELECT list. Only `SELECT unnest(s) FROM t` over a STRUCT column is built; an unnest of a LIST, or an unnest inside an expression, WHERE or another clause, needs a plan node this engine does not have"
+    var want = "ERR: SQL not supported: unnest(...) is served only as a whole SELECT item: `SELECT unnest(list) [AS name] FROM ...` gives a row per element and `SELECT unnest(s) FROM ...` over a STRUCT column a column per field; it cannot be nested in an expression or used outside the SELECT list"
     assert_equal(_got("SELECT id FROM t WHERE unnest(u) = 1"), want)
     assert_equal(_got("SELECT unnest(u).name FROM t").startswith("ERR: "), True)
 

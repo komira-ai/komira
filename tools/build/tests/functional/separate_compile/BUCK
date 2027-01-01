@@ -1,0 +1,58 @@
+load("@komira//tools/build/mojo:compile_refusals.bzl", "mojo_compile_refusals")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load(":defs.bzl", "separate_compile_probe")
+
+# Whether the pinned Mojo can compile a package's code once and have a second
+# program link it for Mojo calls (tools/build/mojo/README.md, "C-ABI shared
+# libraries", the "Not yet" line). Green while the answer is the one that
+# line records; a Mojo release that changes it turns a target here red, and
+# the line is then out of date.
+
+# The package: a non-generic function and a struct with a method. Test-only:
+# no conda package.
+mojo_library(
+    name = "sepkg",
+    srcs = [
+        "sepkg/__init__.mojo",
+        "sepkg/parts.mojo",
+    ],
+    conda = False,
+)
+
+# compiled_once.mojo compiled once to `[object]`, then second programs linked
+# against it:
+#   - calls_package_symbol.mojo names the package's own `sep_add` symbol, as
+#     `[compiled_once_ll]` spells it, and must fail to link. Read by hand,
+#     that IR shows why: a program defines every package function it reaches
+#     local to its own object (`define internal`), so no other object can
+#     bind it. Nothing here reads the IR.
+#   - calls_export.mojo calls an `@export(...) abi("Mojo")` root of the object
+#     through a hand-written `@extern` and must link.
+# `[calls_export_mut_ll]` shows the same route for the `mut SepCounter` root:
+# the declaration passes the struct by value, the definition by pointer.
+# `[parts_ll]` is the package's module compiled alone: an empty module, since
+# nothing in it is a `main` or an `@export` root.
+separate_compile_probe(
+    name = "probe",
+    compiled_once = "compiled_once.mojo",
+    ir = [
+        "calls_export_mut.mojo",
+        "compiled_once.mojo",
+        "sepkg/parts.mojo",
+    ],
+    link_refusals = {
+        "calls_package_symbol.mojo": "ld.lld: error: undefined symbol: sepkg::parts::sep_add(::SIMD[DType.int, 1],::SIMD[DType.int, 1])",
+    },
+    links = ["calls_export.mojo"],
+    deps = [":sepkg"],
+)
+
+# What the hand-written route cannot carry: a generic function is not an
+# `@export` root, and a method is not an `@extern` declaration.
+mojo_compile_refusals(
+    name = "refusals",
+    fixtures = {
+        "refused/export_parametric.mojo": "error: @export can not be applied on parametric functions",
+        "refused/extern_method.mojo": "error: '@extern' cannot be applied to a method",
+    },
+)

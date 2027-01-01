@@ -130,6 +130,17 @@ def _bind_udf_call(
     )
 
 
+comptime UNNEST_NOT_A_SELECT_ITEM = (
+    "SQL not supported: unnest(...) is served only as a whole SELECT item:"
+    " `SELECT unnest(list) [AS name] FROM ...` gives a row per element and"
+    " `SELECT unnest(s) FROM ...` over a STRUCT column a column per field; it"
+    " cannot be nested in an expression or used outside the SELECT list"
+)
+"""`unnest` reaches the scalar binder only where it is not a whole SELECT
+item: the SELECT binder takes both whole-item forms first (the LIST form in
+`sql_bind_unnest`, the STRUCT form in the projection binder)."""
+
+
 def _bind_scalar_call(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCatalog, cte_scope: CteScope, prebound: List[Expr]) raises -> Expr:
     """Bind a scalar function-call node (SX_CALL) -> an IR `Expr`, through the
     name table in `sql_fn_table`.
@@ -163,12 +174,7 @@ def _bind_scalar_call(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: Sq
             + "' is not allowed in this position"
         )
     if sx.text == "unnest":
-        raise Error(
-            "SQL not supported: unnest() outside the SELECT list. Only"
-            " `SELECT unnest(s) FROM t` over a STRUCT column is built; an"
-            " unnest of a LIST, or an unnest inside an expression, WHERE or"
-            " another clause, needs a plan node this engine does not have"
-        )
+        raise Error(UNNEST_NOT_A_SELECT_ITEM)
     var spec = sql_scalar_fn_spec(sx.text)
     if not spec.lowers_to_a_node:
         # The UDF resolution step. The condition is `not
