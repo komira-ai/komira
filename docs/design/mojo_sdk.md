@@ -1209,8 +1209,8 @@ The task pages ([docs/tasks/](../tasks/README.md)) follow
   - Mojo direct (key `mojo_plan`): `src/komira_direct/docs/tasks/<rank>-<slug>/`.
 
   Each holds `example.mojo`, `expected_output.txt` and `page.md`. A form draws its tab only once its
-  package is published. The first Mojo example is rank 75; every other task's `mojo` record stays
-  `not-shown` with its reason until its example is written.
+  package is published. The first Mojo example was rank 75, and the others land in batches in rank
+  order; a task's `mojo` record stays `not-shown` with its reason until its example is written.
 - **The frame only.** A Mojo task example uses the frame, with no `sql` beside it, since SQL text
   is not a Mojo SDK surface. A task whose verbs the frame does not have yet keeps its `mojo` record
   `not-shown`, naming the part of slice 3 that brings them. Rank 75 reads two CSV files and joins

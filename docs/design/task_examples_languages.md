@@ -2,7 +2,8 @@
 
 Status: design; slices 1 and 2 are built (section 8), slice 4 is landing in batches of tasks in rank
 order (the catalogue's records say which tasks each form shows), slice 5's tree, runner and
-refusals are built and rank 75 is shown in Mojo, and slices 3 and 6 are not. The owner has answered every
+refusals are built and its examples are landing in batches of tasks in rank order, and slices 3
+and 6 are not. The owner has answered every
 question it put to him. This document adds SQL,
 TypeScript and Mojo examples to the task pages of [docs/tasks/README.md](../tasks/README.md). It
 uses the framework of [testing the code in our documents](documentation_tests.md): the same

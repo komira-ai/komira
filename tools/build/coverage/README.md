@@ -1121,7 +1121,9 @@ mode (the policy's today), and `failure` when a measured package is under
 the target on a metric it holds (a `Regression` fails in every mode).
 Switching coverage on in `pr / check` waits for the tree-wide sweep of tests that fail at
 `-O0` or under kcov: today such a library's conda package is unbuilt in a
-coverage build (its dependents build).
+coverage build (its dependents build). Of a package built with buildrules' `mojo_package`, `pr / check`
+builds `:coverage` only where its `:coverage_floor` reads it; a package with no `coverage_floor.txt` is
+measured here alone ([tools/build/ci/README.md](https://github.com/komira-ai/komira/blob/main/tools/build/ci/README.md#the-bxl-selector-affectedbxl), `unfloored_coverage_pattern`).
 
 A run measures its whole push: from `main` before it to the merged commit,
 which for a push of one merge is that commit against its first parent, and for
