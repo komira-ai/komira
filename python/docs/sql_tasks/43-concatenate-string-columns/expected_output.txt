@@ -1,14 +1,30 @@
-Count
-3
-id	name
-1	Ana Diaz
-2	Bo Lee
-3	Cy Ito
-id	name
-1	Ana Q Diaz
-2	Bo Lee
-3	Cy R Ito
-id	name
-1	Ana Q Diaz
-2	NULL
-3	Cy R Ito
++-------+
+| Count |
++-------+
+|     3 |
++-------+
+(1 row)
++----+----------+
+| id | name     |
++----+----------+
+|  1 | Ana Diaz |
+|  2 | Bo Lee   |
+|  3 | Cy Ito   |
++----+----------+
+(3 rows)
++----+------------+
+| id | name       |
++----+------------+
+|  1 | Ana Q Diaz |
+|  2 | Bo Lee     |
+|  3 | Cy R Ito   |
++----+------------+
+(3 rows)
++----+------------+
+| id | name       |
++----+------------+
+|  1 | Ana Q Diaz |
+|  2 | NULL       |
+|  3 | Cy R Ito   |
++----+------------+
+(3 rows)
