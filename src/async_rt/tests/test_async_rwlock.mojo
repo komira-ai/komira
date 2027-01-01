@@ -30,10 +30,10 @@
 # for, instead of hanging.
 # =============================================================================
 
-from std.ffi import external_call
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from async_rt.runtime.named_thread import NamedThread, ThreadBody
+from async_rt.runtime.wake_primitives import cpu_pause
 from async_rt.sync.async_rwlock import AsyncRwLock, ReadGuard, WriteGuard
 
 
@@ -397,10 +397,6 @@ def test_rwlock_try_write_refused_while_writer_queued() raises:
 comptime _SPIN_LIMIT = 100_000_000
 
 
-def _yield():
-    _ = external_call["sched_yield", Int32]()
-
-
 struct _WriterBody(ThreadBody):
     """Calls `write()` on its own wrapper of the test's lock, records the
     value it found and stores 2."""
@@ -431,7 +427,7 @@ def test_rwlock_writer_thread_parked_behind_writer_acquires() raises:
         if l.writer_pending():
             queued = True
             break
-        _yield()
+        cpu_pause()
     if not queued:
         raise Error("hang guard: the thread's write() never queued")
     a.set_data(1)
