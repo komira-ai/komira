@@ -51,7 +51,7 @@ do is a free function in a module of its own.
 | `engine_catalog` | `register_parquet(ctx, name, path)`: the table's schema is its file's footer |
 | `engine_iceberg` | `register_iceberg_table(ctx, name, catalog, namespace, table, allow_moved_paths)`: builds the `BlockingRuntime` of the call (so it raises `NestedRuntimeError` on a thread that drives a runtime) and asks an `iceberg_catalog.IcebergCatalog`, on that runtime's reactor, where the table's current `metadata.json` is (a bare local path or a `file:///` URI; any other scheme is `ICEBERG_PATH_UNSUPPORTED`), reads the table's columns and current snapshot from it and registers it as `name` (not in `ctx.tables`, which lists Parquet tables) |
 | `engine_lower` | `lowering_inputs` (the facts of each scan, from `ctx.footers`, in the cutter's scan order; a registered table's scan is checked against its registered schema; a scan of an S3 or GCS bucket or an Azure container has no facts, since `ctx.footers` reads the local file system only; an Iceberg scan is planned by `iceberg_scan.scan_planner.plan_iceberg_scan`, which reads its manifests, prunes by the pushed filter and matches the delete files) and `lower_for_context` |
-| `engine_execute` | `run_lowered_plan_with(ctx, lowered, opener)`: a `RealBuilder` over a per-run metadata cache (keyed per file system) and expression pool, reading a Parquet scan of a bucket through the file system the `ScanFsOpener` opens on it (`objectstore_s3.S3ScanFs` for S3, `objectstore_gcs.GcsScanFs` for GCS, `azure_blob.AzureScanFs` for Azure; one opener, so one remote store kind, per run), the segment pool sized from the memory budget, the context's spill directory (when it has one) on the builder, each in-memory source of the plan (`params.batches`) as one resident batch in plan order, the aggregation, sort, top-n, window and partition top-n sink data (`params.agg`, `params.sort`, `params.topn`, `params.window`, `params.partition_topn`) in plan order, `run_plan` on `ctx.runtime` with the host profile's thread count; returns the result segment's batch. `run_lowered_plan(ctx, lowered)` is that with `LocalOnlyScanFs`, which refuses a scan of a bucket with `SCAN_FS_UNSERVED`. `run_lowered_plan_with(ctx, lowered, opener, control)` runs under a `RunControl`: `run_plan` polls a clone of its token and counts the plan's segments into its progress; without one the run's token is its own and nothing cancels it |
+| `engine_execute` | `run_lowered_plan_with(ctx, lowered, opener)`: first, before anything of the run is set up, `physical_plan.result_root.check_result_root` refuses a result segment that is not in the plan or is not its only root (`PHYSICAL_PLAN_RESULT_NOT_ROOT`), and `run_plan`'s `check_plan` then refuses a segment whose sink triple the executor does not serve (`PHYSICAL_PLAN_SINK_UNSERVED`), so a plan built by hand with either fault runs no segment; then a `RealBuilder` over a per-run metadata cache (keyed per file system) and expression pool, reading a Parquet scan of a bucket through the file system the `ScanFsOpener` opens on it (`objectstore_s3.S3ScanFs` for S3, `objectstore_gcs.GcsScanFs` for GCS, `azure_blob.AzureScanFs` for Azure; one opener, so one remote store kind, per run), the segment pool sized from the memory budget, the context's spill directory (when it has one) on the builder, each in-memory source of the plan (`params.batches`) as one resident batch in plan order, the aggregation, sort, top-n, window and partition top-n sink data (`params.agg`, `params.sort`, `params.topn`, `params.window`, `params.partition_topn`) in plan order, `run_plan` on `ctx.runtime` with the host profile's thread count; returns the result segment's batch. `run_lowered_plan(ctx, lowered)` is that with `LocalOnlyScanFs`, which refuses a scan of a bucket with `SCAN_FS_UNSERVED`. `run_lowered_plan_with(ctx, lowered, opener, control)` runs under a `RunControl`: `run_plan` polls a clone of its token and counts the plan's segments into its progress; without one the run's token is its own and nothing cancels it |
 | `engine_write` | `write_copy_result(batch, dest, fmt, codec, dialect)`: the result batch as a file at the local path `dest` in the format `fmt` (a CSV file in the `csv.csv_write_dialect.CsvWriteDialect` `dialect`, DuckDB's defaults when it is left out), through `fs.atomic_write.write_file_atomic` (all or nothing), returning the rows written; `write_parquet_result(batch, dest, codec)` and `write_text_result(batch, dest, fmt, codec, dialect)` (CSV or JSON), which it calls; `check_copy_columns(batch, dest, fmt, dialect)`, the refusals of a result's columns before anything is written; `count_result(rows)`, the one-row BIGINT `Count` batch a COPY answers; `check_copy_target(dest, fmt, codec)`, the refusals of a URL and of lz4 for CSV or JSON |
 | `engine_write_partitioned` | `write_partitioned_result(batch, dest, fmt, codec, partition_by, dialect)`: a `COPY ... (PARTITION_BY (...))` result as DuckDB writes it, one `<column>=<value>` directory level per partition column and one `data_0.<ext>` file per distinct combination (`partition_file_name`), written with `engine_write`'s `write_copy_result` (a CSV file in `dialect`), returning the rows written; `check_partitioned_target(dest, partition_by)`, the refusals of a target that is a file or a directory holding anything (`COPY_TARGET_EXISTS`) and of a missing parent directory (`STORAGE_NOT_FOUND`); `partition_value_segment(value)`, a value's escaped directory text |
 | `engine_write_text` | `encode_csv(batch, dialect)` and `encode_ndjson(batch)`: the bytes DuckDB's COPY writes for a result as CSV (in `dialect`, DuckDB's defaults when it is left out) and as newline-delimited JSON; `formatted_timestamp(type)`, the timestamp types TIMESTAMPFORMAT applies to; `compress_text(bytes, codec)`, the whole file as gzip or zstd; `text_writable(type)`; and the cell texts they are made of, `csv_double_text`, `json_double_text`, `date_text`, `decimal_text` |
@@ -74,12 +74,48 @@ when the plan is lowered, and a scan refuses by name what the reader lacks
 type with no Arrow mapping, a path off the local file system). Every other
 option of DuckDB's `iceberg_scan` is refused at `parse` by name.
 
-```text
-var ctx = EngineContext()
-var catalog = StorageBasedCatalog()
-catalog.register("db", "orders", "/warehouse/db/orders/metadata/v3.metadata.json")
-register_iceberg_table(ctx, "orders", catalog, "db", "orders")
-var outcome = run_sql(ctx, "SELECT id FROM orders WHERE id < 10")
+A table with no snapshot yet, registered from its metadata file; a directory
+with no `metadata/version-hint.text` is refused at `bind`:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from std.tempfile import mkdtemp
+from iceberg_catalog import StorageBasedCatalog
+from sdk_exec.engine_context import EngineContext
+from sdk_exec.engine_iceberg import register_iceberg_table
+from sdk_exec.engine_options import EngineOptions
+from sdk_exec.engine_sql import run_sql
+
+
+comptime METADATA: String = (
+    '{"format-version": 2, "table-uuid": "7d3c2f6e-0000-4000-8000-000000000002",'
+    ' "location": "file:///warehouse/db/orders", "last-sequence-number": 0,'
+    ' "last-updated-ms": 1790000000000, "last-column-id": 1, "current-schema-id": 0,'
+    ' "schemas": [{"type": "struct", "schema-id": 0, "fields": ['
+    '{"id": 1, "name": "id", "required": true, "type": "long"}]}],'
+    ' "default-spec-id": 0, "partition-specs": [{"spec-id": 0, "fields": []}],'
+    ' "last-partition-id": 999, "default-sort-order-id": 0,'
+    ' "sort-orders": [{"order-id": 0, "fields": []}], "properties": {},'
+    ' "current-snapshot-id": -1, "snapshots": [], "snapshot-log": [], "metadata-log": []}'
+)
+
+
+def main() raises:
+    var dir = mkdtemp(prefix="komira_iceberg_readme_")
+    with open(dir + "/v1.metadata.json", "w") as f:
+        f.write(METADATA)
+    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var catalog = StorageBasedCatalog()
+    catalog.register("db", "orders", dir + "/v1.metadata.json")
+    register_iceberg_table(ctx, "orders", catalog, "db", "orders")
+    var outcome = run_sql(ctx, "SELECT id FROM orders WHERE id < 10")
+    assert_true(outcome.ok())
+    assert_equal(outcome.batches[0].schema.field_name(0), "id")
+    assert_equal(outcome.batches[0].num_rows(), 0)
+
+    var unhinted = run_sql(ctx, "SELECT * FROM iceberg_scan('" + dir + "')")
+    assert_equal(unhinted.refusal.value().step, "bind")
+    assert_true(unhinted.refusal.value().reason.startswith("ICEBERG_TABLE_VERSION_UNKNOWN: "))
 ```
 
 **COPY ... TO a local Parquet, CSV or JSON file.** `COPY <table> TO '<path>'`
@@ -213,8 +249,8 @@ read back) and `test_run_sql_copy_text` (`src/sql_shell/tests/test_run_sql_copy_
 `test_a_query_with_no_from_as_csv`: `n,s\n1,"a,b"\n`, and
 `at\n2015-09-04 12:30:45.12\n` for `TIMESTAMP '2015-09-04 12:30:45.120'`):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.tempfile import mkdtemp
 from arrow.write_target import WCOMP_SNAPPY, WCOMP_UNCOMPRESSED, WFMT_CSV, WFMT_PARQUET
 from sdk_exec.engine_context import EngineContext
@@ -225,41 +261,43 @@ from sql.sql_binder import bind_statement
 from sql.sql_parse_text import parse_sql_text
 from sql.sql_position import SqlPosition
 
-var ctx = EngineContext(EngineOptions(worker_count=1))
-var dir = mkdtemp(prefix="komira_copy_readme_")
-var at = SqlPosition(0, 0)
-var pq = bind_statement(
-    parse_sql_text("COPY (SELECT 1 AS n UNION ALL SELECT 2) TO '" + dir + "/n.parquet'", at),
-    ctx.catalog,
-    ctx.footers,
-)
-assert_equal(pq.kind, STMT_COPY)
-assert_equal(pq.dest_path, dir + "/n.parquet")
-assert_equal(pq.fmt, WFMT_PARQUET)
-assert_equal(pq.codec, WCOMP_SNAPPY)
-check_copy_target(pq.dest_path, pq.fmt, pq.codec)
-var csv = bind_statement(
-    parse_sql_text("COPY (SELECT 1 AS n, 'a,b' AS s) TO '" + dir + "/n.csv'", at),
-    ctx.catalog,
-    ctx.footers,
-)
-assert_equal(csv.fmt, WFMT_CSV)
-assert_equal(csv.codec, WCOMP_UNCOMPRESSED)
-assert_equal(csv.take_plan().output_schema.field_name(1), "s")
-# A destination URL binds, and is refused before anything runs.
-var url = bind_statement(
-    parse_sql_text("COPY (SELECT 1 AS n) TO 's3://bucket/n.parquet'", at), ctx.catalog, ctx.footers
-)
-var refused = String()
-try:
-    check_copy_target(url.dest_path, url.fmt, url.codec)
-except e:
-    refused = String(e)
-assert_true(refused.startswith("STORAGE_URL_REFUSED: "))
-# What a COPY answers: one row, the BIGINT `Count` of the rows written.
-var answer = count_result(2)
-assert_equal(answer.schema.field_name(0), "Count")
-assert_equal(Int(answer.column_at(0).as_primitive[DType.int64]().get(0)), 2)
+
+def main() raises:
+    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var dir = mkdtemp(prefix="komira_copy_readme_")
+    var at = SqlPosition(0, 0)
+    var pq = bind_statement(
+        parse_sql_text("COPY (SELECT 1 AS n UNION ALL SELECT 2) TO '" + dir + "/n.parquet'", at),
+        ctx.catalog,
+        ctx.footers,
+    )
+    assert_equal(pq.kind, STMT_COPY)
+    assert_equal(pq.dest_path, dir + "/n.parquet")
+    assert_equal(pq.fmt, WFMT_PARQUET)
+    assert_equal(pq.codec, WCOMP_SNAPPY)
+    check_copy_target(pq.dest_path, pq.fmt, pq.codec)
+    var csv = bind_statement(
+        parse_sql_text("COPY (SELECT 1 AS n, 'a,b' AS s) TO '" + dir + "/n.csv'", at),
+        ctx.catalog,
+        ctx.footers,
+    )
+    assert_equal(csv.fmt, WFMT_CSV)
+    assert_equal(csv.codec, WCOMP_UNCOMPRESSED)
+    assert_equal(csv.take_plan().output_schema.field_name(1), "s")
+    # A destination URL binds, and is refused before anything runs.
+    var url = bind_statement(
+        parse_sql_text("COPY (SELECT 1 AS n) TO 's3://bucket/n.parquet'", at), ctx.catalog, ctx.footers
+    )
+    var refused = String()
+    try:
+        check_copy_target(url.dest_path, url.fmt, url.codec)
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith("STORAGE_URL_REFUSED: "))
+    # What a COPY answers: one row, the BIGINT `Count` of the rows written.
+    var answer = count_result(2)
+    assert_equal(answer.schema.field_name(0), "Count")
+    assert_equal(Int(answer.column_at(0).as_primitive[DType.int64]().get(0)), 2)
 ```
 
 A plan built without SQL text writes the same file through `run_plan_write`,
@@ -275,8 +313,8 @@ plan. The writes are run through libkomira by
 `test_run_plan_write_partitioned` (`src/tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_write_partitioned.mojo`)
 (`test_a_plan_writes_the_year_and_month_tree`):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from std.tempfile import mkdtemp
 from arrow.write_target import WCOMP_SNAPPY, WCOMP_UNCOMPRESSED, WFMT_CSV, WFMT_PARQUET, WriteTarget
 from sdk_exec.engine_context import EngineContext
@@ -285,32 +323,34 @@ from sdk_exec.engine_write import check_copy_target
 from sdk_exec.engine_write_partitioned import check_partitioned_target
 from sql.sql_frontend import plan_from_sql
 
-var ctx = EngineContext(EngineOptions(worker_count=1))
-var dir = mkdtemp(prefix="komira_plan_write_readme_")
-var plan = plan_from_sql("SELECT 1 AS n, 'a' AS k UNION ALL SELECT 2, 'b'", ctx.catalog, ctx.footers)
-assert_equal(plan.output_schema.field_name(1), "k")
-var csv = WriteTarget(dir + "/n.csv", WFMT_CSV, WCOMP_UNCOMPRESSED)
-var by_k = WriteTarget(dir + "/by_k", WFMT_PARQUET, WCOMP_SNAPPY, [String("k")])
-# The checks `run_plan_write(ctx, plan^, csv)` makes before the plan runs:
-check_copy_target(csv.path, csv.fmt, csv.codec)
-check_copy_target(by_k.path, by_k.fmt, by_k.codec)
-check_partitioned_target(by_k.path, by_k.partition_by)
-var url = WriteTarget("s3://bucket/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY)
-var refused = String()
-try:
-    check_copy_target(url.path, url.fmt, url.codec)
-except e:
-    refused = String(e)
-assert_true(refused.startswith("STORAGE_URL_REFUSED: "))
-# A partitioned target must be missing or an empty directory.
-with open(dir + "/n.csv", "w") as f:
-    f.write("n\n1\n2\n")
-var taken = String()
-try:
-    check_partitioned_target(dir, by_k.partition_by)
-except e:
-    taken = String(e)
-assert_true(taken.startswith("COPY_TARGET_EXISTS: "))
+
+def main() raises:
+    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var dir = mkdtemp(prefix="komira_plan_write_readme_")
+    var plan = plan_from_sql("SELECT 1 AS n, 'a' AS k UNION ALL SELECT 2, 'b'", ctx.catalog, ctx.footers)
+    assert_equal(plan.output_schema.field_name(1), "k")
+    var csv = WriteTarget(dir + "/n.csv", WFMT_CSV, WCOMP_UNCOMPRESSED)
+    var by_k = WriteTarget(dir + "/by_k", WFMT_PARQUET, WCOMP_SNAPPY, [String("k")])
+    # The checks `run_plan_write(ctx, plan^, csv)` makes before the plan runs:
+    check_copy_target(csv.path, csv.fmt, csv.codec)
+    check_copy_target(by_k.path, by_k.fmt, by_k.codec)
+    check_partitioned_target(by_k.path, by_k.partition_by)
+    var url = WriteTarget("s3://bucket/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY)
+    var refused = String()
+    try:
+        check_copy_target(url.path, url.fmt, url.codec)
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith("STORAGE_URL_REFUSED: "))
+    # A partitioned target must be missing or an empty directory.
+    with open(dir + "/n.csv", "w") as f:
+        f.write("n\n1\n2\n")
+    var taken = String()
+    try:
+        check_partitioned_target(dir, by_k.partition_by)
+    except e:
+        taken = String(e)
+    assert_true(taken.startswith("COPY_TARGET_EXISTS: "))
 ```
 
 Under a `RunControl` a plan is cancelled and counted as `run_sql`'s form is
@@ -324,44 +364,48 @@ runs are made through libkomira by
 `test_a_cancelled_control_refuses_the_plan_at_execute`,
 `test_a_refused_destination_is_not_hidden_by_a_cancel`):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.run_control import RunControl
 from sql.sql_frontend import plan_from_sql
 
-var ctx = EngineContext(EngineOptions(worker_count=1))
-var plan = plan_from_sql("SELECT 1 AS n", ctx.catalog, ctx.footers)
-assert_equal(plan.output_schema.field_name(0), "n")
-var control = RunControl()
-assert_false(control.is_cancelled())
-assert_equal(control.snapshot().total, 0)
-assert_equal(control.snapshot().done, 0)
-# A share is the same control: a cancel through it reaches the original, and
-# a second cancel does nothing.
-var share = control.share()
-share.cancel()
-share.cancel()
-assert_true(control.is_cancelled())
-assert_true(control.token().is_cancelled())
+
+def main() raises:
+    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var plan = plan_from_sql("SELECT 1 AS n", ctx.catalog, ctx.footers)
+    assert_equal(plan.output_schema.field_name(0), "n")
+    var control = RunControl()
+    assert_false(control.is_cancelled())
+    assert_equal(control.snapshot().total, 0)
+    assert_equal(control.snapshot().done, 0)
+    # A share is the same control: a cancel through it reaches the original, and
+    # a second cancel does nothing.
+    var share = control.share()
+    share.cancel()
+    share.cancel()
+    assert_true(control.is_cancelled())
+    assert_true(control.token().is_cancelled())
 ```
 
 The encoders on their own:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from sdk_exec.engine_write_text import csv_double_text, date_text, json_double_text
 
-assert_equal(csv_double_text[DType.float64](1e16), "1e+16")
-assert_equal(json_double_text(1e16), "10000000000000000.0")
-assert_equal(date_text(-719163), "0001-12-31 (BC)")
+
+def main() raises:
+    assert_equal(csv_double_text[DType.float64](1e16), "1e+16")
+    assert_equal(json_double_text(1e16), "10000000000000000.0")
+    assert_equal(date_text(-719163), "0001-12-31 (BC)")
 ```
 
 Encoding a batch, and compressing the file:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -369,27 +413,29 @@ from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
 from arrow.write_target import WCOMP_GZIP
 from sdk_exec.engine_write_text import compress_text, encode_csv, encode_ndjson, text_writable
 
-var k = PrimitiveArray[DType.int64].allocate(2)
-k.set(0, 1)
-k.set(1, 2)
-var sb = SchemaBuilder()
-sb.add_field(Field("k", ArrowType.INT64, False))
-var rb = RecordBatchBuilder()
-rb.add_column(Column.from_primitive[DType.int64](k^))
-var batch = rb.build(sb.build())
-assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch))), "k\n1\n2\n")
-assert_equal(String(unsafe_from_utf8=Span(encode_ndjson(batch))), "{\"k\":1}\n{\"k\":2}\n")
-var gz = compress_text(encode_csv(batch), WCOMP_GZIP)
-assert_equal(Int(gz[0]), 0x1F)
-assert_equal(text_writable(ArrowType.TIMESTAMP_US), True)
-assert_equal(text_writable(ArrowType.TIME64_US), False)
+
+def main() raises:
+    var k = PrimitiveArray[DType.int64].allocate(2)
+    k.set(0, 1)
+    k.set(1, 2)
+    var sb = SchemaBuilder()
+    sb.add_field(Field("k", ArrowType.INT64, False))
+    var rb = RecordBatchBuilder()
+    rb.add_column(Column.from_primitive[DType.int64](k^))
+    var batch = rb.build(sb.build())
+    assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch))), "k\n1\n2\n")
+    assert_equal(String(unsafe_from_utf8=Span(encode_ndjson(batch))), "{\"k\":1}\n{\"k\":2}\n")
+    var gz = compress_text(encode_csv(batch), WCOMP_GZIP)
+    assert_equal(Int(gz[0]), 0x1F)
+    assert_equal(text_writable(ArrowType.TIMESTAMP_US), True)
+    assert_equal(text_writable(ArrowType.TIME64_US), False)
 ```
 
 The same batch in another CSV dialect (`DELIMITER ';', HEADER false, NULL '2'`:
 a cell equal to the NULL text is quoted):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -397,19 +443,21 @@ from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
 from csv.csv_write_dialect import make_csv_write_dialect
 from sdk_exec.engine_write_text import encode_csv
 
-var k = PrimitiveArray[DType.int64].allocate(2)
-k.set(0, 1)
-k.set(1, 2)
-var sb = SchemaBuilder()
-sb.add_field(Field("k", ArrowType.INT64, False))
-var rb = RecordBatchBuilder()
-rb.add_column(Column.from_primitive[DType.int64](k^))
-var batch = rb.build(sb.build())
-var dialect = make_csv_write_dialect(
-    Optional[String](";"), Optional[String](), Optional[String](),
-    Optional[String]("2"), False, Optional[String](), Optional[String](),
-)
-assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch, dialect))), "1\n\"2\"\n")
+
+def main() raises:
+    var k = PrimitiveArray[DType.int64].allocate(2)
+    k.set(0, 1)
+    k.set(1, 2)
+    var sb = SchemaBuilder()
+    sb.add_field(Field("k", ArrowType.INT64, False))
+    var rb = RecordBatchBuilder()
+    rb.add_column(Column.from_primitive[DType.int64](k^))
+    var batch = rb.build(sb.build())
+    var dialect = make_csv_write_dialect(
+        Optional[String](";"), Optional[String](), Optional[String](),
+        Optional[String]("2"), False, Optional[String](), Optional[String](),
+    )
+    assert_equal(String(unsafe_from_utf8=Span(encode_csv(batch, dialect))), "1\n\"2\"\n")
 ```
 
 **The footer cache is pinned to a query.** `parquet_footers.FooterCache`
@@ -528,7 +576,7 @@ pointer, in the module that owns that entry point. An `ArrowResult` owns its
 batches and holds nothing of the `EngineContext`, which may be dropped
 before the stream is read.
 
-```mojo
+```mojo module
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -537,30 +585,32 @@ from sdk_exec.arrow_result import arrow_result
 from sdk_exec.engine_sql import SqlOutcome
 from std.testing import assert_equal
 
-var fields = SchemaBuilder()
-fields.add_field(Field("n", ArrowType.INT32, nullable=False))
-var builder = RecordBatchBuilder.with_capacity(1)
-builder.add_column(
-    Column.from_primitive[DType.int32](
-        PrimitiveArray[DType.int32].from_list([Int32(1)])
+
+def main() raises:
+    var fields = SchemaBuilder()
+    fields.add_field(Field("n", ArrowType.INT32, nullable=False))
+    var builder = RecordBatchBuilder.with_capacity(1)
+    builder.add_column(
+        Column.from_primitive[DType.int32](
+            PrimitiveArray[DType.int32].from_list([Int32(1)])
+        )
     )
-)
-var answer = SqlOutcome()
-answer.batches.append(builder.build(fields.build()))
+    var answer = SqlOutcome()
+    answer.batches.append(builder.build(fields.build()))
 
-var result = arrow_result(answer^)
-var batches = result.take_batches()
-assert_equal(len(batches), 1)
-assert_equal(batches[0].num_rows(), 1)
-assert_equal(result.take_schema().field_name(0), "n")
+    var result = arrow_result(answer^)
+    var batches = result.take_batches()
+    assert_equal(len(batches), 1)
+    assert_equal(batches[0].num_rows(), 1)
+    assert_equal(result.take_schema().field_name(0), "n")
 
-# A refusal is a raise, with its step and message.
-var refusal = String()
-try:
-    _ = arrow_result(SqlOutcome(String("bind"), String("no column nope")))
-except e:
-    refusal = String(e)
-assert_equal(refusal, "run_sql refused at step bind: no column nope")
+    # A refusal is a raise, with its step and message.
+    var refusal = String()
+    try:
+        _ = arrow_result(SqlOutcome(String("bind"), String("no column nope")))
+    except e:
+        refusal = String(e)
+    assert_equal(refusal, "run_sql refused at step bind: no column nope")
 ```
 
 ## Tests
@@ -606,6 +656,7 @@ The tests of this package:
 | `test_arrow_result` | `arrow_result`, `SqlOutcome` | none fits | 9 / 10 | stays: `arrow_result` is internal, called on hand-built batches with masks and offsets |
 | `test_copy_partitioned_write` | `write_partitioned_result`, `check_partitioned_target`, `partition_value_segment`, `partition_file_name` | none fits | 7 / 37 | stays: internal functions on hand-built batches |
 | `test_copy_text_encoding` | the encoders and writers of `engine_write` and `engine_write_text` | none fits | 14 / 64 | stays: internal functions on hand-built batches |
+| `test_engine_database` | `engine_database_reactor` | none fits | 2 / 2 | stays: internal function, called on a runtime worker thread of the test's own |
 | `test_plan_cache_full_sink_hash` | `compose_full_cache_key` | none fits | 5 / 5 | stays: internal function |
 | `test_plan_validation_gate_direct` | `plan_validation_outcome`, `validate_plan_at_entry` | none fits | 7 / 27 | stays: internal functions on hand-built plans |
 | `test_plan_validation_routes_ledger` | `plan_validation_routes`, `ledger_self_check`, `scan_binding_gate_wiring` | none fits | 18 / 34 | stays: internal ledger |
@@ -613,6 +664,7 @@ The tests of this package:
 | `test_resolved_cache_lru_eviction_stress` | `PlanCompileCache` | none fits | 2 / 8 | stays: internal cache |
 | `test_resolved_cache_pin_count` | `PlanCompileCache` | none fits | 3 / 10 | stays: internal cache |
 | `test_run_control` | `run_plan_with`, `RunControl` | `komira_plan_stream_run`, `komira_run_*` | 6 / 28 | moves in part (its queries have no FROM and need one). Stay: `test_a_fresh_control_is_not_cancelled_and_counts_nothing`, `test_a_cancel_is_one_way_and_shared`, `test_a_cancel_through_a_share_reaches_the_original` (`RunControl` itself), their plans bound against an empty catalog and run with `run_plan_with`; the bind refusal under a control and `test_run_sql_with_is_cancelled_the_same_way` are in `src/sql_shell/sql_run/tests/test_sql_run_control.mojo` |
+| `test_run_lowered_plan_checks` | `run_lowered_plan_with`, `RunControl` | none fits | 7 / 17 | stays: each plan is a `LoweredPlan` built by hand, which the C ABI does not take |
 | `test_run_plan` | `run_plan`, `run_plan_write`, `run_sql`, `optimize_for_run`, `lower_for_context`, `register_iceberg_table` | none fits | 11 / 64 | stays: this file holds what the moved files left (see below), each plan bound against a catalog of the file's own; the cases of komira_sql_conformance's `codec_refused.tsv`, whose plans libkomira cannot decode, and the tests beside `run_sql` moved to `src/sql_shell/sql_run/tests/test_sql_run_beside_run_plan.mojo` |
 | `test_run_plan_context` | `run_plan`, `EngineOptions`, the footer cache, `phase_timers` | `komira_plan_stream` | 10 / 61 | moves in part. Move: `test_a_tiny_memory_budget_is_refused_at_execute`, `test_contexts_can_be_created_and_dropped_repeatedly`, `test_the_same_budget_without_a_spill_directory_is_refused_at_execute`. The rest stay: timers, footer cache counts, `EngineOptions` checks, spill directory |
 | `test_run_plan_into_sink` | `run_plan_into_sink`, a `Sink` of its own | none fits | 8 / 17 | stays: internal function; the ABI takes no sink |
