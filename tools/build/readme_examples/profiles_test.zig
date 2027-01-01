@@ -14,11 +14,11 @@ test "the table has a row for sql, python, typescript and mojo, in the order of 
 }
 
 test "each row names its tree, program, probe extension, fence word and near miss" {
-    const cases = [_]struct { name: []const u8, tree: ?[]const u8, example: []const u8, ext: []const u8, word: []const u8, near: []const u8 }{
+    const cases = [_]struct { name: []const u8, tree: []const u8, example: []const u8, ext: []const u8, word: []const u8, near: []const u8 }{
         .{ .name = "sql", .tree = "python/docs/sql_tasks", .example = "example.sql", .ext = ".sql", .word = "sql", .near = "SQL" },
         .{ .name = "python", .tree = "python/docs/tasks", .example = "example.py", .ext = ".py", .word = "python", .near = "py" },
         .{ .name = "typescript", .tree = "node/docs/tasks", .example = "example.ts", .ext = ".ts", .word = "typescript", .near = "ts" },
-        .{ .name = "mojo", .tree = null, .example = "example.mojo", .ext = ".mojo", .word = "mojo", .near = "Mojo" },
+        .{ .name = "mojo", .tree = "src/komira/docs/tasks", .example = "example.mojo", .ext = ".mojo", .word = "mojo", .near = "Mojo" },
     };
     for (cases) |c| {
         const p = profiles.named(c.name).?;
@@ -27,18 +27,14 @@ test "each row names its tree, program, probe extension, fence word and near mis
         try t.expectEqualStrings(c.ext, p.ext);
         try t.expectEqualStrings(c.word, p.word);
         try t.expectEqualStrings(c.near, p.near_miss);
-        if (c.tree) |tree| {
-            try t.expectEqualStrings(tree, p.tree.?);
-        } else {
-            try t.expectEqual(@as(?[]const u8, null), p.tree);
-        }
+        try t.expectEqualStrings(c.tree, p.tree);
     }
 }
 
 test "no two profiles share a tree, each program ends in its extension, and the file names every profile shares are the design's" {
     for (profiles.PROFILES, 0..) |p, i| {
         for (profiles.PROFILES[i + 1 ..]) |q| {
-            if (p.tree != null and q.tree != null) try t.expect(!std.mem.eql(u8, p.tree.?, q.tree.?));
+            try t.expect(!std.mem.eql(u8, p.tree, q.tree));
         }
         try t.expect(std.mem.endsWith(u8, p.example, p.ext));
     }

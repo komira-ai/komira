@@ -197,137 +197,99 @@ DuckDB writes for the same statement (`engine_write_partitioned`), as does
   plan wire's decoder, which refuses a name the plan's output does not have
   (`PLAN_WIRE_PARTITION_COLUMN_MISSING`).
 
-A plan writes a CSV file through `run_plan_write`, then a Parquet file through
+A plan writes a CSV file through `run_plan_write`, or a Parquet file through
 the overload that takes the scan opener; a destination URL is refused at `bind`
 and nothing runs; a target with partition columns writes a directory per value.
-The plans here are scans of a Parquet file the example writes first, built as
-`LogicalPlan` values (SQL text is bound to a plan in the SQL shell, not here),
-and the files written are read back through the same door:
+The plan is a `LogicalPlan` value (SQL text is bound to a plan in the SQL shell,
+not here). The example builds a scan and the targets `run_plan_write` takes and
+makes the checks it makes at `bind` (a URL, a partitioned target that already
+holds a file) without running the plan. The writes are run through libkomira by
+`test_run_plan_write` (`src/tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_write.mojo`)
+(`test_csv_and_json_bytes`, `test_a_write_replaces_the_file_already_there`,
+`test_refusals_at_bind_touch_no_file`) and
+`test_run_plan_write_partitioned` (`src/tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_write_partitioned.mojo`)
+(`test_a_plan_writes_the_year_and_month_tree`):
 
 ```mojo module
 from std.testing import assert_equal, assert_true
 from std.tempfile import mkdtemp
 from arrow.arrow_types import ArrowType
-from arrow.column import Column
-from arrow.primitive_array import PrimitiveArray
-from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
-from arrow.string_array import StringArray
+from arrow.schema import Field, SchemaBuilder
 from arrow.write_target import WCOMP_SNAPPY, WCOMP_UNCOMPRESSED, WFMT_CSV, WFMT_PARQUET, WriteTarget
-from parquet_api.types import CompressionCodec
-from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
-from pipeline_exec.source_parquet import LocalOnlyScanFs
 from plan_ir.logical_plan import LogicalPlan, SOURCE_PARQUET
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_plan import run_plan, run_plan_write
+from sdk_exec.engine_write import check_copy_target, count_result
+from sdk_exec.engine_write_partitioned import check_partitioned_target
 
 
 def main() raises:
     var dir = mkdtemp(prefix="komira_plan_write_readme_")
-    var n = PrimitiveArray[DType.int64].allocate(2)
-    n.set(0, 1)
-    n.set(1, 2)
-    var k: List[String] = ["a", "b"]
     var sb = SchemaBuilder()
     sb.add_field(Field("n", ArrowType.INT64, False))
     sb.add_field(Field("k", ArrowType.STRING, False))
-    var schema = sb.build()
-    var rb = RecordBatchBuilder()
-    rb.add_column(Column.from_primitive[DType.int64](n^))
-    rb.add_column(Column.from_string(StringArray.from_strings(k)))
-    var bytes = write_record_batch_to_parquet_bytes(rb.build(schema.copy()), CompressionCodec.UNCOMPRESSED)
-    var fh = open(dir + "/in.parquet", "w")
-    fh.write_bytes(Span(bytes))
-    fh^.close()
-
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    var csv = run_plan_write(
-        ctx,
-        LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
-        WriteTarget(dir + "/n.csv", WFMT_CSV, WCOMP_UNCOMPRESSED),
-    )
-    assert_equal(csv.batches[0].schema.field_name(0), "Count")
-    assert_equal(Int(csv.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-    with open(dir + "/n.csv", "r") as f:
-        assert_equal(f.read(), "n,k\n1,a\n2,b\n")
-    var pq = run_plan_write(
-        ctx,
-        LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
-        WriteTarget(dir + "/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY),
-        LocalOnlyScanFs(),
-    )
-    assert_equal(Int(pq.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-    var back = run_plan(ctx, LogicalPlan.scan(dir + "/n.parquet", SOURCE_PARQUET, schema.copy()))
-    assert_equal(back.batches[0].num_rows(), 2)
-    var url = run_plan_write(
-        ctx,
-        LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
-        WriteTarget("s3://bucket/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY),
-    )
-    assert_equal(url.refusal.value().step, "bind")
-    assert_true(url.refusal.value().reason.startswith("STORAGE_URL_REFUSED: "))
-    var by_k = run_plan_write(
-        ctx,
-        LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, schema.copy()),
-        WriteTarget(dir + "/by_k", WFMT_PARQUET, WCOMP_SNAPPY, [String("k")]),
-    )
-    assert_equal(Int(by_k.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 2)
-    var sb_a = SchemaBuilder()
-    sb_a.add_field(Field("n", ArrowType.INT64, False))
-    var a_rows = run_plan(ctx, LogicalPlan.scan(dir + "/by_k/k=a/data_0.parquet", SOURCE_PARQUET, sb_a.build()))
-    assert_equal(a_rows.batches[0].num_rows(), 1)
+    var plan = LogicalPlan.scan(dir + "/in.parquet", SOURCE_PARQUET, sb.build())
+    assert_equal(plan.output_schema.field_name(1), "k")
+    var csv = WriteTarget(dir + "/n.csv", WFMT_CSV, WCOMP_UNCOMPRESSED)
+    var by_k = WriteTarget(dir + "/by_k", WFMT_PARQUET, WCOMP_SNAPPY, [String("k")])
+    # The checks `run_plan_write(ctx, plan^, csv)` makes before the plan runs:
+    check_copy_target(csv.path, csv.fmt, csv.codec)
+    check_copy_target(by_k.path, by_k.fmt, by_k.codec)
+    check_partitioned_target(by_k.path, by_k.partition_by)
+    var url = WriteTarget("s3://bucket/n.parquet", WFMT_PARQUET, WCOMP_SNAPPY)
+    var refused = String()
+    try:
+        check_copy_target(url.path, url.fmt, url.codec)
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith("STORAGE_URL_REFUSED: "))
+    # A partitioned target must be missing or an empty directory.
+    with open(dir + "/n.csv", "w") as f:
+        f.write("n\n1\n2\n")
+    var taken = String()
+    try:
+        check_partitioned_target(dir, by_k.partition_by)
+    except e:
+        taken = String(e)
+    assert_true(taken.startswith("COPY_TARGET_EXISTS: "))
+    # What a write answers: one row, the BIGINT `Count` of the rows written.
+    var answer = count_result(2)
+    assert_equal(answer.schema.field_name(0), "Count")
+    assert_equal(Int(answer.column_at(0).as_primitive[DType.int64]().get(0)), 2)
 ```
 
 Under a `RunControl` a plan is cancelled and counted (`run_plan_write` takes one
-after its opener the same way):
+after its opener the same way): `run_plan_with(ctx, plan, opener, control)`
+polls the control's token and counts the plan's segments into its progress. The
+example makes a control and a plan and cancels the control through a share,
+without running the plan. The runs are made through libkomira by
+`test_run_plan_control` (`src/tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_control.mojo`)
+(`test_a_plan_under_a_fresh_control_counts_every_segment`,
+`test_a_cancelled_control_refuses_the_plan_at_execute`,
+`test_a_refused_destination_is_not_hidden_by_a_cancel`):
 
 ```mojo module
-from std.testing import assert_equal, assert_true
-from std.tempfile import mkdtemp
+from std.testing import assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
-from arrow.column import Column
-from arrow.primitive_array import PrimitiveArray
-from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
-from arrow.write_target import WCOMP_SNAPPY, WFMT_PARQUET, WriteTarget
-from parquet_api.types import CompressionCodec
-from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
-from pipeline_exec.source_parquet import LocalOnlyScanFs
+from arrow.schema import Field, SchemaBuilder
 from plan_ir.logical_plan import LogicalPlan, SOURCE_PARQUET
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_plan import run_plan_with, run_plan_write
 from sdk_exec.run_control import RunControl
 
 
 def main() raises:
-    var path = mkdtemp(prefix="komira_run_control_readme_") + "/one.parquet"
-    var n = PrimitiveArray[DType.int64].allocate(1)
-    n.set(0, 1)
     var sb = SchemaBuilder()
     sb.add_field(Field("n", ArrowType.INT64, False))
-    var schema = sb.build()
-    var rb = RecordBatchBuilder()
-    rb.add_column(Column.from_primitive[DType.int64](n^))
-    var bytes = write_record_batch_to_parquet_bytes(rb.build(schema.copy()), CompressionCodec.UNCOMPRESSED)
-    var fh = open(path, "w")
-    fh.write_bytes(Span(bytes))
-    fh^.close()
-
-    var ctx = EngineContext(EngineOptions(worker_count=1))
+    var plan = LogicalPlan.scan(String("one.parquet"), SOURCE_PARQUET, sb.build())
+    assert_equal(plan.output_schema.field_name(0), "n")
     var control = RunControl()
-    var answer = run_plan_with(ctx, LogicalPlan.scan(path, SOURCE_PARQUET, schema.copy()), LocalOnlyScanFs(), control)
-    assert_equal(answer.batches[0].num_rows(), 1)
-    assert_true(control.snapshot().total > 0)
-    assert_equal(control.snapshot().done, control.snapshot().total)
-    control.cancel()
-    var cancelled = run_plan_with(ctx, LogicalPlan.scan(path, SOURCE_PARQUET, schema.copy()), LocalOnlyScanFs(), control)
-    assert_equal(cancelled.refusal.value().step, "execute")
-    # A write takes the control after its opener; a URL destination keeps its `bind` refusal.
-    var target = WriteTarget(String("s3://bucket/n.parquet"), WFMT_PARQUET, WCOMP_SNAPPY)
-    var refused = run_plan_write(
-        ctx, LogicalPlan.scan(path, SOURCE_PARQUET, schema.copy()), target, LocalOnlyScanFs(), control
-    )
-    assert_equal(refused.refusal.value().step, "bind")
+    assert_false(control.is_cancelled())
+    assert_equal(control.snapshot().total, 0)
+    assert_equal(control.snapshot().done, 0)
+    # A share is the same control: a cancel through it reaches the original, and
+    # a second cancel does nothing.
+    var share = control.share()
+    share.cancel()
+    share.cancel()
+    assert_true(control.is_cancelled())
+    assert_true(control.token().is_cancelled())
 ```
 
 The encoders on their own:
@@ -597,13 +559,14 @@ The tests of this package:
 | `test_arrow_result` | `arrow_result`, `SqlOutcome` | none fits | 9 / 10 | stays: `arrow_result` is internal, called on hand-built batches with masks and offsets |
 | `test_copy_partitioned_write` | `write_partitioned_result`, `check_partitioned_target`, `partition_value_segment`, `partition_file_name` | none fits | 7 / 37 | stays: internal functions on hand-built batches |
 | `test_copy_text_encoding` | the encoders and writers of `engine_write` and `engine_write_text` | none fits | 14 / 64 | stays: internal functions on hand-built batches |
-| `test_engine_database` | `engine_database_reactor` | none fits | 2 / 2 | stays: internal function, run on a worker thread of a `PerCoreAsyncRuntime` |
+| `test_engine_database` | `engine_database_reactor` | none fits | 2 / 2 | stays: internal function, called on a runtime worker thread of the test's own |
 | `test_plan_cache_full_sink_hash` | `compose_full_cache_key` | none fits | 5 / 5 | stays: internal function |
 | `test_plan_validation_gate_direct` | `plan_validation_outcome`, `validate_plan_at_entry` | none fits | 7 / 27 | stays: internal functions on hand-built plans |
 | `test_plan_validation_routes_ledger` | `plan_validation_routes`, `ledger_self_check`, `scan_binding_gate_wiring` | none fits | 18 / 34 | stays: internal ledger |
 | `test_resolved_cache_lru_eviction_stress` | `PlanCompileCache` | none fits | 2 / 8 | stays: internal cache |
 | `test_resolved_cache_pin_count` | `PlanCompileCache` | none fits | 3 / 10 | stays: internal cache |
 | `test_run_control` | `run_plan_with`, `RunControl` | `komira_plan_stream_run`, `komira_run_*` | 6 / 28 | stays: its plans are bound from SQL text with `plan_from_sql`, which the linked tests do not do. Three of its tests (`test_a_fresh_control_is_not_cancelled_and_counts_nothing`, `test_a_cancel_is_one_way_and_shared`, `test_a_cancel_through_a_share_reaches_the_original`) test `RunControl` itself; the bind refusal under a control and `run_sql_with` under a control are in `src/sql_shell/sql_run/tests/test_sql_run_control.mojo` |
+| `test_run_lowered_plan_checks` | `run_lowered_plan_with`, `RunControl` | none fits | 7 / 17 | stays: each plan is a `LoweredPlan` built by hand, which the C ABI does not take |
 | `test_run_plan` | `run_plan`, `run_plan_write`, `optimize_for_run`, `lower_for_context` | none fits | 9 / 49 | stays: this file holds what the moved files left, each plan bound against a catalog of the file's own: the lowered-plan checks, the plans `plan_wire` refuses (a scan of memory, a NULL literal in arithmetic), the TIME column and the full disk; the tests beside `run_sql` are in `src/sql_shell/sql_run/tests/test_sql_run_beside_run_plan.mojo`, and the cases of `codec_refused.tsv` are in `src/sql_shell/tests/test_run_sql_codec_refused.mojo` |
 | `test_run_plan_context` | `run_plan`, `EngineOptions`, the footer cache, `phase_timers` | `komira_plan_stream` | 10 / 60 | moves in part. Move: `test_a_tiny_memory_budget_is_refused_at_execute`, `test_contexts_can_be_created_and_dropped_repeatedly`, `test_the_same_budget_without_a_spill_directory_is_refused_at_execute`. The rest stay: timers, footer cache counts, `EngineOptions` checks, spill directory |
 | `test_run_plan_into_sink` | `run_plan_into_sink`, a `Sink` of its own | none fits | 8 / 17 | stays: internal function; the ABI takes no sink |
@@ -641,9 +604,9 @@ case whole, with the helpers it calls:
 | --- | --- | --- | --- | --- |
 | `test_run_sql_avro` | `run_sql` | `komira_plan_stream` | 8 / 25 | moves: a refusal of the Avro decoder is asked with `SqlDoor.refusal` |
 | `test_run_sql_copy_csv_options` | `run_sql`, `register_parquet` | none fits | 10 / 26 | stays: a plan's write target carries no CSV options (delimiter, quote, NULL text, header, date formats) |
-| `test_run_sql_copy_parquet` | `run_sql`, `register_parquet` | `komira_plan_stream` | 10 / 47 | moved in part: its COPY statements are bound here and run as plans with their write target, and its in-memory tables are written as Parquet first, so a TIMESTAMP_S column is read as microseconds and its own unit is not reached. `test_refused_copies_touch_no_file` (a TIME column exists only in memory) and `test_a_failed_write_leaves_the_old_file` (full disk injected) stay, in `test_run_sql_copy_failures` |
+| `test_run_sql_copy_parquet` | `run_sql`, `register_parquet` | `komira_plan_stream` | 10 / 47 | moved in part: its COPY statements are bound here and run as plans with their write target, and its in-memory tables are written as Parquet first, so a TIMESTAMP_S column is read as microseconds and its own unit is not reached. `test_refused_copies_touch_no_file` (a TIME column exists only in memory) and `test_a_failed_parquet_write_leaves_the_old_file` (full disk injected) stay, in `test_run_sql_copy_failures` |
 | `test_run_sql_copy_partitioned` | `run_sql` | `komira_plan_stream` | 5 / 30 | moved: its COPY statements are bound here and run as plans with their write target, and its query with no FROM reads `generate_series(1, 1)` |
-| `test_run_sql_copy_text` | `run_sql`, `register_parquet` | `komira_plan_stream` | 5 / 31 | moved in part, as `copy_parquet`. `test_refused_text_copies_touch_no_file` (TIME column) and `test_a_failed_write_leaves_the_old_file` (full disk) stay, in `test_run_sql_copy_failures` |
+| `test_run_sql_copy_text` | `run_sql`, `register_parquet` | `komira_plan_stream` | 6 / 33 | moved in part, as `copy_parquet`. `test_refused_text_copies_touch_no_file` (TIME column) and `test_a_failed_text_write_leaves_the_old_file` (full disk) stay, in `test_run_sql_copy_failures` |
 | `test_run_sql_correlated` | `run_sql`, `register_parquet` | `komira_plan_stream` | 8 / 16 | moved |
 | `test_run_sql_csv` | `run_sql` | `komira_plan_stream` | 12 / 23 | moved |
 | `test_run_sql_cte` | `run_sql` | `komira_plan_stream` | 3 / 5 | moved in part. For the segments of the lowered plan, `test_a_cte_read_twice_is_aggregated_once`, `test_a_repeat_that_holds_a_repeat_is_cut_once` and `test_a_filtered_scan_read_twice_is_scanned_twice_over_one_input` stay, in `test_run_sql_engine_internals` |

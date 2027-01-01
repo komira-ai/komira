@@ -536,22 +536,33 @@ is `sdk_exec.engine_plan.run_plan_with` over the session's stores
 `sdk_exec.engine_plan_sink.run_plan_into_sink` into a
 `db_source_sqlite.SqliteTableSink`. `plan_result_with` is the same call over
 connectors of the caller's (the tests' fake stores).
+Bytes that are not a plan are refused when they are decoded, before anything
+runs. The example decodes them with `plan_render_text`, which decodes as
+`plan_result` does and runs nothing, and records the refusal as `plan_result`
+records it. `plan_result` itself is run through libkomira on such bytes by
+`test_refusals_name_their_step`
+(`komira_so_door`'s `test_plan_result`, `src/tests/helpers/komira_so_door/tests/test_plan_result.mojo`)
+and the C driver's `plan_stream_cases` (`src/so/tests/c/plan_cases.h`):
+the last error starts `decode: `, at `KOMIRA_STEP_NONE`.
 
 ```mojo
-from so import KOMIRA_STEP_NONE, STEP_DECODE, Session, plan_result
+from so import KOMIRA_STEP_NONE, STEP_DECODE, Session, plan_render_text
 from std.testing import assert_equal, assert_true
 
 var session = Session()
 var not_a_plan = List[UInt8]()
 not_a_plan.append(UInt8(0xFF))
 not_a_plan.append(UInt8(0x00))
-var refused = String()
+var reason = String()
 try:
-    _ = plan_result(session, not_a_plan^)
+    _ = plan_render_text(not_a_plan^)
 except e:
-    refused = String(e)
-assert_true(refused.startswith(String(STEP_DECODE) + ": "))
-assert_equal(session.last_error(), refused)
+    reason = String(e)
+assert_true(reason.byte_length() > 0)
+# `plan_result` raises the refusal it records: `decode: <reason>`, a step
+# with no `KOMIRA_STEP_*` number.
+session.set_refusal(String(STEP_DECODE), reason)
+assert_true(session.last_error().startswith(String(STEP_DECODE) + ": "))
 assert_equal(session.last_error_step(), KOMIRA_STEP_NONE)
 ```
 
@@ -598,7 +609,14 @@ run was cancelled writes no file. A run nobody cancels answers what
 `komira_plan_stream` answers.
 
 `plan_result` takes a control the same way (a plan's scan reads a file: a
-plan over no source holds its rows in memory, which the wire refuses):
+plan over no source holds its rows in memory, which the wire refuses). The
+example builds the bytes `plan_result(session, bytes, control)` runs and
+decodes them with `plan_render_text`, without running them; they are run under
+a control through libkomira by
+`test_run_plan_control` (`src/tests/conformance/komira_engine_linked_conformance/tests/test_run_plan_control.mojo`)
+(`test_a_plan_under_a_fresh_control_counts_every_segment`,
+`test_a_cancelled_control_refuses_the_plan_at_execute`: refused at
+`KOMIRA_STEP_EXECUTE`):
 
 ```mojo
 from std.tempfile import mkdtemp
@@ -612,7 +630,7 @@ from plan_wire import plan_to_bytes
 from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
 from sdk_exec.run_control import RunControl
-from so import KOMIRA_STEP_EXECUTE, Session, is_cancelled_error, plan_result
+from so import KOMIRA_STEP_EXECUTE, plan_render_text, step_number
 from std.testing import assert_equal, assert_true
 
 var path = mkdtemp() + "/readme_plan_run.parquet"
@@ -626,25 +644,17 @@ with open(path, "w") as f:
     f.write_bytes(Span(write_record_batch_to_parquet_bytes(rows.build(columns.build()))))
 
 var schema = columns.build()
-var session = Session()
 var bytes = plan_to_bytes(
     LogicalPlan.scan_from_source(
         SourceVariant(ParquetSource(path, schema.copy())), schema^
     )
 )
+assert_true("Scan(" in plan_render_text(bytes^))
 var control = RunControl()
-var answer = plan_result(session, bytes.copy(), control)
-assert_equal(answer.batches[0].num_rows(), 1)
-assert_equal(control.snapshot().done, control.snapshot().total)
-
 control.cancel()
-var refused = String()
-try:
-    _ = plan_result(session, bytes^, control)
-except e:
-    refused = String(e)
-assert_true(is_cancelled_error(refused))
-assert_equal(session.last_error_step(), KOMIRA_STEP_EXECUTE)
+assert_true(control.is_cancelled())
+# A cancelled run is refused at `execute`, the step its last error names.
+assert_equal(step_number(String("execute")), KOMIRA_STEP_EXECUTE)
 ```
 
 **Credentials.** A credential is defined in three calls and then belongs to
