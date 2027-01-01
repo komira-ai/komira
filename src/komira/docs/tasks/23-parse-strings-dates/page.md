@@ -15,6 +15,6 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 ## Related
 
 - [How do I change a column's data type?](../12-change-column-data-type/page.md) (rank 12)
-- [How do I extract year, month and weekday from a date column?](../39-extract-year-month-weekday-date-column/page.md) (rank 39)
-- How do I add days to a date or take the difference between dates? (rank 79, no Mojo page yet)
+- [How do I extract year, month and weekday from a date column?](../39-extract-year-month-weekday-date-column/page.md) (rank 39, partial)
+- [How do I add days to a date or take the difference between dates?](../79-add-days-date-take-difference-dates/page.md) (rank 79, partial)
 - How do I filter rows by a date range? (rank 83, no Mojo page yet)
