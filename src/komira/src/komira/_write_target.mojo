@@ -35,7 +35,7 @@ def write_target(path: String, file_format: Int, codec: Int, var partition_by: L
     `partition_by` not empty a Hive-partitioned directory with one level per
     column, in order."""
     # The target's oneof is case 1, `path`; case 2, `database`, is not a file.
-    return WireWriteTarget(WriteFormat(file_format), WriteCompression(codec), partition_by^, 1, Optional(path), None)
+    return WireWriteTarget(WriteFormat(file_format), WriteCompression(codec), partition_by^, None, 1, Optional(path), None)
 
 
 def envelope_version(target: Optional[WireWriteTarget]) -> UInt32:

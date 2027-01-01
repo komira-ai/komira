@@ -43,7 +43,7 @@ from lowering.lowered_plan import (
     LOWERING_UNCUTTABLE_NODE,
 )
 from lowering.render import render_lowered_plan
-from lowering.sink_capability import triple_name
+from physical_plan.sink_capability import triple_name
 from physical_plan.physical_plan import (
     PHYSICAL_PLAN_IR_VERSION,
     OP_FILTER,

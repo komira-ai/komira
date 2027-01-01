@@ -42,7 +42,10 @@ Import each module by name; the package root exports nothing.
   recorded in the pipeline's first-error slot, which keeps the first error, and
   cancels the pipeline so the other workers stop at their next boundary.
 - `plan_check`: `check_plan` refuses, by name and before any segment is built,
-  a plan the driver cannot run; `ready_set` lists the segments that may start.
+  a plan the driver cannot run; among its checks, a segment whose sink triple
+  has no row of the sink capability table (`physical_plan.sink_capability`)
+  is refused with `PHYSICAL_PLAN_SINK_UNSERVED`, after that segment's other
+  checks. `ready_set` lists the segments that may start.
 - `edge_policy`: what the driver does with each edge tag and order key. E1, E2
   and E3 make a consumer wait for its producer, E5 does not, E4 is refused;
   ORDER_NONE, ORDER_PARTITION_ID and ORDER_ROW_RANGE are served, and
