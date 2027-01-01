@@ -161,15 +161,6 @@ void watch_finish(napi_env env, RunWatch *w) {
 
 // ---- the calls of a frame ---------------------------------------------------
 
-// Throws KOMIRA_ABI_TOO_OLD: `call` needs ABI 1.`minor`, and the library is
-// older (`detail`, when not empty, says more). Returns NULL.
-napi_value too_old(napi_env env, const char *call, int minor, const char *detail) {
-  char msg[4096 + 256];  // the library's path, the versions and the detail
-  snprintf(msg, sizeof msg, "%s needs libkomira ABI version %d.%d; the library at %s is %d.%d%s", call, ABI_MAJOR,
-           minor, g_api.path, (int)(g_api.version / 1000), (int)(g_api.version % 1000), detail);
-  return fail(env, "KOMIRA_ABI_TOO_OLD", msg);
-}
-
 // Copies the bytes of the Uint8Array `v` into the job's `plan` (never NULL:
 // an empty plan is bytes that are not a plan, not a NULL argument). Returns 0
 // with an exception pending.
@@ -199,7 +190,6 @@ napi_value js_plan_stream(napi_env env, napi_callback_info info) {
   if (!get_args(env, info, 2, argv) || !require_loaded(env)) return NULL;
   Session *s = get_session(env, argv[0]);
   if (s == NULL) return NULL;
-  if (g_api.plan_stream == NULL) return too_old(env, "komira_plan_stream", 8, "");
   Job *j = new_job(env, OP_PLAN);
   if (j == NULL) return NULL;
   if (!get_plan(env, argv[1], j)) {
@@ -242,7 +232,6 @@ napi_value js_plan_stream_run(napi_env env, napi_callback_info info) {
   if (!require_loaded(env)) return NULL;
   Session *s = get_session(env, argv[0]);
   if (s == NULL) return NULL;
-  if (g_api.plan_stream_run == NULL) return too_old(env, "komira_plan_stream_run", 12, "");
   // napi_get_cb_info fills the arguments not given with undefined.
   napi_value signal = argv[2], on_progress = argv[3];
   bool has_signal = !is_nullish(env, signal), has_progress = !is_nullish(env, on_progress);

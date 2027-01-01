@@ -1,6 +1,5 @@
-// bindSource over the stand-in of ABI 1.15 (tests/fake_sql.c built as
-// :fake_bind), which exports komira_bind_source and komira_bound_source and
-// not the SQL binding call of ABI 1.10: the credential is sealed in the
+// bindSource over the stand-in of ABI 2.0 (tests/fake_sql.c built as
+// :fake_plan), which exports komira_bind_source and komira_bound_source: the credential is sealed in the
 // session scope, the source bound with komira_bind_source in the session
 // scope under the name given, and the answer is komira_bound_source of that
 // name; a refusal names the call that failed, and nothing after it is called.
@@ -13,7 +12,7 @@ import test from 'node:test';
 
 const here = import.meta.dirname;
 const addon = createRequire(import.meta.url)(path.join(here, 'komira_addon.node'));
-addon.load(path.join(here, 'fake', 'libkomira_fake_bind.so'));
+addon.load(path.join(here, 'fake', 'libkomira_fake_plan.so'));
 
 const SECRET = 'not-a-real-secret-value';
 

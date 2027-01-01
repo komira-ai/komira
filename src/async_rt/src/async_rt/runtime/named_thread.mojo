@@ -12,8 +12,12 @@
 #
 # START. The constructor returns once the thread runs under its name: it
 # waits until the new thread has taken its reference to the shared cell and
-# set its name. A name longer than `THREAD_NAME_MAX_BYTES` (15, Linux's limit
-# without the closing NUL) is refused before any thread starts, never cut.
+# set its name. Everything the two threads both touch lives in that cell, a
+# heap block each of them holds a strong reference to: the start signal
+# too, so nothing the new thread writes while it gives the signal lands in
+# the starter's frame, which may end as soon as the signal is taken. A name
+# longer than `THREAD_NAME_MAX_BYTES` (15, Linux's limit without the closing
+# NUL) is refused before any thread starts, never cut.
 # The thread's stack is 8 MiB on every platform, as a runtime worker's
 # (runtime/pthread_worker.mojo).
 #
@@ -29,14 +33,18 @@
 # `pthread_getname_np` and `pthread_detach`; `pthread_join` is called through
 # `join_worker_pthread` (runtime/pthread_worker.mojo, the one binding of that
 # symbol in this package). The one pointer handed to a new thread is the
-# address of the `_Handoff` on the stack of `NamedThread.__init__`, which does
-# not return before the thread has said it is done with it; the thread owns
-# nothing through that pointer and frees nothing. Every other pointer passed
-# to libc is to a local the call outlives, and libc keeps none of them.
+# address of a heap box holding one strong reference to the thread's cell,
+# made by `NamedThread.__init__` for that thread alone: the thread takes the
+# box over, copies the reference out and frees the box (and the reference
+# in it) before it touches the cell, and from then on reaches the cell only
+# through the reference it owns. When the thread cannot be started,
+# `__init__` takes the box back and frees it. Every other pointer passed to
+# libc is to a local the call outlives, and libc keeps none of them.
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import ArcPointer, Pointer
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 
 from clock import MonotonicClock
@@ -59,13 +67,14 @@ comptime _THREAD_STACK_BYTES: Int = 8 * 1024 * 1024
 # cross the ABI by value.
 comptime _FFI_ORIGIN = ImmStaticOrigin
 # SAFETY: `_FfiHandle` carries exactly one address in this file: that of the
-# `_Handoff` on the stack of `NamedThread.__init__` (or NULL, `_ffi_null`).
-# `ImmStaticOrigin` is the concrete origin the C ABI's `void *` crosses under;
-# it does not make the handoff live for the program's life. What bounds every
-# access is the start handshake: `__init__` does not return, and so does not
-# free its stack frame, before the new thread has given `_Handoff.started`,
-# and the thread reads and writes the handoff only up to giving it
-# (`_thread_entry`). Neither side keeps the address after that.
+# heap box `NamedThread.__init__` allocates to give the new thread its
+# strong reference to the cell (or NULL, `_ffi_null`). `ImmStaticOrigin` is
+# the concrete origin the C ABI's `void *` crosses under; it does not make
+# the box live for the program's life. The box has one owner at a time:
+# `__init__` until `komira_pthread_create_sized` succeeds, the new thread
+# after that (`_thread_entry`, which frees it), or `__init__` again when the
+# thread was not started. Nobody reads the address after its owner freed
+# the box.
 comptime _FfiHandle = Pointer[NoneType, _FFI_ORIGIN]
 
 
@@ -78,34 +87,28 @@ trait ThreadBody(Movable, Deinitable):
 
 
 struct _ThreadCell[B: ThreadBody](Movable):
-    """What the thread and its handle share: the body, the name, and what
-    became of `run`. The thread writes `failed` and `error` before it ends;
-    the handle reads them only after `pthread_join` returned."""
+    """What the thread and its handle share: the body, the name, the start
+    signal, and what became of `run`. It is a heap block that each of the
+    two holds a strong reference to, so it lives until the later of them
+    lets go, whatever either does with it before then.
+
+    The thread gives `started` once it has named itself, and only that
+    thread gives it, so a wait on it that returns True has seen the name
+    set. The thread writes `failed` and `error` before it ends; the handle
+    reads them only after `pthread_join` returned."""
 
     var body: Optional[Self.B]
     var name: String
+    var started: Condvar
     var failed: Bool
     var error: String
 
     def __init__(out self, name: String, var body: Self.B):
         self.body = Optional[Self.B](body^)
         self.name = name.copy()
+        self.started = Condvar()
         self.failed = False
         self.error = String()
-
-
-struct _Handoff[B: ThreadBody]:
-    """Lives on the stack of `NamedThread.__init__` while the thread starts:
-    the thread takes `cell` out of it, names itself, gives `started`, and
-    does not touch it again. Only that thread gives `started`, so a wait on
-    it that returns True has seen all of that."""
-
-    var cell: Optional[ArcPointer[_ThreadCell[Self.B]]]
-    var started: Condvar
-
-    def __init__(out self, cell: ArcPointer[_ThreadCell[Self.B]]):
-        self.cell = Optional(ArcPointer[_ThreadCell[Self.B]](copy=cell))
-        self.started = Condvar()
 
 
 @always_inline
@@ -168,15 +171,29 @@ def _thread_entry[B: ThreadBody](arg: _FfiHandle) -> _FfiHandle:
     """The thread's start routine: takes its reference to the cell, names
     the thread, says so, then runs the body once.
 
-    # SAFETY: FFI-BOUNDARY. `arg` is the address of the `_Handoff` on the
-    # stack of `NamedThread.__init__`, which waits until `started` is given
-    # before it returns; this thread reads and writes the handoff only up to
-    # giving it, and never after.
+    # SAFETY: FFI-BOUNDARY. `arg` is the address of the heap box
+    # `NamedThread.__init__` allocated (`unsafe_alloc`) and filled with one
+    # strong reference to this thread's cell, for this thread alone: once
+    # `komira_pthread_create_sized` succeeded, `__init__` never reads it
+    # again. The `OwnedPointer` made from it here owns the box; the
+    # reference is copied out of it and the box (with the reference it
+    # held) is dropped before the cell is touched. Every later access goes
+    # through `cell`, a strong reference this thread owns until it returns,
+    # so the cell, its `started` included, outlives every write this thread
+    # makes to it, however late in `notify` that write comes.
     """
-    var handoff = arg.unsafe_bitcast[_Handoff[B]]().unsafe_mut_cast[True]()
-    var cell = handoff[].cell.take()
+    var typed = (
+        arg.unsafe_bitcast[ArcPointer[_ThreadCell[B]]]()
+        .unsafe_mut_cast[True]()
+        .unsafe_origin_cast[MutUntrackedOrigin]()
+    )
+    var given = OwnedPointer[ArcPointer[_ThreadCell[B]]](
+        unsafe_from_raw_pointer=typed
+    )
+    var cell = ArcPointer[_ThreadCell[B]](copy=given[])
+    _ = given^
     _name_this_thread(cell[].name)
-    handoff[].started.notify()
+    cell[].started.notify()
 
     var body = cell[].body.take()
     var failed = False
@@ -220,15 +237,22 @@ struct NamedThread[B: ThreadBody](Movable, Deinitable):
                 + String(name.byte_length())
             )
         var cell = ArcPointer(_ThreadCell[Self.B](name, body^))
-        var handoff = _Handoff[Self.B](cell)
+        # The new thread's own strong reference to the cell, in a heap box
+        # of its own; the thread takes the box over (`_thread_entry`).
+        # SAFETY: `unsafe_alloc` returns an uninitialised slot for one
+        # reference, owned by this call; `unsafe_write` fills it without
+        # reading it.
+        var given = unsafe_alloc[ArcPointer[_ThreadCell[Self.B]]](1)
+        Pointer(to=given[]).unsafe_write(
+            ArcPointer[_ThreadCell[Self.B]](copy=cell)
+        )
         var tid = UInt64(0)
-        # SAFETY: `tid` and `handoff` are locals of this call. pthread_create
-        # writes the thread's handle to `tid` and keeps no pointer to it. The
-        # thread reaches `handoff` through `arg` only until it gives
-        # `started`, and this call does not return before it has taken that.
+        # SAFETY: `tid` is a local of this call; pthread_create writes the
+        # thread's handle to it and keeps no pointer to it. `arg` is the
+        # address of the box: the thread owns it once the call succeeds,
+        # and this call does not touch the box after that.
         var arg = (
-            Pointer(to=handoff)
-            .unsafe_bitcast[NoneType]()
+            given.unsafe_bitcast[NoneType]()
             .unsafe_mut_cast[False]()
             .unsafe_origin_cast[_FFI_ORIGIN]()
         )
@@ -239,6 +263,14 @@ struct NamedThread[B: ThreadBody](Movable, Deinitable):
             _THREAD_STACK_BYTES,
         )
         if rc != Int32(0):
+            # SAFETY: no thread started, so the box `unsafe_alloc` made
+            # above is still this call's alone and holds an initialised
+            # reference; the `OwnedPointer` drops that reference and frees
+            # the box, and nothing reads `given` after it.
+            var back = OwnedPointer[ArcPointer[_ThreadCell[Self.B]]](
+                unsafe_from_raw_pointer=given
+            )
+            _ = back^
             raise Error(
                 "NamedThread "
                 + name
@@ -248,7 +280,7 @@ struct NamedThread[B: ThreadBody](Movable, Deinitable):
             )
         # True only once the thread gave `started`: the monotonic clock never
         # reads the limit.
-        _ = handoff.started.wait_until(MonotonicClock(), UInt64.MAX)
+        _ = cell[].started.wait_until(MonotonicClock(), UInt64.MAX)
         self._cell = cell^
         self._tid = tid
         self._joined = False
@@ -262,6 +294,12 @@ struct NamedThread[B: ThreadBody](Movable, Deinitable):
     def name(self) -> String:
         """The name the thread runs under."""
         return self._cell[].name.copy()
+
+    def _cell_references(self) -> UInt64:
+        """How many strong references to the shared cell there are: the
+        handle's, and the thread's until its start routine returns. For the
+        tests (src/async_rt/tests/test_named_thread.mojo)."""
+        return self._cell.count()
 
     def join(mut self) raises -> Self.B:
         """Waits for `run` to return and hands the body back as `run` left

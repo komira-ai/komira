@@ -165,6 +165,21 @@ native_shared_library(
     visibility = ["PUBLIC"],
 )
 
+# The start of a `NamedThread` writes nothing to the stack of its start once
+# the starter may have returned: a seccomp user-notification supervisor
+# holds the new thread inside the unlock that ends its start signal until
+# the starter has returned and refilled that stack
+# (tests/standalone/named_thread_start_order.mojo).
+mojo_test(
+    name = "named_thread_start_order",
+    srcs = ["tests/standalone/named_thread_start_order.mojo"],
+    target_compatible_with = ["prelude//os/constraints:linux"],  # komira-limit:named-thread-start-order-linux
+    deps = [
+        ":async_rt",
+        "//src/atomic_alias:atomic_alias",
+    ],
+)
+
 # join_assembly's parallel join-output assemble over the runtime's dispatcher gives the bytes of the serial one. A
 # standalone test, not one of tests/test_*.mojo that `:test` runs: those may import only the
 # packages of mopm.toml, and arrow, column_kernels and join_assembly are not among them.

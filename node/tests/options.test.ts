@@ -1,4 +1,4 @@
-// Session options against a stand-in libkomira of ABI 1.9 (node/BUCK,
+// Session options against a stand-in libkomira of ABI 2.0 (node/BUCK,
 // :fake_scripted). Each context it makes holds the call that made it, and
 // reading the schema of a file named "ctx" refuses with that text, so a test
 // reads back what reached the library: komira_ctx_new when no option is given, else
@@ -32,8 +32,8 @@ async function madeBy(options?: SessionOptions): Promise<string> {
   return e.message;
 }
 
-test("the stand-in is ABI 1.9", () => {
-  assert.equal(native.addon.abiVersion(), 1009);
+test("the stand-in is ABI 2.0", () => {
+  assert.equal(native.addon.abiVersion(), 2000);
 });
 
 test("no option, or every option undefined, makes the context with komira_ctx_new", async () => {
@@ -100,10 +100,10 @@ test("a wrong option is refused before the library is called, with the library l
 
 test("a session of default options runs its calls: a schema the stand-in accepts reaches the plan door", async () => {
   await using s = new Session({});
-  // The stand-in is ABI 1.9: it answers the schema, and lacks the plan door of ABI 1.12.
+  // The stand-in answers the schema, and its plan door refuses every plan.
   assert.equal(
     await rejected(scanParquet("/x.parquet", { session: s }).collect(), KomiraError),
-    `komira_plan_stream_run needs libkomira ABI version 1.12; the library at ${native.library} is 1.9`,
+    "stand-in: komira_plan_stream_run refuses every plan",
   );
   assert.equal(await rejected(scanParquet("/ctx", { session: s }).collect(), KomiraError), "komira_ctx_new()");
 });

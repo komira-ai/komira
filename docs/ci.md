@@ -1405,10 +1405,8 @@ the environment to `komira` at the built version and the distributions its `Requ
 and nothing else; no `modular` package is importable; and
 the quickstart, the program the README and the install page show (held byte for byte by
 `//python/smoke:readme_shows_quickstart` and `//python/smoke:install_page_shows_quickstart`), runs and must
-print exactly what `python/examples/quickstart.expected` says. Today that is import, the version, the
-engine's ABI version, a Parquet file the program writes itself, an aggregate and a GROUP BY with an ORDER BY
-over it read as rows, a pyarrow Table, a reader and the PyCapsule interface, and the two `KomiraError` messages
-of a missing file and a SQL syntax error. When the quickstart grows (a pandas result, say),
+print exactly what `python/examples/quickstart.expected` says: the import, the version and the
+engine's ABI version, then the steps `python/examples/quickstart.py` shows. When the quickstart grows (a pandas result, say),
 this job and the index smokes run the new program with no change here. A local directory does not lag, so
 the install is tried once (`--attempts` and `--delay` are refused with `--index dist`).
 
@@ -1618,8 +1616,8 @@ and make no network request; the live indexes are reached only by a run of this 
    the quickstart runs with `python -I` in a directory holding only the example (it writes its own Parquet
    file there, so no data file is passed): it must exit 0 and print what `python/examples/quickstart.expected`
    says, compared exactly, with `<version>` replaced by the version, `<abi_version>` by the ABI version of the
-   `--abi-table` file (`src/so/abi/komira.tsv`: `major * 1000 + minor`, so `1.17` is 1017) and `<cwd>` by the real
-   path (symlinks resolved) of that directory, which the missing-file message names. A failed step names the command, its exit
+   `--abi-table` file (`src/so/abi/komira.tsv`: `major * 1000 + minor`, so `2.0` is 2000) and `<cwd>` by the real
+   path (symlinks resolved) of that directory, which the expected output may name. A failed step names the command, its exit
    status and the last lines of its stderr.
 
 The user test of the wheel file is the first gate: `testpypi` `needs` `wheel-user-test`, so a wheel that does
@@ -1627,11 +1625,8 @@ not install and run from its own file is uploaded nowhere. The TestPyPI smoke is
 version whose TestPyPI smoke passed on every Python gets a record, and only a record is promoted to PyPI.
 
 The quickstart is [`python/examples/quickstart.py`](../python/examples/README.md). Today it asserts the
-version and the engine's C ABI version; that it writes a small Parquet file with pyarrow, registers it and runs an
-aggregate and a GROUP BY with an aggregate and an ORDER BY; that the answers read as rows, as a pyarrow Table with
-its schema, with `to_reader()` and through the Arrow PyCapsule interface; that a missing file and a SQL syntax
-error raise `KomiraError` with messages naming the file's absolute path and the line and column; and that the
-session closes. The README's block under "What works"
+version and the engine's C ABI version, then runs the steps the file shows, and prints what
+`quickstart.expected` holds. The README's block under "What works"
 is the same text, and the README's output block is `quickstart.expected`, both held byte for byte by
 `//python/smoke:readme_shows_quickstart`. The pull request check runs the same quickstart against the installed
 wheel on the farm, `//python:wheel_install_test` (`python/tests/test_installed.py`), which compares its stdout with
@@ -2310,7 +2305,12 @@ uploaded. Switching coverage on in
 `pr / check` waits for the sweep of tests that fail at `-O0` or under kcov
 (in a coverage build one such test leaves its library's conda package
 unbuilt: a coverage run or gate blocks only the package it measures from
-shipping, never the library or its dependents). `//:pr_workflow_cases` holds the trigger, the range,
+shipping, never the library or its dependents). Of the `mojo_package`
+packages, `pr / check` builds the coverage of those with a
+`coverage_floor.txt` (their `:coverage_floor` reads it) and of no other:
+those are measured by this workflow alone
+([tools/build/ci/README.md](../tools/build/ci/README.md#the-bxl-selector-affectedbxl)).
+`//:pr_workflow_cases` holds the trigger, the range,
 the absence of a concurrency group and the two jobs' permissions. Details:
 [The coverage workflow](../tools/build/coverage/README.md#the-coverage-workflow).
 

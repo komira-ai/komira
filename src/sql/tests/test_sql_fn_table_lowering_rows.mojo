@@ -160,10 +160,12 @@ from sql.sql_fn_table import (
     DSG_RIGHT,
     DSG_SPLIT_PART,
     DSG_STRING_SPLIT,
+    DSG_STRPTIME,
     DSG_STRUCT_EXTRACT,
     DSG_STRUCT_EXTRACT_AT,
     DSG_SUBSTRING,
     DSG_TRY_CAST,
+    DSG_TRY_STRPTIME,
     FNK_BINARY_OP,
     FNK_CONST,
     FNK_DESUGAR,
@@ -407,6 +409,8 @@ def test_lowering_rows_4() raises:
     _lowers("epoch", FNK_DESUGAR, DSG_EPOCH, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("epoch_ms", FNK_DESUGAR, DSG_EPOCH_MS, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("epoch_us", FNK_DESUGAR, DSG_EPOCH_US, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("strptime", FNK_DESUGAR, DSG_STRPTIME, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("try_strptime", FNK_DESUGAR, DSG_TRY_STRPTIME, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
 
 
 def main() raises:

@@ -161,7 +161,7 @@ static void run_job(Session *s, Job *j) {
   if (j->code == NULL && j->status != KOMIRA_OK) {
     j->last = read_last_text(g_api.last_error, s->ctx);
     j->last_code = read_last_text(g_api.last_error_code, s->ctx);
-    j->last_step = g_api.last_error_step != NULL ? g_api.last_error_step(s->ctx) : 0;
+    j->last_step = g_api.last_error_step(s->ctx);
   }
 }
 

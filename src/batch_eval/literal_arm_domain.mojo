@@ -28,7 +28,7 @@
 # `eval_predicate`'s ARM SET". That door covers the plan-wire ingress
 # (`komira_plan_stream`) and it is why the DataFrame spellings of this probe —
 # `P31_string_vs_number` / `P32_number_vs_string` — are graded CLEAR-ERROR.
-# P31b reaches the engine through `komira_sql_stream`, a DIFFERENT ingress,
+# P31b reaches the engine through the SQL front end's in-process run, a DIFFERENT ingress,
 # where no such walk runs. Adding a second door-side copy would make the tree
 # hold a mirror of a mirror; making the EXECUTOR refuse makes the existing
 # mirror TRUE and covers every ingress at once — SQL, plan-wire, a

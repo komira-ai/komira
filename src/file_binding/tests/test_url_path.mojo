@@ -52,7 +52,7 @@ def test_a_store_url_in_a_parquet_door_names_the_binding_spelling() raises:
     assert_equal(
         _refusal("s3://b/k.parquet", "Parquet"),
         "STORAGE_URL_REFUSED: 's3://b/k.parquet' is a URL, and a local file"
-        " path is read here; bind the objects to a name with add_sql_binding"
+        " path is read here; bind the objects to a name with bind_source"
         " and a files source of this URL (komira.files in Python), then query"
         " the name",
     )

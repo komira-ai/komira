@@ -1,6 +1,6 @@
-"""komira's LazyFrame.collect under a run handle, against libkomira itself (ABI
-1.12 or later): a group_by over a local Parquet file, written under the
-test's scratch directory as CSV text and turned into Parquet with
+"""komira's LazyFrame.collect under a run handle, against libkomira itself: a
+group_by over a local Parquet file, written under the test's scratch
+directory as CSV text and turned into Parquet with
 `scan_csv(...).sink_parquet(...)`.
 
 What it holds:
