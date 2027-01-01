@@ -658,7 +658,9 @@ trait AwsHttpTransport(Movable, Deinitable):
     """Sends one request and returns the response; raises when no response
     arrives."""
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> HttpResult:
         ...
 
 
@@ -723,8 +725,7 @@ def send_sigv4_signed_request_with[
     `x-stub-attempts` (the loop's count), `x-stub-s3-200-error` as
     given, and `x-stub-conditional`
     (`aws_request_is_conditional` of `method` and `extra`), each "true" or
-    "false". `reactor` is the caller's, handed through and not used."""
-    _ = reactor
+    "false". `reactor` is the caller's, handed to the transport."""
     if _has_crlf(uri) or _has_crlf(content_type):
         raise Error("an AWS request path or content type holds CR or LF")
     for i in range(len(extra)):
@@ -748,7 +749,7 @@ def send_sigv4_signed_request_with[
     for i in range(len(extra)):
         req.headers.append(extra[i])
     req.body = body.copy()
-    var res = transport.send(req)
+    var res = transport.send[RT](req, reactor)
     retry.after_success(budget)
     res.add_header(String("x-stub-region"), region)
     res.add_header(String("x-stub-service"), service)

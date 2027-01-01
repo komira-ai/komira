@@ -68,7 +68,9 @@ COV_RUN_LIMIT_S = 450
 
 # The bound of one linked run (tools/build/mojo/coverage_linked.bzl), whose test
 # runs the whole engine at -O0 under kcov, not one library. The slowest measured
-# (src/sql_shell's test_corpus_whole) took 1683 s of worker time. A run over the
+# (a test of src/sql_shell, since removed, that ran the whole SQL corpus
+# through the engine in process and through libkomira) took 1683 s of worker
+# time. A run over the
 # bound is one the census names as not built.
 COV_LINKED_RUN_LIMIT_S = 3000
 
