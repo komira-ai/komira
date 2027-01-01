@@ -18,7 +18,7 @@ MANIFEST_SHA256 = {
     "../simd_ops/mopm.toml": "6d59dc0d339b1c89dd56d1b8530399dfe3147e31f759ff5d9041ee0d909e6a08",
     "../zlib/mopm.toml": "da79265c616546d01a433a04deea3f9d40b13e648dc914b72bbe0bca09426aa7",
     "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
-    "mopm.lock": "b72dc6d4c769c10d459ea9ddd4e43a1c733f8db992fb76546d16c3a86d71b74b",
+    "mopm.lock": "587f628c1d38de2949fbef593ec10102e23d6bc0074bfc8efddd2de56846e7c3",
     "mopm.toml": "4e2bf371abd068c9acd002f3b01df6a9448a28d830bff741eca7a3ef44f1d03e",
 }
 GRAPH_JSON = r'''{
