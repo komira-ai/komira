@@ -375,7 +375,7 @@ def _predicate_binary_op(expr: Expr, batch: RecordBatch) raises -> BooleanArray:
     # `plan_wire_values._refuse_if_incomparable` already refuses this pair
     # with `PLAN_WIRE_INCOMPARABLE_LITERAL` on the PLAN-WIRE ingress, which
     # is why the DataFrame spellings are graded CLEAR-ERROR and the SQL one
-    # (`komira_sql_stream`, a different ingress with no such walk) was
+    # (the SQL front end's in-process run, a different ingress with no such walk) was
     # not. See `literal_arm_domain.mojo`'s header.
     check_literal_against_column(
         col_at,

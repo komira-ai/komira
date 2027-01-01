@@ -77,8 +77,8 @@ except _metadata.PackageNotFoundError:
 
 
 def abi_version() -> int:
-    """The C ABI version of the loaded libkomira, major * 1000 + minor (1001
-    is 1.1). Loads the library if no call has yet; raises `LibraryLoadError`
+    """The C ABI version of the loaded libkomira, major * 1000 + minor (2001
+    is 2.1). Loads the library if no call has yet; raises `LibraryLoadError`
     when it cannot."""
     return _native.load().abi_version
 

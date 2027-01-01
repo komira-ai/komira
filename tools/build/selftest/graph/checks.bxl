@@ -36,6 +36,14 @@
 #                     the unconfigured closure of the check's `library` targets:
 #                     every edge, whichever branch of a `select` or attribute it
 #                     is in (libkomira_loads.zig).
+#   libkomira_forbidden_dep
+#                     the configured closure of the check's `library` targets:
+#                     each edge by raw label, with whether the dependency is
+#                     one of `deps`, of `test_deps` or neither (as for
+#                     libkomira_engine_free), and the check's `forbid` labels.
+#                     The checker follows no `test_deps` edge, so a test of a
+#                     library may name what the library may not
+#                     (libkomira_loads.zig).
 #   readme_coverage   the targets of the check's patterns that are
 #                     mojo_adopted_library, mojo_library or readme_e2e
 #                     targets (unconfigured: each one's rule kind, and
@@ -194,8 +202,21 @@ def _libkomira_no_cycle(ctx, info, _actions):
             facts["edge\t{}\tother\t{}".format(t.label, d)] = True
     return struct(facts = sorted(facts.keys()), args = [])
 
+def _libkomira_forbidden_dep(ctx, info, _actions):
+    facts = {"library\t" + l: True for l in info.library}
+    for f in info.forbid:
+        facts["forbid\t" + f] = True
+    for t in ctx.cquery().eval("deps(set({}))".format(" ".join(info.library))):
+        label = str(t.label.raw_target())
+        deps, test_deps = _dep_attr(t, "deps") if _mojo(t) else {}, _dep_attr(t, "test_deps") if _mojo(t) else {}
+        for d in t.deps():
+            to = str(d.label.raw_target())
+            facts["edge\t{}\t{}\t{}".format(label, "deps" if to in deps else "test_deps" if to in test_deps else "other", to)] = True
+    return struct(facts = sorted(facts.keys()), args = [])
+
 _COLLECT = {
     "libkomira_engine_free": _libkomira_engine_free,
+    "libkomira_forbidden_dep": _libkomira_forbidden_dep,
     "libkomira_no_cycle": _libkomira_no_cycle,
     "python_closure": _python_closure,
     "readme_coverage": _readme_coverage,

@@ -54,7 +54,7 @@ def reason(url, fmt):
     if url.split("://")[0].lower() in ("s3", "s3a", "gs", "gcs", "az", "abfs", "abfss"):
         if fmt == "Parquet":
             return head + (
-                "bind the objects to a name with add_sql_binding and a files source of this URL (komira.files in"
+                "bind the objects to a name with bind_source and a files source of this URL (komira.files in"
                 " Python), then query the name"
             )
         return head + "{} objects are not read from an object store yet".format(fmt)
@@ -177,7 +177,7 @@ TESTS = [
 def main(args):
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     _native.load(os.path.join(lib_dir, "libkomira"))
-    assert komira.abi_version() >= 1011, komira.abi_version()
+    assert komira.abi_version() >= 2000, komira.abi_version()
     for test in TESTS:
         test()
         print("ok", test.__name__)

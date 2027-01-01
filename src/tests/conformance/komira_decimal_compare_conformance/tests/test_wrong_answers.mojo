@@ -42,7 +42,7 @@ from komira_decimal_compare_conformance.answers import (
 from komira_so_door import SoDoor
 from runtime_paths import data_path
 
-comptime WRONG_ROW_ABI = 1016
+comptime WRONG_ROW_ABI = 2000
 """The ABI version the stand-in `wrong_row` reports."""
 
 

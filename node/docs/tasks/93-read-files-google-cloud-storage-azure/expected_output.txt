@@ -1,0 +1,8 @@
+AzureSas("reports-reader", { account: "salesacct", sas: <set> })
+product	units
+cake	21
+tea	71
+product	units
+cake	12
+tea	30
+KomiraError BIND_SOURCE_UNSUPPORTED

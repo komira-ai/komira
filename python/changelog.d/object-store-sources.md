@@ -8,5 +8,4 @@
   name, and the library is given only the name. A secret is never in a log record, an error
   message or a `repr` (which shows it as `<set>`), and a credential or a source refuses `pickle` and
   `copy`. What the engine does not read yet is refused by name when the source is read: `AMBIENT`
-  on an object store, `ANONYMOUS` and `AwsProfile` on `s3://`. Needs the library of this release
-  (ABI 1.15).
+  on an object store, `ANONYMOUS` and `AwsProfile` on `s3://`.

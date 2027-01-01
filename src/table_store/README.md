@@ -24,8 +24,8 @@ Every commit chunk starts with the magic bytes `PGC` followed by an ASCII format
 
 A commit loses to an earlier commit of the same key (first committer wins) and a reader keeps its snapshot, over the in-memory conditional store:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_true
 from objectstore.cas_manifest import CasManifestStore, RetryPolicy
 from objectstore.in_memory_conditional_store import InMemoryConditionalStore
 from table_store.table_store import TableStore, is_occ_conflict

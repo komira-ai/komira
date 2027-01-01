@@ -188,6 +188,15 @@ has none, above).
     compiler's first `example.mojo:<line>:<col>: error:` line. Then the program runs through the
     gate of every welded test, from a new empty directory. An error `main` raises is named as
     `example.mojo: main raised "<message>"`: the runtime prints no line for it.
+    A task that reads an object store names a store in the `stores` of `mojo_task_examples`
+    (`src/komira/docs/tasks/BUCK`), since Mojo has no HTTP server with which the program could
+    start a stand-in itself: `task_store` of `src/tests/e2e/komira_objectstore_e2e` serves the run's
+    directory, `sales/` as an S3 bucket and `reports/` as an Azure Blob container, with the fakes of
+    the object-store tests, which check every signature. Its files are read again at each request,
+    so the program writes its own objects first. The run starts it before the program, gives the
+    program its two endpoints, S3's then Azure's, as its arguments, and stops it after; a store that
+    prints no endpoints is named as `example.mojo: the object store stand-in did not start:
+    <reason>`. On macOS such a run is placed on a farm job that may bind sockets.
 - `:<rank>-<slug>__probe_<name>`, one per probe, runs the probe the same way. It is red when the
   probe runs to the end, or fails with another line than its `.error.txt`. A TypeScript probe is
   type-checked first, and one that throws a `SyntaxError`, or imports a module that cannot be
@@ -236,7 +245,8 @@ has none, above).
     `passes_example_that_prints_its_expected_output` (the run passes), `refuses_wrong_expected_output`
     (the same program against an expected output that differs in one line),
     `refuses_example_that_raises`, `refuses_example_that_does_not_compile`,
-    `refuses_probe_that_runs`, `refuses_probe_with_another_error` and
+    `refuses_example_whose_store_does_not_start` (the same program with a store that exits before
+    it prints its endpoints), `refuses_probe_that_runs`, `refuses_probe_with_another_error` and
     `refuses_probe_that_does_not_compile`.
 
 **Platforms.** The pull request's check runs every example on linux-x86_64, the TypeScript ones on

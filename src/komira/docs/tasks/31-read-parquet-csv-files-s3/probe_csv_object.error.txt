@@ -1,0 +1,1 @@
+BIND_SOURCE_UNSUPPORTED: scan_csv was given a files source of 's3://', and the engine does not read CSV objects from an object store yet: that needs an object-store reader of CSV and JSON objects, which is not built. Parquet objects of an object store are read by scan_parquet, and a local CSV file by a files source of its path

@@ -50,26 +50,28 @@ end
 | `tpch_order_keys` | the keys of a query's ORDER BY |
 | `parse_answer_args`, `AnswerSettings`, `DEFAULT_MEMORY_GIB` | the flags of `komira_tpch_answers_main`: `--duckdb FILE --cache-dir DIR --out-dir DIR [--memory-limit-gib N]` |
 
-```mojo
+```mojo module
 from std.testing import assert_equal
 from tpch_answers import DEFAULT_MEMORY_GIB, QUERIES_DIR, parse_answer_args, tpch_order_keys
 
-var keys = tpch_order_keys("q3")
-assert_equal(len(keys), 2)
-assert_equal(keys[0].column, 1)          # revenue, descending
-assert_equal(len(tpch_order_keys("q6")), 0)
 
-# Query texts sit under QUERIES_DIR of an answers directory, one file per query.
-var q1_text_file = String("out/") + String(QUERIES_DIR) + String("/q1.sql")
-assert_equal(q1_text_file, "out/queries/q1.sql")
+def main() raises:
+    var keys = tpch_order_keys("q3")
+    assert_equal(len(keys), 2)
+    assert_equal(keys[0].column, 1)          # revenue, descending
+    assert_equal(len(tpch_order_keys("q6")), 0)
 
-# The flags of the answers program; the memory limit defaults to 8 GiB.
-var args = List[String]()
-for word in ["--duckdb", "duckdb", "--cache-dir", "data", "--out-dir", "out"]:
-    args.append(String(word))
-var settings = parse_answer_args(args)
-assert_equal(settings.cache_dir, "data")
-assert_equal(settings.memory_limit_gib, DEFAULT_MEMORY_GIB)
+    # Query texts sit under QUERIES_DIR of an answers directory, one file per query.
+    var q1_text_file = String("out/") + String(QUERIES_DIR) + String("/q1.sql")
+    assert_equal(q1_text_file, "out/queries/q1.sql")
+
+    # The flags of the answers program; the memory limit defaults to 8 GiB.
+    var args = List[String]()
+    for word in ["--duckdb", "duckdb", "--cache-dir", "data", "--out-dir", "out"]:
+        args.append(String(word))
+    var settings = parse_answer_args(args)
+    assert_equal(settings.cache_dir, "data")
+    assert_equal(settings.memory_limit_gib, DEFAULT_MEMORY_GIB)
 ```
 
 ## What it does not do

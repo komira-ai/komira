@@ -252,14 +252,14 @@ test("the library's refusals reject with its status, step, code and class, and n
   assert.ok(plain instanceof UnsupportedOperation);
   assert.match(
     plain.message,
-    /^STORAGE_URL_REFUSED: add_sql_binding name=#frame-source-[0-9]+: a gs:\/\/ endpoint must start with https:\/\/: Cloud Storage is read over gRPC on TLS, with no plaintext route$/,
+    /^STORAGE_URL_REFUSED: bind_source name=#frame-source-[0-9]+: a gs:\/\/ endpoint must start with https:\/\/: Cloud Storage is read over gRPC on TLS, with no plaintext route$/,
   );
   assert.deepEqual([plain.status, plain.code, plain.step], [-3, "STORAGE_URL_REFUSED", "bind"]);
   // AMBIENT is not resolved for a store yet.
   const ambient = await scanParquet(files("s3://lake/t.parquet", { region: "eu-west-1" }), { session: s }).collect().catch((e: unknown) => e);
   assert.ok(ambient instanceof KomiraError);
   assert.deepEqual([ambient.constructor, ambient.status, ambient.code, ambient.step], [KomiraError, -3, "CREDENTIALS_NOT_FOUND", "bind"]);
-  assert.match(ambient.message, /^CREDENTIALS_NOT_FOUND: add_sql_binding name=#frame-source-[0-9]+: /);
+  assert.match(ambient.message, /^CREDENTIALS_NOT_FOUND: bind_source name=#frame-source-[0-9]+: /);
   // A location no store of the library reads, with a credential sealed first: the credential stays sealed, nothing is bound.
   const keys = new AwsKeys("lake", { keyId: "AKIDEXAMPLE", secret: SECRET });
   const https = await scanParquet(files("https://example.com/t.parquet", { credential: keys }), { session: s }).collect().catch((e: unknown) => e);

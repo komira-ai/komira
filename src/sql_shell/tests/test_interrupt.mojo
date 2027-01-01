@@ -1,9 +1,9 @@
 # =============================================================================
-# Ctrl-C as a count, and a run it cancels, against the stand-in of ABI 1.12
+# Ctrl-C as a count, and a run it cancels, against the stand-in of ABI 2.0
 # =============================================================================
 #
 # Covers `sql_shell.interrupt` and `SqlShell.run_plan` with a mark: the
-# SIGINT latch's count, and plan runs on komira's stand-in of ABI 1.12
+# SIGINT latch's count, and plan runs on komira's stand-in of ABI 2.0
 # (src/komira/tests/standin/runs.c, staged at `standin/runs.lib`), which
 # answers by the worker count the shell asks for (its header lists them). A
 # SIGINT is raised in this process with komira_mojo_sigint_raise, which the

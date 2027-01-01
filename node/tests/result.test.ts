@@ -1,5 +1,5 @@
 // A frame's collect() and its Result against the stand-in libkomira of ABI
-// 1.12 (tests/fake_sql.c, :fake_plan) whose komira_plan_stream_run answers
+// 2.0 (tests/fake_sql.c, :fake_plan) whose komira_plan_stream_run answers
 // the fixed answers a frame names in its scan's path: a stream of two
 // batches, one of no batch, a batch that breaks the C Data Interface, a column
 // of a format the package does not map, a get_next that fails, and refusals

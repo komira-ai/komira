@@ -39,8 +39,8 @@ def sql_result(mut sql: SqlEngine, text: String) raises -> ArrowResult:
     if outcome.refusal:
         ref refusal = outcome.refusal.value()
         var reason = refusal.reason.copy()
-        if refusal.position:
-            reason += " at " + String(refusal.position.value())
+        if sql.parse_position:
+            reason += " at " + String(sql.parse_position.value())
         raise Error(refusal.step + ": " + reason)
     return arrow_result(outcome^)
 

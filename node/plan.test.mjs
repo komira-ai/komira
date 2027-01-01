@@ -1,4 +1,4 @@
-// The calls a frame needs, over the stand-in of ABI 1.12 (tests/fake_sql.c
+// The calls a frame needs, over the stand-in of ABI 2.0 (tests/fake_sql.c
 // built as :fake_plan): a plan run to an Arrow result, a plan run under a run
 // handle that an AbortSignal cancels and whose progress a callback reads, the
 // source bindings of Parquet, CSV and JSON files, and a credential sealed on
@@ -45,8 +45,8 @@ async function withSession(body) {
   }
 }
 
-test('abiVersion is 1.12', () => {
-  assert.equal(addon.abiVersion(), 1012);
+test('abiVersion is 2.0', () => {
+  assert.equal(addon.abiVersion(), 2000);
 });
 
 test('planStream resolves to the drained Arrow result of the plan', async () => {
@@ -252,16 +252,6 @@ test('sealCredential adds, sets each field and seals in the session scope, in or
     assert.equal(await addon.sealCredential(s, { kind: 1, name: 'lake', fields: [[1, 'AKIDEXAMPLE'], [2, SECRET]] }), undefined);
     assert.equal(await addon.sealCredential(s, { kind: 7, name: 'token-only', fields: [] }), undefined);
     assert.equal(await journal(s), 'add 1 lake 1;set 1 1 11;set 1 2 23;seal 1 1;add 7 token-only 2;seal 2 1;');
-  });
-});
-
-test('bindSource on a library of ABI 1.12 throws KOMIRA_ABI_TOO_OLD naming both versions, and seals nothing', async () => {
-  await withSession(async (s) => {
-    assert.throws(() => addon.bindSource(s, 't', Buffer.from(''), { kind: 1, name: 'lake', fields: [[1, 'value']] }), {
-      code: 'KOMIRA_ABI_TOO_OLD',
-      message: `komira_bound_source needs libkomira ABI version 1.15; the library at ${path.join(here, 'fake', 'libkomira_fake_plan.so')} is 1.12`,
-    });
-    assert.equal(await journal(s), '');
   });
 });
 

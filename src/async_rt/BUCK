@@ -1,5 +1,5 @@
 load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
-load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_test")
 load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 
 # The async runtime: the per-core reactor (epoll on Linux, kqueue on macOS),
@@ -237,4 +237,19 @@ native_shared_library(
         "__gmon_start__",
     ],
     visibility = ["PUBLIC"],
+)
+
+# The start of a `NamedThread` writes nothing to the stack of its start once
+# the starter may have returned: a seccomp user-notification supervisor
+# holds the new thread inside the unlock that ends its start signal until
+# the starter has returned and refilled that stack
+# (tests/standalone/named_thread_start_order.mojo).
+mojo_test(
+    name = "named_thread_start_order",
+    srcs = ["tests/standalone/named_thread_start_order.mojo"],
+    target_compatible_with = ["prelude//os/constraints:linux"],  # komira-limit:named-thread-start-order-linux
+    deps = [
+        ":async_rt",
+        "//src/atomic_alias:atomic_alias",
+    ],
 )

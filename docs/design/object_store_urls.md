@@ -5,6 +5,12 @@ requests. **EXISTS** names code on `main`; **PROPOSED** is new; in the format ta
 slice that builds a cell and **NOT PLANNED** gives the reason none does. Statements the author deduced rather
 than read are marked *(inferred)*.
 
+ABI 2.0 removed `komira_add_sql_binding` (`komira_bind_source` is the call that binds a source to a name),
+`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream`, `komira_sql_stream` and
+`komira_sql_stream_run`, and the SDKs have no `sql` and no `register_*`. Where this design names one of
+them, or `Session.add_sql_binding`, it is the design as written; a plan reads a bound source through
+`komira_plan_stream`.
+
 The binding, credential, plan and error model is already designed in
 [credentials_and_writes.md](credentials_and_writes.md), called "the credentials design" below.
 This document does not reopen it. It says which part of that model each slice builds, in what order,
@@ -152,7 +158,7 @@ store, never guessed.
 
 ## What exists today
 
-**EXISTS** in the engine, by store. "Wired" means libkomira's `komira_add_sql_binding`
+**EXISTS** in the engine, by store. "Wired" means libkomira's `komira_bind_source` (`komira_add_sql_binding` until ABI 2.0)
 ([src/so/bindings.mojo](../../src/so/bindings.mojo)) reaches it, so Python can.
 
 | | S3 (`s3://`, `s3a://`) | Azure Blob (`az://`, `abfs://`, `abfss://`) | GCS (`gs://`, `gcs://`) |

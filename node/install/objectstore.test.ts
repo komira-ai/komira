@@ -349,7 +349,7 @@ test("scanParquet of an https:// URL rejects collect with STORAGE_URL_REFUSED by
     assert.deepEqual([e.status, e.code, e.step], [-3, "STORAGE_URL_REFUSED", "bind"]);
     assert.equal(
       e.message.replace(/#frame-source-[0-9]+/g, "#frame-source-N"),
-      "STORAGE_URL_REFUSED: add_sql_binding name=#frame-source-N: no store of this library reads 'https://' locations; " +
+      "STORAGE_URL_REFUSED: bind_source name=#frame-source-N: no store of this library reads 'https://' locations; " +
         "s3://, gs:// and az:// (abfs://, abfss://) are read",
     );
     assert.deepEqual(fake.requests, []);

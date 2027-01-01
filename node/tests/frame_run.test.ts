@@ -1,4 +1,4 @@
-// A frame's collect() against the stand-in libkomira of ABI 1.12
+// A frame's collect() against the stand-in libkomira of ABI 2.0
 // (tests/fake_sql.c, :fake_plan): the plan goes through
 // komira_plan_stream_run under a run handle, the progress callback reads the
 // run's progress, an AbortSignal cancels the run mid-way and collect rejects
