@@ -202,6 +202,15 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
     compiler's first `example.mojo:<line>:<col>: error:` line. Then the program runs through the
     gate of every welded test, from a new empty directory. An error `main` raises is named as
     `example.mojo: main raised "<message>"`: the runtime prints no line for it.
+    A task that reads an object store names a store in the `stores` of `mojo_task_examples`
+    (`src/komira/docs/tasks/BUCK`), since Mojo has no HTTP server with which the program could
+    start a stand-in itself: `task_store` of `src/tests/e2e/komira_objectstore_e2e` serves the run's
+    directory, `sales/` as an S3 bucket and `reports/` as an Azure Blob container, with the fakes of
+    the object-store tests, which check every signature. Its files are read again at each request,
+    so the program writes its own objects first. The run starts it before the program, gives the
+    program its two endpoints, S3's then Azure's, as its arguments, and stops it after; a store that
+    prints no endpoints is named as `example.mojo: the object store stand-in did not start:
+    <reason>`. On macOS such a run is placed on a farm job that may bind sockets.
   - SQL (`sql_task_examples`, `src/sql_shell/task_examples.bzl`; `run-sql-task` of the README
     examples tool, `tools/build/readme_examples/sql_task.zig`): the built `komira-sql` and the
     libkomira the same build made, run as the SQL tree above says. A refusal is named as
@@ -257,7 +266,8 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
     `passes_example_that_prints_its_expected_output` (the run passes), `refuses_wrong_expected_output`
     (the same program against an expected output that differs in one line),
     `refuses_example_that_raises`, `refuses_example_that_does_not_compile`,
-    `refuses_probe_that_runs`, `refuses_probe_with_another_error` and
+    `refuses_example_whose_store_does_not_start` (the same program with a store that exits before
+    it prints its endpoints), `refuses_probe_that_runs`, `refuses_probe_with_another_error` and
     `refuses_probe_that_does_not_compile`;
   - SQL, with fixtures from `src/sql_shell/tests/fixtures/`: `refuses_wrong_expected_output`
     (rank 75's example against an expected output that differs in one line),
