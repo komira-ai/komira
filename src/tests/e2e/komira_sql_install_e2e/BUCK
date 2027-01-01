@@ -39,8 +39,8 @@ _INSTALLED = {
 mojo_library(
     name = "komira_sql_install_e2e",
     srcs = glob(["*.mojo"]),
-    # The full closure of what the package imports (supervisor) and what it
-    # imports.
+    # The full closure of what the package imports (supervisor and
+    # runtime_paths), walked through each library's own deps.
     deps = [
         "//src/arrow:arrow",
         "//src/arrow_ipc:arrow_ipc",
@@ -48,6 +48,7 @@ mojo_library(
         "//src/async_rt:async_rt",
         "//src/atomic_alias:atomic_alias",
         "//src/byte_buffer:byte_buffer",
+        "//src/cgroup:cgroup",
         "//src/clock:clock",
         "//src/column_kernels:column_kernels",
         "//src/compression:compression",
@@ -65,12 +66,14 @@ mojo_library(
         "//src/plan_expr:plan_expr",
         "//src/plan_ir:plan_ir",
         "//src/plan_stats:plan_stats",
+        "//src/retry:retry",
         "//src/runtime_paths:runtime_paths",
         "//src/scalar_arithmetic:scalar_arithmetic",
         "//src/scan_source:scan_source",
         "//src/simd_ops:simd_ops",
         "//src/spsc_ring:spsc_ring",
         "//src/supervisor:supervisor",
+        "//src/sync:sync",
         "//src/trace:trace",
         "//src/zlib:zlib",
     ],

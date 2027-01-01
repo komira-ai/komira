@@ -14,7 +14,11 @@
 //! `build_systems { ... }` blocks are skipped. A value holding a backslash
 //! is refused: none of the file's values has one, and an escape would be
 //! read wrongly.
+//!
+//! `names` is the whole of `release_json names`, which the program only
+//! forwards to.
 const std = @import("std");
+const util = @import("util.zig");
 
 pub const Artifact = struct {
     name: []const u8,
@@ -153,4 +157,73 @@ pub fn disagreement(a: std.mem.Allocator, text: []const u8, e: Expect) !?[]const
         return try std.fmt.allocPrint(a, "the metapackage '{s}' has {d} arguments in the artifacts file and {d} in the release set", .{ e.metapackage, have.len, want.len });
     }
     return null;
+}
+
+// ---- the `names` subcommand ----------------------------------------------------
+
+/// What `release_json names` did: the text it wrote to --out (exit 0), a
+/// refusal (exit 1) or a usage error (exit 2), each reason without the
+/// program's prefix.
+pub const NamesResult = union(enum) {
+    wrote: []const u8,
+    refused: []const u8,
+    usage: []const u8,
+
+    pub fn exitCode(self: NamesResult) u8 {
+        return switch (self) {
+            .wrote => 0,
+            .refused => 1,
+            .usage => 2,
+        };
+    }
+};
+
+const names_flags = [_][]const u8{ "--artifacts", "--out", "--metapackage", "--license", "--summary", "--home", "--extra-file", "--label-prefix" };
+
+/// `release_json names <argv>`, its paths read and written in `dir`: holds
+/// the libraries after `--` and each `--program` (which may repeat, in the
+/// order given) to the artifacts file, and writes `<N> artifacts` to --out,
+/// N counting the libraries, the programs and the metapackage.
+pub fn names(a: std.mem.Allocator, dir: std.fs.Dir, argv: []const []const u8) !NamesResult {
+    const split = for (argv, 0..) |arg, i| {
+        if (std.mem.eql(u8, arg, "--")) break i;
+    } else argv.len;
+    var programs = std.ArrayList([]const u8).empty;
+    var single = std.ArrayList([]const u8).empty;
+    var k: usize = 0;
+    while (k < split) : (k += 1) {
+        if (std.mem.eql(u8, argv[k], "--program")) {
+            if (k + 1 >= split) return .{ .usage = "--program needs a value" };
+            try programs.append(a, argv[k + 1]);
+            k += 1;
+        } else {
+            try single.append(a, argv[k]);
+        }
+    }
+    var bad: []const u8 = "";
+    const flags = util.Flags.parse(a, single.items, &names_flags, &bad) catch |e| switch (e) {
+        error.UnknownFlag, error.MissingValue, error.DuplicateFlag => return .{ .usage = try std.fmt.allocPrint(a, "{s}: {s}", .{ @errorName(e), bad }) },
+        else => return e,
+    };
+    for (names_flags) |need| {
+        if (flags.get(need) == null) return .{ .usage = try std.fmt.allocPrint(a, "{s} is required", .{need}) };
+    }
+    const members = if (split < argv.len) argv[split + 1 ..] else argv[0..0];
+    const path = flags.get("--artifacts").?;
+    const text = dir.readFileAlloc(a, path, 1 << 24) catch |e|
+        return .{ .refused = try std.fmt.allocPrint(a, "cannot read {s}: {s}", .{ path, @errorName(e) }) };
+    const why = try disagreement(a, text, .{
+        .members = members,
+        .programs = programs.items,
+        .metapackage = flags.get("--metapackage").?,
+        .license = flags.get("--license").?,
+        .summary = flags.get("--summary").?,
+        .home = flags.get("--home").?,
+        .extra_file = flags.get("--extra-file").?,
+        .label_prefix = flags.get("--label-prefix").?,
+    });
+    if (why) |w| return .{ .refused = try std.fmt.allocPrint(a, "the release set is not the artifacts file's: {s}", .{w}) };
+    const out = try std.fmt.allocPrint(a, "{d} artifacts\n", .{members.len + programs.items.len + 1});
+    try dir.writeFile(.{ .sub_path = flags.get("--out").?, .data = out });
+    return .{ .wrote = out };
 }

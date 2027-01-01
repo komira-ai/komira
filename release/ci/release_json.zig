@@ -103,43 +103,11 @@ fn readFile(a: std.mem.Allocator, path: []const u8) ![]const u8 {
 }
 
 fn namesCmd(a: std.mem.Allocator, argv: []const []const u8) !void {
-    var split: usize = argv.len;
-    for (argv, 0..) |arg, i| {
-        if (std.mem.eql(u8, arg, "--")) {
-            split = i;
-            break;
-        }
+    switch (try lib.artifacts.names(a, std.fs.cwd(), argv)) {
+        .wrote => {},
+        .refused => |why| die(1, "{s}", .{why}),
+        .usage => |why| usage("{s}", .{why}),
     }
-    const flag_names = [_][]const u8{ "--artifacts", "--out", "--metapackage", "--license", "--summary", "--home", "--extra-file", "--label-prefix" };
-    // `--program <name>` may repeat; the other flags are given once.
-    var programs = std.ArrayList([]const u8).empty;
-    var single = std.ArrayList([]const u8).empty;
-    var k: usize = 0;
-    while (k < split) : (k += 1) {
-        if (std.mem.eql(u8, argv[k], "--program")) {
-            if (k + 1 >= split) usage("--program needs a value", .{});
-            try programs.append(a, argv[k + 1]);
-            k += 1;
-        } else {
-            try single.append(a, argv[k]);
-        }
-    }
-    const flags = parseFlags(a, single.items, &flag_names, &flag_names);
-    const members = if (split < argv.len) argv[split + 1 ..] else argv[0..0];
-    const text = try readFile(a, flags.get("--artifacts").?);
-    const why = try lib.artifacts.disagreement(a, text, .{
-        .members = members,
-        .programs = programs.items,
-        .metapackage = flags.get("--metapackage").?,
-        .license = flags.get("--license").?,
-        .summary = flags.get("--summary").?,
-        .home = flags.get("--home").?,
-        .extra_file = flags.get("--extra-file").?,
-        .label_prefix = flags.get("--label-prefix").?,
-    });
-    if (why) |w| die(1, "the release set is not the artifacts file's: {s}", .{w});
-    const out = flags.get("--out").?;
-    try std.fs.cwd().writeFile(.{ .sub_path = out, .data = try std.fmt.allocPrint(a, "{d} artifacts\n", .{members.len + programs.items.len + 1}) });
 }
 
 fn writeCmd(a: std.mem.Allocator, argv: []const []const u8) !void {
