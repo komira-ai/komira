@@ -38,83 +38,87 @@ implementations of `ReaderFactory` live in the format packages.
 Split `dt = '2026-11-04' AND amount > 100` over a table partitioned by `dt`
 and `region`:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from plan_expr.expr import Expr, BIN_AND, BIN_EQ, BIN_GT, BIN_OR
 from plan_expr.scalar_value import ScalarValue
 from scan_planning.partition_predicate_split import should_use_pruned_discovery, split_partition_predicate
 
-var partition_cols = List[String]()
-partition_cols.append("dt")
-partition_cols.append("region")
-var partition_types = List[ArrowType]()
-partition_types.append(ArrowType.STRING)
-partition_types.append(ArrowType.STRING)
 
-var on_dt = Expr.binary(BIN_EQ, Expr.col_ref("dt"), Expr.literal(ScalarValue.from_string("2026-11-04")))
-var on_amount = Expr.binary(BIN_GT, Expr.col_ref("amount"), Expr.literal(ScalarValue.from_int(100)))
-var split = split_partition_predicate(
-    Expr.binary(BIN_AND, on_dt^, on_amount^), partition_cols, partition_types
-)
+def main() raises:
+    var partition_cols = List[String]()
+    partition_cols.append("dt")
+    partition_cols.append("region")
+    var partition_types = List[ArrowType]()
+    partition_types.append(ArrowType.STRING)
+    partition_types.append(ArrowType.STRING)
 
-assert_equal(split.partition_predicate.num_constraints(), 1)
-ref c = split.partition_predicate.constraints[0]
-assert_equal(c.col, "dt")
-assert_true(c.is_equality())
-assert_equal(c.values[0], "2026-11-04")
-assert_true(Bool(split.residual))  # amount > 100 stays on the scan
-assert_true(should_use_pruned_discovery(split))
+    var on_dt = Expr.binary(BIN_EQ, Expr.col_ref("dt"), Expr.literal(ScalarValue.from_string("2026-11-04")))
+    var on_amount = Expr.binary(BIN_GT, Expr.col_ref("amount"), Expr.literal(ScalarValue.from_int(100)))
+    var split = split_partition_predicate(
+        Expr.binary(BIN_AND, on_dt^, on_amount^), partition_cols, partition_types
+    )
 
-# An OR chain of equalities on one partition column becomes an IN list.
-var dt_a = Expr.binary(BIN_EQ, Expr.col_ref("dt"), Expr.literal(ScalarValue.from_string("a")))
-var dt_b = Expr.binary(BIN_EQ, Expr.col_ref("dt"), Expr.literal(ScalarValue.from_string("b")))
-var either = split_partition_predicate(
-    Expr.binary(BIN_OR, dt_a^, dt_b^), partition_cols, partition_types
-)
-assert_true(either.partition_predicate.constraints[0].is_enumerable())
-assert_equal(len(either.partition_predicate.constraints[0].values), 2)
-assert_true(not Bool(either.residual))  # nothing left for the data columns
+    assert_equal(split.partition_predicate.num_constraints(), 1)
+    ref c = split.partition_predicate.constraints[0]
+    assert_equal(c.col, "dt")
+    assert_true(c.is_equality())
+    assert_equal(c.values[0], "2026-11-04")
+    assert_true(Bool(split.residual))  # amount > 100 stays on the scan
+    assert_true(should_use_pruned_discovery(split))
 
-# A filter on data columns only prunes no files.
-var data_only = split_partition_predicate(
-    Expr.binary(BIN_GT, Expr.col_ref("amount"), Expr.literal(ScalarValue.from_int(5))),
-    partition_cols,
-    partition_types,
-)
-assert_equal(data_only.partition_predicate.num_constraints(), 0)
-assert_true(not should_use_pruned_discovery(data_only))
+    # An OR chain of equalities on one partition column becomes an IN list.
+    var dt_a = Expr.binary(BIN_EQ, Expr.col_ref("dt"), Expr.literal(ScalarValue.from_string("a")))
+    var dt_b = Expr.binary(BIN_EQ, Expr.col_ref("dt"), Expr.literal(ScalarValue.from_string("b")))
+    var either = split_partition_predicate(
+        Expr.binary(BIN_OR, dt_a^, dt_b^), partition_cols, partition_types
+    )
+    assert_true(either.partition_predicate.constraints[0].is_enumerable())
+    assert_equal(len(either.partition_predicate.constraints[0].values), 2)
+    assert_true(not Bool(either.residual))  # nothing left for the data columns
+
+    # A filter on data columns only prunes no files.
+    var data_only = split_partition_predicate(
+        Expr.binary(BIN_GT, Expr.col_ref("amount"), Expr.literal(ScalarValue.from_int(5))),
+        partition_cols,
+        partition_types,
+    )
+    assert_equal(data_only.partition_predicate.num_constraints(), 0)
+    assert_true(not should_use_pruned_discovery(data_only))
 ```
 
 The partition predicate travels on a plan node as a `PartitionPredicatePod`
 and converts back unchanged:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from fs.pruned_hive_discovery import PartitionConstraint, PartitionPredicate
 from scan_planning.partition_pred_bridge import pod_from_predicate, predicate_from_pod
 from scan_planning.source_capability_config import SourceCapabilityConfig
 
-var regions = List[String]()
-regions.append("eu")
-regions.append("us")
-var constraints = List[PartitionConstraint]()
-constraints.append(PartitionConstraint.eq("dt", "2026-11-04", ArrowType.STRING))
-constraints.append(PartitionConstraint.in_list("region", regions, ArrowType.STRING))
-var predicate = PartitionPredicate(constraints=constraints^)
 
-var pod = pod_from_predicate(predicate)
-assert_equal(len(pod.constraints), 2)
-var back = predicate_from_pod(pod)
-assert_equal(back.num_constraints(), 2)
-assert_equal(back.constraints[1].col, "region")
-assert_equal(back.constraints[1].op, predicate.constraints[1].op)
-assert_equal(back.constraints[1].values[1], "us")
-assert_equal(back.constraint_index_for("region"), 1)
+def main() raises:
+    var regions = List[String]()
+    regions.append("eu")
+    regions.append("us")
+    var constraints = List[PartitionConstraint]()
+    constraints.append(PartitionConstraint.eq("dt", "2026-11-04", ArrowType.STRING))
+    constraints.append(PartitionConstraint.in_list("region", regions, ArrowType.STRING))
+    var predicate = PartitionPredicate(constraints=constraints^)
 
-var config = SourceCapabilityConfig.default()
-assert_true(not config.count_only)
-assert_true(not config.row_window_active)
-assert_equal(config.morsel_rows, 0)
+    var pod = pod_from_predicate(predicate)
+    assert_equal(len(pod.constraints), 2)
+    var back = predicate_from_pod(pod)
+    assert_equal(back.num_constraints(), 2)
+    assert_equal(back.constraints[1].col, "region")
+    assert_equal(back.constraints[1].op, predicate.constraints[1].op)
+    assert_equal(back.constraints[1].values[1], "us")
+    assert_equal(back.constraint_index_for("region"), 1)
+
+    var config = SourceCapabilityConfig.default()
+    assert_true(not config.count_only)
+    assert_true(not config.row_window_active)
+    assert_equal(config.morsel_rows, 0)
 ```

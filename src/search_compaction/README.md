@@ -35,21 +35,23 @@ no lock.
 
 Selecting from candidates needs no store. Ten small splits reach the factor:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from search_catalog import make_split_summary
 from search_compaction import MergeCandidate, select_merge, MERGE_FACTOR
 
-var candidates = List[MergeCandidate]()
-for i in range(MERGE_FACTOR):
-    var summary = make_split_summary(
-        Array[UInt8, 16](fill=UInt8(i + 1)), 100, Int64(1000 * (MERGE_FACTOR - i)), 0, 99,
-        "logs", "body", "index/logs/splits/s" + String(i) + ".split",
-    )
-    candidates.append(MergeCandidate("", Int64(i), summary^))
-var plan = select_merge(candidates)
-assert_true(plan.should_merge())
-assert_equal(plan.num_selected(), MERGE_FACTOR)
-# smallest first
-assert_true(plan.selected[0].summary.byte_size <= plan.selected[1].summary.byte_size)
+
+def main() raises:
+    var candidates = List[MergeCandidate]()
+    for i in range(MERGE_FACTOR):
+        var summary = make_split_summary(
+            Array[UInt8, 16](fill=UInt8(i + 1)), 100, Int64(1000 * (MERGE_FACTOR - i)), 0, 99,
+            "logs", "body", "index/logs/splits/s" + String(i) + ".split",
+        )
+        candidates.append(MergeCandidate("", Int64(i), summary^))
+    var plan = select_merge(candidates)
+    assert_true(plan.should_merge())
+    assert_equal(plan.num_selected(), MERGE_FACTOR)
+    # smallest first
+    assert_true(plan.selected[0].summary.byte_size <= plan.selected[1].summary.byte_size)
 ```

@@ -7,8 +7,11 @@
 # segment whose id is not its position, a dependency outside the plan or on the
 # segment itself, edge tags that do not match the dependencies one to one, an
 # edge tag or an order key without a policy, ORDER_ROW_RANGE on a sink other
-# than an aggregation sink (the only sinks that fold by source position), and
-# a dependency cycle through the edges a consumer waits for.
+# than an aggregation sink (the only sinks that fold by source position), a
+# sink triple with no row of the sink capability table
+# (`physical_plan.sink_capability`, PHYSICAL_PLAN_SINK_UNSERVED; a segment is
+# checked for it after the rules above), and a dependency cycle through the
+# edges a consumer waits for.
 #
 # `ready_set` is the scheduler's view of a plan: the segments that have not
 # finished and whose waited-for dependencies have, in segment id order.
@@ -19,6 +22,7 @@ from physical_plan.physical_plan import (
     SINK_AGG,
     SegmentDescPod,
 )
+from physical_plan.sink_capability import check_sink_served
 
 from .edge_policy import (
     POLICY_WAIT,
@@ -126,6 +130,7 @@ def check_plan(ref descs: List[SegmentDescPod]) raises:
                 + "; only the aggregation sinks (SINK_AGG) fold by source"
                 " position"
             )
+        check_sink_served(desc)
 
     # A cycle through waited-for edges leaves the ready set empty before every
     # segment has finished.
