@@ -3,6 +3,14 @@
 Status: design, not built. **EXISTS** names code on `main`; **PROPOSED** is new. Statements the author
 deduced rather than read are marked *(inferred)*.
 
+ABI 2.0 note: SQL left the SDKs and the C API. `komira_sql_stream`, `komira_sql_stream_run`,
+`komira_add_sql_binding` and `komira_register_parquet`, `_csv`, `_json` and `_arrow_stream` are
+removed from `libkomira`, and `komira_bind_source` is the one call that binds a source to a name
+(`add_sql_binding` of this document is its former name; the SDKs have no `sql` and no
+`Session.add_sql_binding`). SQL runs in the SQL shell ([sql_frontend.md](sql_frontend.md)), which
+binds names itself and sends a plan. This document keeps its design as written, with the ABI 1.x
+numbers and the SQL-first calls of its time; where it names a removed call, read the note above.
+
 ## What a user types
 
 Every table name a statement reads is bound on the session with `add_sql_binding`, or for one
@@ -157,7 +165,8 @@ Fixed before this design and not reopened:
   - A string literal (`FROM 'x.parquet'`, `read_parquet('...')`) becomes a source without the
     catalog, and its footer is read at bind time.
   - A qualified name `a.b` keeps only `b` ([src/sql/sql_parser.mojo](../../src/sql/sql_parser.mojo)).
-  - The session keeps one catalog (`src/so/session.mojo`), filled by `komira_register_parquet`.
+  - The session kept one catalog (`src/so/session.mojo`), filled by `komira_register_parquet`; ABI 2.0
+    removed both, and the session holds the Parquet sources bound by `komira_bind_source` by name.
 - **EXISTS, a defect.** `SqlCatalog.add_parquet` appends, and `_find` returns the first entry with
   the name. So registering a name a second time keeps the first file. The Python package's
   `register_parquet` says a second registration replaces the first
@@ -202,7 +211,7 @@ Fixed before this design and not reopened:
   `engine_execute.mojo`). `PlanCompileCache` keys on the plan's rendered text, and nothing uses it yet.
   The object-store credential caches are one slot per client object.
 - **EXISTS, writes refused.** `COPY` and `CREATE TABLE ... AS` parse and bind, and `run_sql` refuses
-  them at `bind` with `STATEMENT_NOT_A_QUERY` ([src/sdk_exec/engine_sql.mojo](../../src/sdk_exec/engine_sql.mojo)).
+  them at `bind` with `STATEMENT_NOT_A_QUERY` (`sql_run` of the SQL shell still refuses `CREATE TABLE ... AS` so; `engine_sql.mojo` of `sdk_exec`, which refused both, was removed in ABI 2.0).
   The (format, codec) pairs a sink exists for are `write_target_supported`'s 13
   ([src/arrow/src/arrow/write_target.mojo](../../src/arrow/src/arrow/write_target.mojo)). `WireWriteTarget` is `path` = 1,
   `format` = 2, `codec` = 3, and `partition_by` = 5 (the partition columns of a Hive-partitioned
@@ -803,7 +812,7 @@ read for identity A.
 
 The three credential rows **EXIST** at ABI 1.2, with session scope only, the kinds and the
 fields below (the `Password` kind and its two fields at ABI 1.15), the two error rows **EXIST** at ABI 1.7, and `komira_add_sql_binding`
-**EXISTS** at ABI 1.10, with session scope only and the `files` kind only (a local path, or
+**EXISTED** at ABI 1.10 (its row below is the one of the golden before ABI 2.0, which removed it; `komira_bind_source` is the same call), with session scope only and the `files` kind only (a local path, or
 Parquet objects of an `s3://`, `az://` or `gs://` location; see [Where is the code?](#where-is-the-code)),
 in the golden's spelling ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)):
 
@@ -849,7 +858,7 @@ komira_last_error_step	Int32	Handle	1.7
     `SecretStore`, one `secret_ref` per field, bound by node id in the session's `SecretBindings`. A
     consumer reads one only through `SecretCapability.open_connection_for` over those bindings and
     that store, which hands it a zeroizing `SecretValue` for the call.
-- **`komira_add_sql_binding(ctx, name, source, len, scope)`** binds the SQL name `name` to a source.
+- **`komira_add_sql_binding(ctx, name, source, len, scope)`** (now `komira_bind_source`, with the same arguments; `KOMIRA_BIND_CALL` and the SQL calls it names were never built and are not in 2.0) binds the SQL name `name` to a source.
   - With `KOMIRA_BIND_SESSION`, the binding is on the session, replacing any binding of that name.
     `Session.add_sql_binding` uses this.
   - With `KOMIRA_BIND_CALL`, it applies to the next `komira_sql_stream` on the context, and wins over
@@ -1388,7 +1397,7 @@ that changes an answer or a refusal.
 ## Where is the code?
 
 Not built, except the engine's S3, GCS and Azure read arms: lowering carries a scan's bucket (an
-Azure container) and object keys (`SourceSpecPod.parquet_fs`), and `sdk_exec.run_sql_with` reads them
+Azure container) and object keys (`SourceSpecPod.parquet_fs`), and `sdk_exec`'s plan door reads them
 through the file system an `objectstore_s3.S3ScanFs`, `objectstore_gcs.GcsScanFs` or
 `azure_blob.AzureScanFs` opens on the bucket, with one footer cache keyed per bucket
 ([src/lowering/README.md](../../src/lowering/README.md), [src/sdk_exec/README.md](../../src/sdk_exec/README.md)).
@@ -1397,45 +1406,45 @@ decision 1's credential objects in Python (`python/komira/_credentials.py`, refu
 `CredentialsError`): the kinds a file source takes are public (`AwsKeys`, `AwsProfile`,
 `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`, `AMBIENT`, `ANONYMOUS`), and `BearerToken`
 and `OAuth2ClientCredentials` stay private until a catalog can be bound.
-`komira.files(location, *, credential=AMBIENT, endpoint=None, region=None, url_style=None)` and
-`Session.add_sql_binding(name, source)` are built over `komira_add_sql_binding`
-(`python/komira/_sources.py`, `_session.py`): the session seals the source's credential, then binds
-the source's `WireBoundSource` bytes, under one hold of its lock. `files` checks types, a
+`komira.files(location, *, credential=AMBIENT, endpoint=None, region=None, url_style=None)` is built
+over `komira_bind_source` (`python/komira/_sources.py`, `_session.py`); ABI 2.0 removed
+`komira_add_sql_binding` and the SQL calls, and the SDKs have no `Session.add_sql_binding`: the session
+seals the source's credential, then binds the source's `WireBoundSource` bytes, under one hold of its lock. `files` checks types, a
 credential that fits the location's store, and no setting on a local path when it is built;
 `hive_partitioning=` is not taken yet, since the library reads a local path's partitioning by itself
 and refuses it on an object store. `komira.read_parquet(source)` and `komira.pl.scan_parquet(source)`
 bind the source the same way under a name `#frame-source-<n>` (`komira_bind_source`) and scan the
 bytes of `komira_bound_source`; `read_csv`, `read_json`, `scan_csv` and `scan_ndjson` read a source of
 a local path as a path and refuse an object store's with `BIND_SOURCE_UNSUPPORTED`. The module-level `komira.add_sql_binding`, call bindings
-(`sql(query, **sources)`) and the unnamed source are not built.
+(`sql(query, **sources)`) and the unnamed source are not built, and the SDKs have no `sql`.
 Section 1's `komira.iceberg`, `catalog.table` and `komira.SigV4` are built as Python values, checked when
-built and private until `add_sql_binding` exports them (`python/komira/_iceberg.py`).
-`komira_add_sql_binding` is built at ABI 1.10 ([src/so](../../src/so/README.md), `bindings.mojo`):
+built and private (`python/komira/_iceberg.py`).
+`komira_bind_source` is built ([src/so](../../src/so/README.md), `bindings.mojo`; it was `komira_add_sql_binding`, ABI 1.10, until ABI 2.0):
 session scope only; `WireBoundSource` (`src/plan_proto/bound_source.proto`) with its `files` arm
 only; a local path, or Parquet objects (one key or a glob) of an `s3://`/`s3a://` location read with
 `AwsKeys`, of an `az://`/`abfs://`/`abfss://` location read with `AzureKey`, `AzureSas` or
 `anonymous`, or of a `gs://`/`gcs://` location read with `GcpToken` (its token is each call's bearer
 token, over google.storage.v2 gRPC on TLS at Google's endpoint or an `https://host[:port]` endpoint
 of the source's own; `so.gcs_access`), footers read through the store at the call;
-`komira_bind_source` (ABI 1.14) is the same call under the name of what it does, `komira_bound_source` (ABI 1.15) answers the `WireParquetSource` of a table so bound, and a plan's
+`komira_bound_source` answers the `WireParquetSource` of a table so bound, and a plan's
 Parquet scan that names a bound source (`WireParquetSource.bound_source`) is run by
 `komira_plan_stream` through the same stores (`so.plan_result_with`, decision 4).
-`komira_sql_stream` reads those tables through `so.store_fs`, revealing the sealed values for each
-statement, and refuses a statement whose `gs://` table's credential name now holds another kind
-(`CREDENTIAL_KIND_MISMATCH`). It refuses by name what is not built yet: other scopes
+A plan's scan of a bound table reads it through `so.store_fs`, revealing the sealed values for each
+run, and a run whose `gs://` table's credential name now holds another kind is refused
+(`CREDENTIAL_KIND_MISMATCH`). The binding refuses by name what is not built yet: other scopes
 (`BIND_SCOPE_UNSUPPORTED`), every other scheme and an `http://` endpoint on `gs://`
 (`STORAGE_URL_REFUSED`), `ambient` or no credential (`CREDENTIALS_NOT_FOUND`), `anonymous` and
 `AwsProfile` on S3, `anonymous` and `GcpServiceAccount` on GCS, a region or an addressing style on
 GCS, Hive partitioning, a signing service and a CSV or JSON object (`BIND_SOURCE_UNSUPPORTED`), a scope as a table
 (`BIND_SCOPE_NOT_A_TABLE`), and a second table reading a bucket with other settings
-(`BIND_STORE_CONFLICT`). `register_parquet` replaces a taken name.
-A URL given to `register_parquet`, `register_csv`, `register_json`, `komira_parquet_schema`, `komira_parquet_source`,
-`komira_csv_binding` or `komira_json_binding`, or written in SQL text (`FROM`, `read_parquet`, `read_csv`, `read_json`,
+(`BIND_STORE_CONFLICT`). `komira_bind_source` replaces a taken name.
+A URL given to `komira_parquet_schema`, `komira_parquet_source`,
+`komira_csv_binding` or `komira_json_binding`, or written in SQL text of the SQL shell (`FROM`, `read_parquet`, `read_csv`, `read_json`,
 `read_avro` and their variants), is refused by name with `STORAGE_URL_REFUSED` (`src/file_binding/url_path.mojo`).
 No other surface, wire field or error code of this design is built. The parts it builds on are:
 - [src/sql](../../src/sql/sql_binder.mojo) (`sql_binder.mojo`, `sql_catalog.mojo`, `sql_parser.mojo`);
 - [src/so](../../src/so/README.md);
-- [src/sdk_exec](../../src/sdk_exec/README.md) (`secret_capability.mojo`, `engine_sql.mojo`,
+- [src/sdk_exec](../../src/sdk_exec/README.md) (`secret_capability.mojo`, `engine_plan.mojo`,
   `engine_context.mojo`);
 - [src/secret_registry](../../src/secret_registry/README.md) and [src/secrets](../../src/secrets/README.md);
 - [src/plan_proto/plan.proto](../../src/plan_proto/plan.proto) and [src/plan_expr/fs_descriptor_pod.mojo](../../src/plan_expr/fs_descriptor_pod.mojo);

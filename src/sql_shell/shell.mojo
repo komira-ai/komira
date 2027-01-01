@@ -20,10 +20,9 @@
 # refused as before (`STATEMENT_NOT_A_QUERY`).
 #
 # A run given a `SigintMark` (read while the caller holds a `SigintLatch`)
-# runs under a run handle (komira_plan_stream_run, on a library of ABI 1.12
-# or later) and is cancelled by a SIGINT that came after the mark; on an
-# older library it runs with komira_plan_stream, which nothing cancels, and
-# the SIGINT stays counted for the caller to act on after it.
+# runs under a run handle (komira_plan_stream_run) and is cancelled by a
+# SIGINT that came after the mark; a run given no mark runs with
+# komira_plan_stream, which nothing cancels.
 #
 # The footer reader is replaced when each statement starts, so the footers a
 # statement binds with are read as the files are then, as the engine's own
@@ -37,7 +36,6 @@ from sql_parquet_catalog.catalog_tables import register_parquet_table
 from ._libkomira import (
     Libkomira,
     SONAME,
-    can_cancel,
     free_context,
     new_context,
     open_libkomira,
@@ -129,8 +127,8 @@ struct SqlShell(Movable):
         """Run `plan` through libkomira's plan door and return its answer: a
         query's rows, or the one row, the BIGINT column `Count`, of a `COPY`
         or of a `CREATE TABLE AS`, whose file is then registered as its table.
-        With `interrupt`, a SIGINT after that mark cancels the run (on a
-        library of ABI 1.12 or later; a `SigintLatch` must be held).
+        With `interrupt`, a SIGINT after that mark cancels the run (a
+        `SigintLatch` must be held).
 
         Raises:
             ShellRefusal with the library's step (`bind` for a write
@@ -138,7 +136,7 @@ struct SqlShell(Movable):
             `<step>: <reason>`; a cancelled run is `QUERY_CANCELLED`.
         """
         var answer: Table
-        if interrupt and can_cancel(self._library):
+        if interrupt:
             answer = stream_plan_run(
                 self._library, self._context, plan.bytes, interrupt.value()
             )

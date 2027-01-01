@@ -142,7 +142,6 @@ pages = [
     "src/pplan_wire/README.md",
     "src/sdk/README.md",
     "src/sdk_exec/README.md",
-    "src/sdk_exec_iceberg/README.md",
     "src/sql/README.md",
     "src/sql_parquet_catalog/README.md",
     "src/sql_shell/README.md",

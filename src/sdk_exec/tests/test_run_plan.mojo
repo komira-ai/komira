@@ -9,25 +9,22 @@
 # engine. Every plan here is authored without the context: bound by
 # `plan_from_sql` against a catalog and footers of the test's own
 # (`_Authoring`), and run by `run_plan` on a context that holds no table. The
-# SQL door's own answers beside the plan door's are held by sql_run's
+# SQL text's own answers beside the plan door's are held by sql_run's
 # test_sql_run_beside_run_plan. Here are: run_plan over a plan authored
-# elsewhere and the statements_parsed count; what optimize_for_run and
-# lower_for_context make of a plan; a registered directory whose file changes
-# schema, which only a context's registered table checks; a query with no
-# FROM beside them; the plans whose bytes plan_wire refuses (an in-memory
+# elsewhere; what optimize_for_run and lower_for_context make of a plan; a
+# query with no FROM; the plans whose bytes plan_wire refuses (an in-memory
 # source and a NULL literal of make_date); a TIME column, which only an
-# in-memory table holds; and a full
-# disk, injected through the file system's test seam of this binary.
+# in-memory table holds; and a full disk, injected through the file system's
+# test seam of this binary.
 #
 # What each test proves:
 #   * test_run_plan_answers_a_plan_authored_elsewhere: a filter with a sort and
 #     an aggregate over a three-row Parquet file, bound against another
-#     catalog, give their rows on a fresh context and its `statements_parsed`
-#     stays 0 after each. Catches a `run_plan` that goes through the SQL door
-#     and one that needs the table registered.
-#   * test_a_decoded_and_a_refused_plan_parse_nothing: a plan through
-#     `plan_to_bytes` and `plan_from_bytes` answers, and over a removed file is
-#     refused at `lower`, with `statements_parsed` 0 after each.
+#     catalog, give their rows on a fresh context. Catches a `run_plan` that
+#     needs the table registered.
+#   * test_a_decoded_plan_answers_and_over_a_removed_file_is_refused_at_lower:
+#     a plan through `plan_to_bytes` and `plan_from_bytes` answers, and over a
+#     removed file is refused at `lower`.
 #   * test_a_cte_read_twice_is_cut_once: a grouped CTE read by both branches of
 #     a UNION ALL lowers (optimize_for_run, lower_for_context) to one
 #     aggregation segment. Catches a shared subtree that is aggregated once
@@ -35,9 +32,6 @@
 #   * test_a_scalar_subquery_the_optimizer_leaves_is_named: a plan with a scalar
 #     subquery that optimize_for_run cannot resolve raises
 #     OPTIMIZE_UNRESOLVED_SCALAR, and run_plan answers it.
-#   * test_a_replaced_file_of_another_schema_is_refused_at_lower: a registered
-#     directory whose file is replaced by one with another schema after the
-#     plan is bound is refused at `lower` naming the file.
 #   * test_a_from_less_plan_runs_on_its_one_row: SELECT 1 AS n is one
 #     INT32 row, 7 / 2 is the DOUBLE 3.5, count(*) is the BIGINT 1 and a false
 #     WHERE is no row with the column kept.
@@ -86,7 +80,6 @@ from plan_wire import plan_from_bytes, plan_to_bytes
 from runtime_paths import test_tmpdir
 from scan_source.in_memory_source import InMemorySource
 from scan_source.source_variant import SourceVariant
-from sdk_exec.engine_catalog import register_parquet
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_execute import run_lowered_plan
 from sdk_exec.engine_lower import lower_for_context
@@ -152,11 +145,6 @@ def _plan(mut authoring: _Authoring, sql: String) raises -> LogicalPlan:
     files are now."""
     authoring.footers = ParquetFooters()
     return plan_from_sql(sql, authoring.catalog, authoring.footers)
-
-
-def _context_plan(ctx: EngineContext, sql: String) raises -> LogicalPlan:
-    """`sql` bound against the catalog and footers of `ctx` itself."""
-    return plan_from_sql(sql, ctx.catalog, ctx.footers)
 
 
 def _i64_rows(outcome: SqlOutcome) raises -> List[List[Int64]]:
@@ -264,7 +252,6 @@ def test_run_plan_answers_a_plan_authored_elsewhere() raises:
     assert_equal(len(sorted), 2)
     assert_equal(sorted[0][0], Int64(3))
     assert_equal(sorted[1][0], Int64(2))
-    assert_equal(fresh.statements_parsed, 0)
     var agg = _i64_rows(
         run_plan(
             fresh,
@@ -278,10 +265,9 @@ def test_run_plan_answers_a_plan_authored_elsewhere() raises:
     assert_equal(agg[0][0], Int64(3))
     assert_equal(agg[0][1], Int64(1))
     assert_equal(agg[0][2], Int64(3))
-    assert_equal(fresh.statements_parsed, 0)
 
 
-def test_a_decoded_and_a_refused_plan_parse_nothing() raises:
+def test_a_decoded_plan_answers_and_over_a_removed_file_is_refused_at_lower() raises:
     var authoring = _Authoring()
     var path = _three_row_parquet(test_tmpdir() + "/run_plan_wire.parquet")
     _register_parquet(authoring, "three", path)
@@ -290,16 +276,13 @@ def test_a_decoded_and_a_refused_plan_parse_nothing() raises:
     var fresh = EngineContext(_options())
     var by_plan = _i64_rows(run_plan(fresh, plan_from_bytes(bytes.copy())))
     _assert_rows(by_plan, [[Int64(1)], [Int64(3)]])
-    assert_equal(fresh.statements_parsed, 0)
     remove(path)
     var refused = run_plan(fresh, plan_from_bytes(bytes^))
     assert_true(not refused.ok(), "a plan over a removed file ran")
     assert_equal(refused.refusal.value().step, String(STEP_LOWER))
-    assert_equal(fresh.statements_parsed, 0)
     _register_parquet(authoring, "again", _three_row_parquet(test_tmpdir() + "/run_plan_again.parquet"))
     var again = _i64_rows(run_plan(fresh, _plan(authoring, "select k from again order by k")))
     _assert_rows(again, [[Int64(1)], [Int64(2)], [Int64(3)]])
-    assert_equal(fresh.statements_parsed, 0)
 
 
 # ---------------------------------------------------------------------------
@@ -341,40 +324,6 @@ def test_a_scalar_subquery_the_optimizer_leaves_is_named() raises:
             "optimize_for_run raised: " + failure,
         )
     _assert_rows(_i64_rows(run_plan(ctx, _plan(authoring, sql))), [[Int64(3)]])
-
-
-# ---------------------------------------------------------------------------
-# Registered tables
-# ---------------------------------------------------------------------------
-
-
-def test_a_replaced_file_of_another_schema_is_refused_at_lower() raises:
-    var dir = _dir("replaced")
-    _ = _three_row_parquet(dir + "/part-0.parquet")
-    _ = _three_row_parquet(dir + "/part-1.parquet")
-    var ctx = EngineContext(_options())
-    register_parquet(ctx, "t", dir)
-    var sql = String("select k from t order by k")
-    assert_equal(len(_i64_rows(run_plan(ctx, _context_plan(ctx, sql)))), 6)
-    # The registered schema no longer fits the file.
-    var bound = _context_plan(ctx, sql)
-    remove(dir + "/part-1.parquet")
-    var sb = SchemaBuilder()
-    var rbb = RecordBatchBuilder()
-    for name in ["k", "extra"]:
-        var arr = PrimitiveArray[DType.int64].allocate(2)
-        arr.set(0, Int64(20))
-        arr.set(1, Int64(21))
-        sb.add_field(Field(String(name), ArrowType.INT64, False))
-        rbb.add_column(Column.from_primitive[DType.int64](arr^))
-    var bytes = write_record_batch_to_parquet_bytes(rbb.build(sb.build()))
-    with open(dir + "/part-1.parquet", "w") as f:
-        f.write_bytes(Span(bytes))
-    var refused = run_plan(ctx, bound^)
-    assert_true(not refused.ok(), "a file of another schema was read")
-    ref r = refused.refusal.value()
-    assert_equal(r.step, String(STEP_LOWER))
-    assert_true("part-1.parquet" in r.reason, r.reason)
 
 
 # ---------------------------------------------------------------------------

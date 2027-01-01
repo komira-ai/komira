@@ -28,7 +28,7 @@ export interface KomiraErrorFields {
  * code of the refusal (`MEMORY_BUDGET_EXCEEDED`, `LOWERING_WINDOW_UNSERVED`, ...)
  * and `step` the step of the query that refused: "parse", "bind", "optimize",
  * "lower" or "execute". Each is null when the library gave none: the refusal
- * has none, the library is older than ABI 1.7, or no library call failed;
+ * has none, or no library call failed;
  * `code` is never the empty string. The message is the engine's text,
  * unchanged, when the library gave one.
  */

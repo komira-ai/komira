@@ -14,18 +14,19 @@
   two `int64_t` arguments (0 is the host's own value), and `step_number` (the
   number of a step name); the code of an error reason is `sdk_exec`'s
   `error_code`. A session
-  holds the last error (text, step and code), the engine (`sdk_exec`'s `EngineContext`) whose
-  catalog holds the registered tables, the credentials, and the object
-  stores its bound tables read (`BoundStores`, `bound_store.mojo`: the bucket,
+  holds the last error (text, step and code), the engine (`sdk_exec`'s `EngineContext`) its
+  plans run on, the sources bound on it (`BoundSources`, `bound_store.mojo`: the
+  Parquet source of each bound name), the credentials, and the object
+  stores its bound sources read (`BoundStores`, `bound_store.mojo`: the bucket,
   the credential's NAME and the settings, never a value).
-- `bindings.mojo`: `add_sql_binding`, what `komira_add_sql_binding` does on
-  values: a SQL name bound to a `komira.plan.v1.WireBoundSource` (a local
+- `bindings.mojo`: `bind_source`, what `komira_bind_source` does on
+  values: a name bound to a `komira.plan.v1.WireBoundSource` (a local
   path, or Parquet objects of an `s3://`, `az://` or `gs://` location read
-  with a credential sealed on the session), replacing any table of that name, and
-  its refusals (`BIND_*`, `STORAGE_*`, `CREDENTIAL*`); `add_sql_binding_with`
+  with a credential sealed on the session), replacing any source of that name, and
+  its refusals (`BIND_*`, `STORAGE_*`, `CREDENTIAL*`); `bind_source_with`
   is the same over a caller's connectors; `store_opener` builds the file
-  systems a statement reads the bound stores through; `forget_table` drops a
-  table and its traces.
+  systems a plan reads the bound stores through; `forget_source` drops a
+  bound source and its traces.
 - `store_fs.mojo`: `StoreFs`, one object-store file system (an S3 bucket,
   an Azure container or a GCS bucket), `StoreScanFs`, the opener a run reads
   every bound bucket through, and `StoreConnectors`, the connector factories,
@@ -50,30 +51,23 @@
   Postgres scan kinds connect with: the user and password of a `Password`
   credential, read from the session's store when a scan connects.
 - `sources.mojo`: what the source and render exports do on values:
-  `register_parquet` (replacing a table of its name), `register_csv`,
-  `register_json`, `register_arrow`
-  (a table already in memory, replacing one of its name) and its name check
-  `check_table_name`,
   `parquet_schema_bytes`, `parquet_source_bytes`, `bound_source_bytes` (a bound
-  table's `WireParquetSource`), `csv_binding_bytes`,
+  source's `WireParquetSource`), `csv_binding_bytes`,
   `json_binding_bytes`, `arrow_binding_bytes` (the binding of an Arrow IPC
   File: the footer's schema and the first record batch's codec),
-  `plan_render_text`, `sql_result`, the answer of
-  one SQL statement as batches ready for the Arrow C stream (`sql_result_with`
-  over a caller's connectors), and
-  `plan_result`, the answer of a serialized plan run with no SQL front end
-  (`STEP_DECODE` names its decode step), in its second form under a caller's
+  `orc_binding_bytes` (the binding of an ORC file), `plan_render_text`, and
+  `plan_result`, the answer of a serialized plan as batches ready for the Arrow
+  C stream (`STEP_DECODE` names its decode step; `plan_result_with` runs it
+  over a caller's connectors), in its second form under a caller's
   `RunControl`.
-  `orc_binding_bytes` is the binding of an ORC file, the source SQL's
-  `read_orc` scans.
 
 `_c_abi.mojo` is the library's C surface (`komira_abi_version`,
 `komira_ctx_new`, `komira_ctx_new_with_options`, `komira_ctx_free`, `komira_last_error`, `komira_last_error_code`, `komira_last_error_step`, the source and
-render calls, the three credential calls, `komira_sql_stream`,
-`komira_register_csv` and `komira_register_json`, the four run-control
-calls, `komira_sql_stream_run`, `komira_plan_stream`, `komira_plan_stream_run`, `komira_register_arrow_stream`,
-`komira_add_sql_binding`, `komira_bound_source`, `komira_arrow_binding` and `komira_csv_binding_with_skip`). It is the one file that holds pointers and is not part of this
-Mojo package; `libkomira` is built from it by the `libkomira` target.
+render calls, the three credential calls, the four run-control
+calls, `komira_plan_stream`, `komira_plan_stream_run`, `komira_bind_source`,
+`komira_bound_source`, `komira_arrow_binding` and `komira_csv_binding_with_skip`). It is the one
+file that holds pointers and is not part of this Mojo package; `libkomira` is built from it by the
+`libkomira` target.
 """
 
 from .bindings import (
@@ -86,13 +80,13 @@ from .bindings import (
     CREDENTIAL_KIND_MISMATCH,
     STORAGE_REGION_UNKNOWN,
     STORAGE_URL_REFUSED,
-    add_sql_binding,
-    add_sql_binding_with,
-    forget_table,
+    bind_source,
+    bind_source_with,
+    forget_source,
     plan_bound_sources,
     store_opener,
 )
-from .bound_store import BoundStore, BoundStores
+from .bound_store import BoundSources, BoundStore, BoundStores
 from .credential_store import SessionSecretStore
 from .credentials import (
     CREDENTIALS_INVALID,
@@ -115,10 +109,8 @@ from .session import (
 from .sources import (
     HIVE_PARTITIONING_UNKNOWN,
     QUERY_CANCELLED,
-    TABLE_TYPE_UNSUPPORTED,
     arrow_binding_bytes,
     bound_source_bytes,
-    check_table_name,
     csv_binding_bytes,
     STEP_DECODE,
     is_cancelled_error,
@@ -129,12 +121,6 @@ from .sources import (
     plan_render_text,
     plan_result,
     plan_result_with,
-    register_arrow,
-    register_csv,
-    register_json,
-    register_parquet,
-    sql_result,
-    sql_result_with,
 )
 from .store_fs import (
     KernelStoreConnectors,

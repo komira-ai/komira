@@ -76,11 +76,13 @@ libkomira_elf_report(
 #
 # `//src/so:libkomira[mojo_host_dist]`, the directory a Mojo package carries as
 # its one shared native: libkomira.so and no other file, NEEDED only on glibc
-# and the Mojo runtime the host program has loaded (single_file.bzl).
+# and the Mojo runtime the host program has loaded (single_file.bzl), and no
+# bigger than its size ceiling.
 libkomira_single_file_test(
     name = "libkomira_single_file_test",
     dir = "//src/so:libkomira[mojo_host_dist]",
     lib = "libkomira.so",
+    max_bytes = 37000000,
 )
 
 # The same check on a library that links one native owner (libc's) as its own
@@ -94,6 +96,22 @@ libkomira_single_file_test(
         "spike_native.so: NEEDED libkomira_libc_native.so.1, which is neither glibc nor the Mojo runtime",
     ],
     lib = "spike_native.so",
+)
+
+# The size ceiling, over the same library: one byte over its limit is refused,
+# in the words of the check. The limit is the library's own size less one byte
+# (`max_bytes_below_size`), so no size is written down here; the owner's two
+# refusals come first and the size line is last.
+libkomira_single_file_test(
+    name = "libkomira_single_file_test_refuses_size",
+    dir = "komira//tools/build/examples/shared_lib_native:spike_native[mojo_host_dist]",
+    expect = [
+        "lib/libkomira_libc_native.so.1: a file other than spike_native.so is in the directory",
+        "spike_native.so: NEEDED libkomira_libc_native.so.1, which is neither glibc nor the Mojo runtime",
+        "spike_native.so: {size} bytes, over the limit of {limit}",
+    ],
+    lib = "spike_native.so",
+    max_bytes_below_size = 1,
 )
 
 # ---- The native directory language packages carry ----------------------------

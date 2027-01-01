@@ -12,9 +12,8 @@ frame is run, not when it is made.
 A write runs the plan with a write target: the library writes the file and
 answers one row of one column, `Count`, the number of rows written.
 
-On a library of ABI 1.12 or later both run the plan under a run handle
-(`_lib.run_plan`), so a Ctrl-C cancels it, and `run_query_reporting` gives its
-progress to a `Progress`.
+Both run the plan under a run handle (`_lib.run_plan`), so a Ctrl-C cancels it,
+and `run_query_reporting` gives its progress to a `Progress`.
 
 A frame is a `Query`: its verbs over one scan, or over the join of two
 queries, or over the concat of several (`_join`). Its plan is built leaf
@@ -33,7 +32,6 @@ from ._lib import (
     Library,
     bind_source,
     bound_source,
-    check_files_abi,
     credential_add,
     credential_seal,
     credential_set,
@@ -160,10 +158,8 @@ def _seal(lib: Library, ctx: Int, credential: Credential) raises KomiraError:
 
 def _bound_bytes(lib: Library, ctx: Int, source: Files, name: String) raises KomiraError -> List[UInt8]:
     """The WireParquetSource bytes of `source` bound on the session as `name`:
-    the library's ABI is checked first, so that nothing is sealed or bound on
-    one too old; then the credential is sealed, the source bound, and the
-    bound table's source asked for."""
-    check_files_abi(lib)
+    the credential is sealed, the source bound, and the bound table's source
+    asked for."""
     _seal(lib, ctx, source._credential)
     bind_source(lib, ctx, name, source._wire())
     return bound_source(lib, ctx, name)

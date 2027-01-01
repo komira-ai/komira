@@ -41,7 +41,7 @@ def main(args):
     # action started.
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     _native.load(os.path.join(lib_dir, "libkomira"))
-    assert komira.abi_version() // 1000 == 1, komira.abi_version()
+    assert komira.abi_version() // 1000 == 2, komira.abi_version()
     parquet = os.path.join(lib_dir, "two_columns.parquet")
 
     with komira.Session() as s:

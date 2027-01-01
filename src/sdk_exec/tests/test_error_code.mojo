@@ -67,7 +67,7 @@ def test_error_code_texts_without_a_code() raises:
     assert_equal(error_code(String("[Processor] pipeline failed")), String(""))
     assert_equal(error_code(String("parquet footer 'x': bad magic")), String(""))
     assert_equal(error_code(String("ArrowCStreamExport: column x")), String(""))
-    assert_equal(error_code(String("komira_sql_stream: sql or out is NULL")), String(""))
+    assert_equal(error_code(String("komira_plan_stream: plan or out is NULL")), String(""))
     assert_equal(error_code(String("ERR: x")), String(""))
     assert_equal(error_code(String("SQL: x")), String(""))
     assert_equal(error_code(String("")), String(""))

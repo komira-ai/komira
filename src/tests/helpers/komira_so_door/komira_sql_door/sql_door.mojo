@@ -38,7 +38,7 @@ comptime STEP_BIND = "bind"
 comptime STEP_ENCODE = "encode"
 comptime STEP_RUN = "run"
 
-comptime _WRONG_ROW_ABI = 1016
+comptime _WRONG_ROW_ABI = 2000
 """The ABI version komira_so_door's stand-in `standin_wrong_row` reports."""
 
 

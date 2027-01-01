@@ -32,9 +32,10 @@ and the targets it queries, as strings, never as dependencies, and its Zig
 checker. .github/workflows/pr.yml runs the BXL for each graph_check; the checker runs over the facts the BXL collected as a build action.
 python_closure and readme_coverage also read files (`trees`, doc_tree targets
 as strings, and `srcs`); python_closure takes its allowlist (`surface`,
-`ceiling`). libkomira_engine_free and libkomira_no_cycle take the labels of the
-shared library (`library`), and the first the engine's (`engine`) and its
-allowlist (`allow`).
+`ceiling`). libkomira_engine_free, libkomira_no_cycle and libkomira_forbidden_dep
+take the labels of the shared library (`library`); the first also the engine's
+(`engine`) and its allowlist (`allow`), the last the labels its build closure
+may not hold (`forbid`).
 """
 
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
@@ -200,6 +201,7 @@ def _graph_check_impl(ctx):
             ceiling = ctx.attrs.ceiling,
             library = ctx.attrs.library,
             engine = ctx.attrs.engine,
+            forbid = ctx.attrs.forbid,
             allow = ctx.attrs.allow,
         ),
     ]
@@ -220,12 +222,15 @@ graph_check_rule = rule(
         # the Python surface, and the exact findings allowed today.
         "surface": attrs.list(attrs.string(), default = []),
         "ceiling": attrs.list(attrs.string(), default = []),
-        # libkomira_engine_free and libkomira_no_cycle: the shared libraries
-        # whose loaders they read. libkomira_engine_free: the libraries a
-        # loader may not link, and the TSV of the tests that may
-        # (graph/libkomira_loads.zig). Labels are strings, never dependencies.
+        # libkomira_engine_free, libkomira_no_cycle and libkomira_forbidden_dep:
+        # the shared libraries whose loaders or build closure they read.
+        # libkomira_engine_free: the libraries a loader may not link, and the
+        # TSV of the tests that may (graph/libkomira_loads.zig).
+        # libkomira_forbidden_dep: the labels a library's build closure may not
+        # hold. Labels are strings, never dependencies.
         "library": attrs.list(attrs.string(), default = []),
         "engine": attrs.list(attrs.string(), default = []),
+        "forbid": attrs.list(attrs.string(), default = []),
         "allow": attrs.option(attrs.source(), default = None),
     },
 )

@@ -164,7 +164,7 @@ def test_engine_that_starts_gives_a_session() raises:
     var s = made.take()
     assert_equal(s.engine.host_profile.thread_count, 1)
     assert_false(s.has_error())
-    assert_false(s.engine.catalog.has("t"))
+    assert_false(s.bound_sources.has("t"))
 
 
 def test_session_raises_the_engine_refusal() raises:

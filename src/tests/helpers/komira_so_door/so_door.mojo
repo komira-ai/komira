@@ -39,7 +39,7 @@ from komira_plan_harness.door_ffi import (
 )
 
 # src/so/tests/gate/gate_version.mojo holds libkomira to the same number.
-comptime KOMIRA_ABI = 1018
+comptime KOMIRA_ABI = 2000
 """The ABI version (major * 1000 + minor) of the libkomira this tree builds:
 the `version` line of src/so/abi/komira.tsv. The version is held exactly, so a
 change that raises it raises this too, and the tests of this package fail

@@ -1,6 +1,6 @@
 //! graph_check_refusals_libkomira: the graph checks over the loaders of
-//! libkomira (graph/libkomira_loads.zig), over the fixture graph
-//! tests//negative/libkomira_loads. Each row runs `buck2 bxl
+//! libkomira and what it is built from (graph/libkomira_loads.zig), over the
+//! fixture graph tests//negative/libkomira_loads. Each row runs `buck2 bxl
 //! //tools/build/selftest/graph/checks.bxl:check -- --check <target>`: a
 //! refused row passes when the command fails, its output holds each text of
 //! the row exactly and none of `absent`; an accepted row passes when it
@@ -20,6 +20,12 @@
 //!   - no_cycle: a library the stand-in is built from, reached through
 //!     `test_deps`, that loads it in the macOS branch of a `select` only.
 //!   - no_cycle_ok: a stand-in that others load and nothing below it does.
+//!   - forbidden_direct, forbidden_transitive: a library whose `deps`, or the
+//!     `deps` of a package below it, hold the forbidden package is refused,
+//!     naming the way to it.
+//!   - forbidden_test_deps: a library whose only way to the forbidden package
+//!     is the `test_deps` of a package below it passes.
+//!   - forbidden_none: a check that forbids nothing is refused.
 const std = @import("std");
 const lib = @import("lib/lib.zig");
 
@@ -58,6 +64,10 @@ const CASES = [_]Case{
     .{ .name = "engine_free_no_loader", .texts = &.{"libkomira_engine_free: no target loads " ++ P ++ "door, so it checked nothing"} },
     .{ .name = "no_cycle", .texts = &.{"libkomira_no_cycle: " ++ P ++ "cycle_helper depends on " ++ P ++ "cycle_door, which is built from it: " ++ P ++ "cycle_door -> " ++ P ++ "cycle_engine -> " ++ P ++ "cycle_helper -> " ++ P ++ "cycle_door"} },
     .{ .name = "no_cycle_ok" },
+    .{ .name = "forbidden_direct", .texts = &.{"libkomira_forbidden_dep: " ++ P ++ "forbidden_direct_door depends on " ++ P ++ "sql, which it may not: " ++ P ++ "forbidden_direct_door -> " ++ P ++ "sql"} },
+    .{ .name = "forbidden_transitive", .texts = &.{"libkomira_forbidden_dep: " ++ P ++ "forbidden_transitive_door depends on " ++ P ++ "sql, which it may not: " ++ P ++ "forbidden_transitive_door -> " ++ P ++ "sql_user -> " ++ P ++ "sql"} },
+    .{ .name = "forbidden_test_deps" },
+    .{ .name = "forbidden_none", .texts = &.{"libkomira_forbidden_dep: it names no forbidden label, so it checked nothing"} },
 };
 
 fn holds(res: lib.runner.Result, want: []const u8) bool {

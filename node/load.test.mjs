@@ -59,99 +59,61 @@ test('a path with no library is a load failure that carries the loader message',
   });
 });
 
-test('a library of ABI major 2 is refused with its version', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_v2.so')), {
+test('a library of ABI major 3 is refused with its version', () => {
+  assert.throws(() => addon.load(fake('libkomira_fake_v3.so')), {
     code: 'KOMIRA_ABI_MISMATCH',
-    message: /ABI version 2\.0; this addon needs major 1/,
+    message: /ABI version 3\.0; this addon needs major 2/,
+  });
+});
+
+test('a library of ABI major 1 is refused with its version', () => {
+  assert.throws(() => addon.load(fake('libkomira_fake_v1.so')), {
+    code: 'KOMIRA_ABI_MISMATCH',
+    message: /ABI version 1\.18; this addon needs major 2/,
   });
 });
 
 test('a library of ABI major 0 is refused with its version', () => {
   assert.throws(() => addon.load(fake('libkomira_fake_v0.so')), {
     code: 'KOMIRA_ABI_MISMATCH',
-    message: /ABI version 0\.999; this addon needs major 1/,
+    message: /ABI version 0\.999; this addon needs major 2/,
   });
 });
 
-test('a library without komira_plan_render names the missing symbol', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_no_render.so')), {
-    code: 'KOMIRA_MISSING_SYMBOL',
-    message: /no symbol komira_plan_render/,
+// Every call is required of a library of major 2: one without it is refused at
+// load, naming the symbol.
+for (const [file, symbol] of [
+  ['libkomira_fake_no_bind.so', 'komira_bind_source'],
+  ['libkomira_fake_no_bound.so', 'komira_bound_source'],
+  ['libkomira_fake_no_codes.so', 'komira_last_error_code'],
+  ['libkomira_fake_no_csv_binding.so', 'komira_csv_binding'],
+  ['libkomira_fake_no_json_binding.so', 'komira_json_binding'],
+  ['libkomira_fake_no_options.so', 'komira_ctx_new_with_options'],
+  ['libkomira_fake_no_plan.so', 'komira_plan_stream'],
+  ['libkomira_fake_no_render.so', 'komira_plan_render'],
+  ['libkomira_fake_no_run.so', 'komira_plan_stream_run'],
+  ['libkomira_fake_no_source.so', 'komira_parquet_source'],
+]) {
+  test(`a library of ABI 2.0 without ${symbol} names the missing symbol`, () => {
+    assert.throws(() => addon.load(fake(file)), {
+      code: 'KOMIRA_MISSING_SYMBOL',
+      message: `libkomira has no symbol ${symbol}`,
+    });
   });
-});
-
-test('a library whose minor promises komira_ctx_new_with_options (1.4) and lacks it names the missing symbol', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_v1_4_no_options.so')), {
-    code: 'KOMIRA_MISSING_SYMBOL',
-    message: 'libkomira has no symbol komira_ctx_new_with_options',
-  });
-});
-
-test('a library whose minor promises komira_last_error_code (1.7) and lacks it names the missing symbol', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_v1_7_no_codes.so')), {
-    code: 'KOMIRA_MISSING_SYMBOL',
-    message: 'libkomira has no symbol komira_last_error_code',
-  });
-});
-
-test('a library without komira_csv_binding or komira_json_binding (1.1) names the missing symbol', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_no_csv_binding.so')), {
-    code: 'KOMIRA_MISSING_SYMBOL',
-    message: 'libkomira has no symbol komira_csv_binding',
-  });
-  assert.throws(() => addon.load(fake('libkomira_fake_no_json_binding.so')), {
-    code: 'KOMIRA_MISSING_SYMBOL',
-    message: 'libkomira has no symbol komira_json_binding',
-  });
-});
-
-test('a library whose minor promises komira_plan_stream (1.8) and lacks it names the missing symbol', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_v1_8_no_plan.so')), {
-    code: 'KOMIRA_MISSING_SYMBOL',
-    message: 'libkomira has no symbol komira_plan_stream',
-  });
-});
-
-test('a library whose minor promises komira_parquet_source (1.11) and lacks it names the missing symbol', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_v1_11_no_source.so')), {
-    code: 'KOMIRA_MISSING_SYMBOL',
-    message: 'libkomira has no symbol komira_parquet_source',
-  });
-});
-
-test('a library whose minor promises komira_plan_stream_run (1.12) and lacks it names the missing symbol', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_v1_12_no_run.so')), {
-    code: 'KOMIRA_MISSING_SYMBOL',
-    message: 'libkomira has no symbol komira_plan_stream_run',
-  });
-});
-
-test('a library whose minor promises komira_bind_source (1.14) and lacks it names the missing symbol', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_v1_14_no_bind.so')), {
-    code: 'KOMIRA_MISSING_SYMBOL',
-    message: 'libkomira has no symbol komira_bind_source',
-  });
-});
-
-test('a library whose minor promises komira_bound_source (1.15) and lacks it names the missing symbol', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_v1_15_no_bound.so')), {
-    code: 'KOMIRA_MISSING_SYMBOL',
-    message: 'libkomira has no symbol komira_bound_source',
-  });
-});
+}
 
 test('after the refusals the addon is still unloaded', () => {
   assert.throws(() => addon.abiVersion(), { code: 'KOMIRA_NOT_LOADED' });
 });
 
-test('the real library loads, reports ABI 1.18, and loading it again is a no-op', () => {
+test('the real library loads, reports ABI 2.0, and loading it again is a no-op', () => {
   assert.equal(addon.load(REAL), undefined);
-  assert.equal(addon.abiVersion(), 1018);
+  assert.equal(addon.abiVersion(), 2000);
   assert.equal(addon.load(REAL), undefined);
-  assert.equal(addon.abiVersion(), 1018);
+  assert.equal(addon.abiVersion(), 2000);
 });
 
 test('another path is refused once a library is loaded', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_v2.so')), { code: 'KOMIRA_LOADED' });
-  assert.equal(addon.abiVersion(), 1018);
+  assert.throws(() => addon.load(fake('libkomira_fake_v3.so')), { code: 'KOMIRA_LOADED' });
+  assert.equal(addon.abiVersion(), 2000);
 });

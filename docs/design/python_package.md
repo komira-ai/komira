@@ -22,6 +22,13 @@ the per-session lock and the fork hook are not built. The error table of decisio
 `BindError`, `UnsupportedOperation`, `CredentialsError` and `StorageError` are public;
 the linux-arm64 and macos-arm64 wheels are not built.
 
+SQL left the package after that status was written ([sql_frontend.md](sql_frontend.md)): `Session.sql`,
+`Session.register_parquet`, `register_csv`, `register_json`, `register`, `add_sql_binding`, the module-level
+`sql`, `ParseError` and `BindError` are gone, and ABI 2.0 removed the calls under them
+(`komira_sql_stream`, `komira_sql_stream_run`, `komira_add_sql_binding` and `komira_register_parquet`,
+`_csv`, `_json` and `_arrow_stream`). The sentences above and the API below that name them are the
+design as written; the package is frames and plans over libkomira 2.x.
+
 ## Release 1
 
 The first release on PyPI is smaller than the first public API of [decision 3](#3-the-first-releases-public-api):
@@ -41,8 +48,9 @@ library's run call does not exist yet.
   `komira_csv_binding`, `komira_json_binding`, `komira_plan_render`), `komira_arrow_binding` (1.13) and `komira_bound_source` (1.15), are bound only as private methods of
   `komira._native.Native`: they have no Python type yet and no public API. So is
   `komira_orc_binding` (1.16), which `komira.read_orc` reads through.
-- The loader accepts any minor of ABI major 1. A call added in a later minor than the library's is
-  missing, and raises `KomiraError` when it is used, so one wheel loads on 1.1 and on later minors.
+- The loader accepts any minor of ABI major 2 (major 1 until ABI 2.0, which a library of major 1 no
+  longer meets). A call added in a later minor than the library's is
+  missing, and raises `KomiraError` when it is used; every call of 2.0 is required of a 2.x library.
 - There is no `python/pyproject.toml`: the wheel rule takes the metadata of decision 7 from its BUCK
   attributes.
 

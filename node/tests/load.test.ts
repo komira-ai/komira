@@ -27,8 +27,9 @@ function nativeDir(name: string, files: Record<string, string>): string {
   return d;
 }
 
-const V1 = path.join(fake("v1_1"), "libkomira.so");
-const V2 = path.join(fake("v2"), "libkomira.so");
+const V1 = path.join(fake("v1"), "libkomira.so");
+const V2 = path.join(fake("v2_0"), "libkomira.so");
+const V3 = path.join(fake("v3"), "libkomira.so");
 
 test("a host with no platform package is refused before anything is opened", () => {
   setHost({ system: "win32", machine: "x64", glibc: false, cpuinfo: "/nonexistent" });
@@ -47,7 +48,7 @@ test("a host with no platform package is refused before anything is opened", () 
 });
 
 test("a CPU the library was not built for is refused before the addon is opened", () => {
-  const dir = nativeDir("single", { "libkomira.so": V1 });
+  const dir = nativeDir("single", { "libkomira.so": V2 });
   const core2 = fixture("isa_variants/cpuinfo_x86_64_core2.txt");
   const got = refused(() => loadFrom(ADDON_FILE, dir, { ...LINUX_X64, cpuinfo: core2 }), UnsupportedCpuError);
   assert.equal(
@@ -60,7 +61,7 @@ test("a CPU the library was not built for is refused before the addon is opened"
 
 test("a platform package without its addon is refused as damaged", () => {
   const missing = path.join(SCRATCH, "no_addon", "komira_addon.node");
-  const dir = nativeDir("for_no_addon", { "libkomira.so": V1 });
+  const dir = nativeDir("for_no_addon", { "libkomira.so": V2 });
   assert.equal(
     refused(() => loadFrom(missing, dir, LINUX_X64), LibraryLoadError),
     `the Node addon ${missing} is missing, so the platform package is damaged: install it again`,
@@ -71,7 +72,7 @@ test("an addon path under a file, which cannot be read, is refused as missing", 
   const file = path.join(SCRATCH, "a_file");
   writeFileSync(file, "");
   const under = path.join(file, "komira_addon.node");
-  const dir = nativeDir("for_under_file", { "libkomira.so": V1 });
+  const dir = nativeDir("for_under_file", { "libkomira.so": V2 });
   assert.equal(
     refused(() => loadFrom(under, dir, LINUX_X64), LibraryLoadError),
     `the Node addon ${under} is missing, so the platform package is damaged: install it again`,
@@ -83,7 +84,7 @@ test("an addon the loader cannot open is refused with the loader's message", () 
   mkdirSync(path.dirname(notElf), { recursive: true });
   // Longer than an ELF header, so the loader reads its first bytes.
   writeFileSync(notElf, "not a shared library\n".repeat(8));
-  const dir = nativeDir("for_not_elf", { "libkomira.so": V1 });
+  const dir = nativeDir("for_not_elf", { "libkomira.so": V2 });
   assert.equal(
     refused(() => loadFrom(notElf, dir, LINUX_X64), LibraryLoadError),
     `cannot load the Node addon ${notElf}: ${notElf}: invalid ELF header`,
@@ -100,21 +101,30 @@ test("a native directory without libkomira is refused with the loader's message"
   );
 });
 
-test("a library of ABI major 2 is refused with its version", () => {
-  const dir = nativeDir("abi2", { "libkomira.so": V2 });
+test("a library of ABI major 3 is refused with its version", () => {
+  const dir = nativeDir("abi3", { "libkomira.so": V3 });
   assert.equal(
     refused(() => loadFrom(ADDON_FILE, dir, LINUX_X64), LibraryLoadError),
-    `cannot load libkomira from ${path.join(dir, "libkomira.so")}: libkomira has ABI version 2.0; this addon ` +
-      `needs major 1`,
+    `cannot load libkomira from ${path.join(dir, "libkomira.so")}: libkomira has ABI version 3.0; this addon ` +
+      `needs major 2`,
+  );
+});
+
+test("a library of ABI major 1 is refused with its version", () => {
+  const dir = nativeDir("abi1", { "libkomira.so": V1 });
+  assert.equal(
+    refused(() => loadFrom(ADDON_FILE, dir, LINUX_X64), LibraryLoadError),
+    `cannot load libkomira from ${path.join(dir, "libkomira.so")}: libkomira has ABI version 1.18; this addon ` +
+      `needs major 2`,
   );
 });
 
 test("from a directory of variants the CPU's level is loaded: the x86-64-v3 file, not the floor", () => {
-  // The floor is the ABI 2.0 stand-in, which would be refused if it were opened.
+  // The floor is the ABI 3.0 stand-in, which would be refused if it were opened.
   const dir = nativeDir("variants", {
     VARIANTS: fixture("isa_variants/VARIANTS_shipped"),
-    "libkomira.so": V2,
-    "variants/x86-64-v3/libkomira.so": V1,
+    "libkomira.so": V3,
+    "variants/x86-64-v3/libkomira.so": V2,
   });
   const native = loadFrom(ADDON_FILE, dir, LINUX_X64);
   assert.deepEqual([native.addonFile, native.dir, native.library], [
@@ -122,7 +132,7 @@ test("from a directory of variants the CPU's level is loaded: the x86-64-v3 file
     dir,
     path.join(dir, "variants", "x86-64-v3", "libkomira.so"),
   ]);
-  assert.equal(native.addon.abiVersion(), 1001);
+  assert.equal(native.addon.abiVersion(), 2000);
 });
 
 test("loaded, the same directory is the same library, read again without reading the CPU", () => {
@@ -130,11 +140,11 @@ test("loaded, the same directory is the same library, read again without reading
   const dir = first.dir;
   const relative = path.relative(process.cwd(), dir);
   assert.equal(loadFrom(ADDON_FILE, relative, { ...LINUX_X64, cpuinfo: "/nonexistent" }), first);
-  assert.equal(abiVersion(), 1001);
+  assert.equal(abiVersion(), 2000);
 });
 
 test("loaded, another directory is refused naming both", () => {
-  const other = nativeDir("other", { "libkomira.so": V1 });
+  const other = nativeDir("other", { "libkomira.so": V2 });
   assert.equal(
     refused(() => loadFrom(ADDON_FILE, other, LINUX_X64), LibraryLoadError),
     `libkomira is already loaded from ${load().dir}, so it cannot be loaded from ${other}`,

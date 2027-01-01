@@ -1,5 +1,5 @@
 """A frame's terminal and Result on the stand-in's Arrow C stream
-(fake_libkomira.c, ABI 1.12, whose komira_plan_stream answers a plan holding
+(fake_libkomira.c, whose komira_plan_stream answers a plan holding
 a command between two `@@`, which a frame's scan path carries, with the stream
 that command names), which counts every stream, schema and batch it makes and
 releases:
@@ -32,7 +32,7 @@ releases:
 
     test_sql_fake.py --lib-dir <dir> --runtime-dir <dir>
 
-`<dir>/fake_v1_12/libkomira.so` is the stand-in reporting version 1.12
+`<dir>/fake_modes/libkomira.so` is the stand-in
 (`--runtime-dir`, which the rule passes, is not read).
 """
 
@@ -118,9 +118,9 @@ OPENED = zero(streams=1, schemas=1, schemas_released=1)
 
 def main(args):
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
-    directory = os.path.join(lib_dir, "fake_v1_12")
+    directory = os.path.join(lib_dir, "fake_modes")
     native = _native.load(directory)
-    assert native.abi_version == 1012, native.abi_version
+    assert native.abi_version == 2000, native.abi_version
     counts = Counts(ctypes.CDLL(os.path.join(directory, _native._LIB_NAME)))
     schema = pa.schema([pa.field("n", pa.int32())])
 
@@ -226,7 +226,7 @@ def main(args):
         assert str(e) == "bind: the stand-in runs no query no such café", str(e)
         e = raised(lambda: run(s, "too_large"))
         assert type(e) is KomiraError and e.status == -5, repr(e)
-        assert str(e) == "komira_sql_stream: the stand-in takes no text this long", str(e)
+        assert str(e) == "komira_plan_stream: the stand-in takes no text this long", str(e)
         assert counts.since(before) == zero()
 
         # A stream whose schema cannot be read: KomiraError from the terminal itself,

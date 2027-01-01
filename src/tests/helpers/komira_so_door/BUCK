@@ -92,6 +92,7 @@ mojo_library(
             "standin/old_abi.lib": "//src/komira:standin_old_abi",
             "standin/partial.lib": "//src/komira:standin_partial",
             "standin/wrong_row.lib": ":standin_wrong_row",
+            "standin/wrong_row_no_runs.lib": ":standin_wrong_row_no_runs",
             "trips_by_fare.hex": ":trips_by_fare",
             "trips_by_fare.tsv": "tests/fixtures/trips_by_fare.tsv",
         },
@@ -173,6 +174,42 @@ mojo_shared_lib(
         "//src/tests/conformance/komira_sql_conformance:",
         "//src/tests/e2e/komira_read_orc_e2e:",
     ],
+)
+
+# The same stand-in with no run handle: the run calls are kept out of its
+# dynamic symbol table (`unlisted_exports`, made local by `exports_exact`), so
+# test_standins holds what `SoDoor.new_run` says of a library without them.
+mojo_shared_lib(
+    name = "standin_wrong_row_no_runs",
+    srcs = ["tests/standin/wrong_row.mojo"],
+    exports = [
+        "komira_abi_version",
+        "komira_arrow_binding",
+        "komira_ctx_free",
+        "komira_ctx_new_with_options",
+        "komira_last_error",
+        "komira_last_error_code",
+        "komira_last_error_step",
+        "komira_orc_binding",
+        "komira_parquet_schema",
+        "komira_parquet_source",
+        "komira_plan_stream",
+    ],
+    exports_exact = True,
+    unlisted_exports = [
+        "komira_plan_stream_run",
+        "komira_run_cancel",
+        "komira_run_free",
+        "komira_run_new",
+        "komira_run_progress",
+    ],
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/byte_buffer:byte_buffer",
+        "//src/containers:containers",
+    ],
+    visibility = ["komira//release:"],
 )
 
 # Test-only: SQL text run by the published libkomira. `SqlDoor`

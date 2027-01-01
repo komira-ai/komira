@@ -42,9 +42,10 @@ def error_code(reason: String) -> String:
     """The named code of an error whose reason is `reason`; empty when it has
     none.
 
-    The three SQL front-end messages map to `SQL_SYNTAX_ERROR` (`SQL syntax
-    error: `), `SQL_BIND_ERROR` (`SQL bind error: `) and `SQL_NOT_SUPPORTED`
-    (`SQL not supported: `). Any other reason that starts with an upper-case
+    The three messages the file-source readers (`read_csv`, `read_json`,
+    `read_orc` bindings) raise map to `SQL_SYNTAX_ERROR` (`SQL syntax error:
+    `), `SQL_BIND_ERROR` (`SQL bind error: `) and `SQL_NOT_SUPPORTED` (`SQL not
+    supported: `). Any other reason that starts with an upper-case
     word of two or more underscore-joined parts followed by `: `
     (`LOWERING_WINDOW_UNSERVED: ...`) has that word as its code. Anything else
     (`[Processor] ...`, `ERR: x`, a text with no prefix) has no code, with

@@ -1,6 +1,6 @@
 """komira._lib's run of a plan under a run handle, against the stand-in of
-ABI 1.12 (standin/runs.c), whose komira_plan_stream_run answers by the context
-word, and the ABI 1.11 stand-in (standin/modes.mojo).
+ABI 2.0 (standin/runs.c), whose komira_plan_stream_run answers by the context
+word.
 
 What it holds:
 - a run that answers at once is given to the callback as its one last reading
@@ -28,10 +28,7 @@ What it holds:
   callback;
 - runs that overlap share the SIGINT latch: it is the latch's handler while
   any of them holds it and the action before it once the last gives it up,
-  and a ticket sees no SIGINT until one comes;
-- an ABI 1.11 library has no run handle: a progress is LIBRARY_VERSION_UNSUPPORTED
-  at stage SETUP, naming komira_plan_stream_run, ABI 1.12 and the library,
-  before the plan is given to it.
+  and a ticket sees no SIGINT until one comes.
 
 No check waits on a clock: the held run waits for its cancel.
 """
@@ -44,7 +41,6 @@ from komira._lib import new_context, open_library, run_plan, run_plan_reporting
 from komira_error import KomiraError, Stage
 
 comptime _RUNS = "standin/runs.lib"
-comptime _MODES = "standin/modes.lib"
 
 # The stand-in's context words (standin/runs.c).
 comptime _ANSWERS = 1
@@ -200,18 +196,6 @@ def test_a_refused_run_raises_its_refusal() raises:
     e = _silent_refusal(_REFUSES)
     assert_equal(String(e), "lower: stand-in refusal")
     assert_equal(e.status.value(), -3)
-
-
-def test_progress_needs_abi_1_12() raises:
-    var readings = _Readings()
-    var e = _reporting_refusal(_MODES, 1000, readings)
-    assert_equal(
-        String(e),
-        "komira_plan_stream_run needs libkomira ABI version 1.12; the library at standin/modes.lib is 1.11",
-    )
-    assert_true(e.stage == Stage.SETUP)
-    assert_equal(e.code.value(), "LIBRARY_VERSION_UNSUPPORTED")
-    assert_equal(len(readings.seen), 0)
 
 
 def main() raises:

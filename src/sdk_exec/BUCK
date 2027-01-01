@@ -3,18 +3,18 @@ load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load(":closure_facts.bzl", "mojo_closure_facts")
 
-# The engine-execution layer of the SDK: leaf modules, the plan gate modules,
-# and the engine context with its SQL door and its plan door (see README.md).
-# Each module's header says what it is for. The registration of an Iceberg
-# table a catalog resolves is sdk_exec_iceberg's, so no HTTP or catalog
-# library is in this closure.
+# The engine-execution layer of the SDK: the engine context and its plan door,
+# the plan gate modules and the leaves they use (see README.md). Each module's
+# header says what it is for. The package reads no SQL text and its `deps` hold
+# no SQL library.
 #
 # The welded tests are every tests/test_*.mojo file; a new test is a new file
 # there, and its header says what it covers. A test that only runs plans and
 # reads answers does not belong here: it runs through libkomira
 # (komira_engine_linked_conformance). README.md says which test needs the engine
-# and why. The tests that drive the engine from SQL text live in src/sql_shell,
-# with the SQL library.
+# and why. Some tests author their plans from SQL text with the SQL library
+# (`test_deps`), and the tests that drive the engine from SQL text live in
+# src/sql_shell (sql_run), with the SQL library.
 mojo_library(
     name = "sdk_exec",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -109,8 +109,6 @@ mojo_library(
         "//src/shuffle:shuffle",
         "//src/simd_ops:simd_ops",
         "//src/spsc_ring:spsc_ring",
-        "//src/sql:sql",
-        "//src/sql_parquet_catalog:sql_parquet_catalog",
         "//src/sync:sync",
         "//src/trace:trace",
         "//src/udf:udf",
@@ -128,6 +126,8 @@ mojo_library(
         "//src/objectstore_gcs:objectstore_gcs",
         "//src/objectstore_s3:objectstore_s3",
         "//src/source_url:source_url",
+        "//src/sql:sql",
+        "//src/sql_parquet_catalog:sql_parquet_catalog",
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
         "//src/tests/helpers/komira_test_arrow_c_consumer:komira_test_arrow_c_consumer",
         "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",

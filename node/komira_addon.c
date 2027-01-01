@@ -36,16 +36,9 @@
 // as a directory (`libkomira[runnable]`), not as a link input to a C target.
 // A NEEDED edge would fix the library's place at build time and make a missing
 // or wrong library a loader error before any JavaScript runs. With dlopen the
-// host gives the path, the addon checks `komira_abi_version` (major 1) and
-// names a missing symbol, and every failure is a JavaScript Error. A call a
-// later minor of ABI 1 added (komira_ctx_new_with_options in 1.4, komira_last_error_code and
-// komira_last_error_step in 1.7, komira_plan_stream in 1.8,
-// the three credential calls of 1.2 in 1.10, komira_parquet_source in
-// 1.11, komira_plan_stream_run in 1.12, with the four run handle calls of
-// 1.6 that only it uses, komira_bind_source in 1.14, and
-// komira_bound_source in 1.15) must be there when the
-// library's minor includes it, and may be missing from an older library:
-// the call of the addon that needs it then throws, naming both versions.
+// host gives the path, the addon checks `komira_abi_version` (major 2) and
+// names a missing symbol, and every failure is a JavaScript Error. Every call
+// the addon binds is required of a library of major 2.
 // The library
 // is never dlclose'd: the Mojo runtime does not support unloading, and a
 // session finalizer may run late.
@@ -64,8 +57,7 @@
 // (the number), `code` (the KOMIRA_ERR_* name), and, read on the session
 // thread right after the call, `lastError` (the last error text, by the
 // two-call protocol), `lastErrorCode` (its named code, empty for none) and
-// `lastErrorStep` (its KOMIRA_STEP_* number, 0 for none; a library older than
-// ABI 1.7 has neither call, so the code is empty and the step 0). Misuse of the addon itself (wrong
+// `lastErrorStep` (its KOMIRA_STEP_* number, 0 for none). Misuse of the addon itself (wrong
 // argument types, a freed session, a library not loaded, a path with a NUL
 // byte) throws TypeError or Error with `code` and no `status`, synchronously,
 // before anything is queued.
@@ -160,11 +152,9 @@ napi_value fail_type(napi_env env, const char *code, const char *message) {
 
 // The session's last error text (`read` is komira_last_error) or its code
 // (komira_last_error_code), read with the two-call protocol. Returns a
-// malloc'd NUL-terminated string (empty when there is none, `read` is NULL
-// because the library is older than the call, or it cannot be read), or NULL
-// when there is no memory for it; the caller frees it.
+// malloc'd NUL-terminated string (empty when there is none or it cannot be
+// read), or NULL when there is no memory for it; the caller frees it.
 char *read_last_text(TextCall read, void *ctx) {
-  if (read == NULL) return calloc(1, 1);
   uint64_t n = 0;
   int32_t rc = read(ctx, NULL, 0, &n);
   if (rc == KOMIRA_OK || n == 0) return calloc(1, 1);
@@ -314,21 +304,17 @@ Session *get_session(napi_env env, napi_value v) {
 
 // ---- load, abiVersion -------------------------------------------------------
 
-// The symbol `name`, which ABI 1.`minor` added, of a library of `version`:
-// required when the library's minor includes it, else NULL when it is missing.
-static int resolve_since(napi_env env, void *lib, int32_t version, int32_t minor, const char *name, void **out) {
+// The symbol `name`: every call of ABI 2.0 is required of a library of major 2,
+// so a missing one is refused at load, by name.
+static int resolve(napi_env env, void *lib, const char *name, void **out) {
   *out = dlsym(lib, name);
-  if (*out == NULL && version % 1000 >= minor) {
+  if (*out == NULL) {
     char msg[160];
     snprintf(msg, sizeof msg, "libkomira has no symbol %s", name);
     fail(env, "KOMIRA_MISSING_SYMBOL", msg);
     return 0;
   }
   return 1;
-}
-
-static int resolve(napi_env env, void *lib, const char *name, void **out) {
-  return resolve_since(env, lib, 0, 0, name, out);
 }
 
 static napi_value js_load(napi_env env, napi_callback_info info) {
@@ -373,15 +359,15 @@ static napi_value js_load(napi_env env, napi_callback_info info) {
   api.version = version;
   if (!resolve(env, lib, "komira_ctx_new", &fn)) goto closed;
   api.ctx_new = (void *(*)(void))fn;
-  if (!resolve_since(env, lib, version, 4, "komira_ctx_new_with_options", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_ctx_new_with_options", &fn)) goto closed;
   api.ctx_new_with_options = (void *(*)(int64_t, int64_t))fn;
   if (!resolve(env, lib, "komira_ctx_free", &fn)) goto closed;
   api.ctx_free = (void (*)(void *))fn;
   if (!resolve(env, lib, "komira_last_error", &fn)) goto closed;
   api.last_error = (int32_t(*)(void *, uint8_t *, uint64_t, uint64_t *))fn;
-  if (!resolve_since(env, lib, version, 7, "komira_last_error_code", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_last_error_code", &fn)) goto closed;
   api.last_error_code = (int32_t(*)(void *, uint8_t *, uint64_t, uint64_t *))fn;
-  if (!resolve_since(env, lib, version, 7, "komira_last_error_step", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_last_error_step", &fn)) goto closed;
   api.last_error_step = (int32_t(*)(void *))fn;
   if (!resolve(env, lib, "komira_parquet_schema", &fn)) goto closed;
   api.parquet_schema = (int32_t(*)(void *, const char *, uint8_t *, uint64_t, uint64_t *))fn;
@@ -392,36 +378,30 @@ static napi_value js_load(napi_env env, napi_callback_info info) {
   api.csv_binding = (int32_t(*)(void *, const char *, uint8_t, int32_t, int32_t, uint8_t *, uint64_t, uint64_t *))fn;
   if (!resolve(env, lib, "komira_json_binding", &fn)) goto closed;
   api.json_binding = (int32_t(*)(void *, const char *, uint8_t *, uint64_t, uint64_t *))fn;
-  if (!resolve_since(env, lib, version, 8, "komira_plan_stream", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_plan_stream", &fn)) goto closed;
   api.plan_stream = (int32_t(*)(void *, const uint8_t *, uint64_t, struct ArrowArrayStream *))fn;
-  if (!resolve_since(env, lib, version, 10, "komira_credential_add", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_credential_add", &fn)) goto closed;
   api.credential_add = (int32_t(*)(void *, int32_t, const char *, int32_t *))fn;
-  if (!resolve_since(env, lib, version, 10, "komira_credential_set", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_credential_set", &fn)) goto closed;
   api.credential_set = (int32_t(*)(void *, int32_t, int32_t, const uint8_t *, uint64_t))fn;
-  if (!resolve_since(env, lib, version, 10, "komira_credential_seal", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_credential_seal", &fn)) goto closed;
   api.credential_seal = (int32_t(*)(void *, int32_t, int32_t))fn;
-  if (!resolve_since(env, lib, version, 11, "komira_parquet_source", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_parquet_source", &fn)) goto closed;
   api.parquet_source = (int32_t(*)(void *, const char *, int32_t, uint8_t *, uint64_t, uint64_t *))fn;
-  if (!resolve_since(env, lib, version, 12, "komira_run_new", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_run_new", &fn)) goto closed;
   api.run_new = (void *(*)(void))fn;
-  if (!resolve_since(env, lib, version, 12, "komira_run_free", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_run_free", &fn)) goto closed;
   api.run_free = (void (*)(void *))fn;
-  if (!resolve_since(env, lib, version, 12, "komira_run_cancel", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_run_cancel", &fn)) goto closed;
   api.run_cancel = (int32_t(*)(void *))fn;
-  if (!resolve_since(env, lib, version, 12, "komira_run_progress", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_run_progress", &fn)) goto closed;
   api.run_progress = (int32_t(*)(void *, uint64_t *, uint64_t *))fn;
-  if (!resolve_since(env, lib, version, 12, "komira_plan_stream_run", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_plan_stream_run", &fn)) goto closed;
   api.plan_stream_run = (int32_t(*)(void *, const uint8_t *, uint64_t, void *, struct ArrowArrayStream *))fn;
-  if (!resolve_since(env, lib, version, 14, "komira_bind_source", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_bind_source", &fn)) goto closed;
   api.bind_source = (int32_t(*)(void *, const char *, const uint8_t *, uint64_t, int32_t))fn;
-  if (!resolve_since(env, lib, version, 15, "komira_bound_source", &fn)) goto closed;
+  if (!resolve(env, lib, "komira_bound_source", &fn)) goto closed;
   api.bound_source = (int32_t(*)(void *, const char *, uint8_t *, uint64_t, uint64_t *))fn;
-  // A run handle is made only for komira_plan_stream_run: an older library
-  // that has some of the four calls and not it uses none of them.
-  if (api.plan_stream_run == NULL || api.run_new == NULL || api.run_free == NULL || api.run_cancel == NULL ||
-      api.run_progress == NULL) {
-    api.plan_stream_run = NULL;
-  }
   api.path = path;
   path = NULL;
   g_api = api;
@@ -492,13 +472,7 @@ static void *new_ctx(napi_env env, int64_t workers, int64_t budget) {
     if (ctx == NULL) fail(env, "KOMIRA_ERR_NOMEM", "komira_ctx_new returned NULL");
     return ctx;
   }
-  char msg[4096 + 160];  // the library's path and the numbers
-  if (g_api.ctx_new_with_options == NULL) {
-    snprintf(msg, sizeof msg, "komira_ctx_new_with_options needs libkomira ABI version %d.4; the library at %s is %d.%d",
-             ABI_MAJOR, g_api.path, (int)(g_api.version / 1000), (int)(g_api.version % 1000));
-    fail(env, "KOMIRA_ABI_TOO_OLD", msg);
-    return NULL;
-  }
+  char msg[160];  // the numbers
   void *ctx = g_api.ctx_new_with_options(workers, budget);
   if (ctx == NULL) {
     snprintf(msg, sizeof msg, "komira_ctx_new_with_options returned NULL for %lld workers and a budget of %lld bytes",
