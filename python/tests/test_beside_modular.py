@@ -96,7 +96,7 @@ def answers(komira, parquet):
     """komira's library is loaded and answers: its version, and a Parquet
     file read as a frame on a session (its two columns, and its plan run
     through libkomira, which answers no rows)."""
-    assert komira.abi_version() // 1000 == 1, komira.abi_version()
+    assert komira.abi_version() // 1000 == 2, komira.abi_version()
     with komira.Session() as s:
         frame = komira.read_parquet(parquet, session=s)
         assert list(frame.columns) == ["i64", "s"], list(frame.columns)

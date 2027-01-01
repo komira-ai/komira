@@ -47,8 +47,7 @@ path as that path, and refuse one of an object store with `UnsupportedOperation`
 does not read CSV or JSON objects from an object store yet; one of any other
 URL, `https://` among them, with `UnsupportedOperation` (code
 `STORAGE_URL_REFUSED`): no https source is built yet. A frame source
-needs libkomira ABI 1.15; an older library raises `KomiraError` naming
-`komira_bound_source`, before anything is sealed. `read_parquet`
+is bound by the library (`komira_bind_source`) before the reader returns. `read_parquet`
 also takes a glob (`"sales/*.parquet"`, `"ds/**/*.parquet"`), whose matching
 files read as one frame in sorted order of their paths, or a folder, whose
 `.parquet` files below it do; the `key=value` folders of their paths (any
@@ -78,7 +77,7 @@ strings it stands for, and a `large_string` column reads as a string column (a
 record batch of more than 2 GiB of its text is refused when the frame runs). polars' `write_ipc` writes strings as `utf8_view` unless
 given `compat_level=polars.CompatLevel.oldest()`. The file is read again when the
 frame runs, and a column found with another type than at the reader is refused by
-name. It needs libkomira ABI 1.13.
+name.
 
 `komira.read_orc(path, columns=None)` (newer than 0.1.1623) reads one local ORC file, of any
 codec the ORC format has. Its columns and their types come from the file's footer when the reader
@@ -89,6 +88,6 @@ boolean, an integer of 8 to 64 bits, a float32 or float64, a string or a date; a
 column (a timestamp, decimal, binary, list, map or struct), a Hive ACID file and a glob raise
 `UnsupportedOperation`, and a missing file and a file that is not ORC raise `KomiraError`, each with the
 engine's message naming the file. An ORC object on a store is not read yet (`STORAGE_URL_REFUSED`).
-The file is read again when the frame runs. It needs libkomira ABI 1.16.
+The file is read again when the frame runs.
 
 Back to [the DataFrame overview](overview.md).

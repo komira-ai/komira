@@ -10,9 +10,9 @@ level (docs/design/isa_variants.md, decision 5).
 `<dir>/isa_variants/` holds the fixtures of python/tests/fixtures/isa_variants
 (its README says what each is) and `VARIANTS_shipped`, the manifest the build
 writes from the linux-x86_64 row; `<dir>/cpuinfo_x86_64_v3.txt` is the CPU
-test's x86-64-v3 cpuinfo; `<dir>/fake_v1_3/libkomira.so` and
-`<dir>/fake_v2/libkomira.so` are stand-ins of fake_libkomira.c (ABI 1.3, which
-loads, and 2.0, which is refused once opened). `--runtime-dir` is not read.
+test's x86-64-v3 cpuinfo; `<dir>/fake_modes/libkomira.so` and
+`<dir>/fake_v3/libkomira.so` are stand-ins of fake_libkomira.c (ABI 2.0, which
+loads, and 3.0, which is refused once opened). `--runtime-dir` is not read.
 The directories the cases need are written into the test's temporary
 directory. A process holds one library, so the cases that load come last.
 """
@@ -363,15 +363,15 @@ def main(args):
     assert got == "cannot read the variant manifest {0}: [Errno 2] No such file or directory: '{0}'".format(manifest), got
 
     # ---- Through load --------------------------------------------------------
-    # The x86-64-v2 file is the ABI 2.0 stand-in, which the loader refuses once
-    # it has opened it, and the x86-64-v3 file the ABI 1.3 one, which loads.
+    # The x86-64-v2 file is the ABI 3.0 stand-in, which the loader refuses once
+    # it has opened it, and the x86-64-v3 file the ABI 2.0 one, which loads.
     # Every file the dynamic loader is handed is recorded.
     native_dir = os.path.join(scratch, "native")
     write(os.path.join(native_dir, "VARIANTS"), manifests["shipped"])
     os.makedirs(os.path.join(native_dir, "variants", "x86-64-v3"))
-    shutil.copyfile(os.path.join(lib_dir, "fake_v2", "libkomira.so"), os.path.join(native_dir, "libkomira.so"))
+    shutil.copyfile(os.path.join(lib_dir, "fake_v3", "libkomira.so"), os.path.join(native_dir, "libkomira.so"))
     native_v3 = os.path.join(native_dir, "variants", "x86-64-v3", "libkomira.so")
-    shutil.copyfile(os.path.join(lib_dir, "fake_v1_3", "libkomira.so"), native_v3)
+    shutil.copyfile(os.path.join(lib_dir, "fake_modes", "libkomira.so"), native_v3)
 
     select = _native._select_variant
     check_cpu = _native._check_cpu
@@ -413,7 +413,7 @@ def main(args):
         cpuinfo[0] = fixture("cpuinfo_x86_64_westmere.txt")
         got = refused(lambda: _native.load(native_dir), LibraryLoadError)
         floor_file = os.path.join(native_dir, "libkomira.so")
-        assert got == "libkomira at {} has ABI version 2.0; this package needs major 1".format(floor_file), got
+        assert got == "libkomira at {} has ABI version 3.0; this package needs major 2".format(floor_file), got
         assert calls == [("select", native_dir), ("runtime", os.path.join(native_dir, "lib")), ("open", floor_file)]
         assert _native._loaded is None
 
@@ -424,7 +424,7 @@ def main(args):
         cpuinfo[0] = fixture("cpuinfo_x86_64_v3.txt")
         native = _native.load(pathlib.Path(native_dir))
         assert calls == [("select", native_dir), ("runtime", os.path.join(native_dir, "lib")), ("open", native_v3)]
-        assert native.path == native_v3 and native.abi_version == 1003, (native.path, native.abi_version)
+        assert native.path == native_v3 and native.abi_version == 2000, (native.path, native.abi_version)
         assert _native._loaded is native
 
         # The same directory again, or no directory, is the same library and

@@ -14,23 +14,34 @@ FROM read_csv('orders.csv')
 WHERE shipped >= DATE '2026-10-01'
 ORDER BY id;
 
--- Any other format, here MM/DD/YYYY, is read as text.
+-- Any other format, here MM/DD/YYYY, is read as text: all_varchar = true
+-- keeps read_csv from detecting it as a date.
 COPY (
   SELECT 1 AS id, '09/15/2026' AS shipped
   UNION ALL SELECT 2, '10/20/2026'
   UNION ALL SELECT 3, '12/31/2026'
 ) TO 'us_orders.csv' (FORMAT csv, HEADER true);
 
--- Rebuild the text in ISO form with substr and concat, and write it to a
--- new file: read_csv reads that file's column as a date.
-COPY (
-  SELECT id,
-    concat(substr(shipped, 7, 4), '-', substr(shipped, 1, 2), '-', substr(shipped, 4, 2)) AS shipped
-  FROM read_csv('us_orders.csv')
-  ORDER BY id
-) TO 'us_orders_iso.csv' (FORMAT csv, HEADER true);
+-- strptime(text, format) reads the text by a format of % directives, and
+-- gives a TIMESTAMP.
+SELECT id,
+  year(strptime(shipped, '%m/%d/%Y')) AS year,
+  month(strptime(shipped, '%m/%d/%Y')) AS month,
+  day(strptime(shipped, '%m/%d/%Y')) AS day
+FROM read_csv('us_orders.csv', all_varchar = true)
+WHERE strptime(shipped, '%m/%d/%Y') < TIMESTAMP '2026-12-01 00:00:00'
+ORDER BY id;
 
-SELECT id, year(shipped) AS year, month(shipped) AS month, day(shipped) AS day
-FROM read_csv('us_orders_iso.csv')
-WHERE shipped < DATE '2026-12-01'
+-- A column that mixes ISO dates with other text is read as text.
+COPY (
+  SELECT 1 AS id, '2026-09-15' AS shipped
+  UNION ALL SELECT 2, 'unknown'
+  UNION ALL SELECT 3, '2026-12-31'
+) TO 'mixed_orders.csv' (FORMAT csv, HEADER true);
+
+-- TRY_CAST(text AS DATE) gives the date, and NULL for text that is not one;
+-- CAST would fail the query on 'unknown'.
+SELECT id, year(TRY_CAST(shipped AS DATE)) AS year,
+  month(TRY_CAST(shipped AS DATE)) AS month
+FROM read_csv('mixed_orders.csv')
 ORDER BY id;

@@ -1,5 +1,6 @@
 # SoDoor against libraries that are not the published libkomira: the wrong-row
-# stand-in of this package (standin/wrong_row.mojo) and those of src/komira
+# stand-in of this package (standin/wrong_row.mojo, staged once with its run
+# calls and once without, standin/wrong_row_no_runs.lib) and those of src/komira
 # (src/komira/tests/standin), staged as standin/<name>.lib. The `modes`
 # stand-in answers by its context word, which is the worker count asked for:
 # the ones digit is the error's step, the tens how the error's text is read,
@@ -11,14 +12,15 @@
 #       answer has one wrong cell: the comparison with the committed answer
 #       fails, naming that cell alone, and require_table_matches raises.
 #   test_another_abi_version_is_refused
-#       a library that reports 1.10 is refused, naming both versions, before a
+#       a library that reports 1.18 is refused, naming both versions, before a
 #       context is made.
 #   test_what_is_not_libkomira_is_refused
 #       no file, no komira_abi_version, and a call missing are each a named
 #       error.
 #   test_a_run_handle_needs_its_calls
-#       a library without the run calls opens, and new_run() names the first
-#       one missing; the wrong-row stand-in has them, and answers a plan under
+#       a library without the run calls (the wrong-row stand-in staged
+#       without them) opens, and new_run() names the first one missing; the
+#       wrong-row stand-in has them, and answers a plan under
 #       a cancelled handle with its rows. A handle another opened library
 #       made is refused before the plan is sent.
 #   test_a_context_that_does_not_start_is_named
@@ -64,7 +66,7 @@ from komira_so_door import (
 )
 
 comptime MODES = "standin/modes.lib"
-comptime MODES_ABI = 1011
+comptime MODES_ABI = 2000
 """What the stand-ins `modes` and `partial` report."""
 
 
@@ -111,7 +113,7 @@ def test_a_wrong_row_is_a_failed_comparison() raises:
 def test_another_abi_version_is_refused() raises:
     assert_equal(
         _open_error("standin/old_abi.lib", KOMIRA_ABI),
-        String("SO_DOOR_ABI_MISMATCH: standin/old_abi.lib reports ABI version 1010, this test expects ")
+        String("SO_DOOR_ABI_MISMATCH: standin/old_abi.lib reports ABI version 1018, this test expects ")
         + String(KOMIRA_ABI),
     )
 
@@ -130,13 +132,18 @@ def test_what_is_not_libkomira_is_refused() raises:
 
 
 def test_a_run_handle_needs_its_calls() raises:
-    var without = SoDoor.open_at(MODES, expected_abi=MODES_ABI, workers=30)
+    var without = SoDoor.open_at(
+        "standin/wrong_row_no_runs.lib", expected_abi=WRONG_ROW_ABI
+    )
     var text = String("a run handle was made")
     try:
         _ = without.new_run()
     except e:
         text = String(e)
-    assert_equal(text, "SO_DOOR_MISSING_CALL: standin/modes.lib has no komira_run_new")
+    assert_equal(
+        text,
+        "SO_DOOR_MISSING_CALL: standin/wrong_row_no_runs.lib has no komira_run_new",
+    )
     var door = SoDoor.open_at(WRONG_ROW, expected_abi=WRONG_ROW_ABI)
     var run = door.new_run()
     run.cancel()

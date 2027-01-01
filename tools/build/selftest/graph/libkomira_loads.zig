@@ -1,5 +1,5 @@
-//! libkomira_loads: the checkers of the two graph checks over the packages
-//! that load libkomira when they run (checks.bxl).
+//! libkomira_loads: the checkers of the three graph checks over what loads
+//! libkomira when it runs and what it is built from (checks.bxl).
 //!
 //! A test that loads libkomira (`lib_dirs`, tools/build/mojo/README.md) is
 //! compiled against light packages only, so it is fast to build, and it runs
@@ -16,10 +16,20 @@
 //!                          `select`, so a Linux run finds one that only a
 //!                          macOS build has.
 //!
+//! A third check holds what the library is built from to a list of what it
+//! may not contain:
+//!
+//!   libkomira_forbidden_dep  the build closure of a library (its `deps`, and
+//!                          every edge that is neither of `deps` nor of
+//!                          `test_deps`, such as the inputs of a shared
+//!                          library; never `test_deps`) holds none of the
+//!                          labels the check forbids.
+//!
 //! The facts are tab-separated lines, in any order:
 //!
 //!   library <label>              the shared library (the check's `library`)
 //!   engine <label>               what a loader may not link (its `engine`)
+//!   forbid <label>               what a library may not depend on (its `forbid`)
 //!   loader <label>               a target whose runs are given a directory
 //!                                that a library of the check makes
 //!   lib <label> <import name>    a Mojo library
@@ -69,6 +79,7 @@ const Node = struct {
     label: []const u8,
     library: bool = false,
     engine: bool = false,
+    forbid: bool = false,
     loader: bool = false,
     /// The import name of a Mojo library, or null.
     import: ?[]const u8 = null,
@@ -177,6 +188,10 @@ fn read(a: Allocator, facts: []const u8, refused: *std.ArrayList([]const u8)) !G
             }
             if (std.mem.eql(u8, kind, "engine") and n == 1) {
                 g.nodes.items[try g.node(x)].engine = true;
+                continue;
+            }
+            if (std.mem.eql(u8, kind, "forbid") and n == 1) {
+                g.nodes.items[try g.node(x)].forbid = true;
                 continue;
             }
             if (std.mem.eql(u8, kind, "loader") and n == 1) {
@@ -381,6 +396,47 @@ pub fn noCycle(a: Allocator, facts: []const u8) !Outcome {
     return .{ .read = below, .refused = refused.items };
 }
 
+/// libkomira_forbidden_dep: no label of the check's `forbid` is in the build
+/// closure of a library. The closure follows `deps` and `other` edges, never
+/// `test_deps`, so a test of a library may author its plans with a package the
+/// library itself may not contain. Each library is searched on its own, and a
+/// forbidden label it reaches is one finding with the shortest way to it.
+pub fn forbiddenDep(a: Allocator, facts: []const u8) !Outcome {
+    var refused = std.ArrayList([]const u8).empty;
+    const g = try read(a, facts, &refused);
+    var below: usize = 0;
+    var libraries: usize = 0;
+    var forbidden: usize = 0;
+    for (g.nodes.items) |n| if (n.forbid) {
+        forbidden += 1;
+    };
+    for (g.nodes.items, 0..) |l, root| {
+        if (!l.library) continue;
+        libraries += 1;
+        const prev = try a.alloc(?usize, g.nodes.items.len);
+        @memset(prev, null);
+        var todo = std.ArrayList(usize).empty;
+        try todo.append(a, root);
+        var i: usize = 0;
+        while (i < todo.items.len) : (i += 1) {
+            for (g.nodes.items[todo.items[i]].edges.items) |e| {
+                if (e.attr == .test_deps or e.to == root or prev[e.to] != null) continue;
+                prev[e.to] = todo.items[i];
+                try todo.append(a, e.to);
+            }
+        }
+        if (todo.items.len == 1) try refused.append(a, try std.fmt.allocPrint(a, "{s} depends on nothing, so it checked nothing", .{l.label}));
+        below += todo.items.len - 1;
+        for (todo.items[1..]) |at| {
+            if (!g.nodes.items[at].forbid) continue;
+            try refused.append(a, try std.fmt.allocPrint(a, "{s} depends on {s}, which it may not: {s}", .{ l.label, g.nodes.items[at].label, try g.spell(root, at, prev) }));
+        }
+    }
+    if (libraries == 0) try refused.append(a, "it names no library, so it checked nothing");
+    if (forbidden == 0) try refused.append(a, "it names no forbidden label, so it checked nothing");
+    return .{ .read = below, .refused = refused.items };
+}
+
 // ---- cases ---------------------------------------------------------------------
 
 const t = std.testing;
@@ -549,4 +605,73 @@ test "no_cycle: a library with no dependency, and a check with no library, check
     defer arena.deinit();
     try same(&.{"so:lib depends on nothing, so it checked nothing"}, (try noCycle(arena.allocator(), "library\tso:lib\n")).refused);
     try same(&.{"it names no library, so it checked nothing"}, (try noCycle(arena.allocator(), "edge\ta\tother\tb\n")).refused);
+}
+
+// so:lib -> x:so -> x:helper; x:sql is forbidden.
+const CLOSED = "library\tso:lib\nforbid\tx:sql\nedge\tso:lib\tdeps\tx:so\nedge\tx:so\tother\tx:helper\n";
+
+test "forbidden_dep: a closure with no forbidden label holds, and a test_deps edge to one is not followed" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const held = try forbiddenDep(a, CLOSED);
+    try same(&.{}, held.refused);
+    try t.expectEqual(@as(usize, 2), held.read);
+    try same(&.{}, (try forbiddenDep(a, CLOSED ++ "edge\tso:lib\ttest_deps\tx:sql\nedge\tx:so\ttest_deps\tx:sql\nedge\tx:sql\tdeps\tx:so\n")).refused);
+    // One node that reaches the label by `test_deps` and by `deps`: the `deps` edge is the finding.
+    try same(
+        &.{"so:lib depends on x:sql, which it may not: so:lib -> x:so -> x:helper -> x:sql"},
+        (try forbiddenDep(a, CLOSED ++ "edge\tx:helper\ttest_deps\tx:sql\nedge\tx:helper\tdeps\tx:sql\n")).refused,
+    );
+}
+
+test "forbidden_dep: a direct dependency and a transitive one each give the exact way" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try same(
+        &.{"so:lib depends on x:sql, which it may not: so:lib -> x:sql"},
+        (try forbiddenDep(a, CLOSED ++ "edge\tso:lib\tdeps\tx:sql\n")).refused,
+    );
+    try same(
+        &.{"so:lib depends on x:sql, which it may not: so:lib -> x:so -> x:helper -> x:sql"},
+        (try forbiddenDep(a, CLOSED ++ "edge\tx:helper\tother\tx:sql\n")).refused,
+    );
+    // The shortest way, when two lead there.
+    try same(
+        &.{"so:lib depends on x:sql, which it may not: so:lib -> x:so -> x:sql"},
+        (try forbiddenDep(a, CLOSED ++ "edge\tx:helper\tdeps\tx:sql\nedge\tx:so\tdeps\tx:sql\n")).refused,
+    );
+}
+
+test "forbidden_dep: each library and each forbidden label it reaches is a finding of its own, nearest first" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try same(&.{
+        "so:lib depends on x:catalog, which it may not: so:lib -> x:so -> x:catalog",
+        "so:lib depends on x:sql, which it may not: so:lib -> x:so -> x:helper -> x:sql",
+        "so:v3 depends on x:catalog, which it may not: so:v3 -> x:so -> x:catalog",
+        "so:v3 depends on x:sql, which it may not: so:v3 -> x:so -> x:helper -> x:sql",
+    }, (try forbiddenDep(a, CLOSED ++ "library\tso:v3\nforbid\tx:catalog\nedge\tso:v3\tother\tx:so\n" ++
+        "edge\tx:helper\tdeps\tx:sql\nedge\tx:so\tdeps\tx:catalog\n")).refused);
+}
+
+test "forbidden_dep: a cycle below the library does not loop, and a library is not a finding of itself" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try same(&.{}, (try forbiddenDep(a, CLOSED ++ "edge\tx:helper\tdeps\tx:so\nedge\tx:helper\tother\tso:lib\n")).refused);
+}
+
+test "forbidden_dep: no library, no forbidden label and a library with no dependency checked nothing" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try same(&.{"it names no library, so it checked nothing"}, (try forbiddenDep(a, "forbid\tx:sql\nedge\tso:lib\tdeps\tx:so\n")).refused);
+    try same(&.{"it names no forbidden label, so it checked nothing"}, (try forbiddenDep(a, "library\tso:lib\nedge\tso:lib\tdeps\tx:so\n")).refused);
+    try same(&.{"so:lib depends on nothing, so it checked nothing"}, (try forbiddenDep(a, "library\tso:lib\nforbid\tx:sql\n")).refused);
+    // A library whose only edges are test_deps ones depends on nothing the check follows.
+    try same(&.{"so:lib depends on nothing, so it checked nothing"}, (try forbiddenDep(a, "library\tso:lib\nforbid\tx:sql\nedge\tso:lib\ttest_deps\tx:sql\n")).refused);
+    try same(&.{"malformed fact `forbid`"}, (try forbiddenDep(a, CLOSED ++ "forbid\n")).refused);
 }

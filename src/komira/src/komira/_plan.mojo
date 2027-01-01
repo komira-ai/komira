@@ -1,6 +1,6 @@
 """A LazyFrame's plan: its verbs over a Parquet source or a CSV or JSON
 binding, as the bytes of a `komira.plan.v1.WirePlanEnvelope` for
-komira_plan_stream, with a write target when the frame is written to a file.
+komira_plan_stream_run, with a write target when the frame is written to a file.
 
 Every node carries its output schema, which the library derives again and
 compares (`PLAN_WIRE_OUTPUT_SCHEMA_DIVERGED` when they differ), so the types

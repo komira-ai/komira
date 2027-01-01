@@ -4,6 +4,11 @@ This audit replaces the earlier comparison by file basename. For every package o
 
 "The earlier tree" is the code base the current engine was ported from. Paths in the tables are relative to its `src/` directory (`komira_<package>/<file>`); current paths are repository paths.
 
+ABI 2.0 removed `komira_sql_stream`, `komira_sql_stream_run`, `komira_add_sql_binding` and
+`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream` from `libkomira`, and `sdk_exec`'s `run_sql`,
+catalog and in-memory table registration with them ([sql_frontend.md](sql_frontend.md)). A row that names one of
+them records the audit as it was; `run_sql` and `register_parquet` of the SQL shell are in `src/sql_shell/sql_run`.
+
 ## Method
 
 1. Every non-test `.mojo` file of each package (not under `tests/`, not `test_*`, not `__init__.mojo`) was listed, and the names it declares (`struct`, `fn`, `def`, `trait`, `alias`, `comptime`; leading underscore excluded) were looked up among the names declared in non-test files under `src/`.

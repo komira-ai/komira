@@ -1,4 +1,4 @@
-"""Credentials on the real libkomira (ABI 1.15 for the Password kind): every kind the package builds
+"""Credentials on the real libkomira: every kind the package builds
 seals on a session, the boundaries the package accepts are accepted by the
 library, and every refusal of the library's credential calls is raised as a
 `CredentialsError` carrying the library's named message,
@@ -60,7 +60,7 @@ def main(args):
     # action started.
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     native = _native.load(os.path.join(lib_dir, "libkomira"))
-    assert komira.abi_version() >= 1002, komira.abi_version()
+    assert komira.abi_version() >= 2000, komira.abi_version()
 
     with komira.Session() as s:
         # Every kind, with every field it takes, seals; so does sealing the

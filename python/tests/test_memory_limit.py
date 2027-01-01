@@ -63,7 +63,7 @@ def answers(labels, s):
 def main(args):
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     _native.load(os.path.join(lib_dir, "libkomira"))
-    assert komira.abi_version() >= 1007, komira.abi_version()
+    assert komira.abi_version() >= 2000, komira.abi_version()
     labels = os.path.join(lib_dir, "labels.parquet")
 
     # A limit too small for any operator's state.

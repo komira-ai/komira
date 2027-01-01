@@ -22,55 +22,61 @@ The ring lives in the `spsc_ring.spsc_ring` module.
 
 Records come out in push order; the capacity is a power of two:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from spsc_ring.spsc_ring import SpscRing
 
-var ring = SpscRing[Int64](capacity=6)
-assert_equal(ring.capacity(), 8)
-assert_false(ring.slots_allocated())  # lazy: nothing allocated yet
-assert_true(ring.try_pop() is None)
 
-for i in range(3):
-    _ = ring.try_push(Int64(i * 10))
-assert_true(ring.slots_allocated())
-assert_equal(ring.approximate_size(), 3)
-assert_equal(ring.try_pop().value(), 0)
-assert_equal(ring.try_pop().value(), 10)
-assert_equal(ring.try_pop().value(), 20)
-assert_true(ring.is_empty())
+def main() raises:
+    var ring = SpscRing[Int64](capacity=6)
+    assert_equal(ring.capacity(), 8)
+    assert_false(ring.slots_allocated())  # lazy: nothing allocated yet
+    assert_true(ring.try_pop() is None)
+
+    for i in range(3):
+        _ = ring.try_push(Int64(i * 10))
+    assert_true(ring.slots_allocated())
+    assert_equal(ring.approximate_size(), 3)
+    assert_equal(ring.try_pop().value(), 0)
+    assert_equal(ring.try_pop().value(), 10)
+    assert_equal(ring.try_pop().value(), 20)
+    assert_true(ring.is_empty())
 ```
 
 Under `OVERFLOW_DROP`, a push onto a full ring is refused and counted, and the
 stored records are untouched:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from spsc_ring.spsc_ring import OVERFLOW_DROP, SpscRing
 
-var ring = SpscRing[Int64](capacity=2, overflow_policy=OVERFLOW_DROP)
-assert_true(ring.try_push(1))
-assert_true(ring.try_push(2))
-assert_false(ring.try_push(3))  # full
-assert_equal(ring.overflow_dropped_count(), 1)
-assert_equal(ring.try_pop().value(), 1)
-assert_true(ring.try_push(4))   # a slot is free again
-assert_equal(ring.try_pop().value(), 2)
-assert_equal(ring.try_pop().value(), 4)
+
+def main() raises:
+    var ring = SpscRing[Int64](capacity=2, overflow_policy=OVERFLOW_DROP)
+    assert_true(ring.try_push(1))
+    assert_true(ring.try_push(2))
+    assert_false(ring.try_push(3))  # full
+    assert_equal(ring.overflow_dropped_count(), 1)
+    assert_equal(ring.try_pop().value(), 1)
+    assert_true(ring.try_push(4))   # a slot is free again
+    assert_equal(ring.try_pop().value(), 2)
+    assert_equal(ring.try_pop().value(), 4)
 ```
 
 A capacity of zero or less is refused:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from spsc_ring.spsc_ring import SpscRing
 
-var message = String()
-try:
-    _ = SpscRing[Int64](capacity=0)
-except e:
-    message = String(e)
-assert_equal(message, "SpscRing: capacity must be > 0")
+
+def main() raises:
+    var message = String()
+    try:
+        _ = SpscRing[Int64](capacity=0)
+    except e:
+        message = String(e)
+    assert_equal(message, "SpscRing: capacity must be > 0")
 ```
 
 ## Build files

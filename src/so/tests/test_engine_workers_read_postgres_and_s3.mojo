@@ -93,7 +93,7 @@ from so import (
     GcsAccess,
     Session,
     StoreConnectors,
-    add_sql_binding_with,
+    bind_source_with,
     plan_result_with,
 )
 
@@ -217,7 +217,7 @@ def _bind_s3(mut s: Session) raises:
     var files = WireFileSource(
         String("s3://lake/t/*.parquet"), Optional[WireSourceAccess](access^), False
     )
-    add_sql_binding_with(
+    bind_source_with(
         s,
         "trips",
         encode_proto(WireBoundSource(1, Optional[WireFileSource](files^))),
@@ -239,12 +239,13 @@ def _postgres_plan_bytes(port: UInt16) raises -> List[UInt8]:
 
 
 def _s3_plan_bytes(s: Session) raises -> List[UInt8]:
-    """A scan of the table bound as `trips`, carrying the name."""
-    var table = s.engine.catalog.table_of("trips")
-    var source = table.source._parquet.value().copy()
+    """A scan of the source bound as `trips`, carrying the name; the glob has
+    no Hive partition columns, so the source's schema is the scan's."""
+    var source = s.bound_sources.source_of("trips")
     source.bound_source = String("trips")
+    var schema = source.schema()
     return plan_to_bytes(
-        LogicalPlan.scan_from_source(SourceVariant(source^), table.schema.copy())
+        LogicalPlan.scan_from_source(SourceVariant(source^), schema^)
     )
 
 

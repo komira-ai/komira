@@ -88,13 +88,21 @@ configured_alias(
 # directory the tests hand to load().
 LIBKOMIRA = ":libkomira_linux_x86_64[runnable]"
 
-# Stand-ins for libkomira that the addon must refuse: a library of ABI major 2,
-# one of major 0 (version 0.999), and one without komira_plan_render.
+# Stand-ins for libkomira that the addon must refuse: a library of ABI major 3,
+# one of major 1 (version 1.18), one of major 0 (version 0.999), and one
+# without komira_plan_render.
 c_shared_lib(
-    name = "fake_v2",
+    name = "fake_v3",
     srcs = ["tests/fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=2000"],
-    out = "libkomira_fake_v2.so",
+    copts = ["-DFAKE_VERSION=3000"],
+    out = "libkomira_fake_v3.so",
+)
+
+c_shared_lib(
+    name = "fake_v1",
+    srcs = ["tests/fake_libkomira.c"],
+    copts = ["-DFAKE_VERSION=1018"],
+    out = "libkomira_fake_v1.so",
 )
 
 c_shared_lib(
@@ -111,24 +119,21 @@ c_shared_lib(
     out = "libkomira_fake_no_render.so",
 )
 
-# Stand-ins whose ABI minor promises a call they lack: 1.4 without
-# komira_ctx_new_with_options, and 1.7 without komira_last_error_code.
+# Stand-ins of ABI 2.0 that lack a call every library of major 2 has.
 c_shared_lib(
-    name = "fake_v1_4_no_options",
+    name = "fake_no_options",
     srcs = ["tests/fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1004"],
-    out = "libkomira_fake_v1_4_no_options.so",
+    copts = ["-DFAKE_OMIT_CTX_NEW_WITH_OPTIONS"],
+    out = "libkomira_fake_no_options.so",
 )
 
 c_shared_lib(
-    name = "fake_v1_7_no_codes",
+    name = "fake_no_codes",
     srcs = ["tests/fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1007", "-DFAKE_OPTIONS"],
-    out = "libkomira_fake_v1_7_no_codes.so",
+    copts = ["-DFAKE_OMIT_LAST_ERROR_CODE"],
+    out = "libkomira_fake_no_codes.so",
 )
 
-# Stand-ins without a call of ABI 1.1 that every library has:
-# komira_csv_binding, and komira_json_binding.
 c_shared_lib(
     name = "fake_no_csv_binding",
     srcs = ["tests/fake_libkomira.c"],
@@ -143,48 +148,47 @@ c_shared_lib(
     out = "libkomira_fake_no_json_binding.so",
 )
 
-# Stand-ins (tests/fake_sql.c) whose ABI minor promises a call of a frame
-# they lack: 1.8 without komira_plan_stream, 1.11 without
-# komira_parquet_source, and 1.12 without komira_plan_stream_run.
+# The same without a call of a frame (tests/fake_sql.c): komira_plan_stream,
+# komira_parquet_source, komira_plan_stream_run, komira_bind_source and
+# komira_bound_source.
 c_shared_lib(
-    name = "fake_v1_8_no_plan",
+    name = "fake_no_plan",
     srcs = ["tests/fake_sql.c"],
     headers = ["arrow_c.h"],
-    copts = ["-DFAKE_VERSION=1008", "-DFAKE_OMIT_PLAN_STREAM"],
-    out = "libkomira_fake_v1_8_no_plan.so",
+    copts = ["-DFAKE_OMIT_PLAN_STREAM"],
+    out = "libkomira_fake_no_plan.so",
 )
 
 c_shared_lib(
-    name = "fake_v1_11_no_source",
+    name = "fake_no_source",
     srcs = ["tests/fake_sql.c"],
     headers = ["arrow_c.h"],
-    copts = ["-DFAKE_VERSION=1011", "-DFAKE_OMIT_PARQUET_SOURCE"],
-    out = "libkomira_fake_v1_11_no_source.so",
+    copts = ["-DFAKE_OMIT_PARQUET_SOURCE"],
+    out = "libkomira_fake_no_source.so",
 )
 
 c_shared_lib(
-    name = "fake_v1_12_no_run",
+    name = "fake_no_run",
     srcs = ["tests/fake_sql.c"],
     headers = ["arrow_c.h"],
-    copts = ["-DFAKE_VERSION=1012", "-DFAKE_OMIT_PLAN_STREAM_RUN"],
-    out = "libkomira_fake_v1_12_no_run.so",
-)
-
-# And 1.14 without komira_bind_source, and 1.15 without komira_bound_source.
-c_shared_lib(
-    name = "fake_v1_14_no_bind",
-    srcs = ["tests/fake_sql.c"],
-    headers = ["arrow_c.h"],
-    copts = ["-DFAKE_VERSION=1014", "-DFAKE_OMIT_BIND_SOURCE"],
-    out = "libkomira_fake_v1_14_no_bind.so",
+    copts = ["-DFAKE_OMIT_PLAN_STREAM_RUN"],
+    out = "libkomira_fake_no_run.so",
 )
 
 c_shared_lib(
-    name = "fake_v1_15_no_bound",
+    name = "fake_no_bind",
     srcs = ["tests/fake_sql.c"],
     headers = ["arrow_c.h"],
-    copts = ["-DFAKE_VERSION=1015", "-DFAKE_OMIT_BOUND_SOURCE"],
-    out = "libkomira_fake_v1_15_no_bound.so",
+    copts = ["-DFAKE_OMIT_BIND_SOURCE"],
+    out = "libkomira_fake_no_bind.so",
+)
+
+c_shared_lib(
+    name = "fake_no_bound",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_OMIT_BOUND_SOURCE"],
+    out = "libkomira_fake_no_bound.so",
 )
 
 # A stand-in whose parquet_schema and plan_render results hold the capacity the
@@ -197,26 +201,27 @@ c_shared_lib(
 )
 
 # The addon before and while the library loads: the refusals of load(),
-# a missing symbol of each later minor among them.
+# a missing symbol of each call a library of major 2 has among them.
 node_binding_test(
     name = "load_test",
     srcs = ["load.test.mjs", "capacity.test.mjs"],
     data = {
         "komira_addon.node": ":komira_addon",
         "libkomira": LIBKOMIRA,
-        "fake/libkomira_fake_v2.so": ":fake_v2",
-        "fake/libkomira_fake_v0.so": ":fake_v0",
+        "fake/libkomira_fake_capacity.so": ":fake_capacity",
+        "fake/libkomira_fake_no_bind.so": ":fake_no_bind",
+        "fake/libkomira_fake_no_bound.so": ":fake_no_bound",
+        "fake/libkomira_fake_no_codes.so": ":fake_no_codes",
         "fake/libkomira_fake_no_csv_binding.so": ":fake_no_csv_binding",
         "fake/libkomira_fake_no_json_binding.so": ":fake_no_json_binding",
+        "fake/libkomira_fake_no_options.so": ":fake_no_options",
+        "fake/libkomira_fake_no_plan.so": ":fake_no_plan",
         "fake/libkomira_fake_no_render.so": ":fake_no_render",
-        "fake/libkomira_fake_capacity.so": ":fake_capacity",
-        "fake/libkomira_fake_v1_4_no_options.so": ":fake_v1_4_no_options",
-        "fake/libkomira_fake_v1_7_no_codes.so": ":fake_v1_7_no_codes",
-        "fake/libkomira_fake_v1_8_no_plan.so": ":fake_v1_8_no_plan",
-        "fake/libkomira_fake_v1_11_no_source.so": ":fake_v1_11_no_source",
-        "fake/libkomira_fake_v1_12_no_run.so": ":fake_v1_12_no_run",
-        "fake/libkomira_fake_v1_14_no_bind.so": ":fake_v1_14_no_bind",
-        "fake/libkomira_fake_v1_15_no_bound.so": ":fake_v1_15_no_bound",
+        "fake/libkomira_fake_no_run.so": ":fake_no_run",
+        "fake/libkomira_fake_no_source.so": ":fake_no_source",
+        "fake/libkomira_fake_v0.so": ":fake_v0",
+        "fake/libkomira_fake_v1.so": ":fake_v1",
+        "fake/libkomira_fake_v3.so": ":fake_v3",
     },
 )
 
@@ -293,7 +298,6 @@ _SRCS = [
 _ARROW_IMPORT = "src/arrow_import.ts"
 
 _TESTS = [
-    "tests/abi_1_4.test.ts",
     "tests/cpu.test.ts",
     "tests/default_session.test.ts",
     "tests/engine_errors.test.ts",
@@ -617,13 +621,13 @@ npm_install_test(
     target_compatible_with = DARWIN_ARM64,  # komira-limit:npm-macos-arm64
 )
 
-# Stand-ins for the package's tests: a library of ABI 1.1 that loads, and two
+# Stand-ins for the package's tests: a library of ABI 2.0 that loads, and two
 # whose komira_parquet_schema fails, with status -3 (KOMIRA_ERR_ENGINE) and
 # a last error, and with a status libkomira does not define and no last error.
 c_shared_lib(
-    name = "fake_v1_1",
+    name = "fake_v2_0",
     srcs = ["tests/fake_libkomira.c"],
-    out = "libkomira_fake_v1_1.so",
+    out = "libkomira_fake_v2_0.so",
 )
 
 c_shared_lib(
@@ -642,62 +646,26 @@ c_shared_lib(
     out = "libkomira_fake_echo_schema.so",
 )
 
-# A stand-in of ABI 1.9 with the 1.4 and 1.7 calls whose komira_parquet_schema
-# answers by the file name (tests/fake_libkomira.c, FAKE_SCRIPTED): a scripted
-# refusal with a status, a step and a code, or the text of how the session's
-# context was made. And one of ABI 1.4, with komira_ctx_new_with_options and
-# without the calls that read a refusal's code and step.
+# A stand-in whose komira_parquet_schema answers by the file name
+# (tests/fake_libkomira.c, FAKE_SCRIPTED): a scripted refusal with a status, a
+# step and a code, or the text of how the session's context was made.
 c_shared_lib(
     name = "fake_scripted",
     srcs = ["tests/fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1009", "-DFAKE_OPTIONS", "-DFAKE_ERROR_CODES", "-DFAKE_SCRIPTED"],
+    copts = ["-DFAKE_SCRIPTED"],
     out = "libkomira_fake_scripted.so",
 )
 
-c_shared_lib(
-    name = "fake_v1_4",
-    srcs = ["tests/fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1004", "-DFAKE_OPTIONS", "-DFAKE_SCRIPTED"],
-    out = "libkomira_fake_v1_4.so",
-)
-
-# A stand-in of ABI 1.9 whose komira_plan_stream answers fixed plans with
-# Arrow C streams, and refusals with the code and step the plan names.
-c_shared_lib(
-    name = "fake_sql",
-    srcs = ["tests/fake_sql.c"],
-    headers = ["arrow_c.h"],
-    out = "libkomira_fake_sql.so",
-)
-
-# The same stand-in at ABI 1.12: komira_plan_stream_run under run handles
-# that a cancel stops and whose progress the stand-in sets, komira_parquet_source,
-# and the credential calls, which write to a journal a plan reads back.
+# A stand-in whose komira_plan_stream and komira_plan_stream_run answer fixed
+# plans with Arrow C streams, and refusals with the code and step the plan
+# names, under run handles that a cancel stops and whose progress the stand-in
+# sets, with komira_parquet_source, the credential calls, which write to a
+# journal a plan reads back, and komira_bind_source and komira_bound_source.
 c_shared_lib(
     name = "fake_plan",
     srcs = ["tests/fake_sql.c"],
     headers = ["arrow_c.h"],
-    copts = ["-DFAKE_VERSION=1012"],
     out = "libkomira_fake_plan.so",
-)
-
-# The same stand-in at ABI 1.15, whose komira_bind_source writes to the
-# journal and whose komira_bound_source answers the name it is given, and at
-# ABI 1.14, which has komira_bind_source and not komira_bound_source.
-c_shared_lib(
-    name = "fake_bind",
-    srcs = ["tests/fake_sql.c"],
-    headers = ["arrow_c.h"],
-    copts = ["-DFAKE_VERSION=1015"],
-    out = "libkomira_fake_bind.so",
-)
-
-c_shared_lib(
-    name = "fake_v1_14",
-    srcs = ["tests/fake_sql.c"],
-    headers = ["arrow_c.h"],
-    copts = ["-DFAKE_VERSION=1014"],
-    out = "libkomira_fake_v1_14.so",
 )
 
 c_shared_lib(
@@ -742,9 +710,9 @@ node_binding_test(
         "fake/plan/libkomira.so": ":fake_plan",
         "fake/scripted/libkomira.so": ":fake_scripted",
         "fake/unknown_status/libkomira.so": ":fake_unknown_status",
-        "fake/v1_1/libkomira.so": ":fake_v1_1",
-        "fake/v1_4/libkomira.so": ":fake_v1_4",
-        "fake/v2/libkomira.so": ":fake_v2",
+        "fake/v1/libkomira.so": ":fake_v1",
+        "fake/v2_0/libkomira.so": ":fake_v2_0",
+        "fake/v3/libkomira.so": ":fake_v3",
         "fixtures/cpuinfo_x86_64_v3.txt": "komira//python/tests:fixtures/cpuinfo_x86_64_v3.txt",
         "fixtures/frame_plans": ":frame_plan_goldens",
         "fixtures/isa_variants/VARIANTS_shipped": "komira//tools/build/package/libkomira:libkomira_variants_manifest",
@@ -776,28 +744,20 @@ node_binding_test(
     deps = ["//third_party/node:apache-arrow"],
 )
 
-# The calls a frame needs (plan.test.mjs), over the stand-in of ABI 1.12: a
-# plan run to an Arrow result; a plan run under a run handle that an
-# AbortSignal cancels and whose progress a callback reads; the Parquet, CSV
-# and JSON source bindings; a credential sealed on the session; and the
-# arguments each refuses. Over the stand-in of ABI 1.9 (plan_abi.test.mjs),
-# the calls it lacks refused naming both versions. Over the stand-in of ABI
-# 1.15 (bind.test.mjs), bindSource's credential, komira_bind_source and
-# komira_bound_source calls in order, and each refusal; over the one of ABI
-# 1.14, bindSource refused before anything is sealed or bound.
+# The calls a frame needs (plan.test.mjs): a plan run to an Arrow result; a
+# plan run under a run handle that an AbortSignal cancels and whose progress a
+# callback reads; the Parquet, CSV and JSON source bindings; a credential
+# sealed on the session; and the arguments each refuses. And (bind.test.mjs)
+# bindSource's credential, komira_bind_source and komira_bound_source calls in
+# order, and each refusal.
 node_binding_test(
     name = "plan_test",
     srcs = [
         "bind.test.mjs",
-        "bind_abi.test.mjs",
         "plan.test.mjs",
-        "plan_abi.test.mjs",
     ],
     data = {
-        "fake/libkomira_fake_bind.so": ":fake_bind",
         "fake/libkomira_fake_plan.so": ":fake_plan",
-        "fake/libkomira_fake_sql.so": ":fake_sql",
-        "fake/libkomira_fake_v1_14.so": ":fake_v1_14",
         "komira_addon.node": ":komira_addon",
     },
 )
