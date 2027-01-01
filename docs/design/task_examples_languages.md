@@ -12,6 +12,11 @@ this document applies the rule and does not make a new one. Counts are from main
 repository at commit 4371842 (`git rev-parse --short origin/main` when this text was last
 changed), and each count names how it was taken. *[est]* marks an estimate.
 
+SQL left the SDKs and the C API in ABI 2.0: the Python and TypeScript packages and the Mojo package run
+frames only, and SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../src/sql_shell/README.md)).
+Where the text below says that the Python package's `sql()` or `register_*` ran SQL, read it as the design
+when it was written; the SQL tree is run by the SQL shell (section 4).
+
 It is a separate document, not a section of `documentation_tests.md`. That document's decisions
 are already taken, and a separate page leaves the accepted text alone. `documentation_tests.md`
 lists TypeScript as held: it "needs a contract this doc does not write". This document is that
@@ -187,8 +192,9 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
     the typed Mojo SDK; it is the one that links the engine's Mojo libraries. The untyped package is `komira`, which the owner has
     confirmed. The Mojo SDK design
     (komira-ai/komira#2496) works this out.
-  - `sdk_exec` runs SQL over Parquet, CSV and local Iceberg (`run_sql`, `EngineContext`) inside the
-    engine; `komira_direct` would rest on it.
+  - `sdk_exec` ran SQL over Parquet, CSV and local Iceberg (`run_sql`, `EngineContext`) inside the
+    engine; `run_sql` now lives in the test-only library `sql_run`, and `sdk_exec` runs plans (`run_plan_with`),
+    which `komira_direct` would rest on.
   - `src/sdk/table_display.mojo` has
     `def format_table(batch: RecordBatch, max_rows: Int = 20) raises -> String`.
   - `sdk` and `sdk_exec` are unpublished because they depend on unpublished libraries, and so is
@@ -555,7 +561,7 @@ that depends on the first two in their place, as `ci/roots/komira/python/docs/ta
 example binds its input with `files` in every form whose SDK has it for the task's file kind:
 Python's `komira.files` and Mojo's `files`. Both pass on the shared library's binding call, which
 reads Parquet today; a kind it lacks is a gap in the shared library, not in one SDK. For any other kind, the example reads the file in the SQL text,
-`read_csv('<file>')`, which needs no `files`; Python's older examples use `register_csv`. Each batch of slice 4 moves the examples it touches to `files` as each kind lands. TypeScript
+`read_csv('<file>')`, which needs no `files`; Python's older examples used `register_csv`, which the package no longer has. Each batch of slice 4 moves the examples it touches to `files` as each kind lands. TypeScript
 has no `files` yet; its examples read files in the SQL text until it does.
 
 ## 5. The catalogue

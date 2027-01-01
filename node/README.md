@@ -323,9 +323,8 @@ naming it: a wrong argument when the verb is called, a wrong expression for its 
 ## SQL text
 
 The package has no SQL. It takes frames: a scan, the verbs of a lazy frame, `collect()`. A program
-that used `Session.sql`, `registerParquet`, `registerCsv`, `registerNdjson` or `addSqlBinding`
-writes the same question as a frame, or runs the SQL text in the SQL shell, `komira-sql`, a
-separate program that parses and binds the text and sends libkomira a plan, the same call every frame
+written for a release that ran SQL text writes the same question as a frame, or runs the SQL text in
+the SQL shell, `komira-sql`, a separate program that parses and binds the text and sends libkomira a plan, the same call every frame
 uses ([`src/sql_shell`](../src/sql_shell/README.md);
 [the design](../docs/design/sql_frontend.md)).
 

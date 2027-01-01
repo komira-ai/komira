@@ -3,7 +3,7 @@
 Reads Apache Iceberg tables of format version 1 and 2, written by any engine
 (Java, Spark, pyiceberg, this repository's `iceberg` writer), from local files.
 It is what stands under `iceberg_scan('<path>')` in SQL and
-`register_iceberg_table` in the SDK: everything that reads a byte of a table
+`register_iceberg_table` of the SQL shell and of `sql_run`: everything that reads a byte of a table
 lives here, and the packages above it (`sql`, `sdk_exec`, `lowering`,
 `pipeline_exec`) hold only the plumbing.
 

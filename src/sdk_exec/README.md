@@ -662,7 +662,8 @@ refusal says so), a GROUP BY over a string or a mixed string key, the sort
 (ORDER BY), and the output rows of every partition, which must fit the budget
 together, since the result is returned whole.
 
-`run_sql` serves the plans `lowering` cuts, one kind per line in name order:
+The plans `lowering` cuts, which this package runs through `run_plan_with` (sql_run's
+`run_sql` is test-only), one kind per line in name order:
 
 - aggregation;
 - distinct;
@@ -693,7 +694,7 @@ together, since the result is returned whole.
   INT32, FLOAT64, BOOL or STRING partition and order keys).
 
 The post-rewrite gate and the plan validation gate are not called from
-`run_sql`.
+sql_run's `run_sql`.
 
 `post_rewrite_gate` is a free-standing check; its call sites belong to the
 engine context. The plan validation gate that `plan_validation_routes` is the

@@ -8,9 +8,10 @@ owner's rulings are collected under [Decisions for the owner](#decisions-for-the
 
 ## What problem does this solve?
 
-A Python user runs `pip install komira` and gets SQL and frames over their files. The TypeScript
-package offers SQL over the Node addon ([python_package.md](python_package.md),
-[typescript_package.md](typescript_package.md)). Both reach the engine the same way: through the C
+A Python user runs `pip install komira` and gets frames over their files. The TypeScript
+package offers frames over the Node addon ([python_package.md](python_package.md),
+[typescript_package.md](typescript_package.md)). SQL text runs in the SQL shell, a program of its
+own, not in a package. Both packages reach the engine the same way: through the C
 interface of the shared library `libkomira` (`src/so`,
 [libkomira_run_abi.md](libkomira_run_abi.md)). A Mojo user has the same now in the repository, and
 not yet from the registry. **EXISTS:**
@@ -94,8 +95,8 @@ Fixed before this design, and not reopened here:
   installs the packages into an empty project, the way a user does, and runs the README examples
   against them (§9).
 - **logical plan**: the plan of what a query computes, before it is cut into pipelines
-  (`komira.plan.v1`). SQL is turned into one inside the shared library; a `LazyFrame` builds one in
-  Mojo and hands it over.
+  (`komira.plan.v1`). A `LazyFrame` builds one in Mojo and hands it over. (Before ABI 2.0 the shared library
+  also turned SQL text into one; the SQL shell does that now.)
 - **Arrow C stream**: the standard C struct of the Arrow format (`ArrowArrayStream`) through which
   the library hands back a result in batches.
 - **sink**: the step that ends a pipeline and gathers its rows (aggregate, sort, collect, ...).
