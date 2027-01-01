@@ -401,7 +401,7 @@ What happens to each earlier spelling:
 
 | spelling | where it came from | now |
 |---|---|---|
-| `Session.register_parquet(name, path)` and its C row `komira_register_parquet` | the package design; built and released (**EXISTS**) | kept, as a spelling of `add_sql_binding(name, komira.files(path))`: the library implements it as `komira_add_sql_binding` of a local file source. It keeps what it does today: a relative path resolves against the working directory at the call, `~` is expanded in Python, and the footer is read at the call, so a missing file raises there. It is not deprecated, because it is released and removing it would break a public call. Its docs point at `add_sql_binding` |
+| `Session.register_parquet(name, path)` and its C row `komira_register_parquet` | the package design; built and released (**EXISTS**) | kept until ABI 2.0 removed it, as a spelling of `add_sql_binding(name, komira.files(path))`: the library implements it as `komira_add_sql_binding` of a local file source. It kept what it did: a relative path resolved against the working directory at the call, `~` was expanded in Python, and the footer was read at the call, so a missing file raised there. It was not deprecated, because it was released and removing it would break a public call. Its docs pointed at `add_sql_binding` |
 | `Session.attach_iceberg(name, uri=, warehouse=, auth=)` and `Session.catalog(name)` | the Iceberg design, not merged | gone. `komira.iceberg(...)` is the catalog. The user holds it, and adds it with `add_sql_binding` |
 | `Session.register_view(name, frame)` | the DataFrame design, not built | gone. `s.add_sql_binding(name, frame)`, or the frame passed to one `sql` call |
 | `komira.session()` | the Iceberg design's example | not added. The class is `komira.Session`, and the package design has no `session()` accessor |
@@ -888,8 +888,8 @@ komira_last_error_step	Int32	Handle	1.7
   - `komira_last_error_step` returns one of: `KOMIRA_STEP_NONE` 0, `_PARSE` 1, `_BIND` 2,
     `_OPTIMIZE` 3, `_LOWER` 4, `_EXECUTE` 5 (`constant` rows). A failure in a registration or a bind
     call reports `_BIND`.
-  - The library reads the code in one place, `error_code` in `src/so/session.mojo`, which a test
-    holds: the prose prefixes `SQL syntax error: `, `SQL bind error: ` and `SQL not supported: `
+  - The library reads the code in one place, `error_code` in `src/sdk_exec/error_code.mojo`, which a
+    test holds: the prose prefixes `SQL syntax error: `, `SQL bind error: ` and `SQL not supported: `
     give `SQL_SYNTAX_ERROR`, `SQL_BIND_ERROR` and `SQL_NOT_SUPPORTED`; otherwise a leading
     `CODE: ` of upper-case words joined by underscores is the code; otherwise the code is empty.
     For `komira_sql_stream` the rule is applied to the text after the `<step>: ` prefix. Bindings
@@ -1092,8 +1092,8 @@ is a `KomiraError` too and is **PROPOSED**.
 
 ### 12. Every SDK builds the same plan
 
-Python has the session method `s.add_sql_binding(name, source)`, and binds for one call with keywords
-of `sql` and one unnamed source. The TypeScript package and the Mojo SDK run frames only and have no
+Python had the session method `s.add_sql_binding(name, source)` and bound for one call with keywords
+of `sql` and one unnamed source (removed in ABI 2.0). The TypeScript package and the Mojo SDK run frames only and have no
 SQL call: the TypeScript package binds a source with `scanParquet(files(...))`. They call the same
 library functions, so one source over the same bindings gives the same plan bytes in each. Each has the same source and
 credential objects: `km.files`, `km.iceberg` and `catalog.table` in TypeScript, with
@@ -1350,7 +1350,7 @@ that changes an answer or a refusal.
 - **`~` in SQL paths.** Whether DuckDB expands `~` in a `COPY` destination or a `read_parquet` path is
   checked against DuckDB by the write pull request. komira does what DuckDB does, or refuses by name.
 - **In-memory data.** A frame over Arrow data the user passed (`from_arrow`) has no wire form, and
-  `komira_add_sql_binding` has no case for it. It needs the engine's in-memory table call, which is not in this
+  `komira_add_sql_binding` (now `komira_bind_source`) has no case for it. It needs the engine's in-memory table call, which is not in this
   ABI yet ([dataframe_surface.md §4](dataframe_surface.md#4-readers-sessions-and-in-memory-data)).
   Until that lands, its scan raises at the terminal. A plan with one can never go to a job manager,
   and the existing `PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY` refuses it.

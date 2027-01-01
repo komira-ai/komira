@@ -8,9 +8,10 @@ owner's rulings are collected under [Decisions for the owner](#decisions-for-the
 
 ## What problem does this solve?
 
-A Python user runs `pip install komira` and gets SQL and frames over their files. The TypeScript
-package offers SQL over the Node addon ([python_package.md](python_package.md),
-[typescript_package.md](typescript_package.md)). Both reach the engine the same way: through the C
+A Python user runs `pip install komira` and gets frames over their files. The TypeScript
+package offers frames over the Node addon ([python_package.md](python_package.md),
+[typescript_package.md](typescript_package.md)). SQL text runs in the SQL shell, a program of its
+own, not in a package. Both packages reach the engine the same way: through the C
 interface of the shared library `libkomira` (`src/so`,
 [libkomira_run_abi.md](libkomira_run_abi.md)). A Mojo user has the same now in the repository, and
 not yet from the registry. **EXISTS:**
@@ -94,8 +95,8 @@ Fixed before this design, and not reopened here:
   installs the packages into an empty project, the way a user does, and runs the README examples
   against them (§9).
 - **logical plan**: the plan of what a query computes, before it is cut into pipelines
-  (`komira.plan.v1`). SQL is turned into one inside the shared library; a `LazyFrame` builds one in
-  Mojo and hands it over.
+  (`komira.plan.v1`). A `LazyFrame` builds one in Mojo and hands it over. (Before ABI 2.0 the shared library
+  also turned SQL text into one; the SQL shell does that now.)
 - **Arrow C stream**: the standard C struct of the Arrow format (`ArrowArrayStream`) through which
   the library hands back a result in batches.
 - **sink**: the step that ends a pipeline and gathers its rows (aggregate, sort, collect, ...).
@@ -113,7 +114,7 @@ Fixed before this design, and not reopened here:
 | what the user writes | a polars-shaped `LazyFrame` over files (`scan_parquet`, `scan_csv`, `scan_ndjson`, `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `unique`, `drop_nulls`, `collect`, `sink_parquet`, `sink_csv`, `sink_ndjson`), run as a logical plan; reads rows back or writes them to a file | the physical plan itself, in Mojo types (`PhysicalPlan`, `PipelineId`, its expressions and aggregates): pipelines, their operators and the step that ends each, run as written |
 | when names and types are checked | at run time: `collect` checks a frame's names and types against the files' schema before it sends the plan, and the library binds the plan | the plan's shape when the user's program is compiled; its columns against the files' schemas when the plan is submitted (§5). Schemas as compile-time values are the subject of [komira_direct.md](komira_direct.md) (§6) |
 | what it rests on | the shared library's C interface (§1 to §3) | the engine's Mojo libraries, linked into the user's program (§5) |
-| what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_direct` and the 88 libraries of its closure (`sdk_exec`, its 86 and `komira_error`), the engine among them; of these, 58 packages are still to publish (§5) |
+| what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_direct` and the 93 libraries of its closure (`sdk_exec`, its 91 and `komira_error`), the engine among them; of these, 59 packages are still to publish (§5) |
 | built | first: slice 1 is on `main`, not yet published | after `komira` (slices 6 to 10) |
 
 The untyped SDK comes first because the task examples need it and because it needs only four
@@ -827,7 +828,10 @@ would need an execution context outside `sdk_exec`. That is a later refactor, no
 
 From the BUCK graph, not estimated:
 - `./buck2 uquery "deps(//src/sdk_exec:sdk_exec)" --output-attribute deps --output-format json`
-  (a query, not a build).
+  (a query, not a build), on `main` before slice 6 (after ABI 2.0) for the first table and with
+  slice 6 for the second. Since slice 6 the build computes the closure itself: `//src/sdk_exec:sdk_exec_closure_test`
+  reads the import names of `sdk_exec`'s `deps` and of their closure from the build's providers and
+  fails naming each library of the closure the `deps` lack.
 - Then the `deps` attribute was walked transitively from `//src/sdk_exec:sdk_exec`. Only Mojo
   library targets were kept (`mojo_library`, and `mojo_adopted_library` with the deps of its
   `:lib`).
@@ -839,19 +843,20 @@ The result:
 
 | | libraries |
 |---|---|
-| `sdk_exec`'s closure, not counting `sdk_exec` | **93** |
-| published (in `PACKAGES`) | 32 |
-| not published | 61 |
-| of the 61: depends on an unpublished library | 36 |
-| of the 61: no README example | 17 |
-| of the 61: native dependency pending | 6: `async_rt`, `fs`, `http_core`, `objectstore`, `parquet_codec`, `scan_source` |
-| of the 61: none (ready now) | 2: `arrow`, `secret_store` |
+| `sdk_exec`'s closure, not counting `sdk_exec` | **95** |
+| published (in `PACKAGES`) | 35 |
+| not published | 60 |
+| of the 60: depends on an unpublished library | 34 |
+| of the 60: no README example | 17 |
+| of the 60: native dependency pending | 6: `async_rt`, `fs`, `http_core`, `objectstore`, `parquet_codec`, `scan_source` |
+| of the 60: none (ready now) | 3: `column_format`, `plan_expr`, `secret_store` |
 
 Three facts about the graph:
-- **The declared `deps` are incomplete.** `sdk_exec`'s own `deps` list 87 of the 93. The other 6
-  (`decimal_literal`, `iceberg`, `op_agg_hash`, `op_fused_kernels`, `op_join_build`, `rowcell`) are
-  reached only through its dependencies. A library's `deps` must list its full closure. Slice 6 adds
-  the 4 of them that stay in the recommended closure (`iceberg` and `rowcell` leave it).
+- **The declared `deps` were incomplete.** Before slice 6 `sdk_exec`'s own `deps` listed 88 of the
+  95. The other 7 (`cgroup`, `decimal_literal`, `op_agg_hash`, `op_fused_kernels`,
+  `op_join_build`, `orc`, `retry`) were reached only through its dependencies. A library's `deps`
+  must list its full closure. Slice 6 adds the 7, and drops the 4 that no import needs (`http_client`,
+  `http_core`, `net`, `uuid`; next fact).
 - **The ledger's import lists can be shorter.** For several libraries the "imports" in
   UNPUBLISHED.md (each library's own imports) name fewer libraries than its BUCK `deps` (which hold
   the full closure). Two examples:
@@ -861,38 +866,38 @@ Three facts about the graph:
 
   The order below follows BUCK, so it never publishes a library before something it builds with.
   Some libraries could go a wave earlier by their imports alone.
-- **Iceberg brings in the whole HTTP stack.** (ABI 2.0 removed `engine_iceberg.mojo` and its
-  `register_iceberg_table` from `sdk_exec`; `sql_run` in the SQL shell has its own, so what follows
-  is the closure as it was measured.) One module of `sdk_exec`, `engine_iceberg.mojo`
-  (`register_iceberg_table`), imported `iceberg_catalog`. That alone brings in `http_client`,
-  `http_core` (with s2n-tls), `host_resolve`, `ip_addr` and `iceberg`. No other module of `sdk_exec`
-  imports any of them. SQL's `iceberg_scan('<path>')` does not need them: `engine_lower.mojo` imports
-  `iceberg_scan`, which stays.
+- **Four of the declared `deps` were there for Iceberg catalogs.** Until ABI 2.0 one module of
+  `sdk_exec`, `engine_iceberg.mojo` (`register_iceberg_table`), imported `iceberg_catalog`, which
+  brought in `http_client`, `http_core` (with s2n-tls), `net` and `iceberg`. ABI 2.0 removed that
+  module (`sql_run` in the SQL shell has its own `register_iceberg_table`), but `http_client`,
+  `http_core`, `net` and `uuid` stayed in `sdk_exec`'s `deps`, where no import of it needs them.
+  SQL's `iceberg_scan('<path>')` does not need them: `engine_lower.mojo` imports `iceberg_scan`,
+  which stays.
 
-#### The recommended closure: without `engine_iceberg`
+#### The recommended closure: without the Iceberg catalog
 
-**PROPOSED**, and overtaken by ABI 2.0, which removed `engine_iceberg.mojo` from `sdk_exec` and so leaves slice 6 nothing to move: slice 6 moves `engine_iceberg.mojo` into a library of its own, `sdk_exec_iceberg`.
-- No `.mojo` file outside `sdk_exec` imports it. `src/so/BUCK` lists `iceberg_catalog` and
+**EXISTS** (slice 6): `sdk_exec`'s `deps` are the closure of its modules' imports, with no
+Iceberg catalog client and no HTTP stack in it.
+- ABI 2.0 removed `engine_iceberg.mojo`, so slice 6 has no module to move into a library of its own.
+  `src/so/BUCK` lists `iceberg_catalog` and
   `iceberg_scan` among its deps, but no source under `src/so` names `engine_iceberg` or
   `register_iceberg_table`.
-- Its users are two tests: `sql_shell/tests/test_run_sql_engine_internals.mojo`, whose Iceberg cases call it, and
-  the registration tests of `sdk_exec/tests/test_run_plan.mojo`, which move with it.
-- Its README section moves with it.
-- It takes a row in UNPUBLISHED.md ("depends on an unpublished library": `iceberg_catalog`,
-  `sdk_exec`).
+- The Iceberg cases of `sql_shell/tests/test_run_sql_engine_internals.mojo` call `sql_run`'s own
+  `register_iceberg_table`.
+- `http_client` stays a test dependency of `sdk_exec`, for `test_run_plan_remote`.
 
 The same walk over the imports of `sdk_exec`'s other modules then gives:
 
 | | libraries |
 |---|---|
-| closure | **86**, plus `sdk_exec` |
-| published | 30 (`rowcell` and `uuid` leave the closure) |
-| to publish | **56**, then `sdk_exec`, then `komira_direct`: **58 packages** |
-| of the 56: depends on an unpublished library | 33 |
-| of the 56: no README example | 16 |
-| of the 56: native dependency pending | 5: `async_rt`, `fs`, `objectstore`, `parquet_codec`, `scan_source` |
-| of the 56: none | 2: `arrow`, `secret_store` |
-| left out of the physical-plan surface's first package (Iceberg catalogs) | `host_resolve`, `http_client`, `http_core`, `iceberg`, `iceberg_catalog`, `ip_addr`, `sdk_exec_iceberg` |
+| closure | **91**, plus `sdk_exec` |
+| published | 34 (`uuid` leaves the closure) |
+| to publish | **57**, then `sdk_exec`, then `komira_direct`: **59 packages** |
+| of the 57: depends on an unpublished library | 32 |
+| of the 57: no README example | 17 |
+| of the 57: native dependency pending | 5: `async_rt`, `fs`, `objectstore`, `parquet_codec`, `scan_source` |
+| of the 57: none | 3: `column_format`, `plan_expr`, `secret_store` |
+| left out of the physical-plan surface's first package (Iceberg catalogs) | `host_resolve`, `http_client`, `http_core`, `iceberg`, `iceberg_catalog`, `ip_addr` |
 
 The split matters most for `http_core`. It is the one native library with no path in a single pull
 request: s2n-tls built on komira's renamed aws-lc (`komira_s2n_*` called by `external_call`) would
@@ -900,22 +905,29 @@ become a new `native_library`, and its renaming build runs on linux-x86_64 only 
 out keeps the hardest native step off the road to the first physical plan. The untyped SDK reads
 Iceberg tables through the shared library meanwhile, since the library links all of this already.
 
-#### Published already (30 of the 86)
+#### Published already (34 of the 91)
 
-`async_api`, `atomic_alias`, `awslc`, `byte_buffer`, `clock`, `compression`, `containers`,
-`counters`, `crypto`, `dynamic_filter`, `encoding`, `fork_join`, `hashing`, `host_probe`, `json`,
-`libc`, `log`, `lz4`, `metrics`, `name_registry`, `parquet_api`, `plan_proto`, `proto_codec`,
-`protobuf`, `scalar_arithmetic`, `simd_ops`, `spsc_ring`, `sync`, `trace`, `zlib`.
+`arrow`, `arrow_ipc`, `async_api`, `atomic_alias`, `awslc`, `byte_buffer`, `cgroup`, `clock`,
+`compression`, `containers`, `counters`, `crypto`, `dynamic_filter`, `encoding`, `fork_join`, `hashing`,
+`host_probe`, `json`, `libc`, `log`, `lz4`, `metrics`, `name_registry`, `parquet_api`,
+`plan_proto`, `proto_codec`, `protobuf`, `retry`, `scalar_arithmetic`, `simd_ops`, `spsc_ring`,
+`sync`, `trace`, `zlib`.
 
 `sdk_exec`'s `deps` also name `runtime_paths` (published) through the alias
 `//tools/build/mojo/runtime_paths`. No source of `sdk_exec` outside `tests/` imports it, so it is a
 test dependency. The walk does not count it, and a package lists it under `[dev-dependencies]`, as
-`log` does.
+`log` does. It stays in the BUCK `deps`, where `sdk_exec_closure_test` sees it as a library of the
+closure like any other.
 
-#### The 56, in publishing order
+#### In publishing order, as computed over the closure of 86
 
-`arrow` and `arrow_ipc` (waves 1 and 2) are published for the untyped SDK by
-komira-ai/komira#2588 (§4, slice 2a), so 54 are left when this surface starts.
+This section, its table and its counts ("the 56") were computed over the closure of 86, before
+slice 6. The closure of 91 that slice 6 leaves holds libraries the table does not have
+(`file_binding`, `op_asof`, `orc` and `udf_host`) and no longer holds `sql`, and `arrow` and
+`arrow_ipc` (waves 1 and 2) have since been published (komira-ai/komira#2588, §4, slice 2a), so 57
+are left to publish.
+Slice 7 computes the waves again over the libraries `sdk_exec_closure_test` reads before its first
+pull request.
 
 The wave of a library is one more than the highest wave among its unpublished BUCK `deps`. Wave 1
 needs only published libraries. Libraries in the same wave do not depend on each other, so they can
@@ -1092,7 +1104,7 @@ How the two packages obey the rules:
     `mopm.toml` each, built by buildrules' `mojo_package` (komira-ai/komira#2588 did it for
     `komira_error`). `komira_direct` is a package from its first commit.
   - `komira`'s adopted label lists the packages `[dependencies]` names, and `mopm.lock` holds its
-    whole closure (§4); `komira_direct`'s BUCK `deps` are `komira_error`, `sdk_exec` and its 86
+    whole closure (§4); `komira_direct`'s BUCK `deps` are `komira_error`, `sdk_exec` and its 91
     (§5).
   - Each `mopm.toml` `[dependencies]` names only what the package imports. mopm resolves the rest
     from each package's own dependencies (`>=0.1,<0.2`, [docs/ci.md](../ci.md)).
@@ -1292,6 +1304,7 @@ before slice 2a publishes anything.
 |---|---|---|---|
 | 1 | `komira_error` (`KomiraError`, `Stage`, `stage_of`, the codes); `komira`: `komira._lib` with its CPU and ABI checks and its row in `tests/pointer_lint_ffi.tsv`, the `LazyFrame` (`scan_parquet`, `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `collect` over `komira_plan_stream`), `col`, `lit` and `len`, `Session` and `files`, `Result` and its printer, the welded tests of §10 and the README examples; the typed-raises proof; `mojo_library`'s `lib_dirs` and `libkomira[mojo_host_dist]`; both packages in `//release:darwin_src_libs`, built on the farm's Macs after merge | the README's first program prints its table, welded on Linux in the pull request check and on a farm Mac after merge | komira-ai/komira#2578 |
 | 3, readers and writers | `scan_csv` and `scan_ndjson` over `komira_csv_binding` and `komira_json_binding`, and `sink_parquet`, `sink_csv` and `sink_ndjson` through `komira_plan_stream` with a write target, with komira.pl's names, defaults and refusals; their welded tests and README examples | each reader's rows and types equal a committed table, and each writer's file read back equals its source frame, welded on Linux in the pull request check and on a farm Mac after merge | the frame's readers and writers |
+| 6, the engine's closure prepared | `so`'s `error_code` rule in `sdk_exec` (`src/sdk_exec/error_code.mojo`), which `so`'s `Session` and `udf_runtime` import; `sdk_exec`'s `deps` without the 4 libraries no import of it needs since ABI 2.0 removed `engine_iceberg.mojo` (`http_client`, `http_core`, `net`, `uuid`) and with the 7 of the closure they lacked (`cgroup`, `decimal_literal`, `op_agg_hash`, `op_fused_kernels`, `op_join_build`, `orc`, `retry`). No behaviour change | `sdk_exec`'s closure is the 91 of §5, re-derived by the command §5 names, and `//src/sdk_exec:sdk_exec_closure_test` fails, naming the library, when `sdk_exec`'s `deps` lack a library of the closure buck2 computes | komira-ai/komira#3056 |
 | 8, the executor's checks | the sink capability table in `physical_plan` (`physical_plan.sink_capability`), which `lowering` admits against and `check_plan` runs on every segment (`PHYSICAL_PLAN_SINK_UNSERVED`); `physical_plan.result_root.check_result_root`, which `run_lowered_plan_with` runs before anything of the run is set up (`PHYSICAL_PLAN_RESULT_NOT_ROOT`) | a hand-made `LoweredPlan` with an unserved sink, a result outside the plan, a result another segment reads or a stray root refused by name before any segment runs (`sdk_exec/tests/test_run_lowered_plan_checks.mojo`); every plan of the golden corpus runs unchanged | komira-ai/komira#3055 |
 
 **Still to do.** Each row says what lands, what ends it, what it needs, and the change that carries
@@ -1304,8 +1317,7 @@ it.
 | 3 | **The rest of the frame** (part (a)'s joins and concat **EXIST**), after one SDK-removal step: `Session.sql` and `Session.add_sql_binding` leave `komira`, with their README examples, and the README examples and tests write their input as CSV text and turn it into Parquet with the frame's own `sink_parquet` instead of SQL's `COPY`. Then three parts, each with komira.pl's names, semantics and refusals: (a) `join` (inner, left, right, full, semi, anti, cross), `concat`, `unique`, `drop_nulls`, `fill_null`, `is_null` and `cast`; (b) the `.str` and `.dt` namespaces; (c) `when`/`then`/`otherwise` and `over`. What the plan entry refuses is refused by name, never emulated in Mojo | after the removal, `komira` exports no SQL call and every test and README example passes without one; for each verb, the rows equal the rows the test states; each refusal komira.pl has is refused by the same code; a README example per verb group, run on Linux and on a farm Mac | slice 1; each part after the one before it, since they change the same files | four changes, in order: the SDK removal; joins, concat and nulls; the `.str` and `.dt` namespaces; `when` and `over` |
 | 4 | **Credentials and cancel.** Credentials with remote files: credential values mirroring `komira.files`' (ambient, an AWS profile, explicit keys) over `komira_credential_*`, and `files("s3://...", credential=...)`, which `scan_parquet` takes; no credential in argv, an environment flag or a printed value. Cancel and progress: a query handle with `cancel()` and `progress()` over `komira_run_*` and a plan-run call, `komira_plan_stream_run`, its FFI in `komira._lib` | a query over a bucket through a fake object store gives the rows of the local read, a wrong credential is refused by name, and no error text holds a credential value; a cancelled query raises `QUERY_CANCELLED` rather than returning partial rows, progress is monotonic and ends at the total, and the session answers after a cancel | slice 2a; for cancel, `komira_plan_stream_run` in the C interface (ABI 1.12, on `main`) | two changes: credentials and remote files; cancel and progress |
 | 5 | **The CPU-level variants**: the `VARIANTS` selector of [isa_variants.md](isa_variants.md) in `komira._lib`, as Python's loader has it, with every variant in the one shared native | `komira` runs on an x86-64-v2 CPU: a selector table test (a CPU feature set in, a variant out) that fails when a v2 feature set gets the v3 variant, and the install test on a host without AVX2 or with the CPU probe injected | slice 2a | the CPU variants |
-| 6 | **The engine's closure, prepared** (no behaviour change): `so`'s `error_code` rule (`src/so/session.mojo`), which reads a code from an engine error's text, moves into `sdk_exec`, so `komira_direct` names codes as libkomira does; `engine_iceberg.mojo` and its registration tests (those of `sdk_exec/tests/test_run_plan.mojo`) move to `sdk_exec_iceberg`, and `sdk_exec`'s `deps` drop `iceberg_catalog` and gain the 4 libraries of the 86 they lack (a library's `deps` list its full closure) | `sdk_exec`'s closure is the 86 of §5, re-derived by the command §5 names, and a test fails when `sdk_exec`'s `deps` differ from the closure buck2 computes | this design | the engine closure preparation |
-| 7 | **The engine's closure, published**: the 54 libraries left of it, in the waves of §5, then `sdk_exec` | the 54 libraries and `sdk_exec` published | slices 2a and 6 | a pull request per wave or less (§5) |
+| 7 | **The engine's closure, published**: the 57 libraries left of it, in the waves of §5, then `sdk_exec` | the 57 libraries and `sdk_exec` published | slices 2a and 6 | a pull request per wave or less (§5) |
 | 9 | **`komira_direct`**: `Engine`, `PhysicalPlan`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, collect, the expressions and aggregates, the checks at submit, `run` and its README example. The `mojo_plan` tree and its first task examples land with task_examples_languages.md's slice 6, which owns the tree | the install test runs its README example; the same query through `komira` and `komira_direct` gives the same rows | slices 7 and 8 | the `komira_direct` design, [komira_direct.md](komira_direct.md), and the slices it sets |
 | 10 | `sort`, `top_n`, `output_of` and `hash_join` in `komira_direct` | a two-pipeline join plan run as written | slice 9 | as slice 9 |
 
