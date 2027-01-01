@@ -330,7 +330,7 @@ def _check_name_free(session: Session, name: String) raises:
     check_table_name(name)
     if session.engine.catalog.has(name):
         raise Error(
-            "TABLE_ALREADY_REGISTERED: the session already has a table named '"
+            "TABLE_ALREADY_REGISTERED: the session has a table named '"
             + name
             + "'"
         )
