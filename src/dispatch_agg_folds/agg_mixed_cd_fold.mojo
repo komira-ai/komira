@@ -1322,6 +1322,7 @@ def _mix_fold_and_emit(
     # a negative value means unseen, and `_mix_pack_row` never produces one.
     var slot_str_bestrow = List[List[Int]]()
     var n_groups = 0
+    var kept_every_string = List[String]()
 
     var cap = 1024
     var table = List[Int](capacity=cap)
@@ -1435,6 +1436,7 @@ def _mix_fold_and_emit(
                     # NULL cell and a genuine `''` are the same zero-length span.
                     if st.str_cols[b][p.slot].is_null(r):
                         continue
+                    kept_every_string.append(st.str_cols[b][p.slot].get(r))
                     var cur = sbestrow[p.slot]
                     if cur < 0:
                         # First non-null value this group has seen for this agg.
@@ -1504,6 +1506,7 @@ def _mix_fold_and_emit(
                         if cell.n == Int64(1) or float_quotient_gt_f64(v, cell.f_acc):
                             cell.f_acc = v
 
+    _ = len(kept_every_string)
     # --- Readback: n_keys key cols (NATIVE DType) + n_aggs agg cols. ----------
     var rbb = RecordBatchBuilder.with_capacity(n_groups)
     var out_sb = SchemaBuilder()
