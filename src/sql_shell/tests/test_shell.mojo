@@ -8,7 +8,8 @@
 # the pinned DuckDB's answer to the same SQL over the same rows (the
 # `:shell_oracle` target runs tests/shell/cases.sql, whose header says what it
 # writes), compared as canonical text (komira_plan_harness: DuckDB's TSV read
-# under the shell's schema, so the column names and every cell are compared);
+# under the shell's schema, so the column names and every cell are compared,
+# and the column types are the shell's own);
 # a CSV or JSON file COPY writes is held to the bytes DuckDB's COPY writes for
 # the same query; a refusal is held to its step and its whole text, a literal.
 #
@@ -30,8 +31,8 @@
 #     the engine refuses at `execute` are each refused at their step with
 #     their text, word for word.
 #   * test_a_removed_file_is_refused_and_the_shell_runs_on: a table whose file
-#     is removed after it was registered is refused at `execute` with its
-#     text, naming the file, and the same shell then answers a query over
+#     is removed after it was registered is refused at `lower` (where
+#     libkomira reads the scan's footers) with its text, naming the file, and the same shell then answers a query over
 #     another table as DuckDB does.
 #   * test_a_missing_file_is_not_registered: register_parquet of a path with
 #     no file raises the registration text, naming the path, and registers
@@ -159,7 +160,7 @@ def test_a_copy_writes_what_duckdb_writes() raises:
         assert_true(len(written) > 0, String(ext))
         if String(ext) == "parquet":
             _as_duckdb(
-                shell, "SELECT g, v FROM read_parquet('" + path + "')", "copy_rows.tsv"
+                shell, "SELECT g, v FROM read_parquet('" + path + "') ORDER BY v", "copy_rows.tsv"
             )
         else:
             assert_equal(
@@ -183,16 +184,16 @@ def test_refusals_are_libkomiras_text() raises:
     ]
     var steps = ["parse", "bind", "bind", "bind", "bind", "execute"]
     var texts: List[String] = [
-        "parse: SQL parse error: expected end of statement, found 'FRM' at line 2, column 1",
+        "parse: SQL syntax error: unexpected trailing tokens after query at line 2, column 5",
         "bind: SQL bind error: unknown column 'nope'",
         "bind: STATEMENT_NOT_A_QUERY: CREATE TABLE AS writes into a catalog"
         " table, and no catalog is bound; write COPY (<query>) TO"
         " '<file>.parquet' to write a file",
         "bind: STORAGE_URL_REFUSED: COPY ... TO 's3://bucket/out.parquet': only"
         " a local file path is written",
-        "bind: COPY_OPTION_UNSUPPORTED: COPY ... TO '" + out
+        "bind: COPY_COMPRESSION_UNSUPPORTED: COPY ... TO '" + out
         + "' (FORMAT csv, COMPRESSION lz4): CSV and JSON are written"
-        " uncompressed or with gzip",
+        " uncompressed, with gzip or with zstd",
         "execute: pipeline_exec: MIN (output column 0) cannot produce the"
         " declared output type string of column 0",
     ]
@@ -226,8 +227,8 @@ def test_a_removed_file_is_refused_and_the_shell_runs_on() raises:
     except e:
         step = e.step
         text = e.message
-    assert_equal(step, String("execute"))
-    assert_equal(text, "execute: IO_NOT_FOUND: cannot open '" + path + "': No such file or directory")
+    assert_equal(step, String("lower"))
+    assert_equal(text, "lower: parquet footer '" + path + "': no such file, or it cannot be read")
     _as_duckdb(shell, "SELECT count(*) AS n FROM kept", "count.tsv")
 
 
@@ -239,7 +240,7 @@ def test_a_missing_file_is_not_registered() raises:
         shell.register_parquet("absent", path)
     except e:
         text = String(e)
-    assert_equal(text, "parquet table 'absent': no file matches '" + path + "'")
+    assert_equal(text, "parquet footer '" + path + "': no such file, or it cannot be read")
     assert_false(shell.catalog.has("absent"), "a missing file was registered")
 
 
