@@ -665,7 +665,7 @@ with the build report's per-target results:
 | a build with no remote cache (`--no-remote-cache`, a new daemon): every action run again on the Macs | `8026 (cached: 0, remote: 8026, local: 0)` before the farm cut it off | stopped at 5 h 44 min | 193 | 222, every one on the farm's errors, none on a test |
 
 The 11 stopped targets stop on one action, `//src/sdk_exec:sdk_exec`'s welded test
-`test_run_sql_make_date` (exit 132 on macOS, komira-ai/komira#2531): `sdk_exec` and the ten libraries that depend on it
+`test_run_sql_make_date` (exit 132 on macOS, komira-ai/komira#2531; the test has since moved to `//src/sql_shell:sql_linked_tests`): `sdk_exec` and the ten libraries that depend on it
 (`//src/so:so`, `//src/so:libkomira`, `bench_runner`, `bench_q6_phases`, `sql_e2e` and the decimal
 compare, Iceberg scan, multifile scan, `read_json` and SQL conformance suites), whose own tests did not
 run. The one remote action of the warm run is that test again: a failed action is not cached.

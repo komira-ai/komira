@@ -9,7 +9,9 @@ ABI 2.0 removed `komira_sql_stream` and `komira_sql_stream_run` (with `komira_ad
 `komira_sql_stream`, `komira_sql_stream_run`, `komira_sql_open` (the stream call designed beside
 `komira_plan_open`) and `komira_register_arrow_stream` is the design as written and the record of what the
 engine did then; the plan calls (`komira_plan_stream`, `komira_plan_stream_run`, `komira_plan_open`)
-stand, and the SQL shell takes streams through the plan door.
+stand, and the SQL shell takes streams through the plan door. The same holds for what it says of the
+SDKs' `sql()` and `register` calls, of `run_sql_with` and of `sdk_exec`'s `engine_sql.mojo`: they
+describe the code before ABI 2.0, and the SDKs now run frames only.
 
 Today a query's answer leaves libkomira as an Arrow C stream (`komira_sql_stream`, `komira_plan_stream`),
 but the stream is a cursor over an answer that was computed whole before the call returned. The first
@@ -1846,8 +1848,8 @@ array.
   `komira_run_free` (`src/so/_c_abi.mojo`). The fourth pull request adds a shared cell (an `ArcPointer`,
   like the claim cell) that holds the failed run's error text and the engine's step string. The code and
   the `KOMIRA_STEP_*` number are derived from them in `so` when `komira_run_error_code` and
-  `komira_run_error_step` are called, by `error_code` and `step_number` (`src/so/session.mojo:25`,
-  `:72`), because `sdk_exec` cannot import `so`. The cell is shared so the stream's share of the control
+  `komira_run_error_step` are called, by `error_code` (`src/sdk_exec/error_code.mojo`) and `step_number`
+  (`src/so/session.mojo`), the second in `so` because `sdk_exec` cannot import `so`. The cell is shared so the stream's share of the control
   can set them after the caller has freed the handle, and the fifth pull request's two calls read it.
   From then on today's run calls given a handle set them as well, so one way of reading a run's error
   serves both kinds of call.
@@ -2044,9 +2046,9 @@ draining it.
 ### 7.3 Mojo
 
 This document leaves the Mojo SDK out. Its design is pull request komira-ai/komira#2496, which is open:
-there the `komira` package goes over the C interface (its `session.sql` runs `komira_sql_stream` and
-reads
-the stream into a table), and the in-process engine is a separate package, `komira_direct`, which links
+there the `komira` package goes over the C interface (its `session.sql` ran `komira_sql_stream` and
+read
+the stream into a table, before ABI 2.0 removed both), and the in-process engine is a separate package, `komira_direct`, which links
 `sdk_exec`. A streamed form there would call `komira_sql_open` and need a reader that takes one batch at
 a
 time, which its whole-stream drain (`c_stream_table`) is not. That is for its own design, once the fifth
