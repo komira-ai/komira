@@ -212,6 +212,14 @@ the expression binder, one module each, in name order:
   DuckDB.
 - `sql_bind_qualify` rewrites a `QUALIFY` predicate's SELECT aliases into
   their items for the window binder.
+- `sql_bind_unnest` binds `unnest(list)` as a whole SELECT item, as DuckDB
+  does: one row per element, the other items repeated, and no row for an empty
+  or NULL list. The list is projected into a hidden column below an `Unnest`
+  node and the item reads that column, named by its alias or `unnest(<arg>)`.
+  Two unnest items, unnest nested in an expression or outside the SELECT list,
+  unnest beside an aggregate, `GROUP BY`, a window function or `*`, and a
+  non-list argument are refused by name. For example
+  `SELECT id, unnest(string_split(tags, ',')) AS tag FROM t ORDER BY id, tag`.
 - `sql_bind_window_group` runs the windows of a SELECT that aggregates over
   the groups: one aggregate computes the SELECT items, the columns the windows
   name (each must be a group key) and each computed window key, then the windows
