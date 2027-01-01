@@ -990,7 +990,7 @@ test "each edit of the real workflows that breaks the macOS build's separation i
 
     // release.yml holds no macOS job
     try expectRefusedRelease(ar, try replaced(ar, rel, "  mopm-stage:\n", "  release-macos:\n    runs-on: ubuntu-24.04\n\n  mopm-stage:\n"), "has a job release-macos");
-    try expectRefusedRelease(ar, try replaced(ar, rel, "    needs: [release, mopm-stage]\n", "    needs: [release, mopm-stage, release-macos]\n"), "needs release-macos");
+    try expectRefusedRelease(ar, try replaced(ar, rel, "    needs: [release, mopm-stage, mopm-try]\n", "    needs: [release, mopm-stage, mopm-try, release-macos]\n"), "needs release-macos");
     try expectRefusedRelease(ar, try replaced(ar, rel, "    needs: prod-commit\n", "    needs: [prod-commit, release-macos]\n"), "needs release-macos");
     try expectRefusedRelease(ar, try replaced(ar, rel, "    needs: prod-stage\n", "    needs: prod-stage\n    if: needs.release-macos.result == 'success'\n"), "reads the result of release-macos");
     try expectRefusedRelease(ar, try replaced(ar, rel, "          args: build //release/ci:check_release_ref --out", "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 //release/ci:check_release_ref --out"), "outside mopm-stage's macOS keys");

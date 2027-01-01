@@ -44,14 +44,17 @@ clients. It holds:
   answer is read whole up to the client's response cap
   (`AwsStreamingResponse.error_result`). It sends once and never retries;
   `last_outcome` is how far that one attempt got.
-- Whose reactor a send runs on: each send, the streaming send and a
-  credential source's `credentials` have a form that takes the caller's
+- Whose reactor a send runs on: every send, the streaming send and its
+  reads, the credential chain and a credential transport take the caller's
   runtime type `RT` and its reactor, a `mut reactor: Reactor[RT.Sink]`
-  argument borrowed for the call, and starts no runtime. A task passes a
-  reactor of its step; a synchronous program passes the reactor of the
-  `BlockingRuntime` it built. The form without a
-  reactor runs on a `BlockingRuntime` the transport builds at its first
-  send, which raises `NestedRuntimeError` on a thread that drives a runtime.
+  argument borrowed for the call. A task passes a reactor of its step; a
+  synchronous program passes the reactor of the `BlockingRuntime` it built.
+  The package starts no runtime: none of these has a form without a
+  reactor. A credential source's `credentials()` with no reactor sends
+  nothing: the default chain's hands out its cached credential and, when a
+  refresh is due, refuses as a failed refresh
+  (`AWS_CHAIN_REFRESH_NEEDS_A_REACTOR`); `credentials[RT](reactor)`
+  refreshes.
 
 It has no service operations of its own: those are the generated clients.
 Nothing here reads the environment or a file except through the seams
@@ -218,7 +221,13 @@ environment, the real home directory or the network; a program passes
 
 ```mojo module
 from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsCredentialParams, CredentialHttpRequest, CredentialHttpResponse, CredentialTransport, FixedClock, MapEnv, MapFiles, resolve_aws_credentials, resolve_aws_region
+
+comptime Rt = BlockingRuntime[NoopSink]
 
 
 struct NoNetwork(CredentialTransport, Movable):
@@ -227,11 +236,14 @@ struct NoNetwork(CredentialTransport, Movable):
     def __init__(out self):
         pass
 
-    def send(mut self, req: CredentialHttpRequest) raises -> CredentialHttpResponse:
+    def send[RT: Runtime](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> CredentialHttpResponse:
         raise Error("this example opens no connection")
 
 
 def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     var env = MapEnv()
     env.set("HOME", "/home/example")
     env.set("AWS_PROFILE", "deploy")
@@ -246,7 +258,7 @@ def main() raises:
     var transport = NoNetwork()
     var clock = FixedClock(1790812800)
 
-    var resolved = resolve_aws_credentials(params, env, files, transport, clock)
+    var resolved = resolve_aws_credentials[Rt](params, env, files, transport, clock, rt.reactor())
     assert_equal(resolved.source, "profile deploy")
     assert_equal(resolved.credential.access_key_id, "AKIAIOSFODNN7EXAMPLE")
     assert_equal(resolve_aws_region(params, env, files), "eu-west-1")
@@ -325,12 +337,17 @@ A scripted connector plays the server, so nothing leaves the process:
 
 ```mojo module
 from std.testing import assert_equal, assert_false, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, AwsEndpoint, AwsPayloadSigning, AwsStreamingTransport, FixedClock, Header, send_sigv4_signed_streaming_request
 from http_client import BodyPieceWindow, EmptyBody, HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
+comptime Rt = BlockingRuntime[NoopSink]
+
 
 def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     var answer = List[UInt8]()
     answer.extend(Span("HTTP/1.1 200 OK\r\nContent-Length: 2500\r\n\r\n".as_bytes()))
     for i in range(2500):
@@ -341,7 +358,7 @@ def main() raises:
         config, ScriptedConnector.with_stream(ScriptedStream.from_read_script(answer^))
     )
     var clock = FixedClock(1789819200)
-    var resp = send_sigv4_signed_streaming_request(
+    var resp = send_sigv4_signed_streaming_request[Rt](
         transport,
         clock,
         String("GET"),
@@ -354,6 +371,7 @@ def main() raises:
         EmptyBody.new(),
         List[Header](),
         AwsPayloadSigning.hashed(),  # an empty body: its hash is known
+        rt.reactor(),
     )
     assert_equal(resp.status, 200)
     assert_false(resp.is_error())
@@ -361,7 +379,7 @@ def main() raises:
     var window = BodyPieceWindow(pieces=2, piece_bytes=1000)
     var sizes = List[Int]()
     while True:
-        var got = transport.next_piece(resp, window)
+        var got = transport.next_piece[Rt](resp, window, rt.reactor())
         if not got:
             break
         var piece = got.take()
@@ -379,19 +397,24 @@ scripted connector has nothing armed), so none reached the service:
 
 ```mojo module
 from std.testing import assert_equal
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsConnectorTransport, CredentialHttpRequest
 from http_client import HTTP_ERROR_CONNECT_FAILED, HTTP_ERROR_NONE, HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector
 
+comptime Rt = BlockingRuntime[NoopSink]
+
 
 def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
     var transport = AwsConnectorTransport[ScriptedConnector](HttpClientConfig.defaults(), ScriptedConnector())
     transport.begin_request()
     assert_equal(transport.request_outcome(), HTTP_ERROR_NONE)
     var req = CredentialHttpRequest(String("GET"), String("http"), String("127.0.0.1"), 9000, String("/k"))
     for _ in range(2):
         try:
-            _ = transport.send(req)
+            _ = transport.send[Rt](req, rt.reactor())
         except:
             pass
     assert_equal(transport.request_outcome(), HTTP_ERROR_CONNECT_FAILED)

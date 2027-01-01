@@ -157,8 +157,9 @@ fn expectOnly(cat: []const u8, list: []const tasks.Task, want: []const u8) !void
     try expectOnlyFor(python(), cat, list, want);
 }
 
-/// That the catalogue `cat` alone is refused once, as `want`. The mojo
-/// profile has no tree, so no directory is asked for.
+/// That the catalogue `cat` alone is refused once, as `want`, checked as the
+/// mojo tree with no directory (the catalogues these give show no mojo form,
+/// so the run asks for none).
 fn expectCatalogueRefused(cat: []const u8, want: []const u8) !void {
     try expectOnlyFor(mojo(), cat, &.{}, want);
 }
@@ -253,7 +254,7 @@ test "a form with no tab counts as its own status and shows no folder" {
     try t.expect(std.mem.indexOf(u8, r.report, "sql: works 0, partial 0, not-shown 1, no-tab 1\n") != null);
 }
 
-test "a profile with no tree and no task directory passes with the report of the entries and counts alone" {
+test "a tree that shows no entry and has no task directory passes with the report of the entries and counts alone" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const r = try tasks.check(arena.allocator(), mojo(), "d", "c.json", CATALOGUE, &.{}, &.{});
@@ -578,18 +579,15 @@ test "an entry whose every form is not-shown or no-tab is refused as a gap in di
     );
 }
 
-test "a form that works or is partial while its profile has no tree is refused, in every tree's run" {
+test "a mojo form that works or is partial asks the mojo tree for its directory, and no other tree's run" {
     const entry = withForms("works", forms(NS_SQL, W, NS_TS, "{\"status\": \"partial\"}"));
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const cat = try withFirst(arena.allocator(), entry);
-    const want = "c.json: rank 1: mojo partial, but the mojo profile has no tree yet, so no example of it runs";
-    try expectCatalogueRefused(cat, want);
-    // The python tree's run refuses it too.
-    const got = try refusalsFor(arena.allocator(), python(), cat, &.{});
-    try t.expectEqual(@as(usize, 1), got.len);
-    try t.expectEqualStrings(want, got[0]);
-    // The sql profile has a tree: a sql form that works is no refusal of the catalogue.
+    try expectCatalogueRefused(cat, "c.json: rank 1: mojo partial, and d has no directory 1-a");
+    // The python tree's run asks for its own directory alone.
+    try expectOnlyFor(python(), cat, &.{}, "c.json: rank 1: python works, and d has no directory 1-a");
+    // A sql form that works is no refusal of the mojo tree's run.
     const sql_works = try withFirst(arena.allocator(), withForms("works", forms(W, W, NS_TS, NS_MOJO)));
     try t.expectEqual(@as(usize, 0), (try refusalsFor(arena.allocator(), mojo(), sql_works, &.{})).len);
 }

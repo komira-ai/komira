@@ -6,6 +6,10 @@
 # buildrules' `rules/affected`, which holds its own table cases (every file
 # shape, the coverage holds, the patterns, the heavy rows). Here:
 #
+#   coverage selection
+#                  the coverage of a buildrules package with no floor is
+#                  left out of the check set and of every selection, and a
+#                  floor's is not (coverage_selection_cases.bxl).
 #   real cases     the library over the real Buck2 graph of the fixture
 #                  package (fixture/BUCK, fixture/agg/BUCK), run from this
 #                  cell: the queries the selector asks (owner, targets in a
@@ -49,6 +53,7 @@ load("@prelude//cxx:cxx_toolchain_types.bzl", "CxxToolchainInfo")
 load("@buildrules//rules/affected:defs.bzl", "AFFECTED", "VACUOUS", "WIDENED", "affected_answer", "affected_output", "is_inert", "make_graph", "select", "widen_reason", "without_left_out")
 load("//python/tests:families_cases.bzl", "python_tests_cases")
 load("//release:darwin_src.bxl", darwin_src_real_cases = "real_cases")
+load(":coverage_selection_cases.bxl", "coverage_selection_cases")
 load(":docs_readmes_cases.bzl", "docblocks_only_cases", "docs_readmes_cases")
 load(":heavy_cases.bzl", "heavy_cases")
 load(":lib_dirs_cases.bxl", "lib_dirs_cases")
@@ -849,6 +854,7 @@ def _run(ctx):
     real += docs_readmes_cases(ctx)
     real += docblocks_only_cases(_committed_labels(ctx))
     failures = table + real
+    failures += coverage_selection_cases(ctx)
     failures += root_marker_cases(ctx)
     failures += runtime_choice_known_cases(ctx)
     failures += lib_dirs_cases(ctx)

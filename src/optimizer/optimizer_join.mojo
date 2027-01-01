@@ -37,6 +37,7 @@ from plan_ir.logical_plan import (
     PLAN_CSE_REF,
     PLAN_CAST_TO_VARCHAR,
     PLAN_EXCHANGE,
+    PLAN_UNNEST,
     SOURCE_PARQUET,
     JOIN_INNER,
     JOIN_SEMI,
@@ -632,6 +633,9 @@ def select_join_build_side_inplace(mut plan: LogicalPlan) raises:
 
     elif plan.tag == PLAN_EXCHANGE:
         select_join_build_side_inplace(plan._exchange.value()[].child[])
+
+    elif plan.tag == PLAN_UNNEST:
+        select_join_build_side_inplace(plan._unnest.value()[].child[])
 
     elif (
         plan.tag == PLAN_SCAN

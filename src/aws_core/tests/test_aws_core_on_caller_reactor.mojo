@@ -6,22 +6,17 @@
 # docs/design/work_stealing_runtime.md, "A library never picks or starts a
 # runtime": a synchronous caller builds its own `BlockingRuntime` and passes
 # its reactor. Each test here is such a caller (`_RT`, `_runtime()`), and
-# holds what each form does on that reactor against what the form without a
-# reactor does:
+# holds what each form does on that reactor:
 #
 #   * the default chain's cache and its refresh windows (advisory: a failed
 #     refresh keeps the cached credential; mandatory: it raises), through a
-#     scripted container endpoint that implements only the send without a
-#     reactor, which the trait's reactor form forwards to;
-#   * a static source, and the shared source's named refresh failure, which
-#     is the message the form without a reactor raises;
+#     scripted container endpoint whose `send[RT]` answers;
+#   * a static source, and the shared source's named refresh failure, on the
+#     reactor and, with nothing cached, without one (the chain sends nothing
+#     without a reactor and names why);
 #   * the scheme-split credential transport's routing by scheme;
 #   * the signed and unsigned sends with injected seams, retried after a
-#     503 exactly as their forms without a reactor are;
-#   * one buffered transport used by both forms, and a streamed body whose
-#     send ran on the caller's reactor read by the form without one, which
-#     is refused by name, also once a send without a reactor has run on the
-#     same transport.
+#     503, and a double transport's `send[RT]` that they send through.
 #
 # Every connector is a http_core `ScriptedConnector` (no socket); the retry
 # loop's clock and sleeper are injected, so nothing sleeps.
@@ -30,18 +25,18 @@
 from std.testing import assert_equal, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import (
+    AWS_CHAIN_REFRESH_NEEDS_A_REACTOR,
     AWS_CREDENTIAL_ADVISORY_REFRESH_SECONDS,
     AWS_CREDENTIAL_MANDATORY_REFRESH_SECONDS,
-    AWS_STREAM_READ_ON_ITS_REACTOR,
     AwsConnectorTransport,
     AwsCredential,
     AwsCredentialParams,
     AwsEndpoint,
     AwsHttpTransport,
-    AwsPayloadSigning,
-    AwsStreamingTransport,
     CredentialHttpRequest,
     CredentialHttpResponse,
     CredentialTransport,
@@ -57,11 +52,8 @@ from aws_core import (
     StaticCredsSource,
     aws_standard_retry_policy,
     send_sigv4_signed_request_with,
-    send_sigv4_signed_streaming_request,
     send_unsigned_request_with,
 )
-from http_client.body import EmptyBody
-from http_client.body_pieces import BodyPieceWindow
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from retry import (
@@ -135,8 +127,7 @@ def _request() -> CredentialHttpRequest:
 
 struct _Container(CredentialTransport, Movable, Deinitable):
     """The container credentials endpoint, answering a temporary credential
-    that expires an hour after `_NOW`, numbered by call; `down` refuses. It
-    implements only the send without a reactor."""
+    that expires an hour after `_NOW`, numbered by call; `down` refuses."""
 
     var calls: Int
     var down: Bool
@@ -145,9 +136,12 @@ struct _Container(CredentialTransport, Movable, Deinitable):
         self.calls = 0
         self.down = False
 
-    def send(
-        mut self, req: CredentialHttpRequest
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
+        _ = reactor
         self.calls += 1
         if self.down:
             raise Error("connection refused")
@@ -215,8 +209,9 @@ def test_static_source_on_the_callers_reactor_hands_out_its_credential() raises:
 
 def test_shared_source_on_the_callers_reactor_names_a_failed_refresh() raises:
     """With nothing cached and the endpoint down, the reactor form raises the
-    shared source's named refresh failure, word for word what the form
-    without a reactor raises."""
+    shared source's named refresh failure with the endpoint's failure; the
+    form without a reactor sends nothing and raises the same named failure
+    with the chain's reason."""
     var rt = _runtime()
     var plain = _chain()
     plain.transport.down = True
@@ -229,18 +224,22 @@ def test_shared_source_on_the_callers_reactor_names_a_failed_refresh() raises:
         _ = without_reactor.credentials()
     except e:
         want = String(e)
-    assert_true(want.startswith(String(SHARED_CREDS_REFRESH_FAILED)), want)
+    assert_equal(
+        want,
+        String(SHARED_CREDS_REFRESH_FAILED)
+        + String(AWS_CHAIN_REFRESH_NEEDS_A_REACTOR),
+    )
     var got = String("")
     try:
         _ = with_reactor.credentials[_RT](rt.reactor())
     except e:
         got = String(e)
-    assert_equal(got, want)
+    assert_true(got.startswith(String(SHARED_CREDS_REFRESH_FAILED)), got)
+    assert_true(got.find("did not answer").or_else(-1) >= 0, got)
 
 
 struct _Answers(AwsHttpTransport, Movable, Deinitable):
-    """Answers every request with `status` and no body. It implements only
-    the send without a reactor."""
+    """Answers every request with `status` and no body."""
 
     var status: Int
     var sent: Int
@@ -249,7 +248,12 @@ struct _Answers(AwsHttpTransport, Movable, Deinitable):
         self.status = status
         self.sent = 0
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[
+        RT: Runtime
+    ](
+        mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
+    ) raises -> HttpResult:
+        _ = reactor
         self.sent += 1
         return HttpResult(self.status, List[UInt8]())
 
@@ -346,8 +350,8 @@ def test_an_unsigned_send_on_the_callers_reactor_retries_a_503() raises:
 
 
 def test_a_fake_transport_on_the_callers_reactor_answers_through_its_send() raises:
-    """A transport that implements only the send without a reactor is sent
-    through by the reactor form, once per attempt."""
+    """A transport whose `send[RT]` answers is sent through by the reactor
+    form, once per attempt."""
     var rt = _runtime()
     var transport = _Answers(204)
     var loop = _loop()
@@ -369,73 +373,6 @@ def test_a_fake_transport_on_the_callers_reactor_answers_through_its_send() rais
     assert_equal(transport.sent, 1)
 
 
-def test_one_transport_sends_on_the_callers_reactor_and_on_its_own() raises:
-    """A send on the caller's reactor, then a send without one on the same
-    transport, which runs on a runtime the transport builds then: both get
-    their answers."""
-    var rt = _runtime()
-    var c = ScriptedConnector.with_stream(_answer(200, "OK", "first"))
-    c.arm_next(_answer(200, "OK", "second"))
-    var transport = AwsConnectorTransport[ScriptedConnector](
-        HttpClientConfig.defaults(), c^
-    )
-    var first = transport.send[_RT](_request(), rt.reactor())
-    assert_equal(String(unsafe_from_utf8=Span(first.body)), "first")
-    var second = transport.send(_request())
-    assert_equal(String(unsafe_from_utf8=Span(second.body)), "second")
-
-
-def test_a_body_sent_on_the_callers_reactor_is_not_read_without_it() raises:
-    """A streamed GET sent on the caller's reactor is answered; reading its
-    body with the form that takes no reactor is refused by name, since the
-    connection waits on the caller's reactor. After a send without a reactor
-    on the same transport it is still refused, and that second body is read
-    by the form without one."""
-    var rt = _runtime()
-    var c = ScriptedConnector.with_stream(_answer(200, "OK", "body"))
-    c.arm_next(_answer(200, "OK", "second"))
-    var transport = AwsStreamingTransport[ScriptedConnector](
-        HttpClientConfig.defaults(), c^
-    )
-    var clock = FixedClock(_NOW)
-    var resp = send_sigv4_signed_streaming_request[_RT](
-        transport,
-        clock,
-        String("GET"),
-        _cred(),
-        String("us-east-1"),
-        String("s3"),
-        _endpoint(),
-        String("/bucket/object"),
-        String(""),
-        EmptyBody.new(),
-        List[Header](),
-        AwsPayloadSigning.hashed(),
-        rt.reactor(),
-    )
-    assert_equal(resp.status, 200)
-    var window = BodyPieceWindow(pieces=1, piece_bytes=64)
-    var got = String("")
-    try:
-        _ = transport.next_piece(resp, window)
-    except e:
-        got = String(e)
-    assert_equal(got, String(AWS_STREAM_READ_ON_ITS_REACTOR))
-    # A send without a reactor: the transport now has a runtime of its own.
-    var own = transport.send(_request(), EmptyBody.new())
-    got = String("")
-    try:
-        _ = transport.next_piece(resp, window)
-    except e:
-        got = String(e)
-    assert_equal(got, String(AWS_STREAM_READ_ON_ITS_REACTOR))
-    var piece = transport.next_piece(own, window)
-    assert_true(Bool(piece), "the second body has a piece")
-    var bytes = piece.take()
-    assert_equal(len(bytes), 6)
-    window.give_back(bytes^)
-
-
 def main() raises:
     test_default_chain_on_the_callers_reactor_keeps_its_refresh_windows()
     test_static_source_on_the_callers_reactor_hands_out_its_credential()
@@ -444,6 +381,4 @@ def main() raises:
     test_a_signed_send_on_the_callers_reactor_retries_a_503()
     test_an_unsigned_send_on_the_callers_reactor_retries_a_503()
     test_a_fake_transport_on_the_callers_reactor_answers_through_its_send()
-    test_one_transport_sends_on_the_callers_reactor_and_on_its_own()
-    test_a_body_sent_on_the_callers_reactor_is_not_read_without_it()
     print("PASS aws_core forms on the caller's reactor")

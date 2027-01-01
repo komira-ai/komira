@@ -28,7 +28,9 @@
 # Each call is made on a BlockingRuntime the test builds, naming its type and
 # passing its reactor.
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_scheduler.aws_scheduler import (
     SchedulerCreateScheduleInput,
     SchedulerDeleteScheduleInput,
@@ -345,9 +347,9 @@ struct Recording[X: AwsHttpTransport](AwsHttpTransport, Movable, Deinitable):
         self.inner = inner^
         self.sent = List[CredentialHttpRequest]()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
         self.sent.append(req.copy())
-        return self.inner.send(req)
+        return self.inner.send[RT](req, reactor)
 
 
 def _never() raises -> ScriptedConnector:

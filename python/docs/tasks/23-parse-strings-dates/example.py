@@ -35,3 +35,14 @@ df = df[df["shipped"] < date(2026, 12, 1)]
 result = df.sort_values("id").materialize().to_arrow()
 print(result.schema.field("shipped").type)
 print(result.to_pylist())
+
+# ISO text held as a string column: astype("date32[pyarrow]") reads it as a
+# date, as pandas does.
+pq.write_table(
+    pa.table({"id": [1, 2], "shipped": ["2026-09-15", "2026-10-01"]}),
+    "strings.parquet",
+)
+df = komira.read_parquet("strings.parquet")
+typed = df.astype({"shipped": "date32[pyarrow]"}).sort_values("id").materialize().to_arrow()
+print(typed.schema.field("shipped").type)
+print(typed.to_pylist())

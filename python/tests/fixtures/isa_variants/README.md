@@ -8,7 +8,10 @@ files and the same table of choices: `_select_variant` in
 [`node/src/cpu.ts`](../../../../node/src/cpu.ts) by
 [`node/tests/variants.test.ts`](../../../../node/tests/variants.test.ts). The table's `machine` column
 spells the machine as Python's `platform.machine()` does; the Node test reads `x86_64` as `x64` and
-`aarch64` as `arm64`, as `process.arch` spells them.
+`aarch64` as `arm64`, as `process.arch` spells them. The Mojo package's `select_variant`
+([`src/komira/src/komira/_variants.mojo`](../../../../src/komira/src/komira/_variants.mojo)) is checked on
+the same files and table by
+[`src/komira/tests/test_variants.mojo`](../../../../src/komira/tests/test_variants.mojo).
 
 - `cpuinfo_*.txt` are `/proc/cpuinfo` texts of one CPU model each, written with the `flags` (x86)
   or `Features` (arm64) words that Linux reports for that model:

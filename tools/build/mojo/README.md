@@ -114,8 +114,10 @@ more welded test, `[tests][readme]`, so the documentation cannot rot. Nothing
 declares it: the README is declared by existing. The program generator is
 the Zig tool [`//tools/build/readme_examples:tool`](../readme_examples/BUCK)
 (`generate`, `map` for a report's lines, `link` and `link-check` for a
-packaged README's `sh komira-link` block, and `tasks-check` for the
-common-task pages, [docs/tasks/README.md](../../../docs/tasks/README.md); its
+packaged README's `sh komira-link` block, `tasks-check` for the
+common-task pages, [docs/tasks/README.md](../../../docs/tasks/README.md), and
+`run-task-example` for the Mojo ones, which `mojo_task_examples`
+([task_examples.bzl](task_examples.bzl)) runs; its
 unit tests are welded), built
 for the execution platform of the action that runs it (macOS for a
 darwin-arm64 library; analysis refuses a mismatch, `readme.bzl`). It
@@ -276,7 +278,11 @@ coverage is the package's own: `:coverage` (line and branch counts per file), `:
 repository paths), `:coverage[branches]` (one lcov file per test, the branch records from the compiler's IR) and, when
 `coverage_floor.txt` (`lines NN.NN`, and `branches NN.NN` when the package has branches) sits beside the BUCK file,
 `:coverage_floor`, which is a minimum: the build fails when the line or the branch coverage falls below its figure; above it, it passes and prints a hint to raise
-the floor (the pull request check builds it). `coverage.yml`, which runs after each merge, selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
+the floor (the pull request check builds it, and with it the package's `:coverage`, branch records included). In a package with no
+`coverage_floor.txt` nothing of the pull request check reads `:coverage`, so the check leaves it out, with each test's kcov run, -O0 compile
+and branch-count targets (`<stem>__cov`, `__cov_bin`, `__bc`, `__pgo`, `__profdata`, `__ir`, `__info`): the row of
+`unfloored_coverage_pattern` in rules.bzl EXCLUDED ([`../ci/README.md`](../ci/README.md#the-bxl-selector-affectedbxl)), as a `mojo_library`'s coverage
+is out of it (it exists only with `-c komira.coverage=true`). `coverage.yml`, which runs after each merge, selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
 counts the library's sources only, for lines and for branches (the tests' own sources are in the reports and left out); a `branch` line of the
 package's `coverage_held` is checked against those branch records. `conda_package` takes the adopted library as it takes a
 `mojo_library`, so the conda packages of the libraries that depend on it still name it. The mopm package's `.conda` is
@@ -1411,6 +1417,7 @@ generated entry file and no `komira_main`; that is `mojo_binary[shared]`.
 - **Consuming one.** A test, or a library, opens the `.so` by its file name when it runs, from a directory named in `lib_dirs`
   (`lib_dirs = ["//src/so:libkomira[mojo_host_dist]"]`; [above](#libraries-built-with-buildrules) and `tests//functional/lib_dirs`).
 - **Not yet:** consuming a `.so` from a `deps` edge at link time (a consumer linking it, or generating its `@extern` declarations).
+  - 2026-12-31, Mojo 1.3.0: nor can a program link a package's code compiled once for Mojo calls. A second program that names a package function compiled into another object fails to link (`ld.lld: error: undefined symbol: sepkg::parts::sep_add(::SIMD[DType.int, 1],::SIMD[DType.int, 1])`). The LLVM IR, read by hand, shows why: a program compiles every package function it reaches into its own object, local to it (`define internal`), and a package module compiled alone is an empty module. Only a hand-written `@export(...) abi("Mojo")` and `@extern(...) abi("Mojo")` pair links, shown for a function of plain values. The compiler refuses it for a generic function (`error: @export can not be applied on parametric functions`) and for a method (`error: '@extern' cannot be applied to a method`), and for a `mut` struct argument the two sides disagree: the declaration passes the struct by value, the definition by pointer (read in the IR, not linked). [`tests//functional/separate_compile`](../tests/functional/separate_compile/BUCK) asserts the link results and the refusals, and gives the IR as sub-targets.
 
 ### The compile threads probe
 

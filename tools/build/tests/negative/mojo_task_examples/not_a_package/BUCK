@@ -1,0 +1,17 @@
+load("@komira//tools/build/lint:doc_tree.bzl", "package_docs")
+load("@komira//tools/build/mojo:task_examples.bzl", "mojo_task_examples")
+
+# Must FAIL loading with `-c mojo_task_examples.case=not_a_package`
+# (//tools/build/selftest:analysis_refusals_mojo): a tree whose examples
+# import a package that release/readme_e2e/packages.bzl does not publish, so
+# a reader could not install what they import. With no case set the package
+# declares only its doc_tree (tests//:doc_tree collects it), so loading it
+# never fails by accident.
+package_docs()
+
+[mojo_task_examples(
+    name = "examples",
+    files = [],
+    display = "tools/build/tests/negative/mojo_task_examples/not_a_package",
+    package = "no_such_package",
+) for _ in [1] if read_config("mojo_task_examples", "case", "") == "not_a_package"]

@@ -44,6 +44,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                    `run_segment` pushes after the workers
 #   op      `op_limit`
 #   op      `op_project`
+#   op      `op_unnest`              one row per element of a list column, the
+#                                    other columns repeated
 #   sink    `sink_agg`               the ungrouped aggregation, over `agg_fold`
 #                                    and `agg_output`, drawing memory from
 #                                    `segment_pool`; COUNT(DISTINCT) in every
@@ -114,6 +116,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 projection under a mask; a limit across
 #                                 morsels, shared by workers, at zero, under a
 #                                 mask.
+# test_op_unnest                 OP_UNNEST: one row per list element, empty and NULL lists
+#                                 dropped or kept as a NULL row, other columns repeated,
+#                                 chunked output, refusals by name, and the real builder.
 # test_op_limit_concurrent       the limit's row budget drawn on by several threads at
 #                                 once: disjoint ranges, no lost count.
 # test_sink_collect               the output ordered by morsel position, masks
@@ -482,6 +487,7 @@ mojo_library(
         "tests/test_join_plan_concurrent.mojo",
         "tests/test_op_filter.mojo",
         "tests/test_op_limit_concurrent.mojo",
+        "tests/test_op_unnest.mojo",
         "tests/test_op_project_limit.mojo",
         "tests/test_op_udf_apply.mojo",
         "tests/test_partition_topn_plan.mojo",
