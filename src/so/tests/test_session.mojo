@@ -22,9 +22,29 @@
 # names and an unknown one. refuse_at_bind answers -3 and stores the error's
 # text at step bind with its code; refuse_too_large answers -5 and stores
 # "<refusal> is above 67108864 bytes" with no step and no code.
+# The engine behind a session, what no C call shows: a plan run on a session
+# parses no SQL statement and registers no table, refused at decode (SQL text,
+# garbage), written, or refused at lower; a Parquet table replaced by an
+# in-memory one (register_arrow) leaves only the other Parquet table in the
+# engine's list; an empty name, refused by register_arrow, register_csv or
+# register_json, registers nothing; a LIST, sparse-union or dense-union column
+# of a table of no chunk is refused as TABLE_TYPE_UNSUPPORTED word for word
+# and registers nothing.
+from std.os import remove
 from std.testing import assert_equal, assert_false, assert_true
 
+from arrow.arrow_types import ArrowType
+from arrow.column import Column
+from arrow.primitive_array import PrimitiveArray
+from arrow.record_batch import RecordBatch, RecordBatchBuilder
+from arrow.schema import Field, SchemaBuilder
+from arrow.table import Table
+from arrow.write_target import WCOMP_SNAPPY, WFMT_PARQUET, WriteTarget
+from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
+from plan_wire import plan_to_bytes, plan_to_bytes_with_write_target
+from runtime_paths import test_tmpdir
 from sdk_exec.engine_options import EngineOptions
+from sql.sql_frontend import plan_from_sql
 
 from so import (
     KOMIRA_ERR_ENGINE,
@@ -35,9 +55,17 @@ from so import (
     KOMIRA_STEP_NONE,
     KOMIRA_STEP_OPTIMIZE,
     KOMIRA_STEP_PARSE,
+    STEP_DECODE,
     Session,
+    TABLE_TYPE_UNSUPPORTED,
     error_code,
+    plan_result,
+    register_arrow,
+    register_csv,
+    register_json,
+    register_parquet,
     session_options,
+    sql_result,
     step_number,
     try_new_session,
 )
@@ -308,6 +336,192 @@ def test_negative_session_options_give_no_session() raises:
     assert_false(Bool(try_new_session(session_options(0, Int64.MIN))))
 
 
+comptime PARQUET = "src/so/tests/fixtures/two_columns.parquet"
+
+
+def _ids_table() raises -> Table:
+    """One chunk of one row: pid 1."""
+    var sb = SchemaBuilder()
+    sb.add_field(Field(String("pid"), ArrowType.INT64, False))
+    var b = RecordBatchBuilder.with_capacity(1)
+    b.add_column(Column.from_primitive(PrimitiveArray[DType.int64].from_list([Int64(1)])))
+    return Table.from_batch(b.build(sb.build()))
+
+
+def _message_of_arrow(mut s: Session, name: String, var table: Table) -> String:
+    """The message `register_arrow` raises, or empty when it registers."""
+    try:
+        register_arrow(s, name, table^)
+    except e:
+        return String(e)
+    return String()
+
+
+def test_a_replaced_parquet_table_leaves_the_other_engine_table_listed() raises:
+    var s = Session()
+    register_parquet(s, String("two"), String(PARQUET))
+    register_parquet(s, String("other"), String(PARQUET))
+    register_arrow(s, String("Two"), _ids_table())
+    assert_equal(len(s.engine.tables), 1)
+    assert_equal(s.engine.tables[0].name, String("other"))
+
+
+def test_a_refused_empty_name_registers_nothing() raises:
+    var s = Session()
+    assert_equal(
+        _message_of_arrow(s, String(""), _ids_table()),
+        String("TABLE_NAME_EMPTY: a table name must not be empty"),
+    )
+    assert_false(s.engine.catalog.has(""))
+
+
+def test_a_nested_or_union_table_of_no_chunk_is_refused_by_its_type() raises:
+    var s = Session()
+    var sb = SchemaBuilder()
+    sb.add_field(Field(String("pid"), ArrowType.INT64, False))
+    sb.add_field(Field.list_of("l", ArrowType.INT64, nullable=True))
+    var nested = Table.from_chunks(List[RecordBatch](), sb.build())
+    assert_equal(
+        _message_of_arrow(s, String("orders"), nested^),
+        String(TABLE_TYPE_UNSUPPORTED)
+        + ": column 'l' has type "
+        + String(ArrowType.LIST)
+        + "; only flat columns are registered",
+    )
+    # A union, sparse or dense, is refused the same way.
+    for mode in [ArrowType.UNION_SPARSE, ArrowType.UNION_DENSE]:
+        var ub = SchemaBuilder()
+        ub.add_field(Field(String("u"), mode, False))
+        var unioned = Table.from_chunks(List[RecordBatch](), ub.build())
+        assert_equal(
+            _message_of_arrow(s, String("u"), unioned^),
+            String(TABLE_TYPE_UNSUPPORTED)
+            + ": column 'u' has type "
+            + String(mode)
+            + "; only flat columns are registered",
+        )
+    assert_false(s.engine.catalog.has("u"))
+    assert_false(s.engine.catalog.has("orders"))
+
+
+def test_an_empty_name_registers_no_csv_or_json_table() raises:
+    var s = Session()
+    var csv = test_tmpdir() + "/empty_name.csv"
+    with open(csv, "w") as f:
+        f.write("id,name,score\n1,ann,10\n")
+    var jsonl = test_tmpdir() + "/empty_name.jsonl"
+    with open(jsonl, "w") as f:
+        f.write('{"id":1,"v":"x"}\n')
+    var refused_csv = False
+    try:
+        register_csv(s, String(""), csv, UInt8(ord(",")), True, False)
+    except:
+        refused_csv = True
+    var refused_json = False
+    try:
+        register_json(s, String(""), jsonl)
+    except:
+        refused_json = True
+    assert_true(refused_csv)
+    assert_true(refused_json)
+    assert_false(s.engine.catalog.has(""))
+
+
+def _three_row_parquet_file(path: String) raises -> String:
+    """A Parquet file at `path` of one INT64 column `k` holding 1, 2 and 3."""
+    var arr = PrimitiveArray[DType.int64].allocate(3)
+    for i in range(3):
+        arr.set(i, Scalar[DType.int64](i + 1))
+    var sb = SchemaBuilder()
+    sb.add_field(Field(String("k"), ArrowType.INT64, False))
+    var rbb = RecordBatchBuilder()
+    rbb.add_column(Column.from_primitive[DType.int64](arr^))
+    var bytes = write_record_batch_to_parquet_bytes(rbb.build(sb.build()))
+    var fh = open(path, "w")
+    fh.write_bytes(Span(bytes))
+    fh^.close()
+    return path
+
+
+def _plan_bytes_of(mut s: Session, sql: String) raises -> List[UInt8]:
+    """The `WirePlanEnvelope` of `sql` bound against `s`'s catalog."""
+    var plan = plan_from_sql(sql, s.engine.catalog, s.engine.footers)
+    return plan_to_bytes(plan)
+
+
+def _write_plan_bytes_of(
+    mut s: Session, sql: String, path: String, fmt: UInt8, codec: UInt8
+) raises -> List[UInt8]:
+    """The `WirePlanEnvelope` of `sql` bound against `s`'s catalog, with the
+    destination `path` in format `fmt` and compression `codec`."""
+    var plan = plan_from_sql(sql, s.engine.catalog, s.engine.footers)
+    return plan_to_bytes_with_write_target(plan, WriteTarget(path, fmt, codec))
+
+
+def _plan_message_of(mut s: Session, var bytes: List[UInt8]) -> String:
+    """The message `plan_result` raises for `bytes`, or empty when it answers."""
+    try:
+        _ = plan_result(s, bytes^)
+    except e:
+        return String(e)
+    return String()
+
+
+def test_a_plan_parses_no_sql_and_registers_no_table() raises:
+    var authoring = Session()
+    register_parquet(
+        authoring,
+        String("three"),
+        _three_row_parquet_file(test_tmpdir() + "/plan_three.parquet"),
+    )
+    var fresh = Session()
+    var queries = List[String]()
+    queries.append(String("select k from three where k >= 2 order by k desc"))
+    queries.append(
+        String("select count(*) as n, min(k) as lo, max(k) as hi from three")
+    )
+    for i in range(len(queries)):
+        _ = plan_result(fresh, _plan_bytes_of(authoring, queries[i]))
+        _ = sql_result(authoring, queries[i])
+        assert_equal(fresh.engine.statements_parsed, 0)
+        assert_equal(authoring.engine.statements_parsed, i + 1)
+    for i in range(len(queries)):
+        _ = plan_result(fresh, _plan_bytes_of(authoring, queries[i]))
+    assert_equal(fresh.engine.statements_parsed, 0)
+    assert_equal(len(fresh.engine.tables), 0)
+
+
+def test_no_plan_refused_written_or_answered_parses_a_sql_statement() raises:
+    var authoring = Session()
+    var path = _three_row_parquet_file(test_tmpdir() + "/plan_no_sql.parquet")
+    register_parquet(authoring, String("three"), path)
+    var s = Session()
+    var text = List[UInt8]()
+    for b in String("SELECT 1 AS n").as_bytes():
+        text.append(b)
+    var decode = _plan_message_of(s, text^)
+    assert_true(decode.startswith(String(STEP_DECODE) + ": "), decode)
+    assert_equal(s.engine.statements_parsed, 0)
+    var garbage: List[UInt8] = [0xFF, 0x00]
+    decode = _plan_message_of(s, garbage^)
+    assert_true(decode.startswith(String(STEP_DECODE) + ": "), decode)
+    assert_equal(s.engine.statements_parsed, 0)
+    var out = test_tmpdir() + "/plan_no_sql_out.parquet"
+    var written = plan_result(
+        s,
+        _write_plan_bytes_of(
+            authoring, String("select k from three"), out, WFMT_PARQUET, WCOMP_SNAPPY
+        ),
+    )
+    assert_equal(len(written.batches), 1)
+    assert_equal(s.engine.statements_parsed, 0)
+    var doomed = _plan_bytes_of(authoring, String("select k from three"))
+    remove(path)
+    var lower = _plan_message_of(s, doomed^)
+    assert_true(lower.startswith("lower: "), lower)
+    assert_equal(s.engine.statements_parsed, 0)
+
+
 def main() raises:
     test_fresh_session_is_empty()
     test_set_and_replace()
@@ -332,4 +546,10 @@ def main() raises:
     test_session_options_pass_values_on_as_given()
     test_a_session_over_session_options_has_them()
     test_negative_session_options_give_no_session()
+    test_a_plan_parses_no_sql_and_registers_no_table()
+    test_no_plan_refused_written_or_answered_parses_a_sql_statement()
+    test_a_replaced_parquet_table_leaves_the_other_engine_table_listed()
+    test_a_refused_empty_name_registers_nothing()
+    test_a_nested_or_union_table_of_no_chunk_is_refused_by_its_type()
+    test_an_empty_name_registers_no_csv_or_json_table()
     print("OK")

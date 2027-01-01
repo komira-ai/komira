@@ -241,7 +241,7 @@ pull request. Main stays green.
 
 | # | slice | test that proves it |
 |---|---|---|
-| 1 | `komira_plan_stream_run` in the ABI (minor version) | C driver test: start a plan, cancel it, see the cancel error; the progress callback fires. The same cases as the SQL cancel tests today (`src/so/tests/c/abi_driver.c`, `src/so/tests/test_sql_cancel.mojo`), run through a plan. |
+| 1 | `komira_plan_stream_run` in the ABI (minor version) | C driver test: start a plan, cancel it, see the cancel error; the progress callback fires. The same cases as the SQL cancel tests today (`src/so/tests/c/abi_driver.c`, `src/tests/helpers/komira_so_door/tests/test_sql_cancel.mojo`), run through a plan. |
 | 2 | Python and Mojo frame terminals take a run handle: cancel and progress for frames | the Python cancel and interrupt tests that use `sql` today (`python/tests/test_sql_cancel.py`, `test_sql_interrupt.py`), rewritten to a frame; each fails if the handle is not passed. |
 | 3 | A plan scan carries a location and a `WireSourceAccess`; the codec accepts object-store and HTTP sources and the lazy Hive scan; `komira_bind_source` added beside the old name | codec round-trip tests; a plan-door test that reads a fake object-store source with credentials; the existing binding tests pass through both names. |
 | 4 | `WireWriteTarget` gains partition columns; the engine writes by plan | a plan-door test writes a partitioned dataset and reads it back, with the same data as the SQL partition-by test (`src/sql_shell/tests/test_run_sql_copy_partitioned.mojo`). |
