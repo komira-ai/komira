@@ -12,8 +12,9 @@
 # `run_sql` takes one statement through these steps, each refusal naming the
 # step that refused with the step's own message unchanged:
 #
-#   parse    tokenize and parse (`sql.sql_parse_text.parse_sql_text`), with
-#            the line and column where the text stopped parsing
+#   parse    tokenize and parse (`sql.sql_parse_text.parse_sql_text`); the
+#            line and column where the text stopped parsing are left on
+#            `SqlEngine.parse_position`, beside the refusal
 #   bind     bind against the catalog and footers (`sql.sql_binder`); a
 #            `COPY ... TO`'s destination and compression, and a partitioned
 #            COPY's target directory, are checked here (`engine_write`,
@@ -29,8 +30,9 @@
 # Each statement starts with an empty footer reader, so the binder reads each
 # file as it is then; the plan door reads the files' footers again for
 # lowering. Each call counts one statement on `statements_parsed` as it starts
-# to parse. The parse and bind steps record the phase timers `PH_PARSE` and
-# `PH_BIND` (`phase_timers`); the plan door records the rest.
+# to parse and clears `parse_position`. The parse and bind steps record the
+# phase timers `PH_PARSE` and `PH_BIND` (`phase_timers`); the plan door records
+# the rest.
 #
 # A form takes a `RunControl`: the plan's run polls its cancel token and counts
 # its segments into its progress; parse, bind and a COPY's write do not poll it.
@@ -108,6 +110,11 @@ struct SqlEngine(Movable):
     var statements_parsed: Int
     """How many statements `run_sql` has started to parse here, whether they
     then ran or were refused; 0 for a new one."""
+    var parse_position: Optional[SqlPosition]
+    """Where the text of the last `run_sql` call stopped parsing (line and
+    column, from 1): set when that call was refused at step `parse`, `None`
+    when it parsed and for a new engine. The refusal itself
+    (`SqlRefusal`) is `sdk_exec.engine_plan`'s and carries no position."""
 
     def __init__(out self, options: EngineOptions = EngineOptions()) raises:
         """An empty catalog over a context started with `options`.
@@ -120,6 +127,7 @@ struct SqlEngine(Movable):
         self.catalog = SqlCatalog()
         self.footers = ParquetFooters()
         self.statements_parsed = 0
+        self.parse_position = None
 
 
 def register_parquet(mut sql: SqlEngine, name: String, path: String) raises:
@@ -196,6 +204,7 @@ def run_sql_with[
     """`run_sql_with` under `control` (see `run_sql`)."""
     sql.footers = ParquetFooters()
     sql.statements_parsed += 1
+    sql.parse_position = None
     var step = String(STEP_PARSE)
     var stopped_at = SqlPosition(0, 0)
     var plan: LogicalPlan
@@ -233,7 +242,7 @@ def run_sql_with[
         plan = bound.take_plan()
     except e:
         if step == STEP_PARSE:
-            return SqlOutcome(step^, String(e), Optional(stopped_at.copy()))
+            sql.parse_position = Optional(stopped_at.copy())
         return SqlOutcome(step^, String(e))
     var ran = run_plan_with(sql.engine, plan^, opener^, control)
     if not copy or ran.refusal:

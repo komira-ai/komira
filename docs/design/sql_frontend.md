@@ -1,8 +1,10 @@
 # SQL frontend: SQL leaves the SDKs and the C API
 
-Status: decided; the direction was chosen by the owner. Not built. Where this document says
-"today", it describes the code on main; everything else is the decided end state and the order of
-work that reaches it. The decisions are in [section 4](#4-decisions).
+Status: decided; the direction was chosen by the owner. The SDKs carry no SQL, and ABI 2.0 removed
+the SQL and register calls from `libkomira` (slice 13 of [section 3](#3-order-of-work)). The
+tables in sections 2.2 to 2.4 and the order of work keep the "today" of the time they were
+written, the code before those removals; the
+decisions are the end state. What the code does now is said in sections 1.2 and 1.3. The decisions are in [section 4](#4-decisions).
 
 SQL is served by a separate program, the SQL process, the way DuckDB's ecosystem serves SQL. Its
 interface (protocol, command line, sessions, catalogs, output formats) is defined in
@@ -64,16 +66,17 @@ var out = scan_parquet("trips.parquet").filter(col("fare") > 10).collect()
 SQL. A user sends SQL text to the SQL process; how (its protocol and command line) is defined by
 the endpoint design.
 
-In the end state there is no `Session.sql`, `session.sql(...)` or `run_sql` in any SDK. The
-Python SDK no longer has `Session.sql` or the `run_sql` helper behind it, and the TypeScript package
-(`node/`) and the Mojo SDK (`src/komira`) have none, so no SDK takes SQL text: SQL text runs in the
-SQL process.
+There is no `Session.sql`, `session.sql(...)` or `run_sql` in any SDK: the Python SDK
+(`python/komira`), the TypeScript package (`node/`) and the Mojo SDK (`src/komira`) have none.
+`run_sql` exists only in the SQL process's own package (`src/sql_shell/sql_run`), which binds SQL in
+its process and runs the plan through `sdk_exec`'s plan door; it is test-only.
 
 ### 1.3 The C API after the change
 
-Today `libkomira` is at ABI 1.11 and exports the calls listed in `src/so/abi/komira.tsv`; the
+`libkomira` is at ABI 2.0 and exports the calls listed in `src/so/abi/komira.tsv`; the
 `libkomira` target in `src/so/BUCK` holds the dynamic symbol table to exactly that list
-(`exports_exact`).
+(`exports_exact`). Its dependency closure holds no SQL library (`//src/sql`): a check over the
+target's dependency graph is red if one returns.
 
 Stays: context calls (`komira_ctx_new`, `komira_ctx_new_with_options`, `komira_ctx_free`), error
 calls (`komira_last_error`, `komira_last_error_code`, `komira_last_error_step`),
@@ -83,18 +86,17 @@ calls (`komira_last_error`, `komira_last_error_code`, `komira_last_error_step`),
 and the credential calls (`komira_credential_add`, `komira_credential_set`,
 `komira_credential_seal`).
 
-New, before anything leaves (minor versions):
+Added before anything left (minor versions of ABI 1, and part of 2.0):
 
 - `komira_plan_stream_run(ctx, plan, len, run, out)`: the plan door under a run handle, so frames
-  and the SQL process get cancel and progress. Today only the SQL call has a run-handle form
-  (`komira_sql_stream_run`); `komira_plan_stream` takes no run handle.
-- `komira_bind_source(ctx, name, source_bytes, len, scope)`: today's `komira_add_sql_binding`
-  under a name that does not say SQL ([decision 3](#4-decisions)). The binding name stays on the
+  and the SQL process get cancel and progress.
+- `komira_bind_source(ctx, name, source_bytes, len, scope)`: the call `komira_add_sql_binding`
+  was, under a name that does not say SQL ([decision 3](#4-decisions)). The binding name stays on the
   session: a plan never carries it. A plan scan carries the source's location and its
   `WireSourceAccess` (credential name, endpoint, region), so frames read object-store and HTTP
   sources with credentials the session holds by name ([decision 2](#4-decisions)).
 
-Goes, in the one ABI major version of the last slice ([decision 4](#4-decisions)):
+Went, in the one ABI major version of the last slice, 2.0 ([decision 4](#4-decisions)):
 
 - `komira_sql_stream`
 - `komira_sql_stream_run`
@@ -104,8 +106,9 @@ Goes, in the one ABI major version of the last slice ([decision 4](#4-decisions)
   name table for SQL. Arrow-table registration is dropped, not replaced
   ([decision 5](#4-decisions)).
 
-The error steps `parse` and `bind` (`KOMIRA_STEP_PARSE`, `KOMIRA_STEP_BIND`) leave the C API with
-these calls. The SQL process still reports them. The SQL error codes stay documented, owned by the SQL
+The error steps `parse` and `bind` (`KOMIRA_STEP_PARSE`, `KOMIRA_STEP_BIND`) keep their numbers
+as constants of the C API, which names the step of a refused call. The SQL
+process reports them for its own statements. The SQL error codes stay documented, owned by the SQL
 process.
 
 ### 1.4 Defined by the endpoint design
@@ -138,8 +141,9 @@ optimized-plan format is not used: the engine optimizes, not the caller.
 
 Where optimization runs: inside `libkomira`, as it does for frames today. Frames and SQL already
 share one path from the optimizer down (`run_plan_batch` in `src/sdk_exec/engine_plan.mojo`,
-which `run_sql` in `engine_sql.mojo` also calls). SQL adds only parse and bind in front of it. The
-split removes those two steps from the library and nothing else.
+which the plan door `run_plan` calls, and `run_plan_with`, which the SQL process's in-process
+`run_sql` calls). SQL adds only parse and bind in front of it. The
+split removed those two steps from the library and nothing else.
 
 The plan decoder derives each node's output schema and refuses a plan whose wire schema
 disagrees. The SQL library builds its plan with the same Mojo plan types and the same `plan_wire`
@@ -194,7 +198,7 @@ Other SQL-driven suites move with their subject:
   `//src/sql_shell:sql_linked_tests`: each binds its SQL in its own process and runs the plan
   bytes through the published libkomira (`komira_sql_door`), and compiles none of the engine.
   The rest are built as `//src/sql_shell:run_sql_tests`, a library with no libkomira directory,
-  and call `run_sql` until it leaves the engine. The engine-only coverage they gave is
+  and call `sql_run`'s `run_sql`, which `run_sql` of `sdk_exec` was before ABI 2.0. The engine-only coverage they gave is
   the plan tests (`test_run_plan_*`) of `komira_engine_linked_conformance`, which run plan bytes through
   the published libkomira, and of `sdk_exec`, for what the library does not expose. `sdk_exec`'s README
   says of each test file which of the two it can be.
@@ -223,13 +227,13 @@ Other SQL-driven suites move with their subject:
 
 | package | today | after |
 |---|---|---|
-| `src/sql` | parse, bind, catalog and function table, linked into `libkomira` (through `src/so`) and `sdk_exec` | the SQL library the SQL process uses; leaves `libkomira` and `sdk_exec` |
+| `src/sql` | parse, bind, catalog and function table, linked into `libkomira` (through `src/so`) and `sdk_exec` | the SQL library the SQL process uses; done in ABI 2.0: it leaves `libkomira` and `sdk_exec` |
 | `src/sql_shell` (new) | - | the SQL process (its interface as the endpoint design defines it) and the conformance runner |
-| `src/sdk_exec` | `engine_sql` (`run_sql`), `engine_catalog`, `engine_plan`, the partitioned write | keeps `engine_plan`, lowering, execute, write; `run_sql` and the catalog leave; the partitioned write stays and is driven by `WireWriteTarget` |
-| `src/so` | the exports of `src/so/abi/komira.tsv`, SQL helpers in `sources.mojo` and `bindings.mojo`, a dependency on `//src/sql` | plan-only exports; the `//src/sql` dependency removed |
+| `src/sdk_exec` | `engine_sql` (`run_sql`), `engine_catalog`, `engine_plan`, the partitioned write | done in ABI 2.0: keeps `engine_plan`, lowering, execute, write; `engine_sql` (`run_sql`), `engine_catalog` and the context's catalog leave; the partitioned write stays and is driven by `WireWriteTarget` |
+| `src/so` | the exports of `src/so/abi/komira.tsv`, SQL helpers in `sources.mojo` and `bindings.mojo`, a dependency on `//src/sql` | done in ABI 2.0: plan-only exports; the session holds the bound Parquet sources in a map of its own; the `//src/sql` dependency removed |
 | `src/plan_wire`, `src/plan_proto` | shared | shared; gain the remote-source scan (a location and a `WireSourceAccess`), the lazy Hive scan and partition columns on write |
 | `src/optimizer`, `src/plan_ir`, `src/plan_expr`, `src/lowering` | shared | unchanged |
-| `python/komira` | done: `Session.sql`, `register_parquet`, `register_csv`, `register_json`, `register`, `add_sql_binding`, `ParseError`, `BindError` and `_run.run_sql` were removed | frames only; sources by `komira.files` in readers; the SQL error classes are removed |
+| `python/komira` | done: `Session.sql`, `register_parquet`, `register_csv`, `register_json`, `register`, `add_sql_binding`, `ParseError`, `BindError`, `_run.run_sql` were removed | frames only; sources by `komira.files` in readers; the SQL error classes are removed |
 | `node/` | done: `Session.sql`, `registerParquet`, `registerCsv`, `registerNdjson`, `addSqlBinding` and the addon's SQL calls were removed; the package is a frame API over the plan-door addon calls | frames only |
 | `src/komira` (Mojo SDK) | done: `Session.sql`, `add_sql_binding` and `_lib.run_sql` were removed | frames only; verbs added |
 | the conformance corpus package | visible to the SQL process's package (the Node runner is deleted) | visible to the SQL process's package |
@@ -259,7 +263,7 @@ pull request. Main stays green.
 | 10 | Frame gaps that SQL-only examples need, as each is built ([section 3.1](#31-frame-gaps-that-sql-only-examples-show)) | each item: a frame test with a DuckDB or committed answer, plus a probe that fails if the verb is removed. |
 | 11 | TypeScript frame API and plan-door addon call | the same program in Python and TypeScript produces byte-equal plan bytes (golden files); results equal a DuckDB answer. |
 | 12 | Remove SQL from the Python SDK, then TypeScript (done), then Mojo (three pull requests). Tests that used `sql` as an oracle use frames and committed answers. Examples and quickstarts become frames. | the SDK's own tests; the installed-package smoke test (`python/smoke`) runs a frame quickstart; the exact public-name test (`python/tests/test_load.py`) holds the new `__all__`, without the SQL error class names. |
-| 13 | ABI major version: remove `komira_sql_*`, `komira_add_sql_binding`, `komira_register_*`; drop `//src/sql` and `engine_sql` from `libkomira` and `sdk_exec` | the exact export list of the `libkomira` target (`exports_exact`) is red if a removed name returns; a new dependency-closure test is red if `libkomira` links `src/sql`; all other suites unchanged. |
+| 13 | Done (ABI 2.0). ABI major version: remove `komira_sql_*`, `komira_add_sql_binding`, `komira_register_*`; drop `//src/sql` and `engine_sql` from `libkomira` and `sdk_exec` | the exact export list of the `libkomira` target (`exports_exact`) is red if a removed name returns; a new dependency-closure test is red if `libkomira` links `src/sql`; all other suites unchanged. |
 | 14 | Release the SQL process artifact; docs for it | install test: install the artifact, run one query. |
 
 Slices 3, 4 and 10 are independent of 5 to 9 and can run in parallel. Slice 12 waits for 1 to 4
@@ -302,7 +306,7 @@ gaps known today, in `python/komira`:
    credentials (`komira_credential_seal`), and a credential name is all a scan needs to reach
    them.
 3. **`komira_bind_source` is added, and `komira_add_sql_binding` is kept until the one ABI major
-   bump at the end.** Binding a name to a source on the session is not a SQL thing, so the call
+   bump at the end (ABI 2.0 removed it).** Binding a name to a source on the session is not a SQL thing, so the call
    gets a name that does not say SQL; the binding name stays on the session and never enters a
    plan (decision 2). Keeping the old name until the end keeps every caller working while the SDKs move.
 4. **There is one ABI major bump, last, when no SDK calls the old names.** All additive work lands

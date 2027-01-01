@@ -61,13 +61,13 @@ Fixed before this design, and not reopened here:
     `sealCredential`), and the Arrow import's `importArrowStream`, `arrowSchema`, `arrowNextBatch`
     and `arrowClose` (below). [node/README.md](../../node/README.md) lists each with what it does.
 - **How it binds libkomira.** `load(path)` opens the library with `dlopen(RTLD_NOW | RTLD_LOCAL)`
-  and requires `komira_abi_version()` major 1. It then resolves seven symbols by name, and a
+  and requires `komira_abi_version()` major 2. It then resolves seven symbols by name, and a
   missing one is named in a `KOMIRA_MISSING_SYMBOL` error. It also resolves
-  `komira_ctx_new_with_options` (1.4), `komira_last_error_code` and `komira_last_error_step`
-  (1.7), `komira_plan_stream` (1.8), `komira_add_sql_binding` (1.10), `komira_parquet_source` (1.11)
-  and `komira_plan_stream_run` (1.12): each is required when the library's minor includes it and may
-  be missing from an older library, where the call that needs it is refused naming both versions
-  and a refusal has no code or step.
+  `komira_ctx_new_with_options`, `komira_last_error_code`, `komira_last_error_step`,
+  `komira_plan_stream`, `komira_bind_source`, `komira_parquet_source` and `komira_plan_stream_run`:
+  every one is in 2.0, so a 2.x library must have it, and the mechanism that lets a call added in a
+  later minor be missing from an older library, where the call that needs it is refused naming both
+  versions and a refusal has no code or step, stays for the calls a later 2.x adds.
   - The library is never `dlclose`d, because the Mojo runtime cannot be unloaded.
   - There is one library per process: loading the same path again does nothing, and loading
     another path is refused.
@@ -92,17 +92,15 @@ Fixed before this design, and not reopened here:
   table gives the code. Misuse of the addon
   throws an error with a `code` and no `status`: `KOMIRA_ARG`, `KOMIRA_NOT_LOADED`,
   `KOMIRA_SESSION_FREED`, `KOMIRA_LOAD_FAILED`, `KOMIRA_ABI_MISMATCH`, `KOMIRA_MISSING_SYMBOL`,
-  `KOMIRA_LOADED`, and from `newSession` `KOMIRA_ABI_TOO_OLD` and `KOMIRA_CTX_REFUSED`, and from a
-  call that needs a newer minor than the library's (`planStream`, `planStreamRun`,
-  `parquetSource`, `sealCredential`, `bindSource`) `KOMIRA_ABI_TOO_OLD`.
+  `KOMIRA_LOADED`, and from `newSession` `KOMIRA_CTX_REFUSED`.
 - **Draining.** `planStream` runs `komira_plan_stream` on the session thread into a zeroed
   stream and drains it there (step 1 of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript)). Its Promise resolves with the drained result
   the Arrow import's calls read, which needs no context, so it reads after `freeSession`.
-- **Calls it does not bind.** `komira_register_csv`, `komira_register_json`,
-  `komira_register_arrow_stream`, `komira_arrow_binding` and `komira_sql_stream_run` have no function
-  in the addon; the run
-  handle serves `planStreamRun` only. Nor has `komira_orc_binding`.
+- **Calls it does not bind.** `komira_arrow_binding` has no function in the addon, nor has
+  `komira_orc_binding`; the run handle serves `planStreamRun` only. (`komira_register_csv`,
+  `komira_register_json`, `komira_register_arrow_stream` and `komira_sql_stream_run` were removed from
+  the library in ABI 2.0.)
 - **EXISTS** The Arrow import of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript), steps 1 to 3, over the stream
   `komira_plan_stream` fills (drained on the session thread) and over a stream handed to
@@ -119,9 +117,9 @@ Fixed before this design, and not reopened here:
 - **EXISTS** [node/BUCK](../../node/BUCK) has these `node_binding_test` targets, among others.
   - `:load_test` runs [load.test.mjs](../../node/load.test.mjs) and
     [capacity.test.mjs](../../node/capacity.test.mjs). They cover the load refusals, using
-    stand-ins built from [tests/fake_libkomira.c](../../node/tests/fake_libkomira.c): ABI 2.0,
-    ABI 0.999, a missing `komira_plan_render`, ABI 1.7
-    without `komira_last_error_code`, and a library that records the capacity it was given.
+    stand-ins built from [tests/fake_libkomira.c](../../node/tests/fake_libkomira.c): ABI 3.0,
+    1.18 and 0.999, a 2.0 library without `komira_plan_render` and one without
+    `komira_last_error_code`, and a library that records the capacity it was given.
   - `:session_test` runs [session.test.mjs](../../node/session.test.mjs). It covers errors with
     their last error, the frozen schema bytes of `two_columns.parquet`, plan text, wrong-kind
     arguments, a foreign external, double free, and finalizers counted with `gc()` with no clock.
@@ -139,10 +137,11 @@ Fixed before this design, and not reopened here:
   - `:package_test` runs the package's tests, the lazy frame and `Result` among them, over the
     real library (a Parquet file of three rows).
   - `:plan_test` runs [plan.test.mjs](../../node/plan.test.mjs) and
-    [plan_abi.test.mjs](../../node/plan_abi.test.mjs) over the same stand-in at ABI 1.12 and 1.9:
-    plans run to Arrow results, a run cancelled by an `AbortSignal` and its progress given to a
-    callback, the run handle freed once per call, the source bindings, a credential sealed, and the
-    calls a library of 1.9 lacks refused naming both versions.
+    [bind.test.mjs](../../node/bind.test.mjs) over the plan stand-in: plans run to Arrow results,
+    a run cancelled by an `AbortSignal` and its progress given to a callback, the run handle freed
+    once per call, the source bindings, a credential sealed, and `bindSource`'s calls in order with
+    each refusal. A library of another major is refused when it loads, so no call is refused by
+    minor version.
 - **EXISTS** The tests are in the pull request's check set (`ci/roots/komira/node:*`).
   - `node_binding_test` runs `node --test` as a build action, under `env -i`, with no network.
   - It passes only if TAP reports tests, all passed, and none skipped
@@ -204,36 +203,30 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.18, with the exports of its golden
-  ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
-  - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
-    `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
+- **EXISTS** `libkomira` is at ABI 2.0, with the exports of its golden
+  ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)); a new major is a new baseline, so every call
+  below is in 2.0. ABI 2.0 removed `komira_sql_stream`, `komira_sql_stream_run`, `komira_add_sql_binding`
+  and `komira_register_parquet`, `_csv`, `_json` and `_arrow_stream`.
+  - `komira_plan_stream` runs a serialized logical plan and answers an Arrow C stream.
+    `komira_plan_stream_run` runs it under a run handle that another thread cancels
     (`komira_run_cancel`, status -6) and reads the progress of (`komira_run_progress`).
-  - `komira_plan_stream` (1.8) runs a serialized logical plan and answers the same way.
-    `komira_plan_stream_run` (1.12) runs it under a run handle, as `komira_sql_stream_run` runs SQL.
-  - `komira_ctx_new_with_options` (1.4) creates a context with the engine's worker count and
+  - `komira_ctx_new_with_options` creates a context with the engine's worker count and
     memory budget as arguments (0 is the host's own value).
-  - `komira_register_csv` and `komira_register_json` (1.5) bind a CSV or newline-delimited JSON
-    file to the session as a table that SQL reads by name.
-  - `komira_last_error_code` and `komira_last_error_step` (1.7) answer the last error's named code and
+  - `komira_last_error_code` and `komira_last_error_step` answer the last error's named code and
     the step that refused it. The addon binds them, and `KomiraError` carries them.
-  - `komira_register_arrow_stream` (1.9) drains a host's Arrow C stream into a table held in
-    memory and registers it by name, replacing a table of that name; it releases the stream.
-  - `komira_add_sql_binding` (1.10) binds a table name to the protobuf bytes of a
-    `WireBoundSource` (a Parquet location), replacing a table of that name.
-  - `komira_parquet_source` (1.11) answers the `WireParquetSource` of the Parquet files a glob or
-    a directory names: the sorted files, their schema and their Hive partition columns.
-  - `komira_arrow_binding` (1.13) answers the scan binding of an Arrow IPC file, as
-    `komira_json_binding` does for a JSON Lines file. The addon does not bind it.
-  - `komira_bind_source` (1.14) is `komira_add_sql_binding` under the name of what it does; a
+  - `komira_bind_source` binds a table name to the protobuf bytes of a
+    `WireBoundSource` (a Parquet location), replacing a table of that name; a
     plan's Parquet scan reads the source by that name (`WireParquetSource.bound_source`).
-  - `komira_bound_source` (1.15) answers the `WireParquetSource` of a table bound that way, with
+  - `komira_parquet_source` answers the `WireParquetSource` of the Parquet files a glob or
+    a directory names: the sorted files, their schema and their Hive partition columns.
+  - `komira_arrow_binding` answers the scan binding of an Arrow IPC file, as
+    `komira_json_binding` does for a JSON Lines file. The addon does not bind it.
+  - `komira_bound_source` answers the `WireParquetSource` of a table bound that way, with
     its keys, schema and that name. The addon does not bind it.
-  - `komira_orc_binding` (1.16) answers the scan binding of an ORC file, the one SQL's
-    `read_orc('path')` scans. The addon does not bind it.
-  - `komira_csv_binding_with_skip` (1.17) is `komira_csv_binding` for a CSV file whose first
+  - `komira_orc_binding` answers the scan binding of an ORC file. The addon does not bind it.
+  - `komira_csv_binding_with_skip` is `komira_csv_binding` for a CSV file whose first
     `skip` lines are not data; `skip` is an `int64_t`.
-  - `komira_udf_runtime_set` (1.18) gives the session a UDF runtime library to run the UDFs of a
+  - `komira_udf_runtime_set` gives the session a UDF runtime library to run the UDFs of a
     plan on; the addon does not bind it.
   - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
     `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
@@ -272,7 +265,7 @@ The package exports these names and nothing else. The test `exports_test` holds 
 
 | name | what it is |
 |---|---|
-| `new Session(options?)` | one engine context (`komira_ctx_new`). The options are `{ threads?: number, memoryLimit?: number }`, passed to `komira_ctx_new_with_options` (ABI 1.4), which takes them as arguments; with neither, the session is `komira_ctx_new`'s. A later option, `caFile?: string`, adds trusted roots for `https://` reads, as Python's `ca_file=` ([credentials_and_writes.md](credentials_and_writes.md) decision 9). `memoryLimit` is in bytes, and an omitted option takes the engine's default. Options are arguments, never environment variables (rule S2) |
+| `new Session(options?)` | one engine context (`komira_ctx_new`). The options are `{ threads?: number, memoryLimit?: number }`, passed to `komira_ctx_new_with_options` (in ABI 2.0), which takes them as arguments; with neither, the session is `komira_ctx_new`'s. A later option, `caFile?: string`, adds trusted roots for `https://` reads, as Python's `ca_file=` ([credentials_and_writes.md](credentials_and_writes.md) decision 9). `memoryLimit` is in bytes, and an omitted option takes the engine's default. Options are arguments, never environment variables (rule S2) |
 | `files(location, options?): FileSource` | Parquet files at a local path or glob, or at an `s3://`, `gs://` or `az://` location, as Python's `komira.files`. The options are `{ credential?, endpoint?, region?, urlStyle? }`; `credential` defaults to `AMBIENT`. A local path resolves against the working directory when `files` is called. A credential of another store, or a credential or setting on a local path, is a `RangeError` |
 | `AwsKeys`, `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`, `AMBIENT`, `ANONYMOUS` | the credentials, as Python's: `new AwsKeys(name, { keyId, secret, sessionToken? })` and so on, the options in camelCase, and the two built-in values. The type they share is `Credential`. A credential's fields are held off the object, so it has no own property; `String` and `util.inspect` show each secret as `<set>`, and `JSON.stringify` gives `{}` |
 | `session.close()`, `session.closed`, `session[Symbol.dispose]()`, `session[Symbol.asyncDispose]()` | closing is idempotent, and `using` / `await using` close the session |
@@ -380,7 +373,7 @@ every buffer, and it would put an IPC writer in C beside the engine's own.
   - `UnsupportedOperation`: komira refused a construct by name (rule B21).
   - `LibraryLoadError`: the platform package is missing (for example after
     `npm install --omit=optional`, or on a platform with no package), the library cannot be opened
-    (with the loader's message), its ABI major is not 1, or a symbol its minor promises is
+    (with the loader's message), its ABI major is not 2, or a symbol its minor promises is
     missing. A call that a newer minor added fails when it is used, with a message naming both
     versions.
     - The Mojo runtime libraries are files of the platform package, so a missing one is a damaged
@@ -399,8 +392,8 @@ every buffer, and it would put an IPC writer in C beside the engine's own.
 
 ### Cancellation
 
-The first release has no cancel, and its README says so. libkomira has one since ABI 1.6: a run
-handle passed to `komira_sql_stream_run` (and, since 1.12, `komira_plan_stream_run`), cancelled by
+The first release has no cancel, and its README says so. libkomira has one: a run
+handle passed to `komira_plan_stream_run` (it was passed to `komira_sql_stream_run` too until ABI 2.0 removed that call), cancelled by
 `komira_run_cancel` from any thread, and a cancelled run returns `KOMIRA_ERR_CANCELLED` (-6)
 ([libkomira_run_abi.md](libkomira_run_abi.md) §10). The addon binds it for plans: its
 `planStreamRun` cancels the run when an `AbortSignal` aborts and gives a callback the run's
@@ -431,7 +424,7 @@ session's thread, so it is not offered. An aborted `collect` rejects with a `Kom
 - **UDFs written in TypeScript.** They run in Node worker processes, the `komira/node` runtime of
   [udf_runtime_interface.md](udf_runtime_interface.md), never in the engine's process or in an
   isolate. The plan door runs the UDFs of an envelope on the session's UDF runtime
-  (`komira_udf_runtime_set`, ABI 1.18) and refuses one by name when the session holds none;
+  (`komira_udf_runtime_set`) and refuses one by name when the session holds none;
   no `komira/node` runtime exists yet, so none could be set.
 - **Remote jobs.** These submit an `OptimizedPlan` to a job manager, after its codec exists
   ([optimized_plan.md](optimized_plan.md)).

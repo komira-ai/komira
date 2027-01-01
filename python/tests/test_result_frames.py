@@ -20,9 +20,9 @@ stand-in's counted Arrow stream (fake_libkomira.c):
   engine string column with to_pandas (and to_polars), exits 0 with the
   values; so does a pure pyarrow string conversion after the library is
   loaded. A crash is reported with its signal;
-- on the stand-in, in a new interpreter, over an Arrow stream the stand-in's
-  SQL entry fills and the test wraps in a `Result` as a frame terminal does
-  (the stand-in has no plan entry that makes one): a frame terminal reads the two
+- on the stand-in, in a new interpreter, over the Arrow stream its plan door
+  answers a frame's terminal with (the command between `@@` in the scan's
+  path names the stream): a frame terminal reads the two
   batches and every stream, schema and batch is released once; a batch that
   fails raises KomiraError from to_pandas and to_polars with the stream's
   error and releases all; pandas or polars that cannot be imported raises
@@ -32,7 +32,7 @@ stand-in's counted Arrow stream (fake_libkomira.c):
     test_result_frames.py --lib-dir <dir> --runtime-dir <dir> [--polars]
 
 `<dir>/libkomira/` is `//src/so:libkomira[runnable]` and
-`<dir>/fake_v1_3/libkomira.so` the stand-in reporting ABI 1.3 (`--runtime-dir`,
+`<dir>/fake_modes/libkomira.so` the stand-in (`--runtime-dir`,
 which the rule passes, is not read). `--polars` says
 polars is installed for this interpreter; without it, to_polars must raise the
 ImportError that names it, and the polars cases are that check. The target
@@ -53,7 +53,7 @@ import tempfile
 
 import komira
 from komira import KomiraError, Result
-from komira import _arrow, _native
+from komira import _native
 
 assert "pyarrow" not in sys.modules, "importing komira imported pyarrow"
 
@@ -249,21 +249,28 @@ def zero(**changes):
     return out
 
 
-def fake_result(lib, ctx, query):
-    """The `Result` over the stream the stand-in's komira_sql_stream fills for
-    `query`, built as a frame terminal builds one from the library's stream."""
-    stream = _arrow.ArrowArrayStream()
-    status = lib.komira_sql_stream(ctypes.c_void_p(ctx), query.encode(), ctypes.byref(stream))
-    assert status == 0, status
-    return Result(_arrow.import_stream(stream))
+def fake_result(s, query):
+    """The `Result` of the terminal of a frame on `s` whose plan the stand-in
+    answers with the stream `query` names: the frame scans a Parquet path that
+    carries the command between `@@`."""
+    from komira import _ops
+    from komira._frame import DataFrame
+    from komira._ops import Field
+    from komira._plan import parquet_source
+    from komira._plan._wire import arrow_id, field, pb
+
+    schema = pb.WireSchema(fields=[field("n", arrow_id("int64"), True)])
+    path = "/stand-in/@@{}@@.parquet".format(query)
+    scan = _ops.scan(path, "parquet", (Field("n", "int64"),))
+    return DataFrame._new(s, scan, {path: parquet_source(path, schema.SerializeToString())}).materialize()
 
 
 def fake(args):
     """The frame terminals on the stand-in's stream: `rows` is int32 `n`
     [1, 2] then [3], and `next_fails` [1, 2] then EIO."""
     lib_dir, with_polars = args[0], args[1] == "polars"
-    directory = os.path.join(lib_dir, "fake_v1_3")
-    assert _native.load(directory).abi_version == 1003
+    directory = os.path.join(lib_dir, "fake_modes")
+    assert _native.load(directory).abi_version == 2000
     lib = ctypes.CDLL(os.path.join(directory, _native._LIB_NAME))
     counts = Counts(lib)
     read = zero(streams=1, streams_released=1, schemas=1, schemas_released=1, batches=2, batches_released=2)
@@ -282,7 +289,7 @@ def fake(args):
         for terminal, values, dtype in frames():
             # The whole answer, then everything released once the frame is gone.
             before = counts()
-            frame = getattr(fake_result(lib, s._ctx, "rows"), terminal)()
+            frame = getattr(fake_result(s, "rows"), terminal)()
             assert values(frame) == [1, 2, 3] and dtype(frame), (terminal, frame)
             del frame
             gc.collect()
@@ -291,7 +298,7 @@ def fake(args):
             # A batch that fails: KomiraError with the stream's error, and
             # the stream and the batch it made released.
             before = counts()
-            r = fake_result(lib, s._ctx, "next_fails")
+            r = fake_result(s, "next_fails")
             e = raised(getattr(r, terminal))
             assert type(e) is KomiraError and e.status is None, (terminal, repr(e))
             assert "execute: the stand-in fails at batch 2" in str(e), (terminal, str(e))
@@ -311,7 +318,7 @@ def fake(args):
             sys.modules[module] = None  # makes `import <module>` raise ImportError
             try:
                 before = counts()
-                r = fake_result(lib, s._ctx, "rows")
+                r = fake_result(s, "rows")
                 e = raised(getattr(r, terminal))
                 assert type(e) is ImportError and str(e) == message and e.name == module, (terminal, repr(e))
                 assert isinstance(e.__cause__, ImportError), (terminal, repr(e.__cause__))

@@ -19,11 +19,11 @@ SQL text
 | module | does |
 |---|---|
 | `_input` | the input a line at a time, waiting with a poll so that a SIGINT is seen between waits (C in `native/komira_sql_input.c`) |
-| `shell` | `SqlShell`: a table catalog (`catalog`, sql's `SqlCatalog`), the footer reader the binder reads, and one context of libkomira. `register_parquet(name, path)` registers a file, a glob or a directory; `plan_bytes(sql)` is a statement's `ShellPlan`; `run_plan(plan)` runs one; `run(sql)` does both; `run_plan` and `run` take an optional `SigintMark`, and a SIGINT after it cancels the run through komira_plan_stream_run's run handle (libkomira 1.12 or later). `use_table_dir(dir)` lets `CREATE TABLE AS` run: its answer is written to a Parquet file in `dir` and registered as the table |
+| `shell` | `SqlShell`: a table catalog (`catalog`, sql's `SqlCatalog`), the footer reader the binder reads, and one context of libkomira. `register_parquet(name, path)` registers a file, a glob or a directory; `plan_bytes(sql)` is a statement's `ShellPlan`; `run_plan(plan)` runs one; `run(sql)` does both; `run_plan` and `run` take an optional `SigintMark`, and a SIGINT after it cancels the run through komira_plan_stream_run's run handle. `use_table_dir(dir)` lets `CREATE TABLE AS` run: its answer is written to a Parquet file in `dir` and registered as the table |
 | `statement` | `plan_statement(sql, catalog, footers, table_file="")`: one statement to a `ShellPlan` (its bytes, whether they carry a write target, and for `CREATE TABLE AS` with a `table_file` the table it creates), or its refusal |
 | `refusal` | `ShellRefusal` (`step`, `message`, `position`, and `code()`, the error code libkomira's rule reads off the message) and the step names `STEP_PARSE`, `STEP_BIND`, `STEP_OPTIMIZE`, `STEP_LOWER`, `STEP_EXECUTE` |
 | `script` | `split_script(text)`: SQL text split at each `;` outside quotes and comments, each statement with the line and column it starts at; `parser_text()` writes each `/* ... */` comment as blanks, since the SQL parser reads only `--` comments |
-| `_libkomira` | the one module that holds a foreign pointer: libkomira opened by path or by its file name from the loader's search path, its ABI version (1.8 or a later 1.x) and calls checked, a context made and freed, plan bytes run, and a refusal's step and message read |
+| `_libkomira` | the one module that holds a foreign pointer: libkomira opened by path or by its file name from the loader's search path, its ABI version (2.0 or a later 2.x) and calls checked, a context made and freed, plan bytes run, and a refusal's step and message read |
 | `cli` | `run_cli(args, streams, latch)`: the `komira-sql` program, its flags, the REPL, `-c`, `-f`, the exit status |
 | `interrupt` | `SigintLatch`, which holds the process's SIGINT latch while it lives, and `SigintMark`, the count at one moment and `since()` |
 | `output` | `format_table`, `format_csv` and `arrow_stream`: how the program writes an answer |
@@ -47,7 +47,7 @@ Every refusal is a `ShellRefusal`, whose `message` is the text libkomira's SQL c
 A refusal that libkomira's message cannot be read for names `komira_plan_stream` and its status;
 an Arrow stream that cannot be read is `RESULT_NOT_READ`. Opening the shell raises
 `LIBKOMIRA_NOT_LOADED` (no library at the path), `LIBKOMIRA_VERSION_UNSUPPORTED` (not libkomira,
-an older ABI, or a call missing) or `LIBKOMIRA_CONTEXT_NOT_CREATED` (the engine did not start).
+an ABI of another major, or a call missing) or `LIBKOMIRA_CONTEXT_NOT_CREATED` (the engine did not start).
 No pointer type appears in the public surface.
 
 ## The program
@@ -65,8 +65,7 @@ refusal is written to stderr as `Error: <message>` and a line `  step <s>, code 
 column <n>` with the parts it has. `CREATE TABLE AS` writes its table as a Parquet file in a
 directory under the system's temporary directory, which the program removes at exit. A command
 line it does not take exits 2, naming what it refused. Configuration is flags only; the table
-directory goes where the platform's temporary directory is (TMPDIR on POSIX). On a libkomira older
-than ABI 1.12 a Ctrl-C does not stop a running query: it is counted, and stops the statements after it.
+directory goes where the platform's temporary directory is (TMPDIR on POSIX).
 
 The SQL task examples of `python/docs/sql_tasks` run with this program, each example's output held
 to its page's `expected_output.txt` (`task_examples.bzl`).
@@ -327,7 +326,8 @@ welded test (`tests/test_readme_examples.mojo`).
 beside an engine context of `sdk_exec` that holds no table. `run_sql` parses the text, binds it
 against that catalog, checks a `COPY`'s destination at `bind`, runs the plan with sdk_exec's
 `run_plan_with` and writes a `COPY`'s file or partitioned directory at `execute`; each refusal
-names its step with the step's own message. `register_parquet` and `register_iceberg_table` add a
+names its step with the step's own message, and the line and column where a `parse` refusal stopped
+are left on `SqlEngine.parse_position`, since sdk_exec's refusal holds no position. `register_parquet` and `register_iceberg_table` add a
 table to the catalog. It links the engine, so no target whose runs load libkomira names it
 (`tools/build/selftest/graph/libkomira_engine_allowed.tsv` lists the tests that may). Each of its
 welded tests (`sql_run/tests/`) says in its header what it proves; among them, the corpus cases the
@@ -340,7 +340,7 @@ shell cannot run (`tests/corpus_gaps.tsv`) are run through `run_sql` and held to
 |---|---|
 | `test_cli` | `run_cli` in process against libkomira: each format's exact output, a script with `COPY`, `CREATE TABLE AS` and `CREATE OR REPLACE`, the REPL from a pipe, the REPL's prompts on a terminal, refusals with their step, code and position, the command lines it refuses, a library and a file that do not open, and Ctrl-C before a statement |
 | `test_input` | lines of a pipe one at a time, a last line with no LF, the end of the input, a SIGINT while waiting, and a descriptor that cannot be read |
-| `test_interrupt` | the SIGINT latch counts each SIGINT and a mark sees those after it; a run the stand-in of ABI 1.12 holds is cancelled by a SIGINT after the mark, and one with no SIGINT is not |
+| `test_interrupt` | the SIGINT latch counts each SIGINT and a mark sees those after it; a run the stand-in of ABI 2.0 holds is cancelled by a SIGINT after the mark, and one with no SIGINT is not |
 | `test_library` | the checks before libkomira is used (no file, not libkomira, a call missing, the ABI versions taken and refused, a context that does not start) and every way a plan door refusal is read, against komira's stand-in libraries |
 | `test_output` | the exact table and CSV text of answers built in process, every printed type, a type they do not print refused, and Arrow streams that read back |
 | `test_script` | SQL text split at `;` outside quotes and comments, the text after the last `;`, each statement's line and column, and block comments blanked in the parser text |

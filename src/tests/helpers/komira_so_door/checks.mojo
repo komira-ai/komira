@@ -13,7 +13,7 @@
 
 from .so_door import SoDoor
 
-comptime WRONG_ROW_ABI = 1016
+comptime WRONG_ROW_ABI = 2000
 """The ABI version the stand-in `wrong_row` reports."""
 comptime WRONG_ROW = "standin/wrong_row.lib"
 """Where a test's BUCK entry stages the stand-in."""

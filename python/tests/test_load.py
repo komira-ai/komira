@@ -1,8 +1,7 @@
 """The loader: importing the package loads nothing; the two hooks run before
 the library is opened; libkomira is opened from the directory it is given; a
-library of another ABI major version or without a call its minor includes is
-refused with LibraryLoadError; one without a SQL call of the library binds,
-since the package calls none; and the real library loads and answers its
+library of another ABI major version or without a call of ABI 2.0 is
+refused with LibraryLoadError; and the real library loads and answers its
 schema, binding and plan calls, with an engine refusal and its last error.
 
     test_load.py --lib-dir <dir> --runtime-dir <dir>
@@ -15,7 +14,6 @@ library, so the refusals come first (each leaves nothing loaded) and the real
 library last.
 """
 
-import ctypes
 import os
 import pathlib
 import sys
@@ -39,8 +37,7 @@ def refused(call):
 def engine_error(call, ctx, native, step=None):
     """The KomiraError of an engine refusal: status -3, and the context's last
     error, which is not empty, as the message. Its code and step are the
-    context's (None from a library older than 1.7); `step` is the step the
-    refusal reports from a 1.7 library."""
+    context's; `step` is the step the refusal reports."""
     try:
         call()
     except LibraryLoadError as e:
@@ -50,12 +47,9 @@ def engine_error(call, ctx, native, step=None):
         assert str(e) != "", "the engine gave no message"
         assert str(e) == native.last_error(ctx), (str(e), native.last_error(ctx))
         assert e.code == native.last_error_code(ctx) and e.step == native.last_error_step(ctx), (e.code, e.step)
-        if native.abi_version >= 1007:
-            assert e.step == step, (e.step, step)
-            # A refusal at the bind step picks no class of its own.
-            assert type(e) is KomiraError, repr(e)
-        else:
-            assert (e.code, e.step) == (None, None), (e.code, e.step)
+        assert e.step == step, (e.step, step)
+        # A refusal at the bind step picks no class of its own.
+        assert type(e) is KomiraError, repr(e)
         return
     raise AssertionError("the call raised nothing")
 
@@ -198,32 +192,23 @@ def main(args):
 
     # Another ABI major version, above and below, and a version that is not
     # one at all, are refused with the version the library reported.
-    got = refused(lambda: load(fake("v2")))
-    assert got == "libkomira at {} has ABI version 2.0; this package needs major 1".format(so(fake("v2"))), got
+    got = refused(lambda: load(fake("v3")))
+    assert got == "libkomira at {} has ABI version 3.0; this package needs major 2".format(so(fake("v3"))), got
     got = refused(lambda: load(fake("v0")))
-    assert got == "libkomira at {} has ABI version 0.999; this package needs major 1".format(so(fake("v0"))), got
+    assert got == "libkomira at {} has ABI version 0.999; this package needs major 2".format(so(fake("v0"))), got
     got = refused(lambda: load(fake("negative")))
     want = "libkomira at {} reports ABI version -1, which is not major * 1000 + minor".format(so(fake("negative")))
     assert got == want, got
 
-    # A library without komira_abi_version, and a 1.1 library without a call
-    # 1.1 added, are refused by the symbol's name.
+    # A library without komira_abi_version, and a 2.0 library without a call
+    # of 2.0, are refused by the symbol's name.
     got = refused(lambda: load(fake("no_abi_version")))
     assert got == "libkomira at {} has no symbol komira_abi_version".format(so(fake("no_abi_version"))), got
     got = refused(lambda: load(fake("no_parquet_schema")))
-    want = "libkomira at {} has ABI version 1.1 and no symbol komira_parquet_schema".format(
+    want = "libkomira at {} has ABI version 2.0 and no symbol komira_parquet_schema".format(
         so(fake("no_parquet_schema"))
     )
     assert got == want, got
-
-    # A 1.1 library without komira_register_parquet, the SQL call 1.1 added,
-    # binds: the package calls no SQL call of the library. It is bound
-    # without `load`, which keeps the first library it loads.
-    bound = _native._bind(ctypes.CDLL(so(fake("no_register")), mode=ctypes.RTLD_LOCAL), so(fake("no_register")))
-    assert bound.abi_version == 1001, bound.abi_version
-    assert "komira_register_parquet" not in bound._functions
-    assert bound.has("komira_parquet_schema")
-    assert _native._loaded is None, "binding a library is not loading it"
 
     # None of the refusals left a library loaded: the real one loads now,
     # through the real runtime check (no Mojo runtime is loaded yet, so it
@@ -238,10 +223,8 @@ def main(args):
     native = load(real_dir)
     assert calls == ["cpu", ("runtime", os.path.join(real_dir, "lib"))], calls
     assert native.path == so(real_dir), native.path
-    # Major 1, and a minor of at least 1, the version that added
-    # komira_parquet_schema; a later minor is as good.
-    assert native.abi_version // 1000 == _native.ABI_MAJOR, native.abi_version
-    assert native.abi_version % 1000 >= 1, native.abi_version
+    # Major 2; a later minor is as good as 2.0.
+    assert native.abi_version // 1000 == _native.ABI_MAJOR == 2, native.abi_version
     assert komira.abi_version() == native.abi_version
     assert load(real_dir) is native
     assert _native.load(pathlib.Path(real_dir)) is native
@@ -249,9 +232,9 @@ def main(args):
 
     # Another file once one is loaded is refused, and the first stays loaded.
     try:
-        load(fake("v2"))
+        load(fake("v3"))
     except LibraryLoadError as e:
-        want = "libkomira is already loaded from {}; it cannot also be loaded from {}".format(so(real_dir), so(fake("v2")))
+        want = "libkomira is already loaded from {}; it cannot also be loaded from {}".format(so(real_dir), so(fake("v3")))
         assert str(e) == want, str(e)
     else:
         raise AssertionError("a second library was loaded")

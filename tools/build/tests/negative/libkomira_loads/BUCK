@@ -2,7 +2,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_shared_lib", "mo
 load("@komira//tools/build/selftest:defs.bzl", "graph_check")
 load(":fixture.bzl", "fixture_lib")
 
-# The two graph checks over the loaders of libkomira
+# The graph checks over the loaders of libkomira and what it is built from
 # (tools/build/selftest/graph/libkomira_loads.zig), over a small graph with
 # stand-ins for libkomira (`:door`) and the engine (`:engine`). The scenario
 # graph_check_refusals_libkomira runs `buck2 bxl
@@ -161,4 +161,76 @@ graph_check(
     check = "libkomira_no_cycle",
     checker = _CHECKER,
     library = [_HERE + "door"],
+)
+
+# ---- a library whose build closure holds a forbidden package ----------------------
+#
+# libkomira_forbidden_dep (tools/build/selftest/graph/libkomira_loads.zig):
+# `:sql` stands in for the package a library may not contain. `:sql_user` links
+# it, and `:sql_in_tests` names it in `test_deps`, which the check does not follow.
+
+fixture_lib("sql")
+
+fixture_lib("sql_user", deps = [":sql"])
+
+fixture_lib("sql_in_tests", test_deps = [":sql"], test_srcs = [_LIGHT])
+
+mojo_shared_lib(
+    name = "forbidden_direct_door",
+    srcs = ["door.mojo"],
+    exports = ["door_value"],
+    out_name = "libdoor",
+    deps = [":sql"],
+)
+
+mojo_shared_lib(
+    name = "forbidden_transitive_door",
+    srcs = ["door.mojo"],
+    exports = ["door_value"],
+    out_name = "libdoor",
+    deps = [":sql_user"],
+)
+
+mojo_shared_lib(
+    name = "forbidden_test_deps_door",
+    srcs = ["door.mojo"],
+    exports = ["door_value"],
+    out_name = "libdoor",
+    deps = [":sql_in_tests"],
+)
+
+# Refused, naming the library, `:sql` and the way: `:sql` is in its `deps`.
+graph_check(
+    name = "forbidden_direct",
+    check = "libkomira_forbidden_dep",
+    checker = _CHECKER,
+    forbid = [_HERE + "sql"],
+    library = [_HERE + "forbidden_direct_door"],
+)
+
+# Refused, with the way through `:sql_user`.
+graph_check(
+    name = "forbidden_transitive",
+    check = "libkomira_forbidden_dep",
+    checker = _CHECKER,
+    forbid = [_HERE + "sql"],
+    library = [_HERE + "forbidden_transitive_door"],
+)
+
+# Passes: `:sql` is in the `test_deps` of a package the library depends on, and
+# only there.
+graph_check(
+    name = "forbidden_test_deps",
+    check = "libkomira_forbidden_dep",
+    checker = _CHECKER,
+    forbid = [_HERE + "sql"],
+    library = [_HERE + "forbidden_test_deps_door"],
+)
+
+# Refused: the check forbids nothing, so it would check nothing.
+graph_check(
+    name = "forbidden_none",
+    check = "libkomira_forbidden_dep",
+    checker = _CHECKER,
+    library = [_HERE + "forbidden_direct_door"],
 )

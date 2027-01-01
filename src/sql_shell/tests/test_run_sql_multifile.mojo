@@ -11,10 +11,9 @@
 # on a key (files pruned) and on a data column, a key alone, GROUP BY a key,
 # count(*), ORDER BY and LIMIT; hive_partitioning = false; a glob with no file,
 # a directory in SQL text and files of different schemas are named refusals at
-# their step. The case that a file replaced under a registered table is read
-# again, with its refusal at step lower, is in test_run_sql_engine_internals:
-# that refusal comes from the engine's registered table, which libkomira does
-# not hold.
+# their step. The case that a file replaced between statements is read again is
+# test_a_file_replaced_between_statements_is_read_as_it_is_then in
+# src/sql_shell/sql_run/tests/test_sql_run.mojo.
 #
 # Each test writes small INT64 / STRING Parquet files under `test_tmpdir()` (a
 # directory of its own per test), registers them on a `SqlDoor` or names them

@@ -44,7 +44,7 @@ from sql.sql_catalog import SqlCatalog
 from sql.sql_frontend import plan_from_sql
 from sql_parquet_catalog.catalog_tables import register_parquet_table
 
-comptime WRONG_ROW_ABI = 1016
+comptime WRONG_ROW_ABI = 2000
 """The ABI version the stand-in `wrong_row` reports."""
 comptime WORKERS = 2
 

@@ -400,7 +400,7 @@ struct _Parser(Movable):
         """Parse `COPY <source> TO '<path>' [ (<opt> [, <opt>]*) ]`.
         `<source>` is either a bare table name (synthesized to `SELECT * FROM
         <table>`) or a parenthesized query `(WITH? SELECT …)`. Binds to a
-        STMT_COPY statement, which `sdk_exec.engine_sql.run_sql` runs."""
+        STMT_COPY statement, which `sql_run.sql_run.run_sql` runs."""
         self._expect_kw("copy")
         var source: SelectStmt
         if self._kind() == TK_LPAREN:

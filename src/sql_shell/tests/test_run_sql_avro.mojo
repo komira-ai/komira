@@ -1,5 +1,5 @@
 # =============================================================================
-# test_run_sql_avro: read_avro over one local Avro file through run_sql
+# test_run_sql_avro: read_avro over one local Avro file through sql_run's run_sql
 # =============================================================================
 #
 # Each query runs through `run_sql` (parse, bind the schema from the file's
@@ -55,9 +55,9 @@ from avro import (
 )
 from komira_plan_harness import CanonPolicy, render_batch
 from runtime_paths import test_tmpdir
-from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import (
+from sql_run.sql_run import (
+    SqlEngine,
     SqlOutcome,
     STEP_BIND,
     STEP_EXECUTE,
@@ -194,11 +194,11 @@ def _typed_ocf() -> List[UInt8]:
 # ---- running and reading -----------------------------------------------------
 
 
-def _new_context() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=2))
+def _new_context() raises -> SqlEngine:
+    return SqlEngine(EngineOptions(worker_count=2))
 
 
-def _run(mut ctx: EngineContext, sql: String) raises -> SqlOutcome:
+def _run(mut ctx: SqlEngine, sql: String) raises -> SqlOutcome:
     var out = run_sql(ctx, sql)
     if out.refusal:
         assert_true(
@@ -246,7 +246,7 @@ def _expect_rows(got: List[String], want: List[String], what: String) raises:
         assert_equal(got[i], want[i], what + ": row " + String(i))
 
 
-def _count(mut ctx: EngineContext, sql: String) raises -> String:
+def _count(mut ctx: SqlEngine, sql: String) raises -> String:
     var out = _run(ctx, sql)
     var rows = _cells(out)
     assert_equal(len(rows), 1, sql)
@@ -254,7 +254,7 @@ def _count(mut ctx: EngineContext, sql: String) raises -> String:
 
 
 def _refusal(
-    mut ctx: EngineContext, sql: String, step: String
+    mut ctx: SqlEngine, sql: String, step: String
 ) raises -> String:
     var out = run_sql(ctx, sql)
     assert_false(out.ok(), "expected a refusal: " + sql)

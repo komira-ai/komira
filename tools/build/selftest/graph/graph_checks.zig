@@ -6,8 +6,9 @@
 //! when they hold; otherwise prints each finding and exits 1. A check that
 //! read no fact fails too: it checked nothing.
 //!
-//! Every check but selftest_closure and libkomira_no_cycle takes --scan <dir>: the
-//! files their facts name as `scan`, at their paths in the repository.
+//! Every check but selftest_closure, libkomira_no_cycle and
+//! libkomira_forbidden_dep takes --scan <dir>: the files their facts name as
+//! `scan`, at their paths in the repository.
 //!
 //!   selftest_closure  the facts are labels, one per line: the closure of
 //!                     the self-test package. A label of <cell> under src/
@@ -16,11 +17,12 @@
 //!                     change to that library (docs/design/build_selftests.md,
 //!                     "Only a widened change reaches build_selftests").
 //!   python_closure    no Python outside the Python surface: python_closure.zig.
-//!   libkomira_engine_free, libkomira_no_cycle
-//!                     what loads libkomira links no engine, and what
-//!                     libkomira is built from does not load it:
-//!                     libkomira_loads.zig (--scan holds the loaders' test
-//!                     files and the allowlist).
+//!   libkomira_engine_free, libkomira_no_cycle, libkomira_forbidden_dep
+//!                     what loads libkomira links no engine, what libkomira is
+//!                     built from does not load it, and its build closure holds
+//!                     none of the labels the check forbids:
+//!                     libkomira_loads.zig (for the first, --scan holds the
+//!                     loaders' test files and the allowlist).
 //!   readme_coverage   release/README_COVERAGE.md is the text the build graph and
 //!                     the READMEs make: readme_coverage.zig (--scan holds the
 //!                     READMEs and the ledger).
@@ -74,7 +76,7 @@ pub fn main() !void {
     if (i != args.len or check == null or cell == null or label == null or facts_path == null or out_path == null)
         fail("usage: graph_checks --check <name> --cell <cell> --label <target> --facts <file> [--scan <dir>] --out <file>", .{});
     const facts = std.fs.cwd().readFileAlloc(a, facts_path.?, 1 << 28) catch |e| fail("cannot read {s}: {s}", .{ facts_path.?, @errorName(e) });
-    if (std.mem.eql(u8, check.?, "libkomira_engine_free") or std.mem.eql(u8, check.?, "libkomira_no_cycle")) return libkomiraMain(a, check.?, label.?, facts, scan_dir, out_path.?);
+    if (std.mem.eql(u8, check.?, "libkomira_engine_free") or std.mem.eql(u8, check.?, "libkomira_no_cycle") or std.mem.eql(u8, check.?, "libkomira_forbidden_dep")) return libkomiraMain(a, check.?, label.?, facts, scan_dir, out_path.?);
     if (std.mem.eql(u8, check.?, "python_closure")) return pythonClosureMain(a, cell.?, label.?, facts, scan_dir, out_path.?);
     if (std.mem.eql(u8, check.?, "readme_coverage")) return readmeCoverageMain(a, label.?, facts, scan_dir, out_path.?);
     if (!std.mem.eql(u8, check.?, "selftest_closure")) fail("{s}: no checker for the check `{s}`", .{ label.?, check.? });
@@ -107,10 +109,11 @@ fn scanned(a: std.mem.Allocator, label: []const u8, check: []const u8, facts: []
 
 fn libkomiraMain(a: std.mem.Allocator, check: []const u8, label: []const u8, facts: []const u8, scan_dir: ?[]const u8, out_path: []const u8) !void {
     const free = std.mem.eql(u8, check, "libkomira_engine_free");
+    const forbidden = std.mem.eql(u8, check, "libkomira_forbidden_dep");
     const o = if (free) blk: {
         const texts = try scanned(a, label, check, facts, scan_dir);
         break :blk try libkomira_loads.engineFree(a, facts, &texts);
-    } else try libkomira_loads.noCycle(a, facts);
+    } else if (forbidden) try libkomira_loads.forbiddenDep(a, facts) else try libkomira_loads.noCycle(a, facts);
     const what = if (free) "loader(s)" else "target(s) below the library";
     if (o.refused.len > 0) {
         const w = std.fs.File.stderr().deprecatedWriter();
