@@ -8,6 +8,9 @@
 # RULES.toml pins (tools/build/check_corpus), which the runner downloads; the comparison runs on the runner. It fails on a difference the
 # page does not list, on a row of the page no difference matches, and on a run that compares no node.
 #
+# `//...` here is what the comparison reads, not a build: the uquery of the root cell, and a copy of the value of
+# `[parser] target_platform_detector_spec`.
+#
 # It reaches the farm as pr.yml's job does, through the local action .github/actions/farm-connect, and holds `id-token: write` for that
 # alone. `main_red.yml` does not watch it: a difference is listed or fixed in the engine, and breaks no build of this repository.
 name: corpus

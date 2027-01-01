@@ -2333,7 +2333,8 @@ push run builds the npm packages and runs their install test (and, once its gate
 them). The macOS
 workflow `release-macos` is not named: a Mac build is reported, not blocking
 ([The macOS build of the release](#the-macos-build-of-the-release)), so its red run opens no issue. Nor is
-`coverage` named: it reports each push's coverage and breaks nothing. The macOS
+`coverage` named: it reports each push's coverage and breaks nothing. Nor is
+`corpus` named: it compares the build engine's reading of the build files with Buck2's and breaks nothing. The macOS
 wheel's jobs are in `pypi.yml`, so a red macOS chain makes the `pypi` run red and is reported; the
 macOS packages the release publishes are built by `release`'s own `mopm-stage`, so a macOS build of them
 that fails there is a red `release` run. A green run of

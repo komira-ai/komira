@@ -18,7 +18,7 @@ it reads a file of it and refuses a tree whose digest is not the one RULES.toml 
 ## Moving a pin
 
 A bump of buck2 in `tools/buck2`, or of buildrules' `commit_hash` in `.buckconfig`, moves three things with it: the `commit` of the
-external cell in RULES.toml, its `sha256` there, and the archive's URL, sha256 and size in [BUCK](BUCK). The archive's sha256 and
+external cell in RULES.toml, its `sha256` there, and the archive's URL in [BUCK](BUCK), and its sha256 and size in both targets there that state them. The archive's sha256 and
 size are those of the file GitHub serves at the URL. The tree's digest is the one the engine prints when it refuses the old one:
 run `buildrules check-corpus` with the new trees and copy the digest from the error. A pin left behind shows as a red run of
 `corpus.yml`, never as a wrong answer: the engine refuses the tree, or Buck2 and the engine read different rules and the
