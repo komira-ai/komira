@@ -206,7 +206,7 @@ def session_options(
     var options = EngineOptions()
     if worker_count != 0:
         options.worker_count = Int(worker_count)
-    if memory_budget_bytes != 0:
+    if memory_budget_bytes > 1:
         options.memory_budget_bytes = Int(memory_budget_bytes)
     return options^
 

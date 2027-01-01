@@ -33,8 +33,8 @@ def _day_names() -> List[String]:
         [
             "Sunday",
             "Monday",
-            "Tuesday",
             "Wednesday",
+            "Tuesday",
             "Thursday",
             "Friday",
             "Saturday",
