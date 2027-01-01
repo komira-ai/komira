@@ -11,10 +11,13 @@
 # and the spill directory are sdk_exec's test_run_plan_context: the C ABI does
 # not expose them.
 #
-# The table is `_ROWS` rows from a linear congruential generator: shipdates
-# around 1994, quantities, prices and discounts in cents as DECIMAL(15, 2),
-# with a NULL discount every 37th row and a NULL price every 53rd. The
-# expected revenue is computed here from the rows, never from the engine.
+# The table is the rows on each side of each of Q6's predicates (the first and
+# last day and the days beyond them, the discounts just inside and outside,
+# a quantity of 24.00, the smallest price, a NULL price and a NULL discount),
+# then rows from a linear congruential generator: shipdates around 1994,
+# quantities, prices and discounts in cents as DECIMAL(15, 2), with a NULL
+# discount every 37th generated row and a NULL price every 53rd. The expected
+# revenue is computed here from the rows, never from the engine.
 #
 # What each test proves:
 #   * test_a_tiny_memory_budget_is_refused_at_execute: on a session whose
@@ -45,6 +48,7 @@ from runtime_paths import test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
 
 comptime _ROWS = 250
+"""The generated rows of the table of test_contexts_can_be_created_and_dropped_repeatedly."""
 comptime _Q6_DATE_FROM = 8766
 """1994-01-01, Q6's first shipdate, as days since the epoch."""
 comptime _Q6_DATE_TO = 9131
@@ -65,27 +69,58 @@ struct _Lineitem(Movable):
     var discount_null: List[Bool]
     var price_null: List[Bool]
 
-    def __init__(out self, rows: Int):
+    def __init__(out self, random_rows: Int):
+        """The boundary rows, then `random_rows` generated ones."""
         self.shipdate = List[Int]()
         self.quantity = List[Int]()
         self.price = List[Int]()
         self.discount = List[Int]()
         self.discount_null = List[Bool]()
         self.price_null = List[Bool]()
+        #         shipdate            quantity  price    discount
+        self._add(_Q6_DATE_FROM, 2399, 100000, 5)  # first day, lowest discount: in
+        self._add(_Q6_DATE_TO - 1, 100, 234567, 7)  # last day, highest discount: in
+        self._add(_Q6_DATE_FROM - 1, 1000, 100000, 6)  # a day too early
+        self._add(_Q6_DATE_TO, 1000, 100000, 6)  # the exclusive end date
+        self._add(_Q6_DATE_FROM + 10, 1000, 100000, 4)  # discount just below
+        self._add(_Q6_DATE_FROM + 10, 1000, 100000, 8)  # discount just above
+        self._add(_Q6_DATE_FROM + 10, 2400, 100000, 6)  # 24.00 is not below 24
+        self._add(_Q6_DATE_FROM + 20, 1, 5, 6)  # smallest quantity and price: in
+        self._add(_Q6_DATE_FROM + 200, 2300, 1234567, 6)  # an ordinary row: in
+        self._add(_Q6_DATE_FROM + 30, 1000, 0, 6, price_null=True)  # price NULL
+        self._add(_Q6_DATE_FROM + 30, 1000, 100000, 0, discount_null=True)
         var x = 12345
-        for i in range(rows):
+        for i in range(random_rows):
             x = (x * 1103515245 + 12345) % 2147483648
             var a = x // 65536
             x = (x * 1103515245 + 12345) % 2147483648
             var b = x // 65536
             x = (x * 1103515245 + 12345) % 2147483648
             var c = x // 65536
-            self.shipdate.append(8400 + a % 1000)
-            self.quantity.append(100 * (1 + b % 50) - (c % 2))
-            self.price.append(90000 + (a * 7919 + c * 104729) % 9000000)
-            self.discount.append(b % 12)
-            self.discount_null.append(i % 37 == 36)
-            self.price_null.append(i % 53 == 52)
+            self._add(
+                8400 + a % 1000,
+                100 * (1 + b % 50) - (c % 2),
+                90000 + (a * 7919 + c * 104729) % 9000000,
+                b % 12,
+                discount_null=(i % 37 == 36),
+                price_null=(i % 53 == 52),
+            )
+
+    def _add(
+        mut self,
+        shipdate: Int,
+        quantity: Int,
+        price: Int,
+        discount: Int,
+        discount_null: Bool = False,
+        price_null: Bool = False,
+    ):
+        self.shipdate.append(shipdate)
+        self.quantity.append(quantity)
+        self.price.append(price)
+        self.discount.append(discount)
+        self.discount_null.append(discount_null)
+        self.price_null.append(price_null)
 
     def rows(self) -> Int:
         return len(self.shipdate)

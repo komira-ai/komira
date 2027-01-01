@@ -6,8 +6,9 @@
 # the published libkomira (`komira_plan_stream`), which no table is registered
 # with: a filter with a sort and an aggregate answer the rows of the file; a
 # plan with no FROM answers its one row; a plan over a file removed after
-# binding is refused at lower naming the file, and the session runs on. That run_plan answers what run_sql answers, and
-# parses no statement, is sdk_exec's test_run_plan.
+# binding is refused at lower naming the file, and the session runs on. That
+# run_plan answers what run_sql answers, and parses no statement, is sdk_exec's
+# test_run_plan.
 #
 # What each test proves:
 #   * test_a_filter_with_a_sort_and_an_aggregate_answer: over a three-row

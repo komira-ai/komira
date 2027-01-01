@@ -24,8 +24,9 @@
 #
 # Each plan is bound from SQL against a catalog and footer reader this file
 # owns (`plan_from_sql`, which is not the SQL door) and run by `run_plan` on a
-# context, built with the options under test, that has no table registered. The expected answers are
-# computed in this file from the row formulas, never from the engine.
+# context, built with the options under test, that has no table registered.
+# The expected answers are computed in this file from the row formulas, never
+# from the engine.
 #
 # What each test proves:
 #   * test_q6_plan_gives_the_exact_decimal_and_no_timer_records: Q6 on four
