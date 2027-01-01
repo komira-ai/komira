@@ -17,6 +17,6 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 ## Related
 
 - [How do I group by a column and sum another column?](../4-group-by-column-and-sum/page.md) (rank 4)
-- How do I melt (unpivot) wide data to long? (rank 52, no Mojo page yet)
-- How do I reshape long data to wide? (rank 53, no Mojo page yet)
-- How do I cross-tabulate two columns? (rank 54, no Mojo page yet)
+- [How do I melt (unpivot) wide data to long?](../52-melt-wide-data-long/page.md) (rank 52)
+- [How do I reshape long data to wide?](../53-reshape-long-data-wide/page.md) (rank 53)
+- [How do I cross-tabulate two columns?](../54-cross-tabulate-two-columns/page.md) (rank 54)
