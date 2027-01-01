@@ -452,6 +452,14 @@ and the BIGINT one is `make_timestamp_ms`. See `_bind_epoch_count`."""
 comptime DSG_LIST_GET: UInt8 = 42
 comptime DSG_SPLIT_PART: UInt8 = 43
 
+comptime DSG_STRPTIME: UInt8 = 44
+comptime DSG_TRY_STRPTIME: UInt8 = 45
+"""`strptime(text, format)` / `try_strptime(text, format)` -> TIMESTAMP, an
+`EXPR_STRING_FN_N` node (`STRFNN_STRPTIME` / `STRFNN_TRY_STRPTIME`) whose
+format must be a string literal, as DuckDB requires ("strptime format must be
+a constant"). The binder compiles the format so a directive this engine does
+not serve is refused by name at bind time; see `_bind_strptime`."""
+
 
 # -----------------------------------------------------------------------------
 # ⭐ THE TWO CAST DESUGAR NAMES — NAMES THE TOKENIZER CANNOT PRODUCE.
@@ -826,10 +834,11 @@ comptime _R_TABLEFN: String = (
     "SQL not supported: this name is a DuckDB v1.5.3 MACRO whose body "
     "is a TABLE function — it calls `unnest(...)` (measured: "
     "`regexp_split_to_table` is `unnest(string_split_regex(text, "
-    "pattern))`). THE MISSING PRIMITIVE IS `unnest`: a scalar call here "
-    "binds to one output column of one row per input row, and unnest "
-    "produces MANY rows per input row, which is a plan node this engine "
-    "does not have and not an expression at all."
+    "pattern))`). A scalar call here binds to one output column of one "
+    "row per input row, and unnest produces MANY rows per input row, so "
+    "it is not an expression: this binder serves `unnest(list)` only as a "
+    "whole SELECT item, where it becomes an Unnest plan node. Write "
+    "`SELECT unnest(string_split_regex(text, pattern)) FROM ...` instead."
 )
 
 comptime _R_BITS: String = (
@@ -1200,25 +1209,15 @@ comptime _R_WALLCLOCK: String = (
 )
 
 comptime _R_TSFORMAT: String = (
-    "SQL not supported: `strftime`, `strptime` and `try_strptime` carry a "
-    "TEMPORAL FORMAT DIRECTIVE string — `strftime` renders a temporal value "
-    "to VARCHAR and the other two PARSE a VARCHAR to TIMESTAMP on DuckDB "
-    "v1.5.3. TWO MISSING PRIMITIVES, one per direction. (1) RENDER: no "
-    "expression here renders a temporal column through a format directive — "
-    "`EXPR_EXTRACT` answers INT64 for field units, the CHILD's own temporal "
-    "type for trunc units, and text only for the two calendar names "
-    "(`dayname`, `monthname`), so there is no directive-driven "
-    "temporal-to-string route. (2) PARSE: a string-to-timestamp conversion needs a "
-    "CALENDAR-FIELDS-TO-INSTANT step — the parsed year/month/day have to "
-    "become a tick count. The civil-calendar-to-days arithmetic that step needs "
-    "exists (`sql_bind_civil`, serving `make_date(y, m, d)`), but the parse "
-    "before it does not. ⚠ THE EPOCH-COUNT "
-    "`make_timestamp` OVERLOADS DO NOT SERVE THIS: `make_timestamp(<n>)` labels a "
-    "tick count that is ALREADY an instant, and a format directive never "
-    "produces one — it produces fields. ⚠ `try_strptime` DIFFERS FROM "
-    "`strptime` ONLY IN FAILURE "
-    "(NULL instead of an error), so it cannot be served before its strict "
-    "twin is."
+    "SQL not supported: `strftime` RENDERS a temporal value to VARCHAR through "
+    "a FORMAT DIRECTIVE string, and no expression here renders a temporal "
+    "column through a format directive — `EXPR_EXTRACT` answers INT64 for "
+    "field units, the CHILD's own temporal type for trunc units, and text "
+    "only for the two calendar names (`dayname`, `monthname`), so there is no "
+    "directive-driven temporal-to-string route. The PARSE direction is "
+    "served: `strptime(text, format)` and `try_strptime(text, format)` read "
+    "text into a TIMESTAMP, and CAST(<text> AS DATE | TIMESTAMP) reads ISO "
+    "text."
 )
 
 comptime _R_TOTIMESTAMP: String = (
@@ -3917,10 +3916,10 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     if name == "today": return SqlFnSpec(FNK_REFUSED, _R_WALLCLOCK)
     if name == "transaction_timestamp": return SqlFnSpec(FNK_REFUSED, _R_WALLCLOCK)
     #
-    # ---- TEMPORAL format/parse directives — 3 names
+    # ---- TEMPORAL format/parse directives — 3 names (strftime refused; strptime and try_strptime lowered)
     if name == "strftime": return SqlFnSpec(FNK_REFUSED, _R_TSFORMAT)
-    if name == "strptime": return SqlFnSpec(FNK_REFUSED, _R_TSFORMAT)
-    if name == "try_strptime": return SqlFnSpec(FNK_REFUSED, _R_TSFORMAT)
+    if name == "strptime": return SqlFnSpec(FNK_DESUGAR, DSG_STRPTIME, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    if name == "try_strptime": return SqlFnSpec(FNK_DESUGAR, DSG_TRY_STRPTIME, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     #
     # ---- TEMPORAL CONSTRUCTORS — 7 names, SPLIT 4 SERVED / 3 REFUSED
     #

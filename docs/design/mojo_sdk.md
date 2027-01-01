@@ -113,7 +113,7 @@ Fixed before this design, and not reopened here:
 | what the user writes | a polars-shaped `LazyFrame` over files (`scan_parquet`, `scan_csv`, `scan_ndjson`, `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `unique`, `drop_nulls`, `collect`, `sink_parquet`, `sink_csv`, `sink_ndjson`), run as a logical plan; reads rows back or writes them to a file | the physical plan itself, in Mojo types (`PhysicalPlan`, `PipelineId`, its expressions and aggregates): pipelines, their operators and the step that ends each, run as written |
 | when names and types are checked | at run time: `collect` checks a frame's names and types against the files' schema before it sends the plan, and the library binds the plan | the plan's shape when the user's program is compiled; its columns against the files' schemas when the plan is submitted (§5). Schemas as compile-time values are the subject of [komira_direct.md](komira_direct.md) (§6) |
 | what it rests on | the shared library's C interface (§1 to §3) | the engine's Mojo libraries, linked into the user's program (§5) |
-| what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_direct` and the 94 libraries of its closure (`sdk_exec`, its 92 and `komira_error`), the engine among them; of these, 61 packages are still to publish (§5) |
+| what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_direct` and the 95 libraries of its closure (`sdk_exec`, its 93 and `komira_error`), the engine among them; of these, 61 packages are still to publish (§5) |
 | built | first: slice 1 is on `main`, not yet published | after `komira` (slices 6 to 10) |
 
 The untyped SDK comes first because the task examples need it and because it needs only four
@@ -842,8 +842,8 @@ The result:
 
 | | libraries |
 |---|---|
-| `sdk_exec`'s closure, not counting `sdk_exec` | **99** |
-| published (in `PACKAGES`) | 35 |
+| `sdk_exec`'s closure, not counting `sdk_exec` | **100** |
+| published (in `PACKAGES`) | 36 |
 | not published | 64 |
 | of the 64: depends on an unpublished library | 37 |
 | of the 64: no README example | 18 |
@@ -852,9 +852,9 @@ The result:
 
 Three facts about the graph:
 - **The declared `deps` were incomplete.** Before slice 6 `sdk_exec`'s own `deps` listed 91 of the
-  99. The other 8 (`decimal_literal`, `iceberg`, `op_agg_hash`, `op_fused_kernels`,
+  100. The other 9 (`cgroup`, `decimal_literal`, `iceberg`, `op_agg_hash`, `op_fused_kernels`,
   `op_join_build`, `orc`, `retry`, `rowcell`) were reached only through its dependencies. A
-  library's `deps` must list its full closure. Slice 6 adds the 6 of them that stay in the
+  library's `deps` must list its full closure. Slice 6 adds the 7 of them that stay in the
   recommended closure (`iceberg` and `rowcell` leave it), and drops the 5 that leave it
   (`http_client`, `http_core`, `iceberg_catalog`, `net`, `uuid`; `http_client` stays a test
   dependency, for `test_run_plan_remote`).
@@ -891,8 +891,8 @@ The same walk over the imports of `sdk_exec`'s other modules then gives:
 
 | | libraries |
 |---|---|
-| closure | **92**, plus `sdk_exec` |
-| published | 33 (`rowcell` and `uuid` leave the closure) |
+| closure | **93**, plus `sdk_exec` |
+| published | 34 (`rowcell` and `uuid` leave the closure) |
 | to publish | **59**, then `sdk_exec`, then `komira_direct`: **61 packages** |
 | of the 59: depends on an unpublished library | 34 |
 | of the 59: no README example | 17 |
@@ -906,10 +906,10 @@ become a new `native_library`, and its renaming build runs on linux-x86_64 only 
 out keeps the hardest native step off the road to the first physical plan. The untyped SDK reads
 Iceberg tables through the shared library meanwhile, since the library links all of this already.
 
-#### Published already (33 of the 92)
+#### Published already (34 of the 93)
 
-`arrow`, `arrow_ipc`, `async_api`, `atomic_alias`, `awslc`, `byte_buffer`, `clock`, `compression`,
-`containers`, `counters`, `crypto`, `dynamic_filter`, `encoding`, `fork_join`, `hashing`,
+`arrow`, `arrow_ipc`, `async_api`, `atomic_alias`, `awslc`, `byte_buffer`, `cgroup`, `clock`,
+`compression`, `containers`, `counters`, `crypto`, `dynamic_filter`, `encoding`, `fork_join`, `hashing`,
 `host_probe`, `json`, `libc`, `log`, `lz4`, `metrics`, `name_registry`, `parquet_api`,
 `plan_proto`, `proto_codec`, `protobuf`, `retry`, `scalar_arithmetic`, `simd_ops`, `spsc_ring`,
 `sync`, `trace`, `zlib`.
@@ -923,7 +923,7 @@ closure like any other.
 #### In publishing order, as computed over the closure of 86
 
 This section, its table and its counts ("the 56") were computed over the closure of 86, before
-slice 6. The closure of 92 that slice 6 leaves holds libraries the table does not have
+slice 6. The closure of 93 that slice 6 leaves holds libraries the table does not have
 (`file_binding`, `orc` and `sql_parquet_catalog` among them), and `arrow` and `arrow_ipc` (waves 1
 and 2) have since been published (komira-ai/komira#2588, §4, slice 2a), so 59 are left to publish.
 Slice 7 computes the waves again over the libraries `sdk_exec_closure_test` reads before its first
@@ -1104,7 +1104,7 @@ How the two packages obey the rules:
     `mopm.toml` each, built by buildrules' `mojo_package` (komira-ai/komira#2588 did it for
     `komira_error`). `komira_direct` is a package from its first commit.
   - `komira`'s adopted label lists the packages `[dependencies]` names, and `mopm.lock` holds its
-    whole closure (§4); `komira_direct`'s BUCK `deps` are `komira_error`, `sdk_exec` and its 92
+    whole closure (§4); `komira_direct`'s BUCK `deps` are `komira_error`, `sdk_exec` and its 93
     (§5).
   - Each `mopm.toml` `[dependencies]` names only what the package imports. mopm resolves the rest
     from each package's own dependencies (`>=0.1,<0.2`, [docs/ci.md](../ci.md)).
@@ -1223,8 +1223,8 @@ The task pages ([docs/tasks/](../tasks/README.md)) follow
   - Mojo direct (key `mojo_plan`): `src/komira_direct/docs/tasks/<rank>-<slug>/`.
 
   Each holds `example.mojo`, `expected_output.txt` and `page.md`. A form draws its tab only once its
-  package is published. The first Mojo example is rank 75; every other task's `mojo` record stays
-  `not-shown` with its reason until its example is written.
+  package is published. The first Mojo example was rank 75, and the others land in batches in rank
+  order; a task's `mojo` record stays `not-shown` with its reason until its example is written.
 - **The frame only.** A Mojo task example uses the frame, with no `sql` beside it, since SQL text
   is not a Mojo SDK surface. A task whose verbs the frame does not have yet keeps its `mojo` record
   `not-shown`, naming the part of slice 3 that brings them. Rank 75 reads two CSV files and joins
@@ -1304,7 +1304,7 @@ before slice 2a publishes anything.
 |---|---|---|---|
 | 1 | `komira_error` (`KomiraError`, `Stage`, `stage_of`, the codes); `komira`: `komira._lib` with its CPU and ABI checks and its row in `tests/pointer_lint_ffi.tsv`, the `LazyFrame` (`scan_parquet`, `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `collect` over `komira_plan_stream`), `col`, `lit` and `len`, `Session` and `files`, `Result` and its printer, the welded tests of §10 and the README examples; the typed-raises proof; `mojo_library`'s `lib_dirs` and `libkomira[mojo_host_dist]`; both packages in `//release:darwin_src_libs`, built on the farm's Macs after merge | the README's first program prints its table, welded on Linux in the pull request check and on a farm Mac after merge | komira-ai/komira#2578 |
 | 3, readers and writers | `scan_csv` and `scan_ndjson` over `komira_csv_binding` and `komira_json_binding`, and `sink_parquet`, `sink_csv` and `sink_ndjson` through `komira_plan_stream` with a write target, with komira.pl's names, defaults and refusals; their welded tests and README examples | each reader's rows and types equal a committed table, and each writer's file read back equals its source frame, welded on Linux in the pull request check and on a farm Mac after merge | the frame's readers and writers |
-| 6, the engine's closure prepared | `so`'s `error_code` rule in `sdk_exec` (`src/sdk_exec/error_code.mojo`), which `so`'s `Session` and `udf_runtime` import; `engine_iceberg.mojo` and its two tests in a library of its own, `sdk_exec_iceberg`; `sdk_exec`'s `deps` without the 5 libraries only `engine_iceberg` needed (`http_client`, `http_core`, `iceberg_catalog`, `net`, `uuid`) and with the 6 of the closure they lacked (`decimal_literal`, `op_agg_hash`, `op_fused_kernels`, `op_join_build`, `orc`, `retry`). No behaviour change | `sdk_exec`'s closure is the 92 of §5, re-derived by the command §5 names, and `//src/sdk_exec:sdk_exec_closure_test` fails, naming the library, when `sdk_exec`'s `deps` lack a library of the closure buck2 computes | komira-ai/komira#3056 |
+| 6, the engine's closure prepared | `so`'s `error_code` rule in `sdk_exec` (`src/sdk_exec/error_code.mojo`), which `so`'s `Session` and `udf_runtime` import; `engine_iceberg.mojo` and its two tests in a library of its own, `sdk_exec_iceberg`; `sdk_exec`'s `deps` without the 5 libraries only `engine_iceberg` needed (`http_client`, `http_core`, `iceberg_catalog`, `net`, `uuid`) and with the 7 of the closure they lacked (`cgroup`, `decimal_literal`, `op_agg_hash`, `op_fused_kernels`, `op_join_build`, `orc`, `retry`). No behaviour change | `sdk_exec`'s closure is the 93 of §5, re-derived by the command §5 names, and `//src/sdk_exec:sdk_exec_closure_test` fails, naming the library, when `sdk_exec`'s `deps` lack a library of the closure buck2 computes | komira-ai/komira#3056 |
 | 8, the executor's checks | the sink capability table in `physical_plan` (`physical_plan.sink_capability`), which `lowering` admits against and `check_plan` runs on every segment (`PHYSICAL_PLAN_SINK_UNSERVED`); `physical_plan.result_root.check_result_root`, which `run_lowered_plan_with` runs before anything of the run is set up (`PHYSICAL_PLAN_RESULT_NOT_ROOT`) | a hand-made `LoweredPlan` with an unserved sink, a result outside the plan, a result another segment reads or a stray root refused by name before any segment runs (`sdk_exec/tests/test_run_lowered_plan_checks.mojo`); every plan of the golden corpus runs unchanged | komira-ai/komira#3055 |
 
 **Still to do.** Each row says what lands, what ends it, what it needs, and the change that carries

@@ -42,6 +42,7 @@ from sql.sql_bind_civil import (
 from sql.sql_bind_timestamp import (
     _bind_epoch_count,
     _bind_make_timestamp_epoch,
+    _bind_strptime,
 )
 from sql.sql_catalog import SqlCatalog
 from sql.sql_fn_table import (
@@ -58,7 +59,7 @@ from sql.sql_fn_table import (
     DSG_MAKE_TS_US, DSG_MAP_EXTRACT_VALUE, DSG_MILLENNIUM, DSG_NANOSECOND, DSG_NULLIF,
     DSG_PI, DSG_RIGHT, DSG_STRING_SPLIT, DSG_STRUCT_EXTRACT, DSG_STRUCT_EXTRACT_AT,
     DSG_SPLIT_PART,
-    DSG_SUBSTRING, DSG_TRY_CAST, FNK_BINARY_OP, FNK_CONST, FNK_DESUGAR, FNK_EXTRACT_FIELD,
+    DSG_STRPTIME, DSG_SUBSTRING, DSG_TRY_CAST, DSG_TRY_STRPTIME, FNK_BINARY_OP, FNK_CONST, FNK_DESUGAR, FNK_EXTRACT_FIELD,
     FNK_MATH_FN, FNK_MATH_FN2, FNK_REFUSED, FNK_REGEXP, FNK_STRING_FN, FNK_STRING_FN_N,
     FN_ARITY_OWN, FNK_STRING_PRED, FNK_UNARY_NUM, sql_scalar_fn_spec,
 )
@@ -129,6 +130,17 @@ def _bind_udf_call(
     )
 
 
+comptime UNNEST_NOT_A_SELECT_ITEM = (
+    "SQL not supported: unnest(...) is served only as a whole SELECT item:"
+    " `SELECT unnest(list) [AS name] FROM ...` gives a row per element and"
+    " `SELECT unnest(s) FROM ...` over a STRUCT column a column per field; it"
+    " cannot be nested in an expression or used outside the SELECT list"
+)
+"""`unnest` reaches the scalar binder only where it is not a whole SELECT
+item: the SELECT binder takes both whole-item forms first (the LIST form in
+`sql_bind_unnest`, the STRUCT form in the projection binder)."""
+
+
 def _bind_scalar_call(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCatalog, cte_scope: CteScope, prebound: List[Expr]) raises -> Expr:
     """Bind a scalar function-call node (SX_CALL) -> an IR `Expr`, through the
     name table in `sql_fn_table`.
@@ -162,12 +174,7 @@ def _bind_scalar_call(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: Sq
             + "' is not allowed in this position"
         )
     if sx.text == "unnest":
-        raise Error(
-            "SQL not supported: unnest() outside the SELECT list. Only"
-            " `SELECT unnest(s) FROM t` over a STRUCT column is built; an"
-            " unnest of a LIST, or an unnest inside an expression, WHERE or"
-            " another clause, needs a plan node this engine does not have"
-        )
+        raise Error(UNNEST_NOT_A_SELECT_ITEM)
     var spec = sql_scalar_fn_spec(sx.text)
     if not spec.lowers_to_a_node:
         # The UDF resolution step. The condition is `not
@@ -471,6 +478,10 @@ def _bind_scalar_call(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: Sq
         # The inverse of the arm above; `epoch_ms(BIGINT)` IS that arm, chosen
         # by the operand's type. See `_bind_epoch_count`.
         return _bind_epoch_count(
+            sx, dsg_op, schema, scope, catalog, cte_scope, prebound,
+        )
+    if dsg_op == DSG_STRPTIME or dsg_op == DSG_TRY_STRPTIME:
+        return _bind_strptime(
             sx, dsg_op, schema, scope, catalog, cte_scope, prebound,
         )
     if dsg_op == DSG_EVEN:

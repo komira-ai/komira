@@ -44,6 +44,10 @@ from sql.sql_bind_subquery import (
     _bind_scalar_subquery_body, _bind_correlated_subquery_body,
     _corr_outer_of, _not_in_lhs_is_null_free, _in_lhs_output_name,
 )
+from sql.sql_bind_unnest import (
+    UNNEST_BESIDE_AGGREGATE, UNNEST_ORDER_EXPRESSION, _bind_unnest_projection,
+    _has_list_unnest,
+)
 from sql.sql_bind_window_order import (
     _has_window, _bind_window_projection, _order_key_name, _OK_COLUMN, _OK_OUTPUT,
     _classify_order_keys, _order_output_column, _bind_order, _refuse_misplaced_windows,
@@ -460,6 +464,7 @@ def _bind_select(
             has_agg = True
     var group_present = len(stmt.group_by) > 0
     var has_window = _has_window(stmt)
+    var has_unnest = _has_list_unnest(stmt, schema, scope)
     if stmt.qualify_pred and not has_window:
         raise Error(QUALIFY_NEEDS_A_WINDOW)
 
@@ -494,7 +499,20 @@ def _bind_select(
         order_expr_names,
     )
 
-    if has_window:
+    if has_unnest:
+        # `unnest(x)` items build Project -> Unnest -> Project
+        # (`sql_bind_unnest`). Beside an aggregate, GROUP BY or a window the
+        # list would have to be unnested before or after the other node,
+        # which this binder does not choose; refused by name.
+        if has_agg or group_present or has_window:
+            raise Error(UNNEST_BESIDE_AGGREGATE)
+        if len(order_expr_idx) > 0:
+            raise Error(UNNEST_ORDER_EXPRESSION)
+        plan = _bind_unnest_projection(
+            stmt, schema, scope, plan^, catalog, cte_scope, prebound,
+            order_names, order_carry,
+        )
+    elif has_window:
         # Window functions build PARTITION BY node(s) then a Project (which
         # carries ORDER BY keys the list does not produce, as a projection
         # does). In a SELECT that aggregates they run over the groups: an
@@ -558,6 +576,7 @@ def _bind_select(
         and not has_agg
         and not group_present
         and not has_window
+        and not has_unnest
     )
     var bare_limit = (
         Bool(stmt.limit) and len(stmt.order_by) == 0 and not stmt.distinct

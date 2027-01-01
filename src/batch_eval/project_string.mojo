@@ -168,10 +168,12 @@ def _project_regexp(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]
     # regexp_split_to_array / regexp_extract_all (-> List<Utf8> column).
     # regexp_replace has its own arm.  The pattern is a plan-literal; we
     # compile the NFA once here per batch (once per plan is a later step —
-    # see the breadcrumb in regexp_functions.mojo).  The child resolves
-    # to a STRING / DICTIONARY column via `resolve_col_index` (handles
-    # both EXPR_COL_REF and EXPR_COL_IDX — same dance as the
-    # EXPR_STRING_OP predicate arm).
+    # see the breadcrumb in regexp_functions.mojo).  A child that names a
+    # column (EXPR_COL_REF / EXPR_COL_IDX, through aliases) is read in place
+    # via `resolve_col_index`, as the EXPR_STRING_OP predicate arm does; any
+    # other child (a literal such as `string_split('a,b', ',')`'s subject, or
+    # a nested expression) is evaluated to a column first, as the substring
+    # arm does. Either must be STRING or DICTIONARY.
     var rop = expr.regexp_op()
     # RXCENSUS: per-BATCH, not per-row. What was
     # never written down is HOW MANY batches this arm sees, which is the

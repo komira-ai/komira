@@ -51,54 +51,58 @@ Every example below runs as a test when the package is built.
 
 A plain job supervisor's heartbeat, and the reply that cancels it:
 
-```mojo
+```mojo module
 from supervisor_proto.supervisor import HeartbeatResponse, JobPhase, SupervisorHeartbeat
 from proto_codec import decode_proto, encode_proto
 from std.testing import assert_equal, assert_false, assert_true
 
-var beat = SupervisorHeartbeat(
-    String("job-0001"),  # job_id
-    JobPhase(JobPhase.JOB_PHASE_RUNNING),  # phase
-    String("worker-a"),  # pod_name
-    Optional[UInt32](UInt32(50)),  # progress
-    None,  # message
-    None,  # failure
-    None,  # node_id: the multi-node fields stay unset for a plain job
-    None,  # load
-    List[UInt32](),  # owned_partitions
-    None,  # advertised_host
-    None,  # advertised_port
-)
-var got = decode_proto[SupervisorHeartbeat](encode_proto(beat))
-assert_equal(got.phase.json_name(), "JOB_PHASE_RUNNING")
-assert_equal(got.progress.value(), UInt32(50))
-assert_false(Bool(got.node_id))
 
-var reply = HeartbeatResponse(True, List[UInt32](), None, None, List[Int64]())
-assert_true(decode_proto[HeartbeatResponse](encode_proto(reply)).cancel)
+def main() raises:
+    var beat = SupervisorHeartbeat(
+        String("job-0001"),  # job_id
+        JobPhase(JobPhase.JOB_PHASE_RUNNING),  # phase
+        String("worker-a"),  # pod_name
+        Optional[UInt32](UInt32(50)),  # progress
+        None,  # message
+        None,  # failure
+        None,  # node_id: the multi-node fields stay unset for a plain job
+        None,  # load
+        List[UInt32](),  # owned_partitions
+        None,  # advertised_host
+        None,  # advertised_port
+    )
+    var got = decode_proto[SupervisorHeartbeat](encode_proto(beat))
+    assert_equal(got.phase.json_name(), "JOB_PHASE_RUNNING")
+    assert_equal(got.progress.value(), UInt32(50))
+    assert_false(Bool(got.node_id))
+
+    var reply = HeartbeatResponse(True, List[UInt32](), None, None, List[Int64]())
+    assert_true(decode_proto[HeartbeatResponse](encode_proto(reply)).cancel)
 ```
 
 A failed job reports why:
 
-```mojo
+```mojo module
 from supervisor_proto.supervisor import FailureReport, JobPhase
 from proto_codec import decode_proto, encode_proto
 from std.testing import assert_equal
 
-var tail = List[String]()
-tail.append(String("thread panicked: index out of range"))
-var failure = FailureReport(
-    Optional[Int32](Int32(101)),  # exit_code
-    None,  # signal
-    tail^,  # stderr_tail
-    None,  # panic_message
-    Optional[String](String("exited with code 101")),  # reason
-    None,  # last_record_offset
-)
-var report = decode_proto[FailureReport](encode_proto(failure))
-assert_equal(report.exit_code.value(), Int32(101))
-assert_equal(report.stderr_tail[0], "thread panicked: index out of range")
-assert_equal(JobPhase(JobPhase.JOB_PHASE_FAILED).json_name(), "JOB_PHASE_FAILED")
+
+def main() raises:
+    var tail = List[String]()
+    tail.append(String("thread panicked: index out of range"))
+    var failure = FailureReport(
+        Optional[Int32](Int32(101)),  # exit_code
+        None,  # signal
+        tail^,  # stderr_tail
+        None,  # panic_message
+        Optional[String](String("exited with code 101")),  # reason
+        None,  # last_record_offset
+    )
+    var report = decode_proto[FailureReport](encode_proto(failure))
+    assert_equal(report.exit_code.value(), Int32(101))
+    assert_equal(report.stderr_tail[0], "thread panicked: index out of range")
+    assert_equal(JobPhase(JobPhase.JOB_PHASE_FAILED).json_name(), "JOB_PHASE_FAILED")
 ```
 
 ## Build files

@@ -19,23 +19,26 @@ The package also has `Condvar`, a signal with a timed wait read from a `Clock`
 
 A held lock is not taken again until it is released:
 
-<!-- mojo-hidden from std.testing import assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_false, assert_true
 from sync import SpinMutex
 
-var m = SpinMutex()
-assert_true(m.try_lock())   # free: this call takes it
-assert_false(m.try_lock())  # held: refused, without waiting
-m.unlock()
-assert_true(m.try_lock())   # free again
-m.unlock()
+
+def main() raises:
+    var m = SpinMutex()
+    assert_true(m.try_lock())   # free: this call takes it
+    assert_false(m.try_lock())  # held: refused, without waiting
+    m.unlock()
+    assert_true(m.try_lock())   # free again
+    m.unlock()
 ```
 
 A critical section that may raise unlocks on every path:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from sync import SpinMutex
+
 
 def bump(mut m: SpinMutex, mut counter: Int, fail: Bool) raises:
     m.lock()
@@ -46,16 +49,18 @@ def bump(mut m: SpinMutex, mut counter: Int, fail: Bool) raises:
     finally:
         m.unlock()
 
-var m = SpinMutex()
-var counter = 0
-bump(m, counter, False)
-try:
-    bump(m, counter, True)
-except e:
-    assert_equal(String(e), "refresh failed")
-assert_equal(counter, 2)
-assert_true(m.try_lock())  # the raising call did not leave it held
-m.unlock()
+
+def main() raises:
+    var m = SpinMutex()
+    var counter = 0
+    bump(m, counter, False)
+    try:
+        bump(m, counter, True)
+    except e:
+        assert_equal(String(e), "refresh failed")
+    assert_equal(counter, 2)
+    assert_true(m.try_lock())  # the raising call did not leave it held
+    m.unlock()
 ```
 
 ## Condvar
@@ -75,17 +80,19 @@ not stretch a wait. To share it between threads, put it behind one shared handle
 
 A signal given before the wait is not lost, and a wait with no signal ends when the clock reaches its limit:
 
-<!-- mojo-hidden from std.testing import assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_false, assert_true
 from clock import ManualClock
 from sync import Condvar
 
-var cv = Condvar()
-var clock = ManualClock(start_ns=UInt64(1_000))
-cv.notify()                                       # nobody waits yet: kept
-assert_true(cv.wait_until(clock, UInt64(5_000)))  # signalled, at once
-clock.advance_ns(UInt64(4_000))                   # the clock reaches the limit
-assert_false(cv.wait_until(clock, UInt64(5_000))) # no signal: the time limit
+
+def main() raises:
+    var cv = Condvar()
+    var clock = ManualClock(start_ns=UInt64(1_000))
+    cv.notify()                                       # nobody waits yet: kept
+    assert_true(cv.wait_until(clock, UInt64(5_000)))  # signalled, at once
+    clock.advance_ns(UInt64(4_000))                   # the clock reaches the limit
+    assert_false(cv.wait_until(clock, UInt64(5_000))) # no signal: the time limit
 ```
 
 ## Build files

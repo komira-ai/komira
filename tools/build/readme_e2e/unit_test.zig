@@ -1,6 +1,7 @@
 //! Unit tests of readme_e2e: the package reader, the plan and lock readers
-//! and writers, the command line. (The commands themselves, over real
-//! files and processes, are the scenarios: scenario.zig.)
+//! and writers, the command line; the steps that follow `prepare` are
+//! example_test.zig's. (The commands themselves, over real files and
+//! processes, are the scenarios: scenario.zig.)
 
 const std = @import("std");
 const conda = @import("conda.zig");
@@ -11,6 +12,10 @@ const offline = @import("offline.zig");
 const native = @import("native.zig");
 const take = @import("take.zig");
 const fix = @import("fixture.zig");
+
+test {
+    _ = @import("example_test.zig");
+}
 
 fn arena() std.heap.ArenaAllocator {
     return std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -284,28 +289,24 @@ fn expectUsage(args: []const []const u8, want: []const u8) !void {
         std.debug.print("output `{s}` has no `{s}`\n", .{ r.out, want });
         return error.TestUnexpectedResult;
     }
-    try std.testing.expect(std.mem.indexOf(u8, r.out, "usage: readme_e2e verify") != null);
+    try std.testing.expect(std.mem.indexOf(u8, r.out, "usage: readme_e2e prepare") != null);
 }
 
 test "a command line that is not one is refused with exit 2 and the usage" {
     try expectUsage(&.{}, "no command");
     try expectUsage(&.{"frob"}, "unknown command frob");
-    try expectUsage(&.{ "verify", "--package" }, "--package takes a value");
-    try expectUsage(&.{ "verify", "--package", "a", "--package", "b" }, "--package is given twice");
-    try expectUsage(&.{ "verify", "--wat", "a" }, "unknown argument --wat");
-    try expectUsage(&.{ "verify", "--package", "a" }, "--version is required");
-    try expectUsage(&.{ "verify", "--package", "" }, "--package is required");
+    try expectUsage(&.{"verify"}, "unknown command verify");
+    try expectUsage(&.{ "prepare", "--package" }, "--package takes a value");
+    try expectUsage(&.{ "prepare", "--package", "a", "--package", "b" }, "--package is given twice");
+    try expectUsage(&.{ "prepare", "--wat", "a" }, "unknown argument --wat");
+    try expectUsage(&.{ "prepare", "--package", "a" }, "--version is required");
+    try expectUsage(&.{ "prepare", "--package", "" }, "--package is required");
     try expectUsage(&.{ "assemble", "--out", "o", "--mojo", "1.0.0" }, "at least one --member is required");
     try expectUsage(&.{ "assemble", "--mojo", "1.0.0", "--member", "a", "1.0.0" }, "--member takes NAME VERSION CONDA README");
     try expectUsage(&.{ "assemble", "--member", "a", "1.0.0", "c", "r" }, "--out is required");
     try expectUsage(&.{ "assemble", "--out", "o", "--member", "a", "1.0.0", "c", "r" }, "--mojo is required");
     try expectUsage(&.{ "assemble", "--out", "o", "--out", "p" }, "--out is given twice");
     try expectUsage(&.{ "assemble", "--bogus", "x" }, "unknown argument --bogus");
-    try expectUsage(&.{ "verify", "--scenario", "a", "p" }, "--scenario takes NAME PROGRAM EXPECTED");
-    try expectUsage(&.{ "verify", "--scenario", "a-b", "p", "e" }, "--scenario name 'a-b' is not letters, digits and underscores");
-    try expectUsage(&.{ "verify", "--scenario", "", "p", "e" }, "--scenario name '' is not letters, digits and underscores");
-    try expectUsage(&.{ "verify", "--scenario", "a", "", "e" }, "--scenario a names an empty file");
-    try expectUsage(&.{ "verify", "--scenario", "a", "p", "e", "--scenario", "a", "q", "f" }, "--scenario a is given twice");
     try expectUsage(&.{"take"}, "--staged is required");
     try expectUsage(&.{ "take", "--staged", "s" }, "--out is required");
     try expectUsage(&.{ "take", "--out", "o" }, "--staged is required");
@@ -727,7 +728,7 @@ test "take copies every file of the set to the same path with the same bytes, an
     );
 }
 
-test "take of an empty set writes an empty directory, so verify fails it at phase staged as before" {
+test "take of an empty set writes an empty directory, so prepare fails it at phase staged as before" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var ar = arena();
