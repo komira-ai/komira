@@ -12,7 +12,12 @@
 #   * a second `join` is refused;
 #   * a name longer than the system keeps (15 bytes) is refused by name, and
 #     a name of exactly 15 bytes is kept whole;
-#   * a handle dropped without `join` leaves the thread running to its end.
+#   * a handle dropped without `join` leaves the thread running to its end;
+#   * the cell the handle and the thread share has two references while the
+#     body runs and one, the handle's, once `join` returned, for every one of
+#     many threads started in a row;
+#   * threads whose handles were dropped release the cell, and the body in
+#     it, when they end.
 #
 # No case reads the time: each wait for the other thread is a bounded loop
 # that raises, naming what it waited for, instead of hanging.
@@ -32,6 +37,7 @@ from async_rt.runtime.named_thread import (
 
 
 comptime _SPIN_LIMIT = 100_000_000
+comptime _STARTS_IN_A_ROW = 64
 
 
 def _yield():
@@ -164,6 +170,36 @@ def test_a_handle_dropped_without_join_leaves_the_thread_running() raises:
     flags[].gate.store(Int32(1))
     _await_step(flags, Int32(2), "the dropped thread's body to finish")
     assert_equal(flags[].step.load(), Int32(2))
+
+
+def test_the_thread_lets_go_of_the_cell_when_it_ends() raises:
+    """While the body waits at the gate both the handle and the thread hold
+    the cell; after `join`, only the handle does, start after start."""
+    var flags = ArcPointer(_Flags())
+    var thread = NamedThread[_Body]("js-cell", _Body(flags, gated=True))
+    _await_step(flags, Int32(1), "the body to start")
+    assert_equal(thread._cell_references(), UInt64(2))
+    flags[].gate.store(Int32(1))
+    _ = thread.join()
+    assert_equal(thread._cell_references(), UInt64(1))
+    for _ in range(_STARTS_IN_A_ROW):
+        var next = NamedThread[_Body]("js-cell", _Body(flags))
+        _ = next.join()
+        assert_equal(next._cell_references(), UInt64(1))
+    assert_equal(flags.count(), UInt64(1))
+
+
+def test_dropped_threads_free_the_cell_and_its_body_when_they_end() raises:
+    """Each body holds a reference to `flags`; it is let go of only when the
+    cell holding the body is freed, by the thread, once the handle is gone."""
+    var flags = ArcPointer(_Flags())
+    for _ in range(_STARTS_IN_A_ROW):
+        _ = NamedThread[_Body]("js-dropped", _Body(flags))
+    for _ in range(_SPIN_LIMIT):
+        if flags.count() == UInt64(1):
+            break
+        _yield()
+    assert_equal(flags.count(), UInt64(1))
 
 
 def main() raises:
