@@ -307,7 +307,7 @@ Two differences of musl in the service's own C, which step 2 does not link (sect
 step that links the service must answer (STATED, read in the sources, not run):
 `src/supervisor/_proc_shim.c` asks `posix_spawn_file_actions_addchdir_np` only when `__GLIBC__` is
 2.29 or later, so a child spawned with a working directory fails with `ENOSYS` under musl, which
-has the function; and `src/async_rt/reactor/_posix_shim.c` makes its CAS gate's rwlock prefer
+has the function; and `src/async_rt/native/_posix_shim.c` makes its CAS gate's rwlock prefer
 writers only where `PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP` is defined, which musl does not
 define, so under musl the gate keeps musl's default policy.
 

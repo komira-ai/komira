@@ -1,5 +1,5 @@
 # =============================================================================
-# src/http_core/tls/client_peer_chain.mojo — the certificate chain a server
+# src/http_core/src/http_core/tls/client_peer_chain.mojo — the certificate chain a server
 # presented, read by its client
 # =============================================================================
 #
