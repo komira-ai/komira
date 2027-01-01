@@ -1,0 +1,53 @@
+# The cells of this repository as buildrules' build engine reads them, for `buildrules check-corpus` (docs/corpus-differences.md): it
+# mirrors the cells, aliases, ignored directories and platform detectors of .buckconfig, which buck2 reads, so that the engine evaluates
+# each BUCK file of the root cell as `buck2 uquery //...` does. Buck2 builds this repository; nothing else reads this file.
+#
+# `globals` is Buck2's prelude import, which every build file gets. Buck2 also gives each build file of this cell the symbols of
+# `[buildfile] includes` (tools/build/lint/includes.bzl); the engine takes one globals file, so those are not given here, and what they
+# change is listed on the page.
+
+build_file_name = "BUCK"
+globals = "prelude//prelude.bzl"
+ignore = [
+    ".git",
+    ".zig-cache",
+    "buck-out",
+]
+
+[cells]
+komira = "."
+none = "none"
+tests = "tools/build/tests"
+toolchains = "tools/build/cells/toolchains"
+
+[cell_aliases]
+buck = "none"
+config = "prelude"
+fbcode = "none"
+fbcode_macros = "none"
+fbsource = "none"
+ovr_config = "prelude"
+
+# Buck2's prelude, which .buckconfig takes `bundled` from the pinned buck2 (tools/buck2): the directory `prelude/` of facebook/buck2 at the
+# commit that release was built from (`./buck2 --version` prints it). `sha256` is the digest of that directory's tree, as buildrules'
+# docs/rules-toml.md computes it. A bump of tools/buck2 moves the commit and the digest, and the archive of tools/build/check_corpus/BUCK.
+[external_cells.prelude]
+git = "https://github.com/facebook/buck2.git"
+commit = "5b3b13d3eacefe325bf971369197e33c5f4b3968"
+sha256 = "96131a16b3225163db59426940cb78dbc4fb70342dadb41d086725dfb34c922c"
+subdir = "prelude"
+
+# buildrules, the git external cell of .buckconfig at its `commit_hash`. A bump of that line moves the commit and the digest here, and the
+# archive of tools/build/check_corpus/BUCK.
+[external_cells.buildrules]
+git = "https://github.com/komira-ai/buildrules.git"
+commit = "3547cd3dfe2eaa786b2076fe8563e00c27c05b28"
+sha256 = "51c05e2f3e428fe733b8a6370087794d942900d4d28d71e80b9fdebdd3b03ecc"
+
+[platforms]
+host = "komira//tools/build/platforms:host"
+
+# `[parser] target_platform_detector_spec` of .buckconfig: every package of the cells komira, toolchains and tests gets the host platform.
+[[platform_detectors]]
+path = "."
+platform = "host"

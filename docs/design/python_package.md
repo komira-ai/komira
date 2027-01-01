@@ -56,7 +56,7 @@ library's run call does not exist yet.
 
 ## What problem does this solve?
 
-People should be able to `pip install komira` and run SQL over their local files from Python. komira has
+People should be able to `pip install komira` and query their local files from Python (as first written, with SQL; the package now runs frames, and SQL text runs in the SQL shell). komira has
 no Python package today: Python in this repository is test-only, and the one Python surface is the hello
 test of `python_binding_test` ([tools/build/python/README.md](../../tools/build/python/README.md)). The
 shared library `libkomira` ([src/so/README.md](../../src/so/README.md)) is what the package will load,
@@ -81,12 +81,12 @@ before the DataFrame surfaces exist, so the name is registered on PyPI by the fi
 makes, and no one registers or uploads it any other way; the package lives in `python/` in this repository; it is published as a wheel first; the wheel
 carries `libkomira` (its native owners linked in) and the Mojo runtime libraries the library loads, and depends on no
 package of Modular's (decision 6); the release platforms are linux-x86_64,
-linux-arm64 and macos-arm64; the first public API is SQL-first and the DataFrame surfaces follow (the first
+linux-arm64 and macos-arm64; the first public API was designed SQL-first, with the DataFrame surfaces following (the first
 release on PyPI comes before it, with no query call and no pyarrow: [Release 1](#release-1)). The design of the SDK is settled
 and is a port of the earlier one: two DataFrame surfaces, one shaped like pandas and one shaped like polars,
 each only building a logical plan and submitting it through the plan entry of `libkomira`
-(`komira_plan_stream`), never rendering it to SQL text; SQL text is a different entry
-(`komira_sql_stream`), where the library converts it to a logical plan;
+(`komira_plan_stream`), never rendering it to SQL text; SQL text was a different entry
+(`komira_sql_stream`, removed in ABI 2.0), where the library converted it to a logical plan;
 Python UDFs run in zygote worker processes ([udf_runtime_interface.md](udf_runtime_interface.md)).
 
 ## The decisions
@@ -163,6 +163,10 @@ python/
 
 ### 3. The first release's public API
 
+The rows and behaviours below that name `Session.sql`, `register_parquet`, `register_csv`, `register_json`,
+`register`, `add_sql_binding`, the module-level `sql`, `ParseError` and `BindError` are the design as
+first written: those calls were removed, and the package runs frames only (see the note at the top).
+
 The whole public surface of the first release is these names in `komira.__all__`:
 
 | name | what it is |
@@ -229,6 +233,9 @@ Behaviour each later pull request implements, fixed here so they agree:
 
 ### 4. What is carried from the earlier SDK, and what is not
 
+Rows below that name `Session.sql`, the module-level calls or table registration are the design as first
+written; the package has none of them now (see the note at the top).
+
 The earlier SDK (`komira` 0.0.1, never published) was a ctypes wrapper over one Mojo shared library with
 a pandas-shaped and a polars-shaped DataFrame surface. What happens to each part:
 
@@ -255,7 +262,7 @@ The DataFrame surfaces are carried, not redesigned. Each frame holds a logical p
 builder grows one verb at a time; a terminal encodes the plan as `komira.plan.v1` protobuf bytes and
 submits them to `komira_plan_stream`, which answers an Arrow stream, so a `Result` (decision 3) is what a
 terminal returns. The pandas-shaped and the polars-shaped surface differ in spelling only; neither has
-a path of its own to the engine. `Session.sql` is the separate entry for SQL the user wrote. The port
+a path of its own to the engine. `Session.sql` was the separate entry for SQL the user wrote, and is removed. The port
 differs from the earlier SDK in these points, each for the reason given:
 
 - **No SQL-text route and no switch between routes.** The earlier SDK could render a frame to SQL and
@@ -279,7 +286,7 @@ differs from the earlier SDK in these points, each for the reason given:
 
 ### 5. The default session
 
-`komira.sql` and `komira.register_parquet` (and later `komira.add_sql_binding`) use one `Session` per process, created with default options on
+As first designed, `komira.sql` and `komira.register_parquet` (and later `komira.add_sql_binding`), all removed in ABI 2.0, used one `Session` per process, created with default options on
 the first call. The package does not close it; the operating system reclaims it at exit, as it does the
 library, which is never unloaded (decision 6). A user who wants options or a second set of tables
 creates a `Session`. There is one default per process, not per thread: a table registered on it is
@@ -543,7 +550,7 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
     `STORAGE_THROTTLED`, `STORAGE_TRANSPORT`, `STORAGE_MALFORMED`, `STORAGE_OBJECT_CHANGED`,
     `STORAGE_IO`, and a database server's connection and TLS failures `DATABASE_TLS_REQUIRED`,
     `DATABASE_TLS_VERIFY_FAILED` and `DATABASE_TRANSPORT`.
-  - The code rule, in the library (`error_code` in `src/so/session.mojo`): the prose prefixes
+  - The code rule, in the library (`error_code` in `src/sdk_exec/error_code.mojo`): the prose prefixes
     `SQL syntax error`, `SQL bind error` and `SQL not supported` give `SQL_SYNTAX_ERROR`,
     `SQL_BIND_ERROR` and `SQL_NOT_SUPPORTED`; otherwise a leading `CODE: ` (upper-case words joined
     by underscores) is the code; otherwise there is none. The rows for credentials, storage and
@@ -559,7 +566,7 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
 | the wheel tags of linux-arm64 and macos-arm64, the supported CPython range, `Requires-Dist` ranges, sdist, release member, PyPI stages | the wheel and release design |
 | the verbs of the two DataFrame surfaces, the refusal policy for verbs | the DataFrame surface design |
 | Python UDFs in worker processes | [udf_runtime_interface.md](udf_runtime_interface.md) and its Python design |
-| sources, credentials and binding them (`Session.add_sql_binding`, and `sql(query, **sources)` for one statement), `https://` reads, `COPY ... TO` and its result | [credentials_and_writes.md](credentials_and_writes.md) |
+| sources, credentials and binding them (`Session.add_sql_binding` and `sql(query, **sources)` for one statement, both removed in ABI 2.0; a `komira.files` source binds through `komira_bind_source`), `https://` reads, `COPY ... TO` and its result | [credentials_and_writes.md](credentials_and_writes.md) |
 
 ## What must always hold?
 

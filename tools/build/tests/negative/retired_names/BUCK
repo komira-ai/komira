@@ -10,3 +10,13 @@ retired_names(
     tree = ":doc_tree",
     unchecked = ["negative/retired_names/gone.json"],
 )
+
+# A `checked` entry naming no file of the tree: refused at analysis
+# (//tools/build/selftest:analysis_refusals_lint), so a narrowed check cannot
+# outlive the documents it was written for.
+retired_names(
+    name = "stale_checked",
+    checked = ["negative/retired_names/gone/"],
+    names = ["retired" + "_fixture_name"],
+    tree = ":doc_tree",
+)

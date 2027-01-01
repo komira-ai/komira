@@ -1,10 +1,14 @@
 """`mojo build --optimization-level`: the levels, the rules' defaults, and the
 analysis-time check of the level each compile of a target uses.
 
-Tests compile at 1 and shipped code at 3: a test is built, run once and
+Tests compile at 0 and shipped code at 3: a test is built, run once and
 thrown away, so its compile time is most of its cost, while a binary or
-shared library runs in production. Each rule states its default (defs.bzl);
-`optimization_level` / `test_optimization_level` override it per target. The
+shared library runs in production. A `.mojoc` holds no machine code, so a
+test program compiles every function it reaches in its closure; at 0 the
+compiler does that in less wall time than at 1, with more CPU time and more
+memory (README.md, "Optimization levels", has the figures). Each rule
+states its default (defs.bzl); `optimization_level` /
+`test_optimization_level` override it per target. The
 level is the compiling target's own: a test linking a shared library links
 that library as its own target built it.
 
@@ -22,7 +26,7 @@ check target is the test (tests//functional/opt_level).
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 
 OPT_LEVELS = ["0", "1", "2", "3"]
-TEST_OPT_LEVEL = "1"
+TEST_OPT_LEVEL = "0"
 SHIPPED_OPT_LEVEL = "3"
 
 MojoOptLevelInfo = provider(fields = {

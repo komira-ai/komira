@@ -20,17 +20,32 @@
 #     database as `LIMIT 2` and answers the same two rows.
 #   * test_a_head_over_a_filter_sends_no_limit: `head(1)` over `id > 1` sends
 #     the WHERE but no LIMIT, and answers the same row.
+#
+# And what a write into a SQLite table does inside a run, which only the
+# engine's sink call (`run_plan_into_sink`, with a sink and a slice size of
+# the test's own) shows:
+#   * test_write_cancelled_after_first_batch_rolls_back: a sink that cancels
+#     the run's control when its first batch has been taken (an event of the
+#     run, not a timer) is refused as a cancelled run at step `execute`; the
+#     write to a new file leaves no file, and the write into an existing table
+#     leaves its rows.
+#   * test_slices_arrive_in_order_and_every_row_is_written: 2,000 rows in
+#     slices of 300 (the last of 200) are all written, in the source's order.
 from std.memory import ArcPointer
+from std.os.path import exists
 from std.tempfile import mkdtemp
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from arrow.arrow_types import ArrowType
 from arrow.record_batch import RecordBatch
+from arrow.schema import Field, Schema, SchemaBuilder
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_source_sqlite import SqliteScanResolver, sqlite_table_binding
-from db_sqlite import SqliteDatabase
+from db_source_sqlite.sqlite_table_sink import SqliteTableSink
+from db_sqlite import TABLE_WRITE_APPEND_OR_CREATE, TABLE_WRITE_CREATE, SqliteDatabase
 from morsel.scan_morsel_resolver import (
     ErasedScanMorselResolver,
     ScanMorselResolver,
@@ -39,14 +54,20 @@ from morsel.scan_morsel_resolver import (
 )
 from plan_expr.expr import BIN_AND, BIN_GE, BIN_GT, BIN_LT, Expr
 from plan_expr.scalar_value import ScalarValue
+from pipeline_exec.source_parquet import LocalOnlyScanFs
 from plan_ir.logical_plan import LogicalPlan
+from plan_wire import plan_to_bytes
 from scan_source.scan_binding import SCAN_EPOCH_NONE, ScanBinding
 from scan_source.scan_kind_registry import ScanKindDescriptor
 from scan_source.scan_params import ScanParams
+from scan_source.sink import Sink
 from scan_source.source_variant import SourceVariant
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_plan import run_plan
+from sdk_exec.engine_plan_sink import run_plan_into_sink
+from sdk_exec.run_control import RunControl
+from so import Session, plan_result
 
 comptime RT = BlockingRuntime[NoopSink]
 
@@ -289,6 +310,164 @@ def test_a_head_over_a_filter_sends_no_limit() raises:
         4,
         "2:us",
     )
+
+
+comptime _CANCELLED = (
+    "pipeline_exec: the query was cancelled: the caller cancelled the run"
+)
+
+
+def _write_schema() raises -> Schema:
+    """The columns `a` (INT64) and `b` (STRING), both nullable."""
+    var sb = SchemaBuilder()
+    sb.add_field(Field(String("a"), ArrowType.INT64, True))
+    sb.add_field(Field(String("b"), ArrowType.STRING, True))
+    return sb.build()
+
+
+def _scan_table(path: String, table: String) raises -> LogicalPlan:
+    var binding = sqlite_table_binding(path, table, _write_schema())
+    return LogicalPlan.scan_from_source(
+        SourceVariant.from_binding(binding^), _write_schema(), None
+    )
+
+
+def _write_source(rows: Int) raises -> String:
+    """A database file whose table `src` holds `rows` rows (a = 1 ..= rows,
+    b = 'v<a>')."""
+    var path = mkdtemp() + "/src.db"
+    var stmts = List[String]()
+    stmts.append(String("CREATE TABLE src (a INTEGER, b TEXT)"))
+    stmts.append(
+        String(
+            "WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c"
+            " WHERE i < "
+        )
+        + String(rows)
+        + String(") INSERT INTO src SELECT i, 'v' || i FROM c")
+    )
+    _exec_all(path, stmts)
+    return path
+
+
+def _dump_table(dest: String, table: String) raises -> String:
+    """The rows of `table` of the file `dest` as `a/b` joined by `,`, NULL
+    written `NULL`, read on a fresh session."""
+    var s = Session()
+    var result = plan_result(s, plan_to_bytes(_scan_table(dest, table)))
+    var out = String()
+    for i in range(len(result.batches)):
+        ref batch = result.batches[i]
+        var a = batch.column_at(0).as_primitive[DType.int64]()
+        for r in range(batch.num_rows()):
+            if out.byte_length() > 0:
+                out += ","
+            out += "NULL" if a.is_null(r) else String(a.get(r))
+            out += "/"
+            out += (
+                "NULL" if batch.column_at(1).is_null_at(r) else batch.column_at(
+                    1
+                ).as_string().get(r)
+            )
+    return out
+
+
+def _existing_table(path: String) raises:
+    """`t` (a INTEGER NOT NULL, b TEXT) holding the one row (7, 'keep')."""
+    var stmts: List[String] = [
+        String("CREATE TABLE t (a INTEGER NOT NULL, b TEXT)"),
+        String("INSERT INTO t VALUES (7, 'keep')"),
+    ]
+    _exec_all(path, stmts)
+
+
+struct _CancelAfterFirstBatch(Sink):
+    """A table sink that cancels `control` as soon as its first batch is in."""
+
+    var inner: SqliteTableSink
+    var control: RunControl
+    var batches: Int
+
+    def __init__(out self, var inner: SqliteTableSink, var control: RunControl):
+        self.inner = inner^
+        self.control = control^
+        self.batches = 0
+
+    def init_sink(mut self, schema: Schema) raises:
+        self.inner.init_sink(schema)
+
+    def accept_batch(mut self, var rb: RecordBatch) raises:
+        self.inner.accept_batch(rb^)
+        self.batches += 1
+        if self.batches == 1:
+            self.control.cancel()
+
+    def finish(mut self) raises:
+        self.inner.finish()
+
+
+def _run_cancelling(
+    mut s: Session, source: String, dest: String, mode: Int
+) raises -> Tuple[String, String]:
+    """Run the write of `source` into `dest` with a sink that cancels after
+    its first batch of 1,000 rows; the refusal's step and reason."""
+    var control = RunControl()
+    var sink = _CancelAfterFirstBatch(
+        SqliteTableSink(dest, String("t"), mode, 0), control.share()
+    )
+    var outcome = run_plan_into_sink(
+        s.engine,
+        _scan_table(source, String("src")),
+        sink^,
+        LocalOnlyScanFs(),
+        control.share(),
+        1000,
+    )
+    assert_true(Bool(outcome.refusal), "the cancelled write was not refused")
+    ref refusal = outcome.refusal.value()
+    return (refusal.step.copy(), refusal.reason.copy())
+
+
+def test_write_cancelled_after_first_batch_rolls_back() raises:
+    var source = _write_source(2000)
+    var s = Session()
+
+    var fresh = mkdtemp() + "/cancelled.db"
+    var got = _run_cancelling(s, source, fresh, TABLE_WRITE_CREATE)
+    assert_equal(got[0], String("execute"))
+    assert_equal(got[1], String(_CANCELLED))
+    assert_false(exists(fresh), "a cancelled write left the file it created")
+
+    var existing = mkdtemp() + "/kept.db"
+    _existing_table(existing)
+    var kept = _run_cancelling(s, source, existing, TABLE_WRITE_APPEND_OR_CREATE)
+    assert_equal(kept[0], String("execute"))
+    assert_equal(kept[1], String(_CANCELLED))
+    assert_equal(_dump_table(existing, String("t")), String("7/keep"))
+
+
+def test_slices_arrive_in_order_and_every_row_is_written() raises:
+    var source = _write_source(2000)
+    var dest = mkdtemp() + "/sliced.db"
+    var s = Session()
+    var outcome = run_plan_into_sink(
+        s.engine,
+        _scan_table(source, String("src")),
+        SqliteTableSink(dest, String("t"), TABLE_WRITE_CREATE, 0),
+        LocalOnlyScanFs(),
+        RunControl(),
+        300,
+    )
+    assert_false(Bool(outcome.refusal), "the write was refused")
+    assert_equal(
+        outcome.batches[0].column_at(0).as_primitive[DType.int64]().get(0),
+        Int64(2000),
+    )
+    var back = _dump_table(dest, String("t"))
+    var rows = back.split(",")
+    assert_equal(len(rows), 2000)
+    for i in range(2000):
+        assert_equal(String(rows[i]), String(i + 1) + "/v" + String(i + 1))
 
 
 def main() raises:

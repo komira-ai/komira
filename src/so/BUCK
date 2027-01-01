@@ -30,63 +30,52 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # is not part of it but the source of the `libkomira` target below. Neither
 # links a SQL front end: a plan is the one thing the library runs.
 #
-# What the C calls answer for a plan, an Arrow IPC or ORC file and the Parquet
-# files a path names is held on libkomira itself, by the tests of
-# //src/tests/helpers/komira_so_door, which compile no engine. The tests here
-# hold what those calls do not show, or need a fake object store:
+# What the C calls answer is held on libkomira itself, by the tests of
+# //src/tests/helpers/komira_so_door (`komira_so_door` for a plan, an Arrow
+# IPC or ORC file and the Parquet files a path names; `komira_so_session` for
+# bindings, bound sources, credentials, UDFs, cancelled runs and writes), which
+# load the built library and compile no engine. The tests here hold what those
+# calls do not show, or need a fake object store:
 #
 # test_status holds the six codes, the six steps, the input-length bound, the version scheme (major * 1000 + minor)
-# and buffer_status, the two-call protocol's capacity test; test_session holds
-# the last error of a Session (text, step and code: fresh, set, replaced, cleared, moved), `error_code` and `step_number`
+# and buffer_status, the two-call protocol's capacity test, is_cancelled_error's
+# prefix rule, udf_failure_reason and runtime_options; test_session holds
+# the last error of a Session (text, step and code: fresh, set, replaced, cleared, moved), and `step_number`
 # and try_new_session, komira_ctx_new's session (None, the NULL handle, for
 # each option the engine refuses; a session for good options), and
 # session_options, komira_ctx_new_with_options's two int64_t arguments (0 is
 # the host's own value, any other value passed on as given; a session over
 # them has that worker count and budget, a negative one gives none);
-# test_sources holds the operations on values: a Parquet file bound by name and
-# its schema bytes, a bound source read by a plan that scans it (a glob binding
-# every file it matches, a glob that matches nothing refused by name), the CSV
-# and JSON bindings, a plan rendered, and what plan_result answers on values
-# (rows, no rows with the schema, a result that outlives its session, the
-# literal rows of a sort and of an aggregate, the bytes a plan's write puts in
-# a CSV, a gzipped CSV and a JSON Lines file, and refusals as
-# `<step>: <reason>` with the step and the code recorded on the session);
-# test_plan_result_udfs holds an envelope that carries UDFs, on the
-# reference runtime echo.so: refused at `bind` by name on a session with no
-# UDF runtime, run once komira_udf_runtime_set gave it one (k and 2 * k row
-# for row, again on a second run, and through a write target), a raise and a
-# lost worker refused at `execute` by their codes with the session usable
-# after, a UDF the runtime cannot load refused at `bind`, and each refusal of
-# setting a runtime;
 # test_postgres_write_plan holds plan_result over a plan whose target is a
 # Postgres table, run against the fake Postgres server (a test_dep, TLS
 # fixtures staged): the rows written in one transaction and answered as
 # `Count`, a refused row rolled back with a message that holds no value, no
 # password in the plan's bytes, and an unsealed credential refused before any
-# connection;
-# test_sqlite_pushdown_plan holds a filter or a head over such a scan run by
+# connection (through libkomira, a write from a thread of the test's process
+# to that in-process fake fails at transport, so it stays on the engine);
+# test_sqlite_pushdown_plan holds a filter or a head over a SQLite table scan run by
 # an engine whose kind pushes and by one with pushdown off: the SQL the
 # database is sent (a WHERE with bound values, a LIMIT only with no filter,
-# a float conjunct kept above the scan) and the two answers row for row;
+# a float conjunct kept above the scan) and the two answers row for row, and
+# a write into a SQLite table through the engine's sink call: a sink that
+# cancels after its first batch rolls the write back, and slices of a set
+# size arrive in order with every row written;
 # test_credentials holds the three steps of a definition, each
 # kind's fields and every named refusal, word for word, and the generations of
 # a name; test_credentials_reveal reads sealed values through sdk_exec's
 # SecretCapability and reads an object of a fake S3 with them, where a wrong
 # key is refused by name (the fakes of S3 and Azure are test_deps: they reach
-# these tests, not the library); test_bind_source_stores binds a local file, an
-# S3 object, an S3 glob and Azure blobs (with a key and with a SAS) through
-# bind_source over the fake S3 and Azure stores and reads them through a plan
-# that scans the bound source, equal to the local file's answer, one session
-# reading both stores, the value sealed when the plan runs (a re-sealed
-# wrong key refused at execute, the right one answering again), a rebound name
-# replacing its source, every refusal word for word,
-# no secret in any refusal, one bucket read one way per session, and a
-# credential re-sealed as another kind refusing the plan at bind;
-# test_engine_workers_read_postgres_and_s3 holds a Postgres scan (the fake
-# Postgres, TLS fixtures staged) and an S3 read (the fake S3) run through the
-# plan door of one session, both answering their rows, and every worker of
-# that session's engine marked as a thread that drives a runtime;
-# test_gcs_binding holds the same for gs:// (and gcs://), over a fake GCS
+# these tests, not the library); what binding an S3 or Azure source does is
+# held on libkomira by komira_so_session's test_bind_source_stores,
+# test_bind_source and test_bound_source, over the same fakes served on
+# loopback; test_engine_workers_read_postgres_and_s3 holds a Postgres scan
+# (the fake Postgres, TLS fixtures staged) and an S3 read (the fake S3) run
+# through the plan door of one session, both answering their rows, and every
+# worker of that session's engine marked as a thread that drives a runtime
+# (it probes the engine's own workers, so it stays on the engine);
+# test_gcs_binding holds what binding does for gs:// (and gcs://), which libkomira
+# reads only over TLS to the public certificate authorities, so no fake of it
+# can be dialed, over a fake GCS
 # backend factory (objectstore_gcs's in-memory FakeGcsStorageBackend, which
 # answers only the token the test seals as right and serves a bucket only at
 # its own endpoint): equal to the local file, a glob, an endpoint of the
@@ -98,16 +87,13 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # handle of another store), StoreScanFs's add_gcs, the endpoints
 # GcsAccess.at reads and refuses word for word, LazyGcsBackend building on
 # its first verb, and the production backend built without dialing;
-# test_url_path_refused holds a URL given to parquet_schema_bytes,
-# parquet_source_bytes, csv_binding_bytes and json_binding_bytes: refused first
-# as STORAGE_URL_REFUSED word for word (Parquet on a store: bind with
-# bind_source; CSV and JSON on a store: not read yet; any other scheme: no store
-# reads it), before the mode, and recorded at step bind;
 # test_store_fs holds StoreFs's delegation to an S3 bucket and an Azure
 # container (footers, sizes, ranges, listings, writes), a handle of the other
 # store refused, and StoreScanFs serving exactly the buckets it was given, each
 # with its own credential, refusing any other with SCAN_FS_UNSERVED word for
-# word and a bucket added twice by name.
+# word and a bucket added twice by name, and that the bytes bound_source_bytes
+# answers for a bound S3, Azure or local source are the scan source a frontend
+# writes from the session's bound source.
 mojo_library(
     name = "so",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo", "_c_abi.mojo"]),
@@ -228,44 +214,32 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
-        "tests/test_bind_source.mojo",
-        "tests/test_bind_source_stores.mojo",
-        "tests/test_bound_source.mojo",
         "tests/test_credentials.mojo",
         "tests/test_credentials_reveal.mojo",
         "tests/test_engine_workers_read_postgres_and_s3.mojo",
         "tests/test_gcs_binding.mojo",
         "tests/test_gcs_store_fs.mojo",
-        "tests/test_plan_cancel.mojo",
-        "tests/test_plan_result_udfs.mojo",
         "tests/test_postgres_write_plan.mojo",
         "tests/test_session.mojo",
         "tests/test_session_logins.mojo",
-        "tests/test_sources.mojo",
         "tests/test_sqlite_pushdown_plan.mojo",
-        "tests/test_sqlite_write_plan.mojo",
         "tests/test_status.mojo",
         "tests/test_store_fs.mojo",
-        "tests/test_url_path_refused.mojo",
     ],
     test_deps = [
         "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
         "//src/tests/helpers/komira_test_fake_postgres:komira_test_fake_postgres",
         "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
-        "//src/tests/helpers/komira_test_udf_host:komira_test_udf_host",
     ],
     test_data = {
         "tests/test_engine_workers_read_postgres_and_s3.mojo": {
             "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
             "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
         },
-        "tests/test_plan_result_udfs.mojo": {"echo.so": "//src/tests/helpers/komira_udf_spike_abi:echo"},
         "tests/test_postgres_write_plan.mojo": {
             "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
             "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
         },
-        "tests/test_sources.mojo": ["tests/fixtures/two_columns.parquet"],
-        "tests/test_url_path_refused.mojo": ["tests/fixtures/two_columns.parquet"],
     },
     visibility = ["PUBLIC"],
 )

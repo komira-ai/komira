@@ -1,0 +1,47 @@
++-----+------------+
+| id  | name       |
+| i64 | str        |
++-----+------------+
+|   1 | Red Widget |
+|   4 | Widget Pro |
++-----+------------+
+2 rows
++-----+----------------+
+| id  | name           |
+| i64 | str            |
++-----+----------------+
+|   3 | Gadget (large) |
++-----+----------------+
+1 rows
++-----+
+| id  |
+| i64 |
++-----+
+|   1 |
+|   2 |
+|   4 |
++-----+
+3 rows
++-----+
+| id  |
+| i64 |
++-----+
+|   4 |
++-----+
+1 rows
++-----+
+| id  |
+| i64 |
++-----+
+|   2 |
++-----+
+1 rows
++-----+----------------+
+| id  | name           |
+| i64 | str            |
++-----+----------------+
+|   3 | Gadget (large) |
+|   5 | Gizmo          |
++-----+----------------+
+2 rows
+str.contains: a regular expression pattern is not supported yet; match the text itself with str.contains(pattern, literal=True)

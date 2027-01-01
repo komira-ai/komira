@@ -37,14 +37,15 @@ open: its section and slice numbers cited here are those of its branch, and a sl
 one of its slices waits for it to land.
 
 - The untyped Mojo SDK is the package `komira`. It calls the shared library `libkomira` through its
-  C interface with SQL text or a logical plan, as the Python and TypeScript packages do, and it does
+  C interface with a logical plan, as the Python and TypeScript packages do (SQL text is not a surface of
+  any of them; it runs in the SQL shell), and it does
   not link the engine. The owner gave the reason: "compiling the engine was so expensive that it
   didn't make sense for the untyped path to do that".
 - `komira_direct` is the typed Mojo SDK ("the typed mojo SDK is komira_direct"). It is the one
   surface that links the engine's Mojo libraries, and the one for writing physical plans.
-- The two look nothing alike, on purpose. The untyped `komira` is the frame-and-SQL surface the
-  other languages have, the polars-like one: a session, SQL text, and later a logical-plan frame
-  API (the Mojo SDK design's slice 5). `komira_direct` is a completely different, typed surface:
+- The two look nothing alike, on purpose. The untyped `komira` is the frame surface the
+  other languages have, the polars-like one: a lazy frame that builds a logical plan, with no SQL
+  text (the Mojo SDK design's slice 5). `komira_direct` is a completely different, typed surface:
   the user writes the physical plan itself (pipelines, operators, sinks) and has no frame verbs, no
   SQL text and no optimizer. Nothing in this design gives `komira_direct` a polars-shaped name.
 - There is no third Mojo SDK.
@@ -455,7 +456,7 @@ welded tests, and no user program changes.
 A task page shows the Mojo tab (`komira`) and the Mojo direct tab (`komira_direct`) for the same
 task. Both must print the same rows. Four things make that hold:
 
-1. **One executor.** A `komira` query runs in `libkomira`: parse, bind, optimize, lower, then
+1. **One executor.** A `komira` query runs in `libkomira`: optimize, lower, then
    `run_lowered_plan_with`. A `komira_direct` plan runs `run_lowered_plan_with` in the user's
    process. Both are the engine at one commit, because every package of a release is built at one
    commit and pinned in lockstep (`packaging/conda/README.md`: dependencies at "the same version and
@@ -559,7 +560,7 @@ package's README.
   `copy_runner`, and each welded test of `sdk_exec` (the `test_srcs` of `src/sdk_exec/BUCK`): each
   file in `test_srcs` is built against the package as a program of its own
   ([tools/build/mojo/README.md](../../tools/build/mojo/README.md)), so over the same closure. A
-  test program is built at `-O1`, not the `-O3` of the measurement above, so its time differs; it is
+  test program is built at `-O0`, not the `-O3` of the measurement above, so its time differs; it is
   not measured here. They run as remote actions in parallel, and come from the cache when nothing
   in their closure changed.
 - `komira_direct` adds programs of the same kind: its welded test programs, its README examples

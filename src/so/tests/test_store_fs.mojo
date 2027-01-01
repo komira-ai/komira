@@ -52,14 +52,21 @@
 #   * test_the_production_connectors_open_file_systems_without_dialing:
 #     kernel_store_connectors serves an S3 and an Azure entry and opens them
 #     with nothing dialed.
+#   * test_bound_source_bytes_are_the_sessions_scan_source: the bytes
+#     bound_source_bytes answers for an S3 glob, an Azure blob and a local file
+#     bound by name (bind_source_with over these fakes) occur in the plan a
+#     frontend writes from the session's bound source (that source, with the
+#     bound name set for a store). What a plan of those bytes answers is
+#     held on libkomira by komira_so_session's test_bound_source.
 # =============================================================================
 
+from std.os import makedirs
 from std.testing import TestSuite, assert_equal, assert_false, assert_raises, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
-from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
+from arrow.schema import Field, RecordBatch, RecordBatchBuilder, Schema, SchemaBuilder
 from arrow.string_array import StringArray
 from aws_core import AwsCredential, FixedClock, SystemAwsClock
 from azure_blob import (
@@ -82,11 +89,35 @@ from plan_expr.fs_descriptor_pod import (
     FS_SCHEME_GCS,
     FS_SCHEME_S3,
 )
+from plan_ir.logical_plan import LogicalPlan
+from plan_proto.bound_source import (
+    AddressingStyleWire,
+    WireBoundSource,
+    WireFileSource,
+    WireSourceAccess,
+)
+from plan_wire import plan_to_bytes
+from proto_codec import encode_proto
+from runtime_paths import test_tmpdir
+from scan_source.parquet_source import ParquetSource
+from scan_source.source_variant import SourceVariant
 
 from komira_test_fake_azure import FakeAzureConnector
 from komira_test_fake_s3 import FakeS3Connector
 from objectstore_gcs import FakeGcsStorageBackend
 
+from so import (
+    KOMIRA_BIND_SESSION,
+    KOMIRA_CRED_AWS_KEYS,
+    KOMIRA_CRED_AZURE_KEY,
+    KOMIRA_FIELD_ACCOUNT,
+    KOMIRA_FIELD_KEY,
+    KOMIRA_FIELD_KEY_ID,
+    KOMIRA_FIELD_SECRET,
+    Session,
+    bind_source_with,
+    bound_source_bytes,
+)
 from so.gcs_access import GcsAccess, KernelGcsBackend
 from so.store_fs import (
     STORE_FS_HANDLE,
@@ -567,6 +598,105 @@ def test_the_production_connectors_open_file_systems_without_dialing() raises:
     assert_equal(o.open_scan_fs(FS_SCHEME_S3, "lake").key_prefix(), "s3://lake/")
     assert_equal(o.open_scan_fs(FS_SCHEME_S3, "local").key_prefix(), "s3://local/")
     assert_equal(o.open_scan_fs(FS_SCHEME_AZURE, "box").key_prefix(), "az://box/")
+
+
+# ---- bound sources ----------------------------------------------------------
+
+
+def _bound(
+    location: String, credential: String, endpoint: String, region: String
+) raises -> List[UInt8]:
+    """The bytes of a WireBoundSource naming a WireFileSource."""
+    var access = WireSourceAccess(
+        credential, endpoint, region, AddressingStyleWire(0), String("")
+    )
+    var files = WireFileSource(
+        location, Optional[WireSourceAccess](access^), False
+    )
+    return encode_proto(WireBoundSource(1, Optional[WireFileSource](files^)))
+
+
+def _scan_schema(source: ParquetSource) -> Schema:
+    """The columns a scan of `source` yields: the files' data columns, then
+    the Hive partition columns."""
+    var data = source.schema()
+    var sb = SchemaBuilder()
+    for i in range(data.num_columns()):
+        sb.add_field(data.field_at_unchecked(i))
+    for i in range(len(source.partition_cols)):
+        sb.add_field(source.partition_cols[i].copy())
+    return sb.build()
+
+
+def _session_plan_bytes(s: Session, name: String) raises -> List[UInt8]:
+    """The bytes of a scan of the source `name`, as a frontend writes it from
+    the session's bound source: that source with the name set when it is
+    bound to a store."""
+    var source = s.bound_sources.source_of(name)
+    if not source.fs_descriptor.is_local():
+        source.bound_source = name
+    var schema = _scan_schema(source)
+    return plan_to_bytes(
+        LogicalPlan.scan_from_source(SourceVariant(source^), schema^)
+    )
+
+
+def _occurs(bytes: List[UInt8], needle: List[UInt8]) -> Bool:
+    """Whether `needle` occurs anywhere in `bytes`."""
+    if len(needle) == 0 or len(needle) > len(bytes):
+        return len(needle) == 0
+    for start in range(len(bytes) - len(needle) + 1):
+        var hit = True
+        for j in range(len(needle)):
+            if bytes[start + j] != needle[j]:
+                hit = False
+                break
+        if hit:
+            return True
+    return False
+
+
+def test_bound_source_bytes_are_the_sessions_scan_source() raises:
+    var s = Session()
+    var aws = s.credentials.add(KOMIRA_CRED_AWS_KEYS, "s3-etl")
+    s.credentials.set(aws, KOMIRA_FIELD_KEY_ID, String(_KEY_ID).as_bytes())
+    s.credentials.set(aws, KOMIRA_FIELD_SECRET, String(_SECRET).as_bytes())
+    s.credentials.seal(aws, KOMIRA_BIND_SESSION)
+    var az = s.credentials.add(KOMIRA_CRED_AZURE_KEY, "az-key")
+    s.credentials.set(az, KOMIRA_FIELD_ACCOUNT, String(_ACCOUNT).as_bytes())
+    s.credentials.set(az, KOMIRA_FIELD_KEY, String(_FAKE_KEY).as_bytes())
+    s.credentials.seal(az, KOMIRA_BIND_SESSION)
+    bind_source_with(
+        s,
+        "trips",
+        _bound("s3://lake/t/*.parquet", "s3-etl", "http://127.0.0.1:9000", "us-east-1"),
+        KOMIRA_BIND_SESSION,
+        _connectors(),
+    )
+    bind_source_with(
+        s,
+        "boxed",
+        _bound("az://box/t/a.parquet", "az-key", "http://127.0.0.1:10000", ""),
+        KOMIRA_BIND_SESSION,
+        _connectors(),
+    )
+    var dir = test_tmpdir() + "/store_fs_bound_source"
+    makedirs(dir, exist_ok=True)
+    var path = dir + "/b.parquet"
+    var fh = open(path, "w")
+    fh.write_bytes(Span(_bytes_b()))
+    fh^.close()
+    bind_source_with(
+        s, "rows", _bound(path, "", "", ""), KOMIRA_BIND_SESSION, _connectors()
+    )
+    var names: List[String] = [String("trips"), String("boxed"), String("rows")]
+    for i in range(len(names)):
+        assert_true(
+            _occurs(
+                _session_plan_bytes(s, names[i]), bound_source_bytes(s, names[i])
+            ),
+            names[i] + ": the plan's scan is the answered source",
+        )
 
 
 def main() raises:

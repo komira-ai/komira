@@ -13,7 +13,8 @@ linux-x86_64, per `test_srcs` entry:
   in them, and the level is what tells them apart. With
   `coverage_at_test_level` (a library whose tests run a shared library of
   this build, which measures what they run in it), at the plain build's
-  level, `test_optimization_level`, in place of -O0;
+  level, `test_optimization_level`, in place of -O0 (a different level only
+  when `test_optimization_level` is not 0);
 - one run of it under kcov, through the release gate's runner, whose
   Cobertura report in repository paths is `[coverage][tests][<test>]`
   (category `mojo_cov_run`, `cov_run` in the same directory);
@@ -197,12 +198,13 @@ COVERAGE_ATTRS = {
     # The BUCK file's own (the macro never sets it): compile the coverage
     # binaries of the library's tests (`[coverage][bin]`, its README's
     # included) at `test_optimization_level`, as its tests' plain builds
-    # are, with line tables, in place of -O0 (coverage_level). For a
+    # are, with line tables, in place of -O0 (coverage_level); with the tests'
+    # default level, 0, the two are the same. For a
     # library whose tests are there to run a shared library of this build
     # (`lib_dirs`): what they run in it is measured by that library's
     # coverage build, at -O0, in their linked runs (coverage_linked.bzl),
-    # and a test's compile at -O0 costs about three times the memory of its
-    # plain one, for lines no gate reads. A library that loads no shared
+    # and a test's compile at -O0 costs about three times the memory of an
+    # -O1 one, for lines no gate reads. A library that loads no shared
     # library with a coverage build is refused it (coverage_linked.bzl), at
     # analysis with coverage on; with coverage off it does nothing. Its
     # branch coverage actions stay at -O0.

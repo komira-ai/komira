@@ -17,4 +17,4 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 
 - How do I change a column's data type? (rank 12, no Mojo page yet)
 - [How do I apply a function to every value in a column?](../17-apply-function-value-column/page.md) (rank 17, partial)
-- How do I select or drop columns? (rank 34, no Mojo page yet)
+- [How do I select or drop columns?](../34-select-drop-columns/page.md) (rank 34)

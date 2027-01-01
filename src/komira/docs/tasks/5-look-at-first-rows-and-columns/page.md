@@ -17,5 +17,5 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 
 - [How do I read a CSV file?](../1-read-csv-file/page.md) (rank 1)
 - How do I sort rows by one or more columns? (rank 8, no Mojo page yet)
-- How do I compute summary statistics of a column? (rank 24, no Mojo page yet)
-- How do I count the rows of a table? (rank 62, no Mojo page yet)
+- [How do I compute summary statistics of a column?](../24-compute-summary-statistics-column/page.md) (rank 24)
+- [How do I count the rows of a table?](../62-count-rows-table/page.md) (rank 62)

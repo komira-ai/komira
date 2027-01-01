@@ -37,7 +37,7 @@ On the build farm, as a build target (nothing runs on the machine you type on):
 ./buck2 build komira//src/sql_shell:q6_phase_probe[plan.txt] --show-output
 ```
 
-The target stages TPC-H scale factor 1 with the pinned DuckDB and its tpch extension (one action, cached for the next run), then runs the probe program on `lineitem` (a second action). The probe checks every answer against the TPC-H reference for scale factor 1 (123141078.2283) and exits non-zero if one differs. The thread counts and the number of runs are attributes of the target (`threads`, `runs`).
+The target stages TPC-H scale factor 1 with the pinned DuckDB and its tpch extension (one action, cached for the next run), then runs the probe program on `lineitem` (a second action). The pull request's check builds neither the probe program nor the probe targets (they are rows of `EXCLUDED` in `tools/build/ci/rules.bzl`): the probe measures the engine in process and is built by name, as above. The package's welded tests are in the check. The probe checks every answer against the TPC-H reference for scale factor 1 (123141078.2283) and exits non-zero if one differs. The thread counts and the number of runs are attributes of the target (`threads`, `runs`).
 
 The probe program itself takes flags (`--lineitem FILE` or `--cache-dir DIR`, `--out-dir DIR`, `--threads`, `--runs`, `--mode both|q6|decode-only`, `--memory-limit-gib`, `--expect-tpch-sf1`); `cli.mojo` lists them.
 

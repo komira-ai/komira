@@ -1,6 +1,6 @@
 # komira_iceberg_scan_conformance
 
-Test-only. `iceberg_scan` through `run_sql`, held to the answers of the pinned
+Test-only. `iceberg_scan` through sql_run's `run_sql`, held to the answers of the pinned
 DuckDB's Iceberg extension over one table written the way Iceberg Java
 writes one. Nothing depends on this package.
 
@@ -39,7 +39,7 @@ nulls).
   with `avro` and `iceberg` loaded (the `extensions` of `sql_oracle`,
   [tools/build/sql](../../../../tools/build/sql/README.md)) over the staged
   table: one `<case>.tsv` per line, each `COPY (SELECT ... ORDER BY ...)`;
-- `tests/test_iceberg_scan_parity.mojo` runs each line through `run_sql` over
+- `tests/test_iceberg_scan_parity.mojo` runs each line through sql_run's `run_sql` over
   the staged table (`'orders'` replaced by its path) and compares the rows with
   DuckDB's by value, then checks reading a metadata file path, an unknown
   snapshot (`ICEBERG_SNAPSHOT_NOT_FOUND`) and a moved table read without

@@ -33,6 +33,7 @@
 # macOS chain makes the `pypi` run red, so it is reported. The macOS workflow `release-macos` is not named: a Mac build is reported, not
 # blocking, so a red one is a red run of its own workflow and opens no issue (docs/ci.md,
 # "main_red.yml"). Nor is `coverage`, which reports the coverage of each push and breaks nothing.
+# Nor is `corpus`, which compares the build engine's reading of the build files with Buck2's and breaks nothing.
 #
 # WHY NO RED IS HIDDEN. The push runs of each watched workflow share a
 # concurrency group of their own with cancel-in-progress false: a running run is

@@ -15,7 +15,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 # stream) and Door B (Arrow IPC bytes, probe then fill), returning a Table
 # or a named error; door_ipc.mojo reads Door B's IPC stream. door_ffi.mojo is
 # the one file that makes the C calls; komira_so_door, the client of libkomira,
-# makes its own through it. This package is a test_dep of the engine, so it
+# makes its own through it (SoDoor's, and SoSession's other calls on a
+# session). This package is a test_dep of the engine, so it
 # names no libkomira (`lib_dirs`): the engine's tests would wait for the library
 # built from them.
 #

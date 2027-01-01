@@ -15,6 +15,6 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 ## Related
 
 - [How do I select columns and filter rows?](../2-select-columns-filter-rows/page.md) (rank 2)
-- How do I add a column with if/else (case when) logic? (rank 30, no Mojo page yet)
+- [How do I add a column with if/else (case when) logic?](../30-add-column-if-else-logic/page.md) (rank 30)
 - How do I change a column's data type? (rank 12, no Mojo page yet)
 - How do I apply a function to every value in a column? (rank 17, no Mojo page yet)
