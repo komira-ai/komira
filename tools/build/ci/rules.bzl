@@ -147,6 +147,7 @@ _COVERAGE_COMPILES = [
 # coverage_selection_cases.bxl fails when the list is not exactly those packages, naming each to
 # add or delete. One per line, in sorted order.
 UNFLOORED_COVERAGE_PACKAGES = [
+    "komira//src/app_record",
     "komira//src/arrow",
     "komira//src/arrow_ipc",
     "komira//src/atomic_alias",
@@ -156,16 +157,25 @@ UNFLOORED_COVERAGE_PACKAGES = [
     "komira//src/chat_proto",
     "komira//src/contacts_proto",
     "komira//src/crm_proto",
+    "komira//src/group_ratchet",
     "komira//src/job_report_proto",
     "komira//src/kg_code",
     "komira//src/kg_scip",
     "komira//src/komira",
     "komira//src/komira_error",
+    "komira//src/mail_auth",
     "komira//src/managed_mail_proto",
+    "komira//src/oci_runtime",
     "komira//src/plan_proto",
+    "komira//src/plist",
+    "komira//src/push_provider",
     "komira//src/scip_markdown",
     "komira//src/scip_mojo",
+    "komira//src/ssh_keys",
     "komira//src/supervisor_proto",
+    "komira//src/toml",
+    "komira//src/unicode_norm",
+    "komira//src/websocket",
 ]
 
 def unfloored_coverage_pattern(packages):
