@@ -193,7 +193,7 @@ def _write_plan_node[
         if plan._scan.value()[].source.tag == SOURCE_VARIANT_PARQUET:
             ref fs = plan._scan.value()[].source._parquet.value().fs_descriptor
             if not fs.is_local():
-                writer.write(", fs=", fs.url_prefix())
+                _ = fs.url_prefix()
         # Emit the in-memory source's CONTENT-
         # derived `structural_id()` so two distinct-CONTENT `from_record_batch`
         # sources NEVER produce the same display string (and therefore the same
