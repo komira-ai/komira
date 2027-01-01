@@ -139,10 +139,10 @@ mojo_package(
             "frame_dates/tables/empty_texts.parquet": "//src/tests/conformance/komira_frame_dates_conformance:tables[empty_texts.parquet]",
             "frame_dates/tables/texts.parquet": "//src/tests/conformance/komira_frame_dates_conformance:tables[texts.parquet]",
         },
-        # What rank 75's Mojo example prints (docs/tasks/), which the test's
-        # two joins print.
+        # What rank 75's Mojo example prints (docs/tasks/, a package of its
+        # own that exports the file), which the test's two joins print.
         "tests/test_join.mojo": {
-            "task75/expected_output.txt": "docs/tasks/75-join-value-falls-two-bounds/expected_output.txt",
+            "task75/expected_output.txt": "//src/komira/docs/tasks:75-join-value-falls-two-bounds/expected_output.txt",
         },
         # The stand-in libraries, at one file name on every platform: the
         # loader reads the file, not its extension.
