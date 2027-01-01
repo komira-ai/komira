@@ -17,4 +17,4 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 - How do I look at the first rows, row count and columns of a dataset? (rank 5, no Mojo page yet)
 - [How do I get the top N rows per group?](../47-get-top-n-rows-per-group/page.md) (rank 47)
 - [How do I rank rows within a group?](../49-rank-rows-within-group/page.md) (rank 49)
-- How do I take the first or last N rows? (rank 65, no Mojo page yet)
+- [How do I take the first or last N rows?](../65-take-first-last-n-rows/page.md) (rank 65)

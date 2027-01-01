@@ -82,10 +82,14 @@ Names and behaviour follow polars, and komira's Python frames (`komira.pl`):
   `quantile(q, interpolation)` are Float64 aggregates over Int64 and Float64,
   NULL over no values. `std` and `var` take `ddof` 1 (the sample one, NULL
   over one value) or 0 (the population one); another is refused
-  (`EXPRESSION_UNSUPPORTED`). `quantile` interpolates linearly, SQL's
-  `quantile_cont`, and takes only `interpolation="linear"`: polars' default,
-  `"nearest"`, is refused (`EXPRESSION_UNSUPPORTED`), and so is a `q` outside
-  0 to 1 (`ARGUMENT_INVALID`).
+  (`EXPRESSION_UNSUPPORTED`). `quantile` answers as polars does by each of
+  its methods: over the `n` values that are not NULL, sorted, the index is
+  `(n - 1) * q`; `"nearest"`, polars' default, takes the value at that index
+  rounded half away from zero, `"lower"` the value at its floor, `"higher"`
+  the value at its ceiling, `"midpoint"` the mean of those two and
+  `"linear"` interpolates between them (SQL's `quantile_cont`). Another
+  method is refused (`EXPRESSION_UNSUPPORTED`), and so is a `q` outside 0 to
+  1 (`ARGUMENT_INVALID`).
 - `sort("k", descending=True, nulls_last=True)`: ascending and NULLs first by
   default, as in polars. There is no row order without `sort`, so `head(n)`
   (5 by default) on an unsorted frame keeps some `n` rows.
@@ -164,6 +168,31 @@ def main() raises:
     assert_equal(spread.table().value_f64(1, 0), 230.0)
     assert_equal(spread.table().value_f64(2, 0), 184.0)
     assert_equal(spread.table().value_f64(3, 0), 30.0)
+```
+
+A quantile by each interpolation method, half way between two values:
+
+```mojo module
+from komira import col, scan_csv
+from std.testing import assert_equal
+
+
+def main() raises:
+    with open("quantiles.csv", "w") as f:
+        f.write("price\n10\n20\n20\n30\n50\n")
+    # (5 - 1) * 0.875 = 3.5: half way between 30 and 50.
+    var q = scan_csv("quantiles.csv").select(
+        col("price").quantile(0.875).alias("nearest"),
+        col("price").quantile(0.875, "lower").alias("lower"),
+        col("price").quantile(0.875, "higher").alias("higher"),
+        col("price").quantile(0.875, "midpoint").alias("midpoint"),
+        col("price").quantile(0.875, "linear").alias("linear"),
+    ).collect()
+    assert_equal(q.table().value_f64(0, 0), 50.0)
+    assert_equal(q.table().value_f64(1, 0), 30.0)
+    assert_equal(q.table().value_f64(2, 0), 50.0)
+    assert_equal(q.table().value_f64(3, 0), 40.0)
+    assert_equal(q.table().value_f64(4, 0), 40.0)
 ```
 
 ### Ctrl-C and progress

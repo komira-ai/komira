@@ -1,0 +1,11 @@
+3 rows
+{id: 1, name: Ana, city: Oslo}
+{id: 2, name: Bo, city: Lima}
+{id: 3, name: Cy, city: Oslo}
+Bo lives in Lima
+id: 1, 2, 3
+name: Ana, Bo, Cy
+city: Oslo, Lima, Oslo
+10 Ana
+20 Bo
+30 Cy

@@ -45,5 +45,6 @@ mojo_library(
         "//src/sdk_exec:",
         "//src/so:",
         "//src/sql_shell:",
+        "//src/tests/helpers/komira_so_door:",
     ],
 )

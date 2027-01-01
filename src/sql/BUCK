@@ -59,6 +59,9 @@ mojo_library(
         "//src/zlib:zlib",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
+    # -O1: at -O0, test_sql_parser_nesting and the README example of the nesting
+    # limit exit 139 (a segfault) parsing a statement nested to MAX_SQL_NESTING.
+    test_optimization_level = "1",
     test_srcs = [
         "tests/test_sql_ast_names.mojo",
         "tests/test_sql_ast_nodes.mojo",

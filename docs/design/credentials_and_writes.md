@@ -888,8 +888,8 @@ komira_last_error_step	Int32	Handle	1.7
   - `komira_last_error_step` returns one of: `KOMIRA_STEP_NONE` 0, `_PARSE` 1, `_BIND` 2,
     `_OPTIMIZE` 3, `_LOWER` 4, `_EXECUTE` 5 (`constant` rows). A failure in a registration or a bind
     call reports `_BIND`.
-  - The library reads the code in one place, `error_code` in `src/so/session.mojo`, which a test
-    holds: the prose prefixes `SQL syntax error: `, `SQL bind error: ` and `SQL not supported: `
+  - The library reads the code in one place, `error_code` in `src/sdk_exec/error_code.mojo`, which a
+    test holds: the prose prefixes `SQL syntax error: `, `SQL bind error: ` and `SQL not supported: `
     give `SQL_SYNTAX_ERROR`, `SQL_BIND_ERROR` and `SQL_NOT_SUPPORTED`; otherwise a leading
     `CODE: ` of upper-case words joined by underscores is the code; otherwise the code is empty.
     For `komira_sql_stream` the rule is applied to the text after the `<step>: ` prefix. Bindings

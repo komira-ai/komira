@@ -16,6 +16,6 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 ## Related
 
 - [How do I filter rows where a value is in a list?](../29-filter-rows-value-list/page.md) (rank 29)
-- How do I select or drop columns? (rank 34, no Mojo page yet)
-- How do I filter rows where a text column contains a substring? (rank 41, no Mojo page yet)
+- [How do I select or drop columns?](../34-select-drop-columns/page.md) (rank 34)
+- [How do I filter rows where a text column contains a substring?](../41-filter-rows-text-column-contains-substring/page.md) (rank 41)
 - [How do I add a new column computed from other columns?](../3-add-computed-column/page.md) (rank 3)

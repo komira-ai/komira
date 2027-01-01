@@ -1,10 +1,12 @@
 """`copy_cases`: the Parquet, CSV and JSON files komira writes for a cases
 file of COPY statements, as one build action, for DuckDB to read back.
 
-The action runs `copy_runner` (copy_runner/main.mojo) with the cases file,
-a directory holding `inputs` (each at its name), and the output directory:
+The action runs `copy_runner_main` (copy_runner/main/copy_runner_main.mojo) with the libkomira of
+`libkomira` (a `[mojo_host_dist]` directory: the runner opens its
+`libkomira.so` and runs every plan through it), the cases file, a directory
+holding `inputs` (each at its name), and the output directory:
 
-    copy_runner --cases <cases.sql> --input-dir <inputs> --out-dir <out>
+    copy_runner_main --libkomira <dir>/libkomira.so --cases <cases.sql> --input-dir <inputs> --out-dir <out>
 
 Every name in `outputs` (each case's destination file, or the directory a
 partitioned case writes, and `counts.tsv`,
@@ -25,6 +27,8 @@ def _copy_cases_impl(ctx):
     ctx.actions.run(
         cmd_args(
             runner.command,
+            "--libkomira",
+            cmd_args(ctx.attrs.libkomira, format = "{}/libkomira.so"),
             "--cases",
             ctx.attrs.cases,
             "--input-dir",
@@ -41,10 +45,11 @@ def _copy_cases_impl(ctx):
 
 _copy_cases = rule(
     impl = _copy_cases_impl,
-    doc = "Runs `runner` (the copy_runner program) over the COPY lines of `cases`, reading `inputs` ({name: source}) and writing the files and counts.tsv named in `outputs`, each a sub-target `[<name>]`.",
+    doc = "Runs `runner` (the copy_runner_main program) over the COPY lines of `cases` through the libkomira of `libkomira` (a `[mojo_host_dist]` directory), reading `inputs` ({name: source}) and writing the files and counts.tsv named in `outputs`, each a sub-target `[<name>]`.",
     attrs = {
         "cases": attrs.source(),
         "inputs": attrs.dict(attrs.string(), attrs.source()),
+        "libkomira": attrs.source(),
         "outputs": attrs.list(attrs.string()),
         "runner": attrs.exec_dep(providers = [MojoRunnableInfo]),
     },

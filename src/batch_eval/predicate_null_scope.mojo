@@ -29,12 +29,32 @@ from plan_expr.expr import (
     EXPR_ROUND_DIGITS,
     EXPR_ROW_SAMPLE,
     EXPR_STRING_FN,
+    EXPR_STRING_FN_N,
     EXPR_STRING_OP,
     EXPR_SUBSTRING,
     EXPR_UDF_CALL,
     EXPR_UNARY_OP,
     EXPR_ZONE_CONVERT,
     Expr,
+    STRFNN_CONCAT,
+    STRFNN_CONCAT_WS,
+    STRFNN_DAMERAU_LEVENSHTEIN,
+    STRFNN_HAMMING,
+    STRFNN_JACCARD,
+    STRFNN_JARO,
+    STRFNN_JARO_WINKLER,
+    STRFNN_LEVENSHTEIN,
+    STRFNN_LPAD,
+    STRFNN_LTRIM,
+    STRFNN_REPEAT,
+    STRFNN_REPLACE,
+    STRFNN_RPAD,
+    STRFNN_RTRIM,
+    STRFNN_STRPOS,
+    STRFNN_STRPTIME,
+    STRFNN_TRANSLATE,
+    STRFNN_TRIM,
+    STRFNN_TRY_STRPTIME,
     UN_IS_NOT_NULL,
     UN_IS_NULL,
     expr_tag_name,
@@ -63,8 +83,10 @@ from .conjunction import _collapse_nulls_to_false, _predicate_3vl
 # IN_LIST (child), STRING_OP / REGEXP / EXTRACT / DATE_ADD / SUBSTRING / STRING_FN (one
 # child each), ROUND_DIGITS (its child, or nothing when it is the all-zero
 # DECIMAL constant), ROW_SAMPLE (its id child, or both children for the mix),
-# UDF_CALL (its own materialized output column). For every other
-# tag (WHEN, AGG_FN, BETWEEN, MATH_FN, STRING_FN_N, WINDOW_FN, ...) the walk
+# UDF_CALL (its own materialized output column), STRING_FN_N (by each
+# function's own NULL rule, see `_string_fn_n_null_rule`; an op with no rule
+# is reported). For every other
+# tag (WHEN, AGG_FN, BETWEEN, MATH_FN, WINDOW_FN, ...) the walk
 # reports the tag, and `_compute_predicate_input_validity` falls back to ANDing
 # every batch column's validity.
 #
@@ -80,6 +102,81 @@ from .conjunction import _collapse_nulls_to_false, _predicate_3vl
 # validity would drop a row because an untaken branch was null. It needs
 # per-branch three-valued logic, not a descent arm.
 # =============================================================================
+
+
+# The NULL rules of the n-ary string functions (`EXPR_STRING_FN_N`), as
+# `_string_fn_n_null_rule` answers them.
+comptime _SFNN_NULL_FROM_ANY_ARGUMENT = 0
+comptime _SFNN_NEVER_NULL = 1
+comptime _SFNN_NULL_FROM_SEPARATOR = 2
+comptime _SFNN_NO_NULL_RULE = 3
+
+
+def _string_fn_n_null_rule(op: UInt8) -> Int:
+    """Where the NULLs of `STRFNN_<op>` come from, as its evaluator makes
+    them. Every rule is read off the evaluator, never assumed for a family:
+
+    NULL where any argument is NULL (`_SFNN_NULL_FROM_ANY_ARGUMENT`):
+      * `replace`, `translate`, `trim`, `ltrim`, `rtrim`: the `any_null` loop
+        over every argument in `project_string_n._project_string_fn_n`.
+      * `repeat`: its block there, NULL where the string or the count is.
+      * `lpad`, `rpad`: their block there, NULL where the string, the count or
+        the pad is.
+      * `strpos`, `levenshtein`, `damerau_levenshtein`, `hamming`: the INT64
+        block there, NULL where either of the two arguments is.
+      * `jaro_similarity`, `jaro_winkler_similarity`, `jaccard`: the FLOAT64
+        block there, NULL where either of the two arguments is.
+      * `strptime`, `try_strptime`: `column_kernels.strptime_format.
+        strptime_column`, NULL where the text is; the format is a non-NULL
+        string literal (`_project_strptime` refuses anything else), so it
+        names no column. `try_strptime` is also NULL on a row that does not
+        parse (`elif try_mode: out.validity.value().clear(i)` in
+        `strptime_column`). Those NULLs come from no input column, so no walk
+        can name them; they reach the filter in the comparison's own validity
+        (a computed TIMESTAMP operand is compared by
+        `predicate_compare._eval_temporal_col_vs_literal`, which keeps the
+        operand's validity). So descending is right for both: every row an
+        argument's NULL marks UNKNOWN is a row the call answers NULL, and the
+        rows the walk cannot name are UNKNOWN through the comparison.
+
+    Never NULL (`_SFNN_NEVER_NULL`):
+      * `concat`: skips a NULL argument and answers `''` when all are NULL
+        (the `STRFNN_CONCAT` block in `_project_string_fn_n`). Naming its
+        arguments would drop the rows where it still answers a value.
+
+    NULL only where the separator is (`_SFNN_NULL_FROM_SEPARATOR`):
+      * `concat_ws`: a NULL separator nulls the row, a NULL value is skipped
+        (the `STRFNN_CONCAT_WS` block in `_project_string_fn_n`).
+
+    Any other op has no rule (`_SFNN_NO_NULL_RULE`) and the walk reports it,
+    so a function added to the family is refused by name until its rule is
+    read and written here.
+    """
+    if (
+        op == STRFNN_REPLACE
+        or op == STRFNN_TRANSLATE
+        or op == STRFNN_TRIM
+        or op == STRFNN_LTRIM
+        or op == STRFNN_RTRIM
+        or op == STRFNN_REPEAT
+        or op == STRFNN_LPAD
+        or op == STRFNN_RPAD
+        or op == STRFNN_STRPOS
+        or op == STRFNN_LEVENSHTEIN
+        or op == STRFNN_DAMERAU_LEVENSHTEIN
+        or op == STRFNN_HAMMING
+        or op == STRFNN_JARO
+        or op == STRFNN_JARO_WINKLER
+        or op == STRFNN_JACCARD
+        or op == STRFNN_STRPTIME
+        or op == STRFNN_TRY_STRPTIME
+    ):
+        return _SFNN_NULL_FROM_ANY_ARGUMENT
+    if op == STRFNN_CONCAT:
+        return _SFNN_NEVER_NULL
+    if op == STRFNN_CONCAT_WS:
+        return _SFNN_NULL_FROM_SEPARATOR
+    return _SFNN_NO_NULL_RULE
 
 
 def _collect_predicate_col_refs(
@@ -259,11 +356,34 @@ def _collect_predicate_col_refs(
             expr.zone_convert_child_ref(), schema, out, unhandled_tag
         )
         return
+    # STRING_FN_N is scoped by the called function's own NULL rule
+    # (`_string_fn_n_null_rule`, which says where each rule is implemented).
+    # An op with no rule falls through to the report below.
+    if expr.tag == EXPR_STRING_FN_N:
+        var rule = _string_fn_n_null_rule(expr.string_fn_n_op())
+        if rule == _SFNN_NULL_FROM_ANY_ARGUMENT:
+            for i in range(expr.string_fn_n_num_args()):
+                _collect_predicate_col_refs(
+                    expr.string_fn_n_arg_ref(i), schema, out, unhandled_tag
+                )
+            return
+        if rule == _SFNN_NEVER_NULL:
+            return
+        if rule == _SFNN_NULL_FROM_SEPARATOR:
+            # The separator is argument 0. `min` keeps a node built with no
+            # argument (which the evaluator refuses by its arity) from being
+            # indexed here.
+            for i in range(min(expr.string_fn_n_num_args(), 1)):
+                _collect_predicate_col_refs(
+                    expr.string_fn_n_arg_ref(i), schema, out, unhandled_tag
+                )
+            return
     # No arm: reported, not guessed. Among the tags without one are `WHEN`
     # (nullity depends on the branch taken), `AGG_FN`, `BETWEEN`,
-    # `MATH_FN`/`MATH_FN2`, `STRING_FN_N`, `WINDOW_FN`, `CORRELATED_SUBQUERY`,
-    # `STRUCT_FIELD*`, `MAP_GET`, `JSON_EXTRACT` and `SORT_KEY`. A caller reads
-    # the report as the docstring of this function describes.
+    # `MATH_FN`/`MATH_FN2`, `WINDOW_FN`, `CORRELATED_SUBQUERY`, `STRUCT_FIELD*`,
+    # `MAP_GET`, `JSON_EXTRACT` and `SORT_KEY`, and `STRING_FN_N` falls here
+    # for an op with no NULL rule. A caller reads the report as the docstring
+    # of this function describes.
     if unhandled_tag < 0:
         unhandled_tag = Int(expr.tag)
 
