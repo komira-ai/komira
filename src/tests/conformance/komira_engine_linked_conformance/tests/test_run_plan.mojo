@@ -5,13 +5,16 @@
 # Covers: plans bound from SQL in this process, encoded (plan_wire) and run by
 # the published libkomira (`komira_plan_stream`), which no table is registered
 # with: a filter with a sort and an aggregate answer the rows of the file; a
-# plan over a file removed after binding is refused at lower naming the file,
-# and the session runs on. That run_plan answers what run_sql answers, and
+# plan with no FROM answers its one row; a plan over a file removed after
+# binding is refused at lower naming the file, and the session runs on. That run_plan answers what run_sql answers, and
 # parses no statement, is sdk_exec's test_run_plan.
 #
 # What each test proves:
 #   * test_a_filter_with_a_sort_and_an_aggregate_answer: over a three-row
 #     Parquet file.
+#   * test_a_from_less_plan_runs_on_its_one_row: SELECT 1 AS n is one INT32
+#     row, 7 / 2 is the DOUBLE 3.5, count(*) is the BIGINT 1 and a false
+#     WHERE is no row with the column kept.
 #   * test_a_decoded_plan_runs: the envelope a client sends gives the rows that
 #     are not 2.
 #   * test_run_plan_refusal_names_its_step: a plan whose file was removed after
@@ -25,7 +28,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
-from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
+from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
 from arrow.table import Table
 from komira_so_door import (
     LIBKOMIRA,
@@ -59,7 +62,11 @@ def _three_row_parquet(path: String) raises -> String:
 
 def _rows(var table: Table) raises -> List[List[Int64]]:
     """Every row of `table` as its INT64 values."""
-    var batch = only_batch(table^)
+    return _rows_of(only_batch(table^))
+
+
+def _rows_of(batch: RecordBatch) raises -> List[List[Int64]]:
+    """Every row of `batch` as its INT64 values."""
     var rows = List[List[Int64]]()
     for i in range(batch.num_rows()):
         var row = List[Int64]()
@@ -88,6 +95,28 @@ def _a_filter_with_a_sort_and_an_aggregate_answer(library: Int) raises:
     _assert_rows(agg, [[Int64(3), Int64(1), Int64(3)]])
 
 
+def _a_from_less_plan_runs_on_its_one_row(library: Int) raises:
+    var door = open_sql_door(library)
+    var one = only_batch(door.run(door.bind("select 1 as n")))
+    assert_equal(one.num_rows(), 1)
+    assert_equal(one.schema.field_name(0), "n")
+    assert_true(one.schema.field_arrow_type(0) == ArrowType.INT32)
+    assert_equal(one.column_at(0).as_primitive[DType.int32]().get(0), Int32(1))
+    var half = only_batch(door.run(door.bind("select 7 / 2 as q")))
+    assert_equal(half.num_rows(), 1)
+    assert_true(half.schema.field_arrow_type(0) == ArrowType.FLOAT64)
+    assert_equal(half.column_at(0).as_primitive[DType.float64]().get(0), 3.5)
+    var count = only_batch(door.run(door.bind("select count(*) as c")))
+    assert_true(count.schema.field_arrow_type(0) == ArrowType.INT64)
+    _assert_rows(_rows_of(count), [[Int64(1)]])
+    # No row: the table may hold no chunk, so its own schema is read.
+    var none = door.run(door.bind("select 1 as n where 1 = 0"))
+    assert_equal(none.num_rows(), 0)
+    assert_equal(none.num_columns(), 1)
+    assert_equal(none.schema().field_name(0), "n")
+    assert_true(none.schema().field_arrow_type(0) == ArrowType.INT32)
+
+
 def _a_decoded_plan_runs(library: Int) raises:
     var door = open_sql_door(library)
     door.register_parquet("three", _three_row_parquet(test_tmpdir() + "/run_plan_wire.parquet"))
@@ -114,6 +143,10 @@ def test_a_filter_with_a_sort_and_an_aggregate_answer() raises:
     _a_filter_with_a_sort_and_an_aggregate_answer(LIBKOMIRA)
 
 
+def test_a_from_less_plan_runs_on_its_one_row() raises:
+    _a_from_less_plan_runs_on_its_one_row(LIBKOMIRA)
+
+
 def test_a_decoded_plan_runs() raises:
     _a_decoded_plan_runs(LIBKOMIRA)
 
@@ -127,6 +160,8 @@ def test_a_wrong_library_fails_every_check() raises:
     var checks = List[Check]()
     names.append("a_filter_with_a_sort_and_an_aggregate_answer")
     checks.append(_a_filter_with_a_sort_and_an_aggregate_answer)
+    names.append("a_from_less_plan_runs_on_its_one_row")
+    checks.append(_a_from_less_plan_runs_on_its_one_row)
     names.append("a_decoded_plan_runs")
     checks.append(_a_decoded_plan_runs)
     names.append("run_plan_refusal_names_its_step")
