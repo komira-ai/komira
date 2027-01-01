@@ -22,9 +22,6 @@
 #     `SchemeSplitCredentialTransport` and `AwsConnectorTransport`);
 #   * a send whose dial is refused (`AwsConnectorTransport.send[RT]`),
 #     which must end with the client's own error;
-#   * the signed send WITHOUT a reactor, which still starts a runtime of its
-#     own: on a worker it must fail at once by the name `NestedRuntimeError`,
-#     not be retried as a transport failure.
 #
 # Each transport sends over a http_core `ScriptedConnector` (canned HTTP/1.1
 # answers, no socket), built in the step, on the worker. The task finishes
@@ -46,10 +43,7 @@ from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
-from async_rt.runtime.nested_runtime import (
-    NESTED_RUNTIME_MESSAGE,
-    thread_drives_runtime,
-)
+from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
     WorkStealingJoinHandle,
@@ -94,7 +88,6 @@ comptime _UNSIGNED: Int = 1  # send_unsigned_request[RT]
 comptime _STREAMED: Int = 2  # send_sigv4_signed_streaming_request[RT]
 comptime _CREDENTIALS: Int = 3  # SharedCredsSource.credentials[RT]
 comptime _REFUSED: Int = 4  # AwsConnectorTransport.send[RT], dial refused
-comptime _WITHOUT_REACTOR: Int = 5  # send_sigv4_signed_request, no reactor
 
 # 2026-09-19T12:00:00Z
 comptime _NOW = 1789819200
@@ -259,27 +252,6 @@ def _refused(mut reactor: Reactor[NoopSink]) raises -> String:
     return String(res.status)
 
 
-def _without_reactor() raises -> String:
-    """The signed send without a reactor, which builds a runtime of its
-    own."""
-    var quota = AwsRetryQuota()
-    var res = send_sigv4_signed_request[ScriptedConnector](
-        _mk_ok,
-        HttpClientConfig.defaults(),
-        quota,
-        String("GET"),
-        _cred(),
-        String("us-east-1"),
-        String("s3"),
-        _endpoint(),
-        String("/bucket/object"),
-        String(""),
-        List[UInt8](),
-        List[Header](),
-    )
-    return String(res.status)
-
-
 def _call(kind: Int) raises -> String:
     """The aws_core call of `kind`, made on a reactor of the step's own,
     and what it returned."""
@@ -292,8 +264,6 @@ def _call(kind: Int) raises -> String:
         return _streamed(reactor)
     if kind == _CREDENTIALS:
         return _credentials(reactor)
-    if kind == _WITHOUT_REACTOR:
-        return _without_reactor()
     return _refused(reactor)
 
 
@@ -403,26 +373,10 @@ def test_a_refused_dial_from_a_work_stealing_task_ends_with_its_own_error() rais
     _ = rt^
 
 
-def test_a_send_without_a_reactor_on_a_worker_fails_by_name_at_once() raises:
-    """The signed send without a reactor, from a task, ends ERR with exactly
-    the `NestedRuntimeError` its runtime's build raises, not with "the AWS
-    request got no response" after retries."""
-    var rt = _runtime(2, 4)
-    var handle = rt.spawn(_AwsCall(_WITHOUT_REACTOR))
-    var outcome = handle^.join()
-    assert_equal(outcome.kind(), OUTCOME_ERR)
-    assert_equal(
-        outcome.message(),
-        String("NestedRuntimeError: BlockingRuntime: ") + NESTED_RUNTIME_MESSAGE,
-    )
-    _ = rt^
-
-
 def main() raises:
     test_signed_sends_from_work_stealing_tasks_need_no_runtime_of_their_own()
     test_an_unsigned_send_from_a_work_stealing_task_needs_no_runtime_of_its_own()
     test_a_streamed_get_from_a_work_stealing_task_reads_every_piece()
     test_a_credential_refresh_from_a_work_stealing_task_needs_no_runtime_of_its_own()
     test_a_refused_dial_from_a_work_stealing_task_ends_with_its_own_error()
-    test_a_send_without_a_reactor_on_a_worker_fails_by_name_at_once()
     print("PASS aws_core calls on WorkStealingRuntime")

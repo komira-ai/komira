@@ -15,7 +15,9 @@
 # and its retry after a 500 carries the same one, so the service starts the
 # task once; a token the caller set is sent as set.
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_ecs.aws_ecs import (
     ECSClient,
     ECSEndpointConfig,
@@ -179,9 +181,9 @@ struct _Recording(AwsHttpTransport, Movable, Deinitable):
         self.inner = AwsConnectorTransport[ScriptedConnector](c^)
         self.sent = List[CredentialHttpRequest]()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
         self.sent.append(req.copy())
-        return self.inner.send(req)
+        return self.inner.send[RT](req, reactor)
 
 
 def _assert_uuid4(tok: String) raises:

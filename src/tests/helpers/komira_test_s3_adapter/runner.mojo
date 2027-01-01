@@ -30,6 +30,10 @@
 from std.os.path import exists
 from std.sys.info import CompilationTarget
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_core import AwsConnectorTransport, AwsHttpTransport, Header
 from aws_core.credential_transport import CredentialHttpRequest
 from http_core.transport.kernel_tcp import KernelTcpConnector
@@ -117,11 +121,16 @@ def minio_health_request(host: String, port: Int) -> CredentialHttpRequest:
     return req^
 
 
-def minio_health_live[X: AwsHttpTransport](mut transport: X, host: String, port: Int) -> Bool:
-    """True when the health endpoint answers 200 over `transport`; any other
-    status, or no answer, is False."""
+def minio_health_live[
+    RT: Runtime, X: AwsHttpTransport
+](
+    mut transport: X, host: String, port: Int, mut reactor: Reactor[RT.Sink]
+) -> Bool:
+    """True when the health endpoint answers 200 over `transport`, sent on
+    `reactor`, the reactor of runtime `RT`; any other status, or no answer,
+    is False."""
     try:
-        var res = transport.send(minio_health_request(host, port))
+        var res = transport.send[RT](minio_health_request(host, port), reactor)
         return res.status == 200
     except:
         return False
@@ -207,9 +216,13 @@ struct SpawnedProcessRunner(ProcessRunner):
 
 
 def _answers_health(host: String, port: Int) -> Bool:
-    """`minio_health_live` over a fresh plaintext TCP connection."""
+    """`minio_health_live` over a fresh plaintext TCP connection, on the
+    reactor of a `BlockingRuntime` this probe builds."""
     try:
         var t = AwsConnectorTransport[KernelTcpConnector](KernelTcpConnector.new())
-        return minio_health_live(t, host, port)
+        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        return minio_health_live[BlockingRuntime[NoopSink]](
+            t, host, port, rt.reactor()
+        )
     except:
         return False

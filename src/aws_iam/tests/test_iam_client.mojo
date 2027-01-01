@@ -18,7 +18,9 @@
 # needed, and the signature is the one test_iam_endpoints states for the
 # same request, computed independently.
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from aws_iam.aws_iam import (
     IAMCreateUserRequest,
     IAMEndpointConfig,
@@ -175,7 +177,8 @@ struct Answering(AwsHttpTransport, Movable, Deinitable):
         self.sent = List[CredentialHttpRequest]()
         self.body = body
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
+        _ = reactor
         self.sent.append(req.copy())
         return HttpResult(200, _bytes(self.body))
 

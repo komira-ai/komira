@@ -93,7 +93,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # resent after a throttle or a failed dial, re-signing at a later date,
 # the attempt limit and its backoff (three sends), the quota,
 # S3's 200-with-<Error>, the request on the wire (AwsEchoConnector), and
-# the connector-factory entry point; and one dial to a closed loopback
+# the connector-factory entry point's request timeout (test_send_wire_edges
+# holds its other rows); and one dial to a closed loopback
 # port through the kernel connector, so the classifier reads the text the
 # production dial raises.
 # test_aws_send_outcome reads how far a request got from both transports
@@ -113,8 +114,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # connect error. Its tasks make the containers package's Slab a dependency.
 # test_aws_core_on_caller_reactor runs the same forms from a synchronous
 # caller's BlockingRuntime: the chain's refresh windows, the shared source's
-# named failure, the scheme split, the retried sends, and one transport used
-# by both forms.
+# named failure, the scheme split, the retried sends, and a fake
+# transport's send on the caller's reactor.
 # test_idempotency_token checks the token a generated client fills an
 # unset idempotencyToken member with: a version 4 UUID as Python's
 # str(uuid.uuid4()) writes it, fresh on each call.
