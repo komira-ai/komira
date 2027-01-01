@@ -389,8 +389,9 @@ registration it refuses leaves that table as it was. `register_csv` and
 a query over each, as `sql_result` binds it, without running it; the queries
 are run through libkomira by the C driver's `text_source_cases`
 ([`tests/c/abi_driver.c`](tests/c/abi_driver.c)): a `|`-delimited file with a
-header filtered on a string column, a JSON Lines file filtered and counted, and
-`TABLE_ALREADY_REGISTERED` for a name taken in another case.
+header read by its column names, a CSV file filtered on a string column, a JSON
+Lines file filtered and counted, and `TABLE_ALREADY_REGISTERED` for a name
+taken in another case.
 
 ```mojo
 from std.tempfile import mkdtemp
