@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # A generated AWS client is parametric over `T: AwsCredsSource` and calls
-# `credentials()` once per send. Two sources:
+# `credentials[RT](reactor)` once per send. Two sources:
 #
 # - `StaticCredsSource`: one credential, stated by the caller.
 # - `DefaultChainCredsSource`: the AWS SDK default credential provider chain
@@ -11,7 +11,8 @@
 #   once. A temporary one (STS, container, instance metadata) is refreshed
 #   on the two windows botocore's RefreshableCredentials uses
 #   (_DEFAULT_ADVISORY_REFRESH_TIMEOUT = 15 min,
-#   _DEFAULT_MANDATORY_REFRESH_TIMEOUT = 10 min); see `credentials()`.
+#   _DEFAULT_MANDATORY_REFRESH_TIMEOUT = 10 min); see the refresh policy
+#   in `DefaultChainCredsSource`.
 #
 # The chain's own seams (environment, files, the credential transport, the
 # clock) are moved into the source, so the source is the one owner of them.
@@ -19,7 +20,11 @@
 # `credentials[RT](reactor)` is the same answer with every request of a
 # refresh sent on the caller's reactor (`CredentialTransport.send[RT]`); it
 # starts no runtime. Its default is `credentials()`, for a source that sends
-# nothing (`StaticCredsSource`).
+# nothing (`StaticCredsSource`). The chain's `credentials()`, with no
+# reactor, sends nothing either: it hands out the cached credential, and a
+# refresh it cannot make is a failed refresh
+# (`AWS_CHAIN_REFRESH_NEEDS_A_REACTOR`), which keeps the cached credential in
+# the advisory window and raises in the mandatory one.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor
@@ -32,7 +37,7 @@ from .credential_chain import (
     ResolvedAwsCredential,
     resolve_aws_credentials,
 )
-from .credential_transport import CredentialTransport, _CredentialsOnReactor
+from .credential_transport import CredentialTransport
 from .sources import AwsClock, EnvSource, FileSource
 
 
@@ -44,6 +49,14 @@ comptime AWS_CREDENTIAL_ADVISORY_REFRESH_SECONDS = 15 * 60
 # succeed: a failure raises, so no request is signed with a credential that
 # could expire in flight (AWS answers ExpiredToken) or before a retry.
 comptime AWS_CREDENTIAL_MANDATORY_REFRESH_SECONDS = 10 * 60
+
+comptime AWS_CHAIN_REFRESH_NEEDS_A_REACTOR = (
+    "the AWS default credential chain refreshes only on its caller's"
+    " reactor: call credentials[RT](reactor)"
+)
+"""Why `DefaultChainCredsSource.credentials()`, with no reactor, did not
+refresh: it is raised when no cached credential may be handed out (nothing
+cached, or fewer than `AWS_CREDENTIAL_MANDATORY_REFRESH_SECONDS` left)."""
 
 
 trait AwsCredsSource(Movable, Deinitable):
@@ -123,34 +136,38 @@ struct DefaultChainCredsSource[
         self.resolutions = 0
 
     def credentials(mut self) raises -> AwsCredential:
+        """The cached credential, with no reactor to refresh on: while a
+        refresh is not due, the cached one; when one is due, a failed
+        refresh (`AWS_CHAIN_REFRESH_NEEDS_A_REACTOR`): the cached
+        credential in the advisory window, a raise in the mandatory one or
+        with nothing cached. It sends nothing."""
         var now = self.clock.now_unix_seconds()
         var cached = self._cached_unless_due(now)
         if cached:
             return cached.take()
-        try:
-            var r = resolve_aws_credentials(
-                self.params, self.env, self.files, self.transport, self.clock
-            )
-            return self._accept(r^, now)
-        except e:
-            return self._kept_or_raise(now, e^)
+        return self._kept_or_raise(
+            now, Error(AWS_CHAIN_REFRESH_NEEDS_A_REACTOR)
+        )
 
     def credentials[
         RT: Runtime
     ](mut self, mut reactor: Reactor[RT.Sink]) raises -> AwsCredential:
-        """`credentials()` with every request of a refresh sent on
-        `reactor` (`CredentialTransport.send[RT]`): the same cache, windows
-        and errors."""
+        """The credential to sign with now, refreshed on the windows of the
+        refresh policy below, every request of a refresh sent on `reactor`,
+        the reactor of the caller's runtime `RT`
+        (`CredentialTransport.send[RT]`). It starts no runtime."""
         var now = self.clock.now_unix_seconds()
         var cached = self._cached_unless_due(now)
         if cached:
             return cached.take()
         try:
-            var through = _CredentialsOnReactor[
-                Self.X, RT, origin_of(self.transport), origin_of(reactor)
-            ](self.transport, reactor)
-            var r = resolve_aws_credentials(
-                self.params, self.env, self.files, through, self.clock
+            var r = resolve_aws_credentials[RT](
+                self.params,
+                self.env,
+                self.files,
+                self.transport,
+                self.clock,
+                reactor,
             )
             return self._accept(r^, now)
         except e:

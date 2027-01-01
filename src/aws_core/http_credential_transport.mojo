@@ -13,7 +13,7 @@
 # each and picks per request.
 #
 # `send[RT]` sends on the caller's reactor through the chosen transport's
-# `send[RT]`; `send` without one runs on the chosen transport's own runtime.
+# `send[RT]`; it starts no runtime.
 #
 # The tests drive it over scripted `AwsHttpTransport`s. The production pair is
 # built by `process_credential_transport` (process_creds.mojo).
@@ -49,24 +49,13 @@ struct SchemeSplitCredentialTransport[
         self._plain = plain^
         self._tls = tls^
 
-    def send(
-        mut self, req: CredentialHttpRequest
-    ) raises -> CredentialHttpResponse:
-        if req.scheme == "http":
-            var res = self._plain.send(req)
-            return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
-        if req.scheme == "https":
-            var res = self._tls.send(req)
-            return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
-        raise Error(_NO_SUCH_SCHEME)
-
     def send[
         RT: Runtime
     ](
         mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]
     ) raises -> CredentialHttpResponse:
-        """`send` on `reactor`, the reactor of the caller's runtime `RT`:
-        the chosen transport's `send[RT]`."""
+        """Send `req` on `reactor`, the reactor of the caller's runtime
+        `RT`, through the chosen transport's `send[RT]`."""
         if req.scheme == "http":
             var res = self._plain.send[RT](req, reactor)
             return CredentialHttpResponse.of_bytes(res.status, Span(res.body))
