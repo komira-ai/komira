@@ -2534,9 +2534,11 @@ def _agg_arg_slots(func: UInt8) raises -> Int:
     ):
         return 1
     if func == AGG_QUANTILE_CONT:
-        # The value expression in slot 0 and the FLOAT64 literal fraction in
-        # slot 1. Not a bivariate: no row pairing, so it is named on its own.
-        return 2
+        # The value expression in slot 0, the FLOAT64 literal fraction in
+        # slot 1 and, for an interpolation other than linear, the method's
+        # name in slot 2 (a string literal the sink reads). Not a bivariate:
+        # no row pairing, so it is named on its own.
+        return 3
     raise Error(
         PLAN_WIRE_AGG_ARG_DROPPED
         + ": aggregate function tag "
@@ -2588,10 +2590,11 @@ def _check_agg_arity(
         " no error: `sum(id)` with `child1` set to TRUE or to 'c' returns the"
         " answer to `sum(id)`. ★ SEND THE AGGREGATE THE NUMBER OF ARGUMENTS IT"
         " TAKES. The bivariate aggregates (`corr`, `regr_*`, `covar_*`) read"
-        " slot 1; every other member reads slot 0 alone, and `count(*)` reads"
-        " none."
-        " Slots 2 and 3 exist in the format for a multi-argument aggregate"
-        " this build does not have — they are carried, never read."
+        " slot 1; `quantile_cont` reads slot 1 (its fraction) and slot 2 (its"
+        " interpolation method); every other member reads slot 0 alone, and"
+        " `count(*)` reads none. Slot 3 exists in the format for a"
+        " multi-argument aggregate this build does not have — it is carried,"
+        " never read."
     )
 
 

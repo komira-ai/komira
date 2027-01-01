@@ -21,7 +21,9 @@ anomaly
 arrow
 arrow_ipc
 async_api
+async_rt
 atomic_alias
+auth_store
 awslc
 bench
 bench_corpus
@@ -46,12 +48,18 @@ counters
 crm_proto
 crypto
 datetime
+db
+db_sqlite
+directory
 dynamic_filter
 encoding
 fork_join
 git
 hashing
 host_probe
+http_core
+http_server
+identity_token
 job_report_proto
 jose
 json
@@ -81,6 +89,7 @@ komira
 komira_error
 libc
 log
+login_tokens
 lz4
 mail_address
 mail_auth
@@ -93,6 +102,7 @@ oauth
 op_agg_row_api
 optimized_plan_header
 parquet_api
+password
 plan_expr
 plan_proto
 plan_stats
@@ -117,7 +127,9 @@ sync
 test_run_id
 test_verdict
 textproto
+totp
 trace
+tstr_codec
 uuid
 validation_run
 vcard

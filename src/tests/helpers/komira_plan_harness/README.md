@@ -8,10 +8,12 @@ makes the C calls.
 
 ## door_ffi.mojo: the C calls behind Mojo values
 
-Two clients share it: `door.mojo`'s `PlanDoor`, a plan door named on the
-command line, and [`komira_so_door`](../komira_so_door/README.md)'s `SoDoor`,
-the published libkomira. It is the only code of either that holds a foreign
-pointer. It says what a call returned; which library is accepted, and how a
+Its clients are `door.mojo`'s `PlanDoor`, a plan door named on the command
+line, and [`komira_so_door`](../komira_so_door/README.md)'s `SoDoor`, the
+published libkomira, and `SoSession`, which makes libkomira's other calls
+(tables, SQL, credentials, bindings, a UDF runtime) on a `DoorSession`'s
+context through the functions at the end of the file. It is the only code of
+any of them that holds a foreign pointer. It says what a call returned; which library is accepted, and how a
 refusal is worded, is the client's.
 
 The types a plan call and a run handle use, by name:

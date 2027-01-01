@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-A `SecretStore` (see [secret_store](https://github.com/komira-ai/komira/blob/main/src/secret_store/__init__.mojo))
+A `SecretStore` (see [secret_store](https://github.com/komira-ai/komira/blob/main/src/secret_store/src/secret_store/__init__.mojo))
 over the operating system's keychain, for local runs. `resolve[RT]("service/account", reactor)`
 fetches the entry and returns it as a zeroizing, redacted `SecretValue`.
 `resolve` takes the caller's reactor; this store reads through its backend,

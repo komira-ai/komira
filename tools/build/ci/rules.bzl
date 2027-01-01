@@ -149,14 +149,23 @@ _COVERAGE_COMPILES = [
 UNFLOORED_COVERAGE_PACKAGES = [
     "komira//src/arrow",
     "komira//src/arrow_ipc",
+    "komira//src/async_rt",
     "komira//src/atomic_alias",
+    "komira//src/auth_store",
     "komira//src/awslc",
     "komira//src/broker_proto",
     "komira//src/calendar_proto",
     "komira//src/chat_proto",
     "komira//src/contacts_proto",
     "komira//src/crm_proto",
+    "komira//src/db",
+    "komira//src/db_sqlite",
+    "komira//src/directory",
+    "komira//src/http_core",
+    "komira//src/identity_token",
     "komira//src/job_report_proto",
+    "komira//src/jose",
+    "komira//src/jwks",
     "komira//src/kg_code",
     "komira//src/kg_scip",
     "komira//src/komira",
@@ -187,12 +196,16 @@ def twins_pattern(package):
     named `<target>_macos_arm64`."""
     return "attrregexfilter(name, '_macos_arm64$', {}:)".format(package)
 
-# The checks `//ci:pr` leaves out on purpose, each a (pattern, reason). Most are Python, and
+# The checks `//ci:pr` leaves out on purpose, each a (pattern, reason): the Python checks, and
+# targets built on request and never by a pull request (integration targets, macOS builds, a
+# benchmark of the engine in process). On the Python ones:
 # Python serves only the Python SDK and its py_tests (tests/python_closure_allowlist.bzl,
 # PYTHON_SURFACE). The aggregate holds no Python rule; `python_guard.bxl:check` fails when it
 # reaches one. A pattern that no longer names a package fails the generator and the guards: delete
 # the row with the package. (The README e2e's targets, tools/build/readme_e2e/README.md, were
 # a row here while the pinned mopm lacked `--overlay`; they are Python-free and in the check now.)
+_Q6_PROBE = "the Q6 phase probe (src/sql_shell/bench_q6_phases/README.md), the program and the targets that run it: a measurement of the engine in process, the program compiled with the phase timers at -O3 and run over TPC-H scale factor 1 at up to 88 threads, a benchmark and not a build-and-unit-test check (B9); it is built on request (`./buck2 build komira//src/sql_shell:q6_phase_probe`). The library's welded tests (`komira//src/sql_shell:bench_q6_phases`: the phases, the JSON, the plan text and the refusals of a probe run) and TPC-H q6's answer at scale factor 1 (`komira//src/sql_shell:bench_plan_answers`) stay in the check; the staging program, `komira//src/sql_shell:komira_bench_q6_stage_main`, stays in the check through `komira//src/tpch_answers:tpch_sf1`"
+
 _MCP_OFF = "the MCP server of a docs_site (buildrules rules/docs, `:<name>_mcp`), red by design with `mcp-off` while its docs.toml declares no `[api.mcp]`: buildrules gives it no docs_site label, so no change selects it, and it is built only when asked for"
 
 EXCLUDED = [
@@ -202,6 +215,10 @@ EXCLUDED = [
     ("komira//src/cgroup/integration:cgroup_integration", "the cases of the cgroup package on the host's real cgroup v2: it reads /proc/self/cgroup and /sys/fs/cgroup and makes a child of the process's own cgroup, so it is run on the farm by name (`buck2 test //src/cgroup/integration:cgroup_integration`) and never by a pull request (the scratch-tree tests of the package are the aggregate's)"),
     ("komira//src/db_source_mysql:db_source_mysql_integration", "komira's MySQL scan kinds against the pinned MySQL server it starts, held to the pinned DuckDB's mysql extension: a named integration target that runs on the farm and never in the pull request's check (B9; docs/design/database_source.md, \"What runs on the farm outside the check\"); it is run on request (`./buck2 test komira//src/db_source_mysql:db_source_mysql_integration`), and the same kinds are held against the fake server in the check by db_source_mysql's welded tests"),
     ("komira//src/db_source_postgres:db_source_postgres_integration", "komira's Postgres scan kinds against the pinned PostgreSQL server it starts, held to the pinned DuckDB's postgres extension: a named integration target that runs on the farm and never in the pull request's check (B9; docs/design/database_source.md, \"What runs on the farm outside the check\"); it is run on request (`./buck2 test komira//src/db_source_postgres:db_source_postgres_integration`), and the same kinds are held against the fake server in the check by db_source_postgres's welded tests"),
+    ("komira//src/sql_shell:komira_bench_q6_phases_main", _Q6_PROBE),
+    ("komira//src/sql_shell:q6_phase_probe", _Q6_PROBE),
+    ("komira//src/sql_shell:q6_phase_probe_decode_sweep", _Q6_PROBE),
+    ("komira//src/sql_shell:q6_phase_probe_repeat", _Q6_PROBE),
     ("komira//third_party/python/...", "the pinned CPython and wheels: inputs of Python tests only"),
     ("tests//functional/surface_capability_matrix/src/tests/e2e/pandas_e2e:test_mac", "the surface capability matrix's fixture of a test incompatible with Linux (its negative `incompatible`): the lint only analyses it, and a change that selects it by name, such as one to src/scip_mojo/libraries.bzl, would fail the Linux build as incompatible"),
     ("komira//release/ci/tests:", "py_test of the CI scripts, not of the Python SDK"),

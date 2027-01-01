@@ -24,28 +24,30 @@ and 2.1, and writes vCard 4.0.
 - `emit_contacts(contacts)` writes vCard 4.0 with CRLF line breaks, folded
   at 75 octets. No value can start a line of its own.
 
-```mojo
+```mojo module
 from vcard import emit_contacts, parse_contacts
 from std.testing import assert_equal
 
-var got = parse_contacts(
-    "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Jane Doe\r\n"
-    "item1.EMAIL;type=INTERNET;type=pref:jane@example.com\r\n"
-    "item1.X-ABLabel:Work\r\nX-CUSTOM:kept\r\nEND:VCARD\r\n".as_bytes()
-)
-var c = got.contacts[0].copy()
-assert_equal(c.full_name, "Jane Doe")
-assert_equal(c.emails[0].value, "jane@example.com")
-assert_equal(c.emails[0].label, "Work")
-assert_equal(c.emails[0].pref, 1)
-assert_equal(c.extra[0], "X-CUSTOM:kept")
-var text = emit_contacts(got.contacts)
-assert_equal(
-    text,
-    "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane Doe\r\n"
-    "item1.EMAIL;TYPE=internet;PREF=1:jane@example.com\r\n"
-    "item1.X-ABLabel:Work\r\nX-CUSTOM:kept\r\nEND:VCARD\r\n",
-)
+
+def main() raises:
+    var got = parse_contacts(
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Jane Doe\r\n"
+        "item1.EMAIL;type=INTERNET;type=pref:jane@example.com\r\n"
+        "item1.X-ABLabel:Work\r\nX-CUSTOM:kept\r\nEND:VCARD\r\n".as_bytes()
+    )
+    var c = got.contacts[0].copy()
+    assert_equal(c.full_name, "Jane Doe")
+    assert_equal(c.emails[0].value, "jane@example.com")
+    assert_equal(c.emails[0].label, "Work")
+    assert_equal(c.emails[0].pref, 1)
+    assert_equal(c.extra[0], "X-CUSTOM:kept")
+    var text = emit_contacts(got.contacts)
+    assert_equal(
+        text,
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Jane Doe\r\n"
+        "item1.EMAIL;TYPE=internet;PREF=1:jane@example.com\r\n"
+        "item1.X-ABLabel:Work\r\nX-CUSTOM:kept\r\nEND:VCARD\r\n",
+    )
 ```
 
 ## Build files

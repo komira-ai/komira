@@ -16,4 +16,4 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 
 - [How do I compute summary statistics of a column?](../24-compute-summary-statistics-column/page.md) (rank 24)
 - [How do I group by a column and sum another column?](../4-group-by-column-and-sum/page.md) (rank 4)
-- How do I count rows per group? (rank 35, no Mojo page yet)
+- [How do I count rows per group?](../35-count-rows-per-group/page.md) (rank 35)

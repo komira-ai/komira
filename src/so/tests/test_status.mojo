@@ -8,8 +8,14 @@
 # (zero capacity for a non-empty text, one byte short) and OK at the length,
 # above it, and for an empty text with no capacity; input_length_status accepts
 # zero and exactly KOMIRA_MAX_INPUT_BYTES (64 MiB) and refuses one byte more,
-# the largest unsigned value and the unsigned image of -1.
-from std.testing import assert_equal
+# the largest unsigned value and the unsigned image of -1. is_cancelled_error
+# accepts only the `QUERY_CANCELLED: ` prefix (not the word without its colon
+# and space, not the engine's cancelled text without the word, not the word
+# later in the text, not the empty text). udf_failure_reason drops the worker
+# runtime's `[Processor] ` wrapper only from a UDF failure (UDF_RAISED,
+# PIPELINE_UDF_UNBOUND) and keeps every other text as it is; runtime_options
+# are the non-empty lines of komira_udf_runtime_set's option text.
+from std.testing import assert_equal, assert_false, assert_true
 
 from file_binding.read_options import HIVE_PARTITIONING_AUTO, HIVE_PARTITIONING_OFF, HIVE_PARTITIONING_ON
 
@@ -33,10 +39,13 @@ from so import (
     KOMIRA_STEP_NONE,
     KOMIRA_STEP_OPTIMIZE,
     KOMIRA_STEP_PARSE,
+    QUERY_CANCELLED,
     abi_version,
     buffer_status,
     input_length_status,
+    is_cancelled_error,
 )
+from so.udf_runtime import runtime_options, udf_failure_reason
 
 
 def test_code_values() raises:
@@ -97,6 +106,42 @@ def test_input_length_status() raises:
     )
 
 
+def test_is_cancelled_error_reads_only_the_prefix() raises:
+    assert_equal(String(QUERY_CANCELLED), String("QUERY_CANCELLED"))
+    assert_true(is_cancelled_error(String("QUERY_CANCELLED: execute: x")))
+    assert_false(is_cancelled_error(String("QUERY_CANCELLED")))
+    assert_false(is_cancelled_error(String("QUERY_CANCELLEDexecute")))
+    assert_false(
+        is_cancelled_error(
+            String("execute: pipeline_exec: the query was cancelled")
+        )
+    )
+    assert_false(is_cancelled_error(String("bind: QUERY_CANCELLED: x")))
+    assert_false(is_cancelled_error(String("")))
+
+
+def test_only_a_udf_failure_loses_the_worker_wrapper() raises:
+    assert_equal(udf_failure_reason(String("[Processor] UDF_RAISED: UDF 0 (f, r) (ERR_RAISED): x")),
+                 String("UDF_RAISED: UDF 0 (f, r) (ERR_RAISED): x"))
+    assert_equal(udf_failure_reason(String("[Processor] PIPELINE_UDF_UNBOUND: an OP_UDF_APPLY calls UDF 1")),
+                 String("PIPELINE_UDF_UNBOUND: an OP_UDF_APPLY calls UDF 1"))
+    assert_equal(udf_failure_reason(String("[Processor] MEMORY_BUDGET_EXCEEDED: pipeline_exec: x")),
+                 String("[Processor] MEMORY_BUDGET_EXCEEDED: pipeline_exec: x"))
+    assert_equal(udf_failure_reason(String("[Processor] PipelineCompiler: UDF_RAISED: x")),
+                 String("[Processor] PipelineCompiler: UDF_RAISED: x"))
+    assert_equal(udf_failure_reason(String("[Processor] boom")), String("[Processor] boom"))
+    assert_equal(udf_failure_reason(String("UDF_RAISED: x")), String("UDF_RAISED: x"))
+    assert_equal(udf_failure_reason(String("[Processor] ")), String("[Processor] "))
+
+
+def test_runtime_options_are_the_non_empty_lines() raises:
+    # The option text of komira_udf_runtime_set: its lines are the options, empty lines skipped.
+    var opts = runtime_options(String("a=1\n\nb=2\n"))
+    assert_equal(len(opts), 2)
+    assert_equal(opts[0], String("a=1"))
+    assert_equal(opts[1], String("b=2"))
+
+
 def main() raises:
     test_code_values()
     test_step_values()
@@ -104,4 +149,7 @@ def main() raises:
     test_input_length_status()
     test_version_scheme()
     test_buffer_status()
+    test_is_cancelled_error_reads_only_the_prefix()
+    test_only_a_udf_failure_loses_the_worker_wrapper()
+    test_runtime_options_are_the_non_empty_lines()
     print("OK")

@@ -139,18 +139,18 @@ negative timeout. Postgres is not tested.
 
 | name | file | what it is |
 |---|---|---|
-| `SessionStore`, `SessionResolution` | [session_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/session_store.mojo) | the session store, and what `resolve` found |
-| `ApiKeyStore`, `API_KEY_MAX_LIFETIME_US`, `API_KEY_DISPLAY_HEX`, `api_key_display_prefix`, `lifetime_is_valid` | [api_key_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/api_key_store.mojo) | the API key store, its lifetime limit and its display prefix |
-| `key_decision` | [authority.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/authority.mojo) | what a key may do: the membership, then the constraints |
-| `KeyConstraints`, `KeyDecision`, `KEY_MASK_UNCONSTRAINED`, `CAPABILITY_COUNT`, `mask_allows`, `mask_is_valid` | [constraints.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/constraints.mojo) | a key's narrowing, the mask rules, and a decision's answers |
-| `SecondFactorStore` | [second_factor_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/second_factor_store.mojo) | a TOTP factor per person and organization, and its recovery codes |
-| `ElevationStore`, `ELEVATION_DEFAULT_LIFETIME_US`, `elevation_lifetime_us` | [elevation_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/elevation_store.mojo) | a session's entry into an organization, and how long it lasts |
-| `SessionPolicyStore`, `SESSION_TIMEOUT_MAX_S`, `timeout_is_valid` | [session_policy_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/session_policy_store.mojo) | an organization's session policy |
-| `CredentialStore`, `sign_in_hash` | [credential_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/credential_store.mojo) | the credential store, and the hash a sign-in verifies against |
-| `Session`, `UserCredential`, `ApiKeyInfo`, `SecondFactor`, `Elevation`, `SessionPolicy`, `SESSION_LIFETIME_US` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/rows.mojo) | the rows, and the interactive session lifetime |
-| `SESSIONS`, `CREDENTIALS`, `API_KEYS`, `SECOND_FACTORS`, `ELEVATIONS`, `SESSION_POLICIES`, `auth_store_tables` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/schema.mojo) | the tables |
-| `auth_store_migrations`, `migrate`, `AUTH_STORE_MIGRATION_LEDGER` | [migrations.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/migrations.mojo) | the SQL migration chain |
-| `ERR_API_KEY_LIFETIME`, `ERR_API_KEY_MASK`, `ERR_API_KEY_NIL_SCOPE`, `ERR_CREDENTIAL_EMAIL_TAKEN`, `ERR_CREDENTIAL_EXISTS`, `ERR_ELEVATION_CONFLICT`, `ERR_SECOND_FACTOR_CONFLICT`, `ERR_SECOND_FACTOR_ENABLED`, `ERR_SESSION_POLICY_CONFLICT`, `ERR_SESSION_POLICY_TIMEOUT` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/errors.mojo) | the refusal texts |
+| `SessionStore`, `SessionResolution` | [session_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/session_store.mojo) | the session store, and what `resolve` found |
+| `ApiKeyStore`, `API_KEY_MAX_LIFETIME_US`, `API_KEY_DISPLAY_HEX`, `api_key_display_prefix`, `lifetime_is_valid` | [api_key_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/api_key_store.mojo) | the API key store, its lifetime limit and its display prefix |
+| `key_decision` | [authority.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/authority.mojo) | what a key may do: the membership, then the constraints |
+| `KeyConstraints`, `KeyDecision`, `KEY_MASK_UNCONSTRAINED`, `CAPABILITY_COUNT`, `mask_allows`, `mask_is_valid` | [constraints.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/constraints.mojo) | a key's narrowing, the mask rules, and a decision's answers |
+| `SecondFactorStore` | [second_factor_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/second_factor_store.mojo) | a TOTP factor per person and organization, and its recovery codes |
+| `ElevationStore`, `ELEVATION_DEFAULT_LIFETIME_US`, `elevation_lifetime_us` | [elevation_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/elevation_store.mojo) | a session's entry into an organization, and how long it lasts |
+| `SessionPolicyStore`, `SESSION_TIMEOUT_MAX_S`, `timeout_is_valid` | [session_policy_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/session_policy_store.mojo) | an organization's session policy |
+| `CredentialStore`, `sign_in_hash` | [credential_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/credential_store.mojo) | the credential store, and the hash a sign-in verifies against |
+| `Session`, `UserCredential`, `ApiKeyInfo`, `SecondFactor`, `Elevation`, `SessionPolicy`, `SESSION_LIFETIME_US` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/rows.mojo) | the rows, and the interactive session lifetime |
+| `SESSIONS`, `CREDENTIALS`, `API_KEYS`, `SECOND_FACTORS`, `ELEVATIONS`, `SESSION_POLICIES`, `auth_store_tables` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/schema.mojo) | the tables |
+| `auth_store_migrations`, `migrate`, `AUTH_STORE_MIGRATION_LEDGER` | [migrations.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/migrations.mojo) | the SQL migration chain |
+| `ERR_API_KEY_LIFETIME`, `ERR_API_KEY_MASK`, `ERR_API_KEY_NIL_SCOPE`, `ERR_CREDENTIAL_EMAIL_TAKEN`, `ERR_CREDENTIAL_EXISTS`, `ERR_ELEVATION_CONFLICT`, `ERR_SECOND_FACTOR_CONFLICT`, `ERR_SECOND_FACTOR_ENABLED`, `ERR_SESSION_POLICY_CONFLICT`, `ERR_SESSION_POLICY_TIMEOUT` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/src/auth_store/errors.mojo) | the refusal texts |
 
 ## Example
 
@@ -278,3 +278,20 @@ var elevations = ElevationStore[SqliteDatabase](policies^.into_database())
 _ = elevations.elevate[RT](reactor, session_id, org_id, now_us, elevation_lifetime_us(policy))
 # the gate: elevations.is_elevated[RT](reactor, session_id, org_id, now_us)
 ```
+
+## Build files
+
+This package is built with buildrules' `mojo_package` and packaged for mopm as `komira-ai/auth_store`, version 0.1.0 (`mopm.toml`). The library is `src/auth_store/`, its tests are `tests/`. It depends on async_rt, db, directory, login_tokens, password and totp, sibling directories (`[dependencies]` of `mopm.toml`), so the `.conda` of this package records `mojo-komira-ai.async_rt >=0.1,<0.2`, `mojo-komira-ai.db >=0.1,<0.2`, `mojo-komira-ai.directory >=0.1,<0.2`, `mojo-komira-ai.login_tokens >=0.1,<0.2`, `mojo-komira-ai.password >=0.1,<0.2` and `mojo-komira-ai.totp >=0.1,<0.2` as dependencies and holds none of those packages' files: installing `auth_store` installs them with it. The files that are not sources:
+
+| file | what |
+|---|---|
+| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the dependencies and where the library and its tests are |
+| `mopm.lock` | the toolchain pins and the path dependencies (no registry is reached: every dependency is a sibling) |
+| `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses |
+| `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the dependencies; `buildrules mojo check` fails when they are stale |
+
+`:lib` is the library file and exists only once every test of `tests/` has passed. After any change to a source, a test, or a manifest of this package or of a dependency, run `buildrules mojo sync`, commit what it writes, and build `komira//src/auth_store:lib` on the farm. A test file that the sync has not listed is not run: run the sync after adding one.
+
+`:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package (`mojo-komira-ai.auth_store-0.1.0-mojo1.3.0_0.conda`), which therefore exists only once the tests have passed. Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.
+
+`:auth_store` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`). Its `deps` are the adopted target of each package in `[dependencies]`, and the rule refuses a list that is not the closure `:lib` was built from. It also compiles and runs the README's examples above (`[tests][readme]`) against `:lib`; the tests are not run again.

@@ -11,8 +11,9 @@
 - `session.mojo`: `Session`, the state behind a context handle,
   `try_new_session`, the session `komira_ctx_new` hands out or None, and
   `session_options`, the engine options of `komira_ctx_new_with_options`'s
-  two `int64_t` arguments (0 is the host's own value), `error_code` (the code
-  of an error reason) and `step_number` (the number of a step name). A session
+  two `int64_t` arguments (0 is the host's own value), and `step_number` (the
+  number of a step name); the code of an error reason is `sdk_exec`'s
+  `error_code`. A session
   holds the last error (text, step and code), the engine (`sdk_exec`'s `EngineContext`) its
   plans run on, the sources bound on it (`BoundSources`, `bound_store.mojo`: the
   Parquet source of each bound name), the credentials, and the object
@@ -101,7 +102,6 @@ from .gcs_access import (
 )
 from .session import (
     Session,
-    error_code,
     session_options,
     step_number,
     try_new_session,

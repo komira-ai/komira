@@ -581,6 +581,31 @@ def test_quantile_cont_refuses_a_fraction_that_is_not_a_float_literal_in_range()
         )
 
 
+def test_quantile_cont_with_a_method_fills_slot_two_with_its_name():
+    for how in ("higher", "lower", "midpoint", "nearest"):
+        agg = Agg("quantile_cont", (ColRef("qty"), Lit(0.25), Lit(how)))
+        plan = root(Aggregate(ORDERS, (), (("q", agg),)))
+        e = plan.aggregate.agg_exprs[0]
+        assert e.func == vocab.AGG_QUANTILE_CONT and e.has_child0 and e.has_child1 and e.has_child2, how
+        assert not e.has_child3, how
+        assert e.child1.literal.float_val == 0.25, how
+        assert (e.child2.literal.kind, e.child2.literal.string_val) == (vocab.SCALAR_KIND_STRING, how)
+        f = plan.output_schema.fields[0]
+        assert (f.name, arrow_name(f), f.nullable) == ("q", "float64", True)
+
+
+def test_quantile_cont_refuses_a_method_that_is_not_one_of_the_four_names():
+    # linear is a quantile_cont with no third argument.
+    for bad in (Lit("linear"), Lit("Nearest"), Lit(""), Lit(1), ColRef("price")):
+        node = Aggregate(ORDERS, (), (("q", Agg("quantile_cont", (ColRef("qty"), Lit(0.5), bad))),))
+        refuses(
+            lambda: encode_plan(node, ORDERS_SOURCES),
+            UnsupportedOperation,
+            "the aggregate 'q' is quantile_cont, whose third argument is the interpolation method: "
+            f"'higher', 'lower', 'midpoint' or 'nearest', not {bad!r}",
+        )
+
+
 def test_largest_k_is_the_engines_two_only():
     e = root(Aggregate(ORDERS, (), (("t", Agg("largest_k", (ColRef("price"),), 2)),))).aggregate.agg_exprs[0]
     assert e.func == vocab.AGG_LARGEST_K and e.has_child0 and not e.has_child1

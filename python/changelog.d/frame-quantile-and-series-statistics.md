@@ -4,4 +4,4 @@
   are refused by name); `"quantile"` in `agg` is the fraction 0.5. `Series.median`, `Series.std` and
   `Series.var` run at once and give a Python float, as `Series.quantile` does. In `komira.pl`,
   `Expr.quantile(q, interpolation="linear")` and `LazyGroupBy.quantile(q, "linear")` are the same
-  quantile; polars' default interpolation, `"nearest"`, is refused by name.
+  quantile.

@@ -139,6 +139,7 @@ from .agg_values import (
     ValueMerge,
     ValueSlot,
     check_agg_args,
+    check_quantile_method,
     keep_wide,
     reserve_wide,
 )
@@ -219,6 +220,9 @@ struct GroupAggSink(MorselSinkImpl):
     var _funcs: List[UInt8]
     # The fraction of each MEDIAN or QUANTILE_CONT (0.0 for the others).
     var _fractions: List[Float64]
+    # The interpolation method of each QUANTILE_CONT (`QUANTILE_LINEAR` for
+    # the others).
+    var _methods: List[UInt8]
     var _arg_col: List[Int]
     var _labels: List[String]
     var _key_labels: List[String]
@@ -290,6 +294,7 @@ struct GroupAggSink(MorselSinkImpl):
         self._max_groups = max_groups
         self._funcs = List[UInt8]()
         self._fractions = List[Float64]()
+        self._methods = List[UInt8]()
         self._arg_col = List[Int]()
         self._labels = List[String]()
         self._key_labels = List[String]()
@@ -321,6 +326,7 @@ struct GroupAggSink(MorselSinkImpl):
                 agg_name(func) + " (output column " + String(nk + i) + ")"
             )
             self._fractions.append(check_agg_args(agg, where_, label))
+            self._methods.append(check_quantile_method(agg, where_, label))
             if not agg.child:
                 self._arg_col.append(-1)
             else:
@@ -842,6 +848,7 @@ struct GroupAggSink(MorselSinkImpl):
             self._merged.cells,
             self._funcs,
             self._fractions,
+            self._methods,
             self._merged.n,
             self._where,
             self._pool,

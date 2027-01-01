@@ -18,8 +18,8 @@ names were removed with SQL from the SDKs and, in ABI 2.0, from `libkomira`
 
 ## What problem does this solve?
 
-The first release of the Python package (`import komira`) is SQL-first: a `Session`, `sql()`, and a
-`Result` read through Arrow. The DataFrame surfaces come next. The plan builder and the plan encoder are built, as private
+The first release of the Python package (`import komira`) was SQL-first (a `Session`, `sql()`, and a
+`Result` read through Arrow), before SQL left the package. The DataFrame surfaces come next. The plan builder and the plan encoder are built, as private
 modules. Several pull requests build the rest: the frame core, group-by, joins and windows, the polars-shaped skin, and the
 verbs pandas users reach for first (`fillna`, `dropna`, `concat`, `rename`, `astype`). Each of those
 pull requests needs the same answers first:
@@ -51,7 +51,7 @@ The evidence that the surface is missing today:
 
 These are fixed before this design and not reopened here:
 
-- the first release is SQL-first;
+- the first release was SQL-first, before SQL left the package;
 - there are two skins, each building a logical plan and submitting it through `libkomira`'s plan
   entry, never as SQL text;
 - Python UDFs run in zygote worker processes;
@@ -83,7 +83,7 @@ The public names of each module:
 
 | module | names it adds |
 |---|---|
-| `komira` | `DataFrame`, `Series`, `GroupBy`, `col` (pandas 3's `pd.col`), `concat`, `melt`, `merge_asof`, `from_arrow`, `add_sql_binding`; the readers `read_parquet`, `read_csv`, `read_json`, `read_feather`, `read_orc`, `read_avro` |
+| `komira` | `DataFrame`, `Series`, `GroupBy`, `col` (pandas 3's `pd.col`), `concat`, `melt`, `merge_asof`, `from_arrow`; the readers `read_parquet`, `read_csv`, `read_json`, `read_feather`, `read_orc`, `read_avro` |
 | `komira` | the database reader `read_sql` |
 | `komira` | the database reader `read_sql_query` |
 | `komira` | the database reader `read_sql_table` |
@@ -117,7 +117,7 @@ runs only at a **terminal**:
 | run, and write the rows to a database table | `to_sql` | |
 | render the plan without running it | `explain()` | `explain()` |
 
-- **Each skin has one verb that runs a frame, and it returns `Result`**, the class `sql()` returns. A
+- **Each skin has one verb that runs a frame, and it returns `Result`**, the class the removed `sql()` returned. A
   `Result` is read once, through `to_arrow`, `to_reader`, `to_pandas`, `to_polars` or
   `__arrow_c_stream__`. So `df.materialize().to_pandas()` and `lf.collect().to_polars()` are the full
   spellings.
@@ -218,22 +218,22 @@ The frames are immutable, except for one pandas idiom:
   its scan names the file itself. Which `libkomira` call returns the footer facts is the ABI design's.
   A missing file raises at the reader.
 - **Readers take the session as a keyword.** `km.read_parquet(path, *, session=None)` uses the
-  process's default session when `session` is `None`, as `km.sql` does. `Session` gains no reader
+  process's default session when `session` is `None`, as `km.sql` did. `Session` gains no reader
   methods, so there is one way to read a file.
 - **Frames of two sessions never meet.** A verb that combines them (`merge`, `join`, `concat`, `isin`)
-  raises `UnsupportedOperation`. So does adding a frame with `add_sql_binding`, or passing it to a `sql` call, on a session that is not the frame's own.
+  raises `UnsupportedOperation`. So did adding a frame with `add_sql_binding`, or passing it to a `sql` call, on a session that is not the frame's own (both removed).
 - **`from_arrow(data, *, session=None)`** makes a frame of any object that exports the Arrow C stream
   (`__arrow_c_stream__`): a `pyarrow.Table`, a polars `DataFrame`, or a pandas `DataFrame`. The stream
-  is read once, when `from_arrow` is called, and registered with the session. This needs the engine's
-  in-memory table, which plan bytes do not carry. Until that lands, the scan raises at the terminal.
-- **A frame is a source for SQL.** `Session.add_sql_binding(name, frame)`, or `s.sql(query, name=frame)`
-  for one statement, names a frame's plan so that the SQL reads it as a view (the `view` capability). `km.add_sql_binding(name, frame)` does the same on
-  the default session. This is the one SQL binding of every kind of source
+  is read once, when `from_arrow` is called, and held as a table of the session. This needs an in-memory
+  table of the engine, which plan bytes do not carry and which `libkomira` no longer holds
+  (`komira_register_arrow_stream`, removed in ABI 2.0). Until that lands, the scan raises at the terminal.
+- **A frame was to be a source for SQL (designed, never built, and the calls are removed).** `Session.add_sql_binding(name, frame)`, or `s.sql(query, name=frame)`
+  for one statement, would name a frame's plan so that the SQL reads it as a view (the `view` capability). `km.add_sql_binding(name, frame)` would do the same on
+  the default session. This would be the one SQL binding of every kind of source
   ([credentials_and_writes.md decision 2](credentials_and_writes.md#2-binding-a-sql-name-on-the-session-or-for-one-call)),
-  and it replaces the `register_view` of earlier drafts. The readers take objects or paths directly and
-  read no SQL binding. This view binding is not built. What is built is `Session.register(name, obj)`,
-  DuckDB's `register`: it runs a frame's plan now, on the frame's own session (which may be another
-  one), and copies the rows into a table the session holds, as it does for any object with the Arrow C
+  and it would replace the `register_view` of earlier drafts. The readers take objects or paths directly and
+  read no SQL binding. The view binding was not built. What was built, `Session.register(name, obj)` (DuckDB's `register`, removed with the SQL calls), ran a frame's plan now, on the frame's own session (which may be another
+  one), and copied the rows into a table the session held, as it did for any object with the Arrow C
   stream interface (python_package.md).
 
 ### 5. Attributes never fall through
@@ -524,6 +524,19 @@ its number).
     frame's column raises `UnsupportedOperation`: inside `&` or `|`, in `assign`, or as a value. Placed
     there, it would need a subquery inside an expression, which neither library has. `isin` with a list
     is an expression and works everywhere.
+17. **A polars-shaped `quantile` answers by polars' interpolation method.** `Expr.quantile(q,
+    interpolation)` (komira.pl and the Mojo builder) and komira.pl's `group_by(...).quantile(q,
+    interpolation)` take polars' `"nearest"` (its default), `"lower"`, `"higher"`, `"midpoint"` and
+    `"linear"`, and refuse any other by name, naming the five.
+    - Over the `n` values that are not null, sorted, the index is `(n - 1) * q`. `"nearest"` takes
+      the value at that index rounded half away from zero, `"lower"` and `"higher"` the values at
+      its floor and its ceiling, `"midpoint"` their mean, and `"linear"` interpolates between them,
+      SQL's `quantile_cont`.
+    - The plan is one aggregate, `AGG_QUANTILE_CONT`: the value in slot 0, the fraction in slot 1
+      and, for a method other than linear, its name as a string literal in slot 2. Linear has no
+      slot 2, so its plan is the plan of SQL's `quantile_cont`, which never fills slot 2. An engine
+      that predates slot 2 refuses a plan that fills it by name (`PLAN_WIRE_AGG_ARG_DROPPED`).
+    - The pandas skin's quantiles still take only `"linear"`, pandas' default.
 
 ### 9. Verbs the Mojo surface has and the Python skins lack
 

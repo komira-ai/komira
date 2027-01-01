@@ -130,7 +130,7 @@ def main() raises:
         bound = macho_names_bound_to(LIB, OWNER_INSTALL_NAME)
     else:
         bound = undefined_dynamic_symbols(LIB)
-    var owned_symbols = ["komira_openat_creat", "komira_write_bytes", "komira_lseek_end"]
+    var owned_symbols = ["komira_openat_creat", "komira_libc_write", "komira_lseek_end"]
     for symbol in owned_symbols:
         var found = False
         for name in bound:

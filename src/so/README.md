@@ -228,7 +228,6 @@ from so import (
     KOMIRA_STEP_BIND,
     KOMIRA_STEP_NONE,
     Session,
-    error_code,
     session_options,
     step_number,
     try_new_session,
@@ -254,7 +253,6 @@ def main() raises:
     assert_equal(session.last_error_step(), KOMIRA_STEP_BIND)
     assert_equal(session.last_error_code(), String("SQL_BIND_ERROR"))
     assert_equal(step_number(String("bind")), KOMIRA_STEP_BIND)
-    assert_equal(error_code(String("ERR: x")), String(""))
     session.clear_error()
     # The engine started with the host's own worker count and no source is bound yet.
     assert_true(session.engine.host_profile.thread_count >= 1)
@@ -325,7 +323,7 @@ that refused: `bind` (a write's destination, the envelope's UDFs, a credential),
 other error (a NULL argument, a too-long input, a column the stream cannot
 carry, `komira_plan_render`) has `KOMIRA_STEP_NONE`. `KOMIRA_STEP_PARSE` (1)
 is a number of the vocabulary no call of this library reports. The code is
-computed from the reason by `error_code` (`session.mojo`): `SQL syntax error: `
+computed from the reason by `sdk_exec`'s `error_code` (`src/sdk_exec/error_code.mojo`): `SQL syntax error: `
 is `SQL_SYNTAX_ERROR`, `SQL bind error: ` is `SQL_BIND_ERROR`, `SQL not
 supported: ` is `SQL_NOT_SUPPORTED` (the prefixes of the file readers' refusals,
 `komira_orc_binding`'s among them); any other reason that starts with an
@@ -976,7 +974,8 @@ more, one per line in name order:
   length) -2, an `options_len` of 64 MiB plus one -5 with the options unread,
   and a library that is not there, a negative deadline and options that are
   not UTF-8 are -3 at step `bind`, each with its named last error. That a set
-  runtime runs a plan's UDFs is the welded test `test_plan_result_udfs`.
+  runtime runs a plan's UDFs is `komira_so_session`'s welded test
+  `test_plan_result_udfs` (src/tests/helpers/komira_so_door), on the built library.
 
 `exports_exact` makes the names above the whole dynamic symbol table.
 The C owners in the library's closure (async, async_api, compression, crypto,

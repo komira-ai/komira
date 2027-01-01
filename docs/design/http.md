@@ -55,13 +55,13 @@ The dispatcher is passed to each call, not stored. `RequestDispatcher.dispatch[R
 
 ### How is an HTTP/1.1 request parsed and a response framed?
 
-`parse_request_head` (`src/http_core/codec/h1/parser.mojo`) validates one request head in the read buffer and returns a `HeadersParseOutcome`. Header names are lowercased, and repeated headers are joined with `, `. It refuses request smuggling shapes: two `Content-Length` headers, even equal ones; `Content-Length` together with chunked; and a `Transfer-Encoding` without the `chunked` token.
+`parse_request_head` (`src/http_core/src/http_core/codec/h1/parser.mojo`) validates one request head in the read buffer and returns a `HeadersParseOutcome`. Header names are lowercased, and repeated headers are joined with `, `. It refuses request smuggling shapes: two `Content-Length` headers, even equal ones; `Content-Length` together with chunked; and a `Transfer-Encoding` without the `chunked` token.
 
-`ParseLimits` defaults (`src/http_core/codec/h1/limits.mojo`) are 100 headers, 8,192 bytes per header line and per request line, 65,536 bytes of headers, and a 10 MiB body. `_kind_to_status` maps each refusal to a status: 414 for a long request line, 431 for header overflow (and for an oversized chunked trailer), 413 for a large body, 417 for an unsupported expectation, 505 for an unsupported version, and 400 for the rest. The round writes that error response.
+`ParseLimits` defaults (`src/http_core/src/http_core/codec/h1/limits.mojo`) are 100 headers, 8,192 bytes per header line and per request line, 65,536 bytes of headers, and a 10 MiB body. `_kind_to_status` maps each refusal to a status: 414 for a long request line, 431 for header overflow (and for an oversized chunked trailer), 413 for a large body, 417 for an unsupported expectation, 505 for an unsupported version, and 400 for the rest. The round writes that error response.
 
 After the head, the round drains a `Content-Length` body with `accumulate_body_remainder`, or a chunked body with `accumulate_chunked_body` (`src/http_server/dispatch.mojo`), both into `req.body`. The plain round then parses the next pipelined request in the buffer.
 
-Response framing is decided by the transport. A handler calls `HttpResponse.mark_chunked()` to ask for chunked transfer encoding. `response_may_be_chunked(status, http_version_minor, is_head_request)` (`src/http_core/codec/response_framing.mojo`) refuses it for an HTTP/1.0 client, a HEAD request, a 1xx, 204 or 304. `serialize_response_framed` then writes either 64 KiB chunks (`append_chunked_body`) or a `Content-Length` body.
+Response framing is decided by the transport. A handler calls `HttpResponse.mark_chunked()` to ask for chunked transfer encoding. `response_may_be_chunked(status, http_version_minor, is_head_request)` (`src/http_core/src/http_core/codec/response_framing.mojo`) refuses it for an HTTP/1.0 client, a HEAD request, a 1xx, 204 or 304. `serialize_response_framed` then writes either 64 KiB chunks (`append_chunked_body`) or a `Content-Length` body.
 
 A write that would block keeps the rest in the connection's entry, and the next writable event sends it (`resume_pending_write`).
 
@@ -69,9 +69,9 @@ A write that would block keeps the rest in the connection's entry, and the next 
 
 HTTP/2 is served only after TLS negotiates `h2` by ALPN, inside `serve_one_iteration`. The connection gets an `H2ConnectionState`, and `serve_read_round_h2` (`src/http_server/serve_h2.mojo`) checks the 24-byte client preface, sends its SETTINGS (at most 50 concurrent streams), decodes frames and validates request headers. There is no cleartext HTTP/2 (h2c) server.
 
-A request whose content type `is_grpc_content_type` accepts goes to the server's `G`. `GrpcDispatch.dispatch_grpc(path, content_type, metadata, request_body) -> GrpcResponse` handles unary calls, and `GrpcStreamDispatch.dispatch_grpc_stream` handles streaming ones, whose `GrpcStreamResponse.messages` is a complete `List[List[UInt8]]`. `emit_grpc_response` and `emit_grpc_stream_response` (`src/http_core/transport/grpc_emit.mojo`) write the result.
+A request whose content type `is_grpc_content_type` accepts goes to the server's `G`. `GrpcDispatch.dispatch_grpc(path, content_type, metadata, request_body) -> GrpcResponse` handles unary calls, and `GrpcStreamDispatch.dispatch_grpc_stream` handles streaming ones, whose `GrpcStreamResponse.messages` is a complete `List[List[UInt8]]`. `emit_grpc_response` and `emit_grpc_stream_response` (`src/http_core/src/http_core/transport/grpc_emit.mojo`) write the result.
 
-`metadata` is a `GrpcMetadata` (`src/http_core/transport/grpc_metadata.mojo`): every request header field except the pseudo headers, in the order sent, read with `get` (the first value) and `get_all`. The transport's own fields (`content-type`, `te`, `grpc-timeout`) are in it as sent, and a `-bin` value is the client's base64 text. A unary `GrpcResponse` may carry `grpc_status_details`, the serialized `google.rpc.Status` bytes, which go out as the `grpc-status-details-bin` trailer field in unpadded standard base64. A response without them sends the trailer as before: `grpc-status` and, when set, `grpc-message`. A streaming response carries no details.
+`metadata` is a `GrpcMetadata` (`src/http_core/src/http_core/transport/grpc_metadata.mojo`): every request header field except the pseudo headers, in the order sent, read with `get` (the first value) and `get_all`. The transport's own fields (`content-type`, `te`, `grpc-timeout`) are in it as sent, and a `-bin` value is the client's base64 text. A unary `GrpcResponse` may carry `grpc_status_details`, the serialized `google.rpc.Status` bytes, which go out as the `grpc-status-details-bin` trailer field in unpadded standard base64. A response without them sends the trailer as before: `grpc-status` and, when set, `grpc-message`. A streaming response carries no details.
 
 The HTTP/2 path runs no middleware chain, for gRPC or any other request: an installed `MiddlewareChain` and its user middleware run on the HTTP/1.1 rounds only. A gRPC service checks the caller's credentials from `metadata` and refuses with a gRPC status, `UNAUTHENTICATED` (16), in its `GrpcResponse`.
 
@@ -91,7 +91,7 @@ One server takes one dispatcher, and a dispatcher over a fixed route set (a gene
 
 ### How does the HTTP client send a request?
 
-`HttpClient[C: Connector]` (`src/http_client/client.mojo`) is generic over its connector. `KernelTcpConnector` (`src/http_core/transport/kernel_tcp.mojo`) dials TCP and returns a `TcpIoStream`. `TlsConnector[U]` (`src/http_client/tls_connector.mojo`) wraps another connector, runs the s2n client handshake with SNI and ALPN, and returns a `TlsClientStream[U.Stream]`.
+`HttpClient[C: Connector]` (`src/http_client/client.mojo`) is generic over its connector. `KernelTcpConnector` (`src/http_core/src/http_core/transport/kernel_tcp.mojo`) dials TCP and returns a `TcpIoStream`. `TlsConnector[U]` (`src/http_client/tls_connector.mojo`) wraps another connector, runs the s2n client handshake with SNI and ALPN, and returns a `TlsClientStream[U.Stream]`.
 
 Each send method is generic over a `Runtime` and takes the caller's reactor. The buffered paths (`send_buffered`, `call` and `call_pooled`) read the stream's `negotiated_protocol()`: `NEGOTIATED_HTTP_2` sends through the HTTP/2 driver, and anything else through the HTTP/1.1 `OutboundDriver`.
 
@@ -130,7 +130,7 @@ The HTTP/2 driver has its own bounds. One park waits at most 250 ms (`_H2_PARK_D
 
 ### How does TLS work?
 
-The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_party/s2n-tls` against `third_party/aws-lc` and called through FFI. In `src/http_core/tls/`, `ffi.mojo` declares the C functions and `s2n_shim.mojo` wraps them. `_S2nConfigHandle` and `_S2nConnectionHandle` own the raw pointers and free them on destruction. `TlsConfig` holds its handle in an `ArcPointer`, so `.copy()` shares one `s2n_config_t`.
+The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_party/s2n-tls` against `third_party/aws-lc` and called through FFI. In `src/http_core/src/http_core/tls/`, `ffi.mojo` declares the C functions and `s2n_shim.mojo` wraps them. `_S2nConfigHandle` and `_S2nConnectionHandle` own the raw pointers and free them on destruction. `TlsConfig` holds its handle in an `ArcPointer`, so `.copy()` shares one `s2n_config_t`.
 
 `TlsConfig` loads a certificate, sets ALPN protocols and cipher preferences, adds or wipes trusted PEM roots, turns verification on or off, and enables session tickets. `TlsConnection` binds an existing socket with `bind_fd`, which calls `s2n_connection_set_fd`, and exposes `handshake`, `send`, `recv`, `shutdown` and the negotiated protocol. `handshake` and `shutdown` return an outcome, and `send` and `recv` return an outcome and a byte count. The outcome is `TLS_OUTCOME_DONE`, `TLS_OUTCOME_BLOCKED_ON_READ`, `TLS_OUTCOME_BLOCKED_ON_WRITE` or `TLS_OUTCOME_ERROR`, which `outcome_to_interest` (`tls/handshake_state.mojo`) turns into reactor interest.
 
@@ -254,13 +254,13 @@ The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_part
 | `src/http_server/accept_loop.mojo` | Accept, TLS handshake and canned rounds | `accept_one_and_register`, `drive_tls_handshake`, `resume_pending_write` |
 | `src/http_server/round_write.mojo` | Write helpers the h1 rounds share: park a tail, carry requests, refuse a head | `carry_or_refuse_head`, `HEAD_KEPT` |
 | `src/http_server/serve_h2.mojo` | HTTP/2 serve round | `serve_read_round_h2`, `build_initial_server_settings` |
-| `src/http_core/transport/grpc_emit.mojo` | gRPC seam and emitters | `GrpcDispatch`, `GrpcStreamDispatch`, `NoopGrpcDispatch`, `emit_grpc_response` |
-| `src/http_core/transport/grpc_metadata.mojo` | The request metadata a gRPC handler is given | `GrpcMetadata` |
-| `src/http_core/transport/io_stream.mojo`, `kernel_tcp.mojo`, `scripted.mojo` | Stream and connector traits and conformers | `IoStream`, `Connector`, `KernelTcpConnector`, `ScriptedConnector` |
-| `src/http_core/transport/stream_park.mojo` | The one park primitive for stream drivers | `park_on_pending` |
-| `src/http_core/codec/h1/` | HTTP/1.1 parser, limits, chunked codec | `parse_request_head`, `ParseLimits`, `ChunkedDecoder`, `append_chunked_body` |
-| `src/http_core/codec/h2/` | HTTP/2 frames, HPACK, flow control, streams | `H2ConnectionState`, `decode_frame` |
-| `src/http_core/codec/types.mojo`, `response_framing.mojo` | Request, response, framing decision | `HttpRequest`, `HttpResponse`, `response_may_be_chunked` |
+| `src/http_core/src/http_core/transport/grpc_emit.mojo` | gRPC seam and emitters | `GrpcDispatch`, `GrpcStreamDispatch`, `NoopGrpcDispatch`, `emit_grpc_response` |
+| `src/http_core/src/http_core/transport/grpc_metadata.mojo` | The request metadata a gRPC handler is given | `GrpcMetadata` |
+| `src/http_core/src/http_core/transport/io_stream.mojo`, `kernel_tcp.mojo`, `scripted.mojo` | Stream and connector traits and conformers | `IoStream`, `Connector`, `KernelTcpConnector`, `ScriptedConnector` |
+| `src/http_core/src/http_core/transport/stream_park.mojo` | The one park primitive for stream drivers | `park_on_pending` |
+| `src/http_core/src/http_core/codec/h1/` | HTTP/1.1 parser, limits, chunked codec | `parse_request_head`, `ParseLimits`, `ChunkedDecoder`, `append_chunked_body` |
+| `src/http_core/src/http_core/codec/h2/` | HTTP/2 frames, HPACK, flow control, streams | `H2ConnectionState`, `decode_frame` |
+| `src/http_core/src/http_core/codec/types.mojo`, `response_framing.mojo` | Request, response, framing decision | `HttpRequest`, `HttpResponse`, `response_may_be_chunked` |
 | `src/http_server/middleware/` | Chain and built-in middleware | `MiddlewareChain`, `Middleware`, `RequestContext`, `CorsMiddleware` |
 | `src/http_server/routing/` | Routers | `Router`, `AppRouter`, `Route` |
 | `src/http_server/serving/serverless_entry.mojo` | Listener-platform serving loop | `ServerlessEntry`, `GcpServerlessEntry`, `parse_serve_port` |
@@ -272,7 +272,7 @@ The TLS layer is [s2n-tls](https://github.com/aws/s2n-tls), built by `third_part
 | `src/http_client/retry.mojo`, `timeout.mojo`, `redirect.mojo`, `redirect_policy.mojo` | Layers and redirect rules | `RetryLayer`, `TimeoutLayer`, `RedirectLayer`, `resolve_redirect_location` |
 | `src/http_client/tls_connector.mojo` | TLS client connector | `TlsConnector`, `TlsClientStream` |
 | `src/http_client/header_simd.mojo` | SIMD byte helpers for headers | `case_fold_copy_span`, `ci_eq_span` |
-| `src/http_core/tls/` | s2n FFI and safe wrappers | `TlsConfig`, `TlsConnection`, `TlsStream`, `tls_init` |
+| `src/http_core/src/http_core/tls/` | s2n FFI and safe wrappers | `TlsConfig`, `TlsConnection`, `TlsStream`, `tls_init` |
 
 Entry points:
 

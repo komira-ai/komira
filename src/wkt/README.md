@@ -20,33 +20,37 @@ go stale.
 
 ## Timestamp and Duration
 
-```mojo
+```mojo module
 from wkt import Duration, Timestamp
 from std.testing import assert_equal
 
-var ts = Timestamp(Int64(1788256820), Int32(21000000))
-assert_equal(ts.to_proto3_json(), "2026-09-01T10:00:20.021Z")
 
-var parsed = Timestamp.from_proto3_json("2026-10-01T00:00:00Z")
-assert_equal(parsed.seconds, Int64(1790812800))
-assert_equal(parsed.nanos, Int32(0))
+def main() raises:
+    var ts = Timestamp(Int64(1788256820), Int32(21000000))
+    assert_equal(ts.to_proto3_json(), "2026-09-01T10:00:20.021Z")
 
-# An offset is accepted on input and applied; output is always UTC.
-var offset = Timestamp.from_proto3_json("2026-10-01T01:00:00+01:00")
-assert_equal(offset.to_proto3_json(), "2026-10-01T00:00:00Z")
+    var parsed = Timestamp.from_proto3_json("2026-10-01T00:00:00Z")
+    assert_equal(parsed.seconds, Int64(1790812800))
+    assert_equal(parsed.nanos, Int32(0))
 
-assert_equal(Duration(Int64(1), Int32(340012)).to_proto3_json(), "1.000340012s")
-assert_equal(Duration.from_proto3_json("90.5s").nanos, Int32(500000000))
+    # An offset is accepted on input and applied; output is always UTC.
+    var offset = Timestamp.from_proto3_json("2026-10-01T01:00:00+01:00")
+    assert_equal(offset.to_proto3_json(), "2026-10-01T00:00:00Z")
+
+    assert_equal(Duration(Int64(1), Int32(340012)).to_proto3_json(), "1.000340012s")
+    assert_equal(Duration.from_proto3_json("90.5s").nanos, Int32(500000000))
 ```
 
 Text that is not a timestamp is refused, naming the type:
 
-```mojo
+```mojo module
 from wkt import Timestamp
 from std.testing import assert_raises
 
-with assert_raises(contains="Timestamp"):
-    _ = Timestamp.from_proto3_json("yesterday")
+
+def main() raises:
+    with assert_raises(contains="Timestamp"):
+        _ = Timestamp.from_proto3_json("yesterday")
 ```
 
 ## FieldMask, Struct and the wrappers
@@ -54,40 +58,44 @@ with assert_raises(contains="Timestamp"):
 A `FieldMask` holds snake_case paths on the wire and writes lowerCamelCase
 in JSON. A `Struct` keeps its keys in insertion order.
 
-```mojo
+```mojo module
 from wkt import FieldMask, Int64Value, Struct, Value
 from std.testing import assert_equal, assert_true
 
-var paths: List[String] = ["user_id", "display_name"]
-var mask = FieldMask(paths^)
-assert_equal(mask.to_proto3_json(), "userId,displayName")
-assert_equal(FieldMask.from_proto3_json("userId,displayName").paths[1], "display_name")
 
-var s = Struct.new()
-s.put("name", Value.string("example"))
-s.put("active", Value.boolean(True))
-s.put("count", Value.number(3.0))
-assert_equal(s.to_proto3_json(), '{"name":"example","active":true,"count":3}')
+def main() raises:
+    var paths: List[String] = ["user_id", "display_name"]
+    var mask = FieldMask(paths^)
+    assert_equal(mask.to_proto3_json(), "userId,displayName")
+    assert_equal(FieldMask.from_proto3_json("userId,displayName").paths[1], "display_name")
 
-# A 64-bit integer wrapper is a JSON string, as the mapping requires;
-# to_proto3_json gives the text and the codec adds the quotes.
-assert_equal(Int64Value(Int64(42)).to_proto3_json(), "42")
-assert_true(Int64Value.is_json_string())
+    var s = Struct.new()
+    s.put("name", Value.string("example"))
+    s.put("active", Value.boolean(True))
+    s.put("count", Value.number(3.0))
+    assert_equal(s.to_proto3_json(), '{"name":"example","active":true,"count":3}')
+
+    # A 64-bit integer wrapper is a JSON string, as the mapping requires;
+    # to_proto3_json gives the text and the codec adds the quotes.
+    assert_equal(Int64Value(Int64(42)).to_proto3_json(), "42")
+    assert_true(Int64Value.is_json_string())
 ```
 
 ## Binary round trip
 
 Every type is a `proto_codec` `Serializable` message.
 
-```mojo
+```mojo module
 from proto_codec import decode_proto, encode_proto
 from wkt import Duration
 from std.testing import assert_equal
 
-var d = Duration(Int64(-12), Int32(0))
-var bytes = encode_proto[Duration](d)
-var back = decode_proto[Duration](bytes^)
-assert_equal(back.seconds, Int64(-12))
+
+def main() raises:
+    var d = Duration(Int64(-12), Int32(0))
+    var bytes = encode_proto[Duration](d)
+    var back = decode_proto[Duration](bytes^)
+    assert_equal(back.seconds, Int64(-12))
 ```
 
 ## A well-known type inside a message

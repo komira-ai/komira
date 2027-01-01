@@ -6,7 +6,7 @@
 #
 # Failure shape (pre-fix on darwin-arm64):
 #
-#   src/async_rt/reactor/socket_setup.mojo: note: called from
+#   src/async_rt/src/async_rt/reactor/socket_setup.mojo: note: called from
 #       var flags = external_call["fcntl", Int32](fd, _F_GETFL)
 #   stdlib/std/ffi/__init__.mojo:986:10: error: existing function with
 #     conflicting signature
