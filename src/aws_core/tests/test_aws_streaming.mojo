@@ -4,7 +4,8 @@
 #
 # The streaming transport (aws_stream.mojo) end to end over http_client and
 # a scripted connector (http_core's ScriptedConnector): no socket, no
-# network. Each request is signed at a fixed clock and sent once.
+# network. Each request is signed at a fixed clock and sent once, on the
+# reactor of a `BlockingRuntime` the test builds as its caller.
 #
 # Rows: a response body larger than the client's response cap passes whole
 # in pieces of the window's size, while the buffered transport refuses the
@@ -21,6 +22,9 @@
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AwsConnectorTransport,
     AwsCredential,
@@ -40,6 +44,8 @@ from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 
 
+comptime _RT = BlockingRuntime[NoopSink]
+"""The runtime of each test: a synchronous caller's."""
 comptime _T0 = 1_790_000_000  # 2026-09-21T14:13:20Z
 comptime _CAP = 64 * 1024
 """The response cap of every client here: smaller than each body that
@@ -81,6 +87,10 @@ struct Source(RequestBody, Movable, Deinitable):
 
     def rewind(mut self) raises:
         raise Error("a test source is read once")
+
+
+def _runtime() raises -> _RT:
+    return _RT.new(NoopSink(_placeholder=UInt8(0)))
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -139,9 +149,10 @@ def _endpoint() raises -> AwsEndpoint:
 
 def _get(
     mut t: AwsStreamingTransport[ScriptedConnector],
+    mut reactor: Reactor[NoopSink],
 ) raises -> AwsStreamingResponse[ScriptedStream]:
     var clock = FixedClock(_T0)
-    return send_sigv4_signed_streaming_request(
+    return send_sigv4_signed_streaming_request[_RT](
         t,
         clock,
         String("GET"),
@@ -154,18 +165,20 @@ def _get(
         EmptyBody.new(),
         List[Header](),
         AwsPayloadSigning.hashed(),
+        reactor,
     )
 
 
 def _read_all(
     mut t: AwsStreamingTransport[ScriptedConnector],
+    mut reactor: Reactor[NoopSink],
     mut resp: AwsStreamingResponse[ScriptedStream],
     mut window: BodyPieceWindow,
     mut sizes: List[Int],
 ) raises -> List[UInt8]:
     var out = List[UInt8]()
     while True:
-        var got = t.next_piece(resp, window)
+        var got = t.next_piece[_RT](resp, window, reactor)
         if not got:
             break
         var piece = got.take()
@@ -177,6 +190,7 @@ def _read_all(
 
 
 def test_a_response_body_larger_than_the_cap_passes_in_pieces() raises:
+    var rt = _runtime()
     var data = _pattern(300_000)
     # The cap is real: the buffered transport refuses the same answer.
     var buffered = AwsConnectorTransport[ScriptedConnector](
@@ -189,16 +203,16 @@ def test_a_response_body_larger_than_the_cap_passes_in_pieces() raises:
         String("GET"), String("http"), String("127.0.0.1"), 9000, String("/k")
     )
     with assert_raises(contains="BODY_TOO_LARGE"):
-        _ = buffered.send(req)
+        _ = buffered.send[_RT](req, rt.reactor())
 
     var t = _transport(_answer(200, "OK", data))
-    var resp = _get(t)
+    var resp = _get(t, rt.reactor())
     assert_equal(resp.status, 200)
     assert_false(resp.is_error())
     assert_equal(resp.header(String("content-length")), String("300000"))
     var window = BodyPieceWindow(pieces=4, piece_bytes=32_768)
     var sizes = List[Int]()
-    assert_true(_read_all(t, resp, window, sizes) == data)
+    assert_true(_read_all(t, rt.reactor(), resp, window, sizes) == data)
     assert_equal(resp.delivered_bytes(), 300_000)
     # Nine full pieces of 32 KiB, then the last 5,088 bytes.
     assert_equal(len(sizes), 10)
@@ -209,13 +223,14 @@ def test_a_response_body_larger_than_the_cap_passes_in_pieces() raises:
 
 
 def test_at_most_n_pieces_are_held_at_once() raises:
+    var rt = _runtime()
     var data = _pattern(200_000)
     var t = _transport(_answer(200, "OK", data))
-    var resp = _get(t)
+    var resp = _get(t, rt.reactor())
     var window = BodyPieceWindow(pieces=2, piece_bytes=50_000)
-    var p1_got = t.next_piece(resp, window)
+    var p1_got = t.next_piece[_RT](resp, window, rt.reactor())
     var p1 = p1_got.take()
-    var p2_got = t.next_piece(resp, window)
+    var p2_got = t.next_piece[_RT](resp, window, rt.reactor())
     var p2 = p2_got.take()
     assert_equal(window.held(), 2)
     with assert_raises(
@@ -224,7 +239,7 @@ def test_at_most_n_pieces_are_held_at_once() raises:
             " before reading the next"
         )
     ):
-        _ = t.next_piece(resp, window)
+        _ = t.next_piece[_RT](resp, window, rt.reactor())
     assert_equal(window.held(), 2)
     assert_equal(resp.delivered_bytes(), 100_000)
     var out = List[UInt8]()
@@ -232,7 +247,7 @@ def test_at_most_n_pieces_are_held_at_once() raises:
     out.extend(p2.bytes())
     window.give_back(p1^)
     var sizes = List[Int]()
-    out.extend(_read_all(t, resp, window, sizes))
+    out.extend(_read_all(t, rt.reactor(), resp, window, sizes))
     window.give_back(p2^)
     assert_equal(window.held(), 0)
     assert_true(out == data)
@@ -240,6 +255,7 @@ def test_at_most_n_pieces_are_held_at_once() raises:
 
 
 def test_a_request_body_larger_than_the_cap_goes_out_in_pieces() raises:
+    var rt = _runtime()
     var data = _pattern(200_000)
     var drawn = ArcPointer(List[Int]())
     var wire = ArcPointer(List[UInt8]())
@@ -252,7 +268,7 @@ def test_a_request_body_larger_than_the_cap_goes_out_in_pieces() raises:
         ),
     )
     var clock = FixedClock(_T0)
-    var resp = send_sigv4_signed_streaming_request(
+    var resp = send_sigv4_signed_streaming_request[_RT](
         t,
         clock,
         String("PUT"),
@@ -265,6 +281,7 @@ def test_a_request_body_larger_than_the_cap_goes_out_in_pieces() raises:
         Source(data.copy(), True, drawn),
         List[Header](),
         AwsPayloadSigning.precomputed(String(_SHA)),
+        rt.reactor(),
     )
     assert_equal(resp.status, 200)
     # Drawn in pieces, never whole.
@@ -300,12 +317,13 @@ def test_a_request_body_larger_than_the_cap_goes_out_in_pieces() raises:
     assert_true(body == data)
     # An answer with no body gives no piece.
     var window = BodyPieceWindow(pieces=1, piece_bytes=16)
-    assert_false(t.next_piece(resp, window))
+    assert_false(t.next_piece[_RT](resp, window, rt.reactor()))
 
 
 def _signed_head(s3express_session: Bool) raises -> String:
     """The head of a GET sent with a credential that carries a token,
     lower-cased."""
+    var rt = _runtime()
     var wire = ArcPointer(List[UInt8]())
     var t = AwsStreamingTransport[ScriptedConnector](
         _config(),
@@ -316,7 +334,7 @@ def _signed_head(s3express_session: Bool) raises -> String:
         ),
     )
     var clock = FixedClock(_T0)
-    _ = send_sigv4_signed_streaming_request(
+    _ = send_sigv4_signed_streaming_request[_RT](
         t,
         clock,
         String("GET"),
@@ -333,6 +351,7 @@ def _signed_head(s3express_session: Bool) raises -> String:
         EmptyBody.new(),
         List[Header](),
         AwsPayloadSigning.hashed(),
+        rt.reactor(),
         s3express_session=s3express_session,
     )
     return String(unsafe_from_utf8=Span(wire[])).lower()
@@ -348,11 +367,12 @@ def test_a_session_token_is_sent_as_the_s3express_header() raises:
 
 
 def test_an_error_answer_is_read_whole_up_to_the_cap() raises:
+    var rt = _runtime()
     var xml = _bytes(
         "<Error><Code>AccessDenied</Code><Message>no</Message></Error>"
     )
     var t = _transport(_answer(403, "Forbidden", xml))
-    var resp = _get(t)
+    var resp = _get(t, rt.reactor())
     assert_true(resp.is_error())
     var res = resp.error_result()
     assert_equal(res.status, 403)
@@ -360,23 +380,25 @@ def test_an_error_answer_is_read_whole_up_to_the_cap() raises:
     assert_equal(aws_response_error_code(res), String("AccessDenied"))
     # Its body was read whole: there is no piece to read.
     var window = BodyPieceWindow(pieces=1, piece_bytes=16)
-    assert_false(t.next_piece(resp, window))
+    assert_false(t.next_piece[_RT](resp, window, rt.reactor()))
     assert_equal(window.held(), 0)
 
     # An error body past the cap is refused, not read.
     var big = _transport(_answer(500, "Internal Server Error", _pattern(_CAP + 1)))
     with assert_raises(contains="BODY_TOO_LARGE"):
-        _ = _get(big)
+        _ = _get(big, rt.reactor())
 
 
 def test_a_success_has_no_error_result() raises:
+    var rt = _runtime()
     var t = _transport(_answer(200, "OK", _bytes("ok")))
-    var resp = _get(t)
+    var resp = _get(t, rt.reactor())
     with assert_raises(contains="a 200 answer is not an error"):
         _ = resp.error_result()
 
 
 def test_the_refusals() raises:
+    var rt = _runtime()
     var clock = FixedClock(_T0)
     var drawn = ArcPointer(List[Int]())
     # A streamed body cannot be hashed by a builder that never holds it.
@@ -387,7 +409,7 @@ def test_the_refusals() raises:
             " never .hashed()"
         )
     ):
-        _ = send_sigv4_signed_streaming_request(
+        _ = send_sigv4_signed_streaming_request[_RT](
             t1,
             clock,
             String("PUT"),
@@ -400,13 +422,14 @@ def test_the_refusals() raises:
             Source(_pattern(10), True, drawn),
             List[Header](),
             AwsPayloadSigning.hashed(),
+            rt.reactor(),
         )
     # A body of unknown length: S3 takes no chunked PUT.
     var t2 = _transport(_answer(200, "OK", List[UInt8]()))
     with assert_raises(
         contains="a streamed request body states its length; this one does not"
     ):
-        _ = send_sigv4_signed_streaming_request(
+        _ = send_sigv4_signed_streaming_request[_RT](
             t2,
             clock,
             String("PUT"),
@@ -419,6 +442,7 @@ def test_the_refusals() raises:
             Source(_pattern(10), False, drawn),
             List[Header](),
             AwsPayloadSigning.unsigned(),
+            rt.reactor(),
         )
     # A request that carries bytes of its own beside the streamed body.
     var t3 = _transport(_answer(200, "OK", List[UInt8]()))
@@ -429,7 +453,7 @@ def test_the_refusals() raises:
     with assert_raises(
         contains="a streamed request carries its body in the stream, not in the request"
     ):
-        _ = t3.send(req, EmptyBody.new())
+        _ = t3.send[_RT](req, EmptyBody.new(), rt.reactor())
     # Nothing was drawn from a refused body.
     assert_equal(len(drawn[]), 0)
 

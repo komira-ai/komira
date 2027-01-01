@@ -22,10 +22,11 @@
 # that cannot, a DynamoDB 200 whose x-amz-crc32 is wrong retried, a 4xx
 # returned as it is, the budget and a client's retry quota across calls,
 # the request as it reached the wire (aws_core's AwsEchoConnector),
-# and the free `send_sigv4_signed_request` through a connector factory,
-# whose client is built from the caller's config (a 150 ms request budget
-# ends each send to a server that never answers), with three sends to
-# every service, DynamoDB included (it sleeps for real there).
+# and the free `send_sigv4_signed_request`, on the caller's reactor,
+# sending through a client built from the caller's config (a 150 ms request
+# budget ends each send to a server that never answers). The free send's
+# other rows (a connector factory, the transport's client config, three
+# sends to every service) are in test_send_wire_edges.
 #
 # One row opens a socket: a POST to a closed loopback port through
 # http_core's KernelTcpConnector, the production dial, so the
@@ -33,8 +34,12 @@
 # (no wait: the sleeper records), and resent.
 # =============================================================================
 
-from std.testing import assert_equal, assert_false, assert_raises, assert_true
+from std.testing import assert_equal, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.tcp_stream import TcpListener
 from clock import now_ns
 from aws_core import (
@@ -69,6 +74,7 @@ from retry import (
 
 
 comptime _T0 = 1_790_000_000  # 2026-09-21T14:13:20Z
+comptime _RT = BlockingRuntime[NoopSink]
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -131,9 +137,9 @@ struct Recording[X: AwsHttpTransport](AwsHttpTransport, Movable, Deinitable):
         self.inner = inner^
         self.sent = List[CredentialHttpRequest]()
 
-    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+    def send[RT: Runtime](mut self, req: CredentialHttpRequest, mut reactor: Reactor[RT.Sink]) raises -> HttpResult:
         self.sent.append(req.copy())
-        return self.inner.send(req)
+        return self.inner.send[RT](req, reactor)
 
 
 def _transport(
@@ -180,7 +186,8 @@ def _send[X: AwsHttpTransport](
     extra: List[Header] = List[Header](),
 ) raises -> HttpResult:
     var budget = NoBudget()
-    return send_sigv4_signed_request_with(
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    return send_sigv4_signed_request_with[_RT](
         t,
         clock,
         loop,
@@ -194,6 +201,7 @@ def _send[X: AwsHttpTransport](
         String("application/x-amz-json-1.0") if service == "sqs" else String(""),
         _bytes(body),
         extra,
+        rt.reactor(),
         s3_200_error=s3_200_error,
     )
 
@@ -587,45 +595,6 @@ def test_a_conditional_get_is_resent() raises:
     assert_equal(len(t2.sent), 2)
 
 
-def _mk_five_500s() raises -> ScriptedConnector:
-    """Five 500s, the n-th one's body `n`, so a caller reads which send's
-    answer it was given."""
-    var c = ScriptedConnector.with_stream(_response(500, "Internal Server Error", "1"))
-    for n in range(2, 6):
-        c.arm_next(_response(500, "Internal Server Error", String(n)))
-    return c^
-
-
-def _free_send_of(service: String) raises -> HttpResult:
-    var quota = AwsRetryQuota()
-    return send_sigv4_signed_request[ScriptedConnector](
-        _mk_five_500s,
-        HttpClientConfig.defaults(),
-        quota,
-        String("POST"),
-        _cred(),
-        String("us-east-1"),
-        service,
-        _endpoint(),
-        String("/"),
-        String("application/x-amz-json-1.0"),
-        _bytes(String("{}")),
-        List[Header](),
-    )
-
-
-def test_the_free_send_makes_three_attempts() raises:
-    # botocore's default `DEFAULT_MAX_ATTEMPTS` for every service: its
-    # `_SERVICE_MAX_ATTEMPTS` (four for DynamoDB) is read only behind the
-    # off-by-default `NEW_RETRIES_ENABLED`. The last answer is returned.
-    var ddb = _free_send_of(String("dynamodb"))
-    assert_equal(ddb.status, 500)
-    assert_equal(String(unsafe_from_utf8=Span(ddb.body)), "3")
-    var sqs = _free_send_of(String("sqs"))
-    assert_equal(sqs.status, 500)
-    assert_equal(String(unsafe_from_utf8=Span(sqs.body)), "3")
-
-
 def test_s3_200_with_error_is_retried() raises:
     var err = String(
         '<?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>InternalError</Code>'
@@ -731,7 +700,8 @@ def test_a_budget_ends_retries() raises:
     var clock = SteppingClock(_T0, 1)
     var loop = _loop()
     var budget = TokenBucket(capacity=4)
-    var res = send_sigv4_signed_request_with(
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    var res = send_sigv4_signed_request_with[_RT](
         t,
         clock,
         loop,
@@ -745,6 +715,7 @@ def test_a_budget_ends_retries() raises:
         String(""),
         List[UInt8](),
         List[Header](),
+        rt.reactor(),
     )
     # A retry costs 5 and the bucket holds 4: no retry.
     assert_equal(res.status, 503)
@@ -758,7 +729,8 @@ def _quota_send(
     var t = _transport(c^)
     var clock = SteppingClock(_T0, 1)
     var loop = _loop()
-    return send_sigv4_signed_request_with(
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    return send_sigv4_signed_request_with[_RT](
         t,
         clock,
         loop,
@@ -772,6 +744,7 @@ def _quota_send(
         String("application/x-amz-json-1.0"),
         _bytes(String(_SEND_MESSAGE)),
         _send_message_target(),
+        rt.reactor(),
     )
 
 
@@ -797,7 +770,8 @@ def test_a_client_retry_quota() raises:
     var t3 = _transport(c3^)
     var clock = SteppingClock(_T0, 1)
     var loop = _loop()
-    var res = send_sigv4_signed_request_with(
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    var res = send_sigv4_signed_request_with[_RT](
         t3,
         clock,
         loop,
@@ -811,6 +785,7 @@ def test_a_client_retry_quota() raises:
         String("application/x-amz-json-1.0"),
         _bytes(String(_SEND_MESSAGE)),
         _send_message_target(),
+        rt.reactor(),
     )
     assert_equal(res.status, 503)
     assert_equal(len(t3.sent), 1)
@@ -819,47 +794,6 @@ def test_a_client_retry_quota() raises:
     var ok = ScriptedConnector.with_stream(_response(200, "OK", "{}"))
     assert_equal(_quota_send(quota, ok^).status, 200)
     assert_equal(quota.available(), 1)
-
-
-def _mk_ok() raises -> ScriptedConnector:
-    return ScriptedConnector.with_stream(
-        _response(200, "OK", "{}", "x-amzn-RequestId: r-1\r\n")
-    )
-
-
-def test_the_free_send_through_a_factory() raises:
-    var extra = List[Header]()
-    extra.append(Header(String("X-Amz-Target"), String("AmazonSQS.ListQueues")))
-    var quota = AwsRetryQuota()
-    var res = send_sigv4_signed_request[ScriptedConnector](
-        _mk_ok,
-        HttpClientConfig.defaults(),
-        quota,
-        String("POST"),
-        _cred(),
-        String("us-east-1"),
-        String("sqs"),
-        _endpoint(),
-        String("/"),
-        String("application/x-amz-json-1.0"),
-        _bytes(String("{}")),
-        extra^,
-    )
-    assert_equal(res.status, 200)
-    assert_equal(res.header(String("x-amzn-RequestId")), "r-1")
-    assert_equal(quota.available(), 500)
-
-
-def test_the_transport_builds_its_client_from_the_callers_config() raises:
-    # The two-argument transport builds its HTTP client from the config it
-    # is given; the one-argument one from the defaults.
-    var cfg = HttpClientConfig.for_serving_ceiling(4_500_000)
-    var t = AwsConnectorTransport[ScriptedConnector](cfg, _mk_ok())
-    assert_equal(t.http_config().context_ceiling_us, 4_500_000)
-    assert_true(t.http_config().budget_was_clamped())
-    var d = AwsConnectorTransport[ScriptedConnector](_mk_ok())
-    assert_equal(d.http_config().context_ceiling_us, 0)
-    assert_false(d.http_config().budget_was_clamped())
 
 
 comptime _STUCK_BUDGET_US: Int = 150_000
@@ -901,8 +835,9 @@ def test_the_free_send_honors_the_callers_request_timeout() raises:
     var quota = AwsRetryQuota()
     var raised = String("")
     var start_us = Int(now_ns() // 1000)
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = send_sigv4_signed_request[ScriptedConnector](
+        _ = send_sigv4_signed_request[_RT](
             _mk_stuck,
             cfg,
             quota,
@@ -915,6 +850,7 @@ def test_the_free_send_honors_the_callers_request_timeout() raises:
             String("application/x-amz-json-1.0"),
             _bytes(String("{}")),
             extra^,
+            rt.reactor(),
         )
     except e:
         raised = String(e)
@@ -938,7 +874,8 @@ def test_the_request_on_the_wire() raises:
     var clock = SteppingClock(_T0, 1)
     var loop = _loop()
     var budget = NoBudget()
-    var res = send_sigv4_signed_request_with(
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
+    var res = send_sigv4_signed_request_with[_RT](
         t,
         clock,
         loop,
@@ -952,6 +889,7 @@ def test_the_request_on_the_wire() raises:
         String("application/x-amz-json-1.0"),
         _bytes(String("{}")),
         extra,
+        rt.reactor(),
     )
     # The echo's answer is a 400 naming no code a retry fixes: one send.
     assert_equal(res.status, 400)
@@ -984,8 +922,9 @@ def test_a_refused_kernel_dial_is_resent() raises:
     var loop = _loop()
     var budget = NoBudget()
     var raised = String("")
+    var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     try:
-        _ = send_sigv4_signed_request_with(
+        _ = send_sigv4_signed_request_with[_RT](
             t,
             clock,
             loop,
@@ -1001,6 +940,7 @@ def test_a_refused_kernel_dial_is_resent() raises:
             String("application/x-amz-json-1.0"),
             _bytes(String("{}")),
             List[Header](),
+            rt.reactor(),
         )
     except e:
         raised = String(e)
@@ -1032,10 +972,7 @@ def main() raises:
     test_a_client_error_is_returned_as_it_is()
     test_a_budget_ends_retries()
     test_a_client_retry_quota()
-    test_the_free_send_through_a_factory()
-    test_the_transport_builds_its_client_from_the_callers_config()
     test_the_free_send_honors_the_callers_request_timeout()
-    test_the_free_send_makes_three_attempts()
     test_the_request_on_the_wire()
     test_a_refused_kernel_dial_is_resent()
     print("OK")
