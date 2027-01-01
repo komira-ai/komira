@@ -813,10 +813,9 @@ except where the table at the end says so.
   named code (rule T5). Moves: probes under `31-read-parquet-csv-files-s3/`, each with its one-line
   error: `probe_csv_object.py` (a CSV object in `komira.files`), `probe_sql_url.py` (a Parquet URL
   in the SQL text under a bound scope) and `probe_read_parquet_url.py`. Also the notes of pages 31
-  and 93. It also corrects `komira.pl`'s refusals of `read_avro` and `read_ipc` (`pl/_names.py`),
-  which point at a `scan_avro` and a `scan_ipc` that do not exist: they say instead that komira does
-  not read Avro or Arrow IPC files, and `test_pl_names.py` asserts the new messages. No status
-  change.
+  and 93. `komira.pl`'s refusals (`pl/_names.py`) need no change: `read_avro` says komira does not
+  read Avro files, and `read_ipc` points at `komira.pl.scan_ipc`, which reads a local Arrow IPC file
+  (`pl/_frame.py`); `test_pl_names.py` asserts both messages. No status change.
 - **Slice 2: The S3 chain: `komira.AMBIENT` and `komira.AwsProfile` on `s3://`.** `so` builds the
   default chain over the process's environment and files (decision 3). The region comes from
   `region=` first; then, for `AMBIENT`, from the chain, and for `AwsProfile`, from the profile. The
