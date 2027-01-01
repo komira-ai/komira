@@ -1,0 +1,95 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Test-only: the `komira` package's frames over object-store sources, read by
+# libkomira (the package's library, given as `--lib-dir` to every run of a
+# library that depends on it) from loopback fakes in the test's own process:
+# s3_server's FakeS3, which checks every request's SigV4 signature, and
+# komira_azure_blob_e2e's fake Blob service, which checks its Shared Key. Both
+# listen on 127.0.0.1, port 0. `lake.mojo` writes the table the fakes serve as
+# local Parquet files with the package's own writer, so a frame over the store
+# and the same frame over the local files read the same bytes. Nothing ships,
+# so `conda = False`.
+#
+# The welded tests (each file's header says what it holds):
+# - test_objectstore_azure: one blob and a glob of two read with `azure_key`
+#   give the local files' rows and aggregate; a wrong Shared Key is the
+#   store's refusal word for word, naming no key, and the right key then
+#   reads.
+# - test_objectstore_s3: one object and a glob of two read with `aws_keys`
+#   (and with a session token) give the local files' rows and aggregate; a
+#   wrong secret, an unknown key id and a missing key are the store's
+#   refusals word for word, naming no secret; `ambient()`, `anonymous()` and
+#   `aws_profile` are refused by name with no request made.
+#
+# `deps` lists the Mojo packages of the full transitive closure of what the
+# package and its tests import: komira, s3_server, komira_azure_blob_e2e,
+# aws_core, objectstore, async_rt, komira_error and runtime_paths. None is the
+# engine (//tools/build/selftest/graph:libkomira_engine_free).
+mojo_library(
+    name = "komira_objectstore_e2e",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    conda = False,
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/aws_core:aws_core",
+        "//src/awslc:awslc",
+        "//src/azure_blob:azure_blob",
+        "//src/azure_core:azure_core",
+        "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
+        "//src/column_kernels:column_kernels",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/crypto:crypto",
+        "//src/datetime:datetime",
+        "//src/dynamic_filter:dynamic_filter",
+        "//src/encoding:encoding",
+        "//src/fork_join:fork_join",
+        "//src/fs:fs",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+        "//src/join_assembly:join_assembly",
+        "//src/json:json",
+        "//src/komira:komira",
+        "//src/komira_error:komira_error",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/lz4:lz4",
+        "//src/metrics:metrics",
+        "//src/name_registry:name_registry",
+        "//src/net:net",
+        "//src/objectstore:objectstore",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_proto:plan_proto",
+        "//src/plan_stats:plan_stats",
+        "//src/proto_codec:proto_codec",
+        "//src/protobuf:protobuf",
+        "//src/retry:retry",
+        "//src/runtime_paths:runtime_paths",
+        "//src/s3_server:s3_server",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_source:scan_source",
+        "//src/simd_ops:simd_ops",
+        "//src/spsc_ring:spsc_ring",
+        "//src/sync:sync",
+        "//src/tests/e2e/komira_azure_blob_e2e:komira_azure_blob_e2e",
+        "//src/trace:trace",
+        "//src/uuid:uuid",
+        "//src/xml:xml",
+        "//src/zlib:zlib",
+    ],
+    test_srcs = [
+        "tests/test_objectstore_azure.mojo",
+        "tests/test_objectstore_s3.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

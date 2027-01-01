@@ -438,19 +438,57 @@ test "tasks-check without a flag is the usage, exit 2; the display flag is gone,
     }
 }
 
-test "tasks-check of a profile with no tree is exit 2, naming the profile, and reads no file" {
+/// A task directory `name` of `dir` for the mojo profile.
+fn writeMojoTask(dir: std.fs.Dir, a: std.mem.Allocator, name: []const u8, question: []const u8) !void {
+    try dir.makePath(name);
+    var sub = try dir.openDir(name, .{});
+    defer sub.close();
+    try sub.writeFile(.{ .sub_path = "example.mojo", .data = "def main():\n    print(1)\n" });
+    try sub.writeFile(.{ .sub_path = "expected_output.txt", .data = "1\n" });
+    const page = try std.fmt.allocPrint(a, "# {s}\n\nThe program is [example.mojo](example.mojo); its output is held to [expected_output.txt](expected_output.txt).\n", .{question});
+    try sub.writeFile(.{ .sub_path = "page.md", .data = page });
+}
+
+test "tasks-check --profile mojo holds the catalogue to the Mojo tree's task directories, named under src/komira/docs/tasks" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var tmp = try Scratch.init(a, "tasks_treeless");
+    var tmp = try Scratch.init(a, "tasks_mojo");
     defer tmp.done();
-    for ([_][]const u8{"mojo"}) |name| {
-        const argv = [_][]const u8{ "tool", "tasks-check", "--profile", name, "--catalogue", "none.json", "--catalogue-display", "c.json", "--root", "none", "--out", "report.txt" };
-        const o = cli.run(a, tmp.dir, &argv);
-        try t.expectEqual(@as(u8, 2), o.code);
-        try t.expectEqualStrings(try std.fmt.allocPrint(a, "readme-examples: the {s} profile has no tree yet, so it has no task directories to check\n", .{name}), o.stdout);
-    }
+    try tmp.dir.makePath("tasks");
+    const args = [_][]const u8{ "tool", "tasks-check", "--profile", "mojo", "--catalogue", "tasks/catalogue.json", "--catalogue-display", "docs/tasks/catalogue.json", "--root", "tasks", "--out", "report.txt" };
+    // No entry shows the mojo form: an empty tree passes.
+    try tmp.dir.writeFile(.{ .sub_path = "tasks/catalogue.json", .data = TASKS_CATALOGUE });
+    const empty = cli.run(a, tmp.dir, &args);
+    try t.expectEqualStrings("", empty.stdout);
+    try t.expectEqual(@as(u8, 0), empty.code);
+    try t.expectEqualStrings("rank 1 a: sql not-shown, python works, typescript works, mojo not-shown\n" ++
+        "rank 2 b: sql not-shown, python partial, typescript not-shown, mojo not-shown\n" ++
+        "sql: works 0, partial 0, not-shown 2, no-tab 0\n" ++
+        "python: works 1, partial 1, not-shown 0, no-tab 0\n" ++
+        "typescript: works 1, partial 0, not-shown 1, no-tab 0\n" ++
+        "mojo: works 0, partial 0, not-shown 2, no-tab 0\n", try tmp.dir.readFileAlloc(a, "report.txt", 1 << 20));
+    try tmp.dir.deleteFile("report.txt");
+    // Rank 1 works in mojo: its directory is asked for, under src/komira/docs/tasks.
+    const shown = try std.mem.replaceOwned(u8, a, TASKS_CATALOGUE, "\"typescript\": {\"status\": \"works\"}, \"mojo\": {\"status\": \"not-shown\", \"reason\": \"no Mojo example yet\"}", "\"typescript\": {\"status\": \"works\"}, \"mojo\": {\"status\": \"works\"}");
+    try t.expect(!std.mem.eql(u8, shown, TASKS_CATALOGUE));
+    try tmp.dir.writeFile(.{ .sub_path = "tasks/catalogue.json", .data = shown });
+    const missing = cli.run(a, tmp.dir, &args);
+    try t.expectEqual(@as(u8, 1), missing.code);
+    try t.expectEqualStrings("docs/tasks/catalogue.json: rank 1: mojo works, and src/komira/docs/tasks has no directory 1-a\n", missing.stdout);
     try t.expectError(error.FileNotFound, tmp.dir.access("report.txt", .{}));
+    // With its directory it passes; an example.py in it is an extra file.
+    var root = try tmp.dir.openDir("tasks", .{});
+    defer root.close();
+    try writeMojoTask(root, a, "1-a", "How do I a?");
+    const passed = cli.run(a, tmp.dir, &args);
+    try t.expectEqualStrings("", passed.stdout);
+    try t.expectEqual(@as(u8, 0), passed.code);
+    try t.expect(std.mem.startsWith(u8, try tmp.dir.readFileAlloc(a, "report.txt", 1 << 20), "1-a works\nrank 1 a: sql not-shown, python works, typescript works, mojo works\n"));
+    try root.writeFile(.{ .sub_path = "1-a/example.py", .data = "print(1)\n" });
+    const extra = cli.run(a, tmp.dir, &args);
+    try t.expectEqual(@as(u8, 1), extra.code);
+    try t.expectEqualStrings("src/komira/docs/tasks/1-a/example.py: a task directory holds only example.mojo, expected_output.txt, page.md and probe_<name>.mojo with probe_<name>.error.txt\n", extra.stdout);
 }
 
 // ---- tasks-check of the sql profile ------------------------------------------

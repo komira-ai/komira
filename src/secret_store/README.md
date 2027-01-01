@@ -30,39 +30,42 @@ through the trait.
 
 Resolve a scripted handle, rotate it, and see an unknown handle refused:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from secret_store import SecretStore, StaticSecretStore
 
 comptime Blocking = BlockingRuntime[NoopSink]
-var rt = Blocking.new(NoopSink(_placeholder=UInt8(0)))
 
-var store = StaticSecretStore()
-store.put("db/password", "hunter2")
 
-var v = store.resolve[Blocking]("db/password", rt.reactor())
-assert_equal(v.len(), 7)
-assert_equal(String(v), "SecretValue(<redacted:7B>)")  # printing never leaks
-var got = v.revealed_bytes()  # a view tied to `v`; it cannot outlive it
-var want = "hunter2".as_bytes()
-for i in range(len(want)):
-    assert_equal(got[i], want[i])
+def main() raises:
+    var rt = Blocking.new(NoopSink(_placeholder=UInt8(0)))
 
-store.put("db/password", "rotated!")  # same handle, new value
-assert_equal(store.resolve[Blocking]("db/password", rt.reactor()).len(), 8)
+    var store = StaticSecretStore()
+    store.put("db/password", "hunter2")
 
-with assert_raises(contains="no secret for secret_ref"):
-    _ = store.resolve[Blocking]("db/missing", rt.reactor())
-assert_equal(store.resolve_count(), 3)  # the failed call is counted too
+    var v = store.resolve[Blocking]("db/password", rt.reactor())
+    assert_equal(v.len(), 7)
+    assert_equal(String(v), "SecretValue(<redacted:7B>)")  # printing never leaks
+    var got = v.revealed_bytes()  # a view tied to `v`; it cannot outlive it
+    var want = "hunter2".as_bytes()
+    for i in range(len(want)):
+        assert_equal(got[i], want[i])
+
+    store.put("db/password", "rotated!")  # same handle, new value
+    assert_equal(store.resolve[Blocking]("db/password", rt.reactor()).len(), 8)
+
+    with assert_raises(contains="no secret for secret_ref"):
+        _ = store.resolve[Blocking]("db/missing", rt.reactor())
+    assert_equal(store.resolve_count(), 3)  # the failed call is counted too
 ```
 
 A consumer binds its own store by conforming to the trait, and code generic
 over `[S: SecretStore]` accepts it and passes on its caller's reactor:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
 ```mojo module
+from std.testing import assert_equal, assert_raises
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime

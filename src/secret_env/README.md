@@ -49,27 +49,30 @@ the reactor of the `BlockingRuntime` it built.
 The handle names the variable; the store returns its bytes as a
 `SecretValue` whose `Display` is redacted.
 
-```mojo
+```mojo module
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from secret_env import EnvSecretStore, MapEnv
 from std.testing import assert_equal
 
-var env = MapEnv()
-env.set("PYPI_TOKEN", "pypi-s3cr3t")
-var probe = env.share()  # the same variables, for reading the lookup count
-var store = EnvSecretStore[MapEnv](env^)
 comptime Blocking = BlockingRuntime[NoopSink]
-var rt = Blocking.new(NoopSink(_placeholder=UInt8(0)))
 
-var value = store.resolve[Blocking]("PYPI_TOKEN", rt.reactor())
-assert_equal(value.len(), 11)
-var got = value.revealed_bytes()
-var want = "pypi-s3cr3t".as_bytes()
-for i in range(len(want)):
-    assert_equal(got[i], want[i])
-assert_equal(String(value), "SecretValue(<redacted:11B>)")
-assert_equal(probe.lookup_count(), 1)
+
+def main() raises:
+    var env = MapEnv()
+    env.set("PYPI_TOKEN", "pypi-s3cr3t")
+    var probe = env.share()  # the same variables, for reading the lookup count
+    var store = EnvSecretStore[MapEnv](env^)
+    var rt = Blocking.new(NoopSink(_placeholder=UInt8(0)))
+
+    var value = store.resolve[Blocking]("PYPI_TOKEN", rt.reactor())
+    assert_equal(value.len(), 11)
+    var got = value.revealed_bytes()
+    var want = "pypi-s3cr3t".as_bytes()
+    for i in range(len(want)):
+        assert_equal(got[i], want[i])
+    assert_equal(String(value), "SecretValue(<redacted:11B>)")
+    assert_equal(probe.lookup_count(), 1)
 ```
 
 ### Refusals
@@ -78,42 +81,45 @@ An unset variable and an empty one are refused with different messages that
 name the handle. A handle outside the grammar is refused before any lookup,
 and the refusal does not quote it: it may be a pasted secret.
 
-```mojo
+```mojo module
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from secret_env import EnvSecretStore, MapEnv, is_secret_env_name
 from std.testing import assert_equal, assert_false, assert_true
 
-var env = MapEnv()
-env.set("EMPTY_TOKEN", "")
-var probe = env.share()
-var store = EnvSecretStore[MapEnv](env^)
 comptime Blocking = BlockingRuntime[NoopSink]
-var rt = Blocking.new(NoopSink(_placeholder=UInt8(0)))
 
-var unset = String()
-try:
-    _ = store.resolve[Blocking]("PYPI_TOKEN", rt.reactor())
-except e:
-    unset = String(e)
-assert_equal(unset, "EnvSecretStore: environment variable PYPI_TOKEN is not set")
 
-var empty = String()
-try:
-    _ = store.resolve[Blocking]("EMPTY_TOKEN", rt.reactor())
-except e:
-    empty = String(e)
-assert_equal(empty, "EnvSecretStore: environment variable EMPTY_TOKEN is set but empty")
-assert_equal(probe.lookup_count(), 2)
+def main() raises:
+    var env = MapEnv()
+    env.set("EMPTY_TOKEN", "")
+    var probe = env.share()
+    var store = EnvSecretStore[MapEnv](env^)
+    var rt = Blocking.new(NoopSink(_placeholder=UInt8(0)))
 
-var pasted = String("ghp_pasted.token/value")
-assert_false(is_secret_env_name(pasted))
-var refused = String()
-try:
-    _ = store.resolve[Blocking](pasted, rt.reactor())
-except e:
-    refused = String(e)
-assert_true(refused.startswith("EnvSecretStore: secret env name"), refused)
-assert_equal(refused.find(pasted).or_else(-1), -1)
-assert_equal(probe.lookup_count(), 2)  # no lookup for a refused handle
+    var unset = String()
+    try:
+        _ = store.resolve[Blocking]("PYPI_TOKEN", rt.reactor())
+    except e:
+        unset = String(e)
+    assert_equal(unset, "EnvSecretStore: environment variable PYPI_TOKEN is not set")
+
+    var empty = String()
+    try:
+        _ = store.resolve[Blocking]("EMPTY_TOKEN", rt.reactor())
+    except e:
+        empty = String(e)
+    assert_equal(empty, "EnvSecretStore: environment variable EMPTY_TOKEN is set but empty")
+    assert_equal(probe.lookup_count(), 2)
+
+    var pasted = String("ghp_pasted.token/value")
+    assert_false(is_secret_env_name(pasted))
+    var refused = String()
+    try:
+        _ = store.resolve[Blocking](pasted, rt.reactor())
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith("EnvSecretStore: secret env name"), refused)
+    assert_equal(refused.find(pasted).or_else(-1), -1)
+    assert_equal(probe.lookup_count(), 2)  # no lookup for a refused handle
 ```

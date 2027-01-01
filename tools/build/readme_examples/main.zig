@@ -4,7 +4,8 @@
 //! block of a packaged README (link.zig); the check that a fixture's run
 //! fails as it must (expect_failure.zig); and the check of the common-task
 //! pages of each form's tree (tasks.zig, task_page.zig, profiles.zig,
-//! sql_statements.zig). mojo_library runs `generate` as an action on its
+//! sql_statements.zig); and the run of one example of the Mojo task tree
+//! (task_example.zig, tools/build/mojo/task_examples.bzl). mojo_library runs `generate` as an action on its
 //! package's README.md (tools/build/mojo/readme.bzl), and so do the coverage
 //! build and the README API census (tools/build/lint/readme_api_coverage.bzl).
 //! The exact output compare (output.zig) is a module of its own, which
@@ -37,4 +38,5 @@ test {
     _ = @import("expect_failure_test.zig");
     _ = @import("output_test.zig");
     _ = @import("sql_statements_test.zig");
+    _ = @import("task_example_test.zig");
 }

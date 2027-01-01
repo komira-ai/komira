@@ -44,27 +44,29 @@ store.
 
 Resolve a scripted entry, and see a missing one refused:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from secrets_keychain import KeychainSecretStore, StaticKeychainBackend
 
 comptime _Blocking = BlockingRuntime[NoopSink]
 
-var backend = StaticKeychainBackend()
-backend.put("app-db", "owner", "hunter2")
-var store = KeychainSecretStore[StaticKeychainBackend](backend^)
 
-var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
-var v = store.resolve[_Blocking]("app-db/owner", rt.reactor())
-assert_equal(v.len(), 7)
-assert_equal(String(v), "SecretValue(<redacted:7B>)")
-var got = v.revealed_bytes()
-var want = "hunter2".as_bytes()
-for i in range(len(want)):
-    assert_equal(got[i], want[i])
+def main() raises:
+    var backend = StaticKeychainBackend()
+    backend.put("app-db", "owner", "hunter2")
+    var store = KeychainSecretStore[StaticKeychainBackend](backend^)
 
-with assert_raises(contains="no keychain entry for secret_ref 'app-db/other'"):
-    _ = store.resolve[_Blocking]("app-db/other", rt.reactor())
+    var rt = _Blocking.new(NoopSink(_placeholder=UInt8(0)))
+    var v = store.resolve[_Blocking]("app-db/owner", rt.reactor())
+    assert_equal(v.len(), 7)
+    assert_equal(String(v), "SecretValue(<redacted:7B>)")
+    var got = v.revealed_bytes()
+    var want = "hunter2".as_bytes()
+    for i in range(len(want)):
+        assert_equal(got[i], want[i])
+
+    with assert_raises(contains="no keychain entry for secret_ref 'app-db/other'"):
+        _ = store.resolve[_Blocking]("app-db/other", rt.reactor())
 ```

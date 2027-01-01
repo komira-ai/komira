@@ -3,8 +3,9 @@
 Status: design, partly built. What already exists is marked **EXISTS**, with the path on `main` that
 does it; everything else is **PROPOSED**. Built: the `isa_variants` field and its checks, the
 x86-64-v2 toolchain, C at the floor, the variant links, the variants directory with its manifest and
-the load of each variant from it, and the Python and Node selectors (**EXISTS** marks below). Not
-built yet: the wheel's and the npm packages' copy of that directory, `target_features` in
+the load of each variant from it, and the Python and Node selectors (**EXISTS** marks below).
+The Mojo selector of `komira` is built too; the copy of the directory in the `komira` mopm package
+is not. Not built yet: the wheel's and the npm packages' copy of that directory, `target_features` in
 the compile, and the generic-arm64 guard of `quote_region_mask_u64`. Scope: the `libkomira` that the Python wheel and the npm platform packages carry
 ([python_package.md](python_package.md), [typescript_package.md](typescript_package.md)). The Mojo
 program bundles of `tools/build/package` already have their own level check and are not changed here
@@ -234,6 +235,12 @@ The selector lives in each language package's loader, just before the library is
 called by the main package's loading step ([node/src/cpu.ts](../../node/src/cpu.ts)), in place of
 "on linux-x64, it runs the CPU check" ([typescript_package.md](typescript_package.md), "How the
 package finds libkomira"); its test reads the Python selector's fixtures and table of choices.
+**EXISTS** for Mojo: `select_variant` in
+[src/komira/src/komira/_variants.mojo](../../src/komira/src/komira/_variants.mojo), called by
+`open_library` in `komira._lib` for a path whose directory holds a `VARIANTS` manifest. `komira` opens
+libkomira by its bare name from the loader's search path, which names no directory, so that open
+keeps the x86-64-v3 check until the mopm package carries a variants directory; a mopm provided shared
+native is one `lib<id>.so` per platform today.
 
 Until the wheel copies the variants directory, the Python loader also opens a directory without a
 `VARIANTS` manifest, which is what the wheel's `komira/_lib/` and the tests' library directories
@@ -339,9 +346,11 @@ Timing is never asserted.
   shipped manifest read from `//tools/build/package/libkomira:libkomira_variants_manifest`, written
   from the row. **EXISTS** for Node: `//node:package_test`
   ([node/tests/variants.test.ts](../../node/tests/variants.test.ts)), on the same fixtures, table
-  and manifest.
-  - Both languages share one fixture set and one table of expected choices, so the two loaders cannot
-    disagree.
+  and manifest. **EXISTS** for Mojo: `test_variants`
+  ([src/komira/tests/test_variants.mojo](../../src/komira/tests/test_variants.mojo)), on the same
+  fixtures, table and manifest.
+  - Every language package shares one fixture set and one table of expected choices, so the loaders
+    cannot disagree.
   - The fixtures are written from real `/proc/cpuinfo` files of each level. The cases:
     - a CPU at each level, which picks that level;
     - a v4 CPU when v4 is not shipped, which picks v3;

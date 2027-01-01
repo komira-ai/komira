@@ -20,7 +20,6 @@ from __future__ import annotations
 __all__ = ["MODULE", "TABLES", "frame_missing", "missing", "module_missing"]
 
 _LAZY_ONLY = "komira.pl frames are lazy: use komira.pl.scan_{fmt}(...) and run it with .collect()"
-_NO_NODE = ".{name}() is not supported yet: the plan has no node for it"
 _RUNS_AT = ".{name}() is not supported: komira runs a plan only at .collect()"
 _ORDERED_KEY = ".{name}() is not supported yet; use .min() or .max() of an ordered key"
 _PLAN = "a LazyFrame is a plan: run it with .collect(), then convert the Result"
@@ -50,7 +49,6 @@ TABLES = {
     "LazyFrame": {
         "cache": _RUNS_AT,
         "collect_async": _RUNS_AT,
-        "explode": _NO_NODE,
         "fetch": _PLAN,
         "materialize": (
             ".materialize() is the pandas-shaped skin's word; this frame runs at .collect()"
