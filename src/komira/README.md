@@ -210,6 +210,69 @@ def main() raises:
     assert_equal(segments.last_done, segments.last_total)
 ```
 
+### A query in the background: cancel and progress
+
+`collect_background()` starts the plan and returns at once with an
+`InProcessQuery`, the handle polars' `collect(background=True)` returns; the
+program goes on while the plan runs (libkomira ABI 1.12 or later; an older
+library refuses with `LIBRARY_VERSION_UNSUPPORTED`). The names, types and
+sources are checked before it returns, as `collect` checks them.
+
+| call | what it does |
+|---|---|
+| `progress()` | the run's reading now, a `QueryProgress` of `done` and `total` plan segments, without waiting: readings only grow, and once the run answered `done` equals `total` |
+| `cancel()` | stops the run at its next check and returns at once; the fetch then raises `QUERY_CANCELLED` at stage `RUNTIME`, step `execute`, and never answers rows, even when the run had answered before the cancel came |
+| `fetch()` | the `Result` if the run has returned, without waiting; nothing (`None`) while it runs |
+| `fetch_blocking()` | the `Result`, once the run returned: what `collect` answers |
+
+A fetch raises why the run has no answer: the library's refusal, or
+`QUERY_CANCELLED`. The answer is given once: a fetch after it is
+`ARGUMENT_INVALID`, and a cancel after it does nothing. Dropping a handle
+whose answer was not fetched cancels its run and waits for it to stop. Unlike
+`collect`, the handle does not set SIGINT's action aside: a Ctrl-C does what
+the program's SIGINT action does, and only `cancel()` stops the run.
+
+```mojo module
+from komira import col, scan_csv
+from std.testing import assert_equal, assert_true
+
+def main() raises:
+    with open("rides.csv", "w") as f:
+        f.write("city,fare\nParis,8.5\nLyon,12.0\nLyon,30.25\n")
+    var totals = scan_csv("rides.csv").group_by("city").agg(col("fare").sum().alias("total")).sort("city")
+
+    var running = totals.collect_background()
+    var answer = running.fetch_blocking()
+    var segments = running.progress()
+    assert_true(segments.total > 0)
+    assert_equal(segments.done, segments.total)
+    print(answer)
+
+    var stopped = totals.collect_background()
+    stopped.cancel()
+    var code = String("")
+    try:
+        _ = stopped.fetch_blocking()
+    except e:
+        code = e.code.value()
+    assert_equal(code, "QUERY_CANCELLED")
+    print(code)
+```
+
+It prints:
+
+```text
++-------+-------+
+| city  | total |
+| str   | f64   |
++-------+-------+
+| Lyon  | 42.25 |
+| Paris |   8.5 |
++-------+-------+
+2 rows
+QUERY_CANCELLED
+```
+
 ## Reading and writing files
 
 `scan_csv(path, separator=",", has_header=True)` and `scan_ndjson(path)` start
@@ -716,8 +779,8 @@ def main() raises:
 
 `files(location, *, credential=..., endpoint=..., region=..., url_style=...)`
 says who reads the files and how to reach their store. A credential is built
-with `aws_keys(name, key_id=..., secret=..., session_token=...)` for `s3://`,
-`gcp_token(name, token=...)` for `gs://`, `azure_key(name, account=..., key=...)`
+with `aws_keys(name, key_id=..., secret=..., session_token=...)` or
+`aws_profile(name, profile=...)` for `s3://`, `gcp_token(name, token=...)` for `gs://`, `azure_key(name, account=..., key=...)`
 or `azure_sas(name, account=..., sas=...)` for Azure, `anonymous()` for an
 unsigned read and `ambient()`, the default, for the process's own identity. A
 credential does no I/O when it is built; it writes its kind and name, and each
@@ -754,6 +817,34 @@ def main() raises:
         why = String(e)
     assert_true(why != "")
     assert_false("AKIDEXAMPLE" in why or "EXAMPLESECRET" in why)
+```
+
+An AWS profile is named, not read, by the credential: `aws_profile` writes the
+profile's name, which is not a secret. The library refuses a frame over an
+`s3://` source with one when it binds the source, before any request, saying to
+seal keys instead; `ambient()` on an object store is refused the same way, as
+`CREDENTIALS_NOT_FOUND`:
+
+```mojo module
+from komira import aws_profile, files, scan_parquet
+from std.testing import assert_equal
+
+
+def main() raises:
+    var profile = aws_profile("lake", profile="analytics")
+    assert_equal(String(profile), "AwsProfile(lake, profile=analytics)")
+    var code = String("")
+    try:
+        _ = scan_parquet(files("s3://lake/trips.parquet", credential=profile.copy(), region="eu-west-1")).collect()
+    except e:
+        code = e.code.value()
+    assert_equal(code, "BIND_SOURCE_UNSUPPORTED")
+    code = String("")
+    try:
+        _ = scan_parquet(files("s3://lake/trips.parquet", region="eu-west-1")).collect()
+    except e:
+        code = e.code.value()
+    assert_equal(code, "CREDENTIALS_NOT_FOUND")
 ```
 
 A frame reads CSV and newline-delimited JSON files with `scan_csv` and
@@ -819,8 +910,8 @@ A `try` body that calls a komira function may call only functions that raise
   (`CPU_UNSUPPORTED`) otherwise, or macOS on Apple silicon.
 - `libkomira`, one file: `libkomira.so` on Linux, `libkomira.dylib` on macOS.
   The package carries it, and `mopm add komira-ai/komira` installs it in the
-  environment's `lib/`, where a program `mopm build` links finds it by name. Each `collect` and each sink
-  opens the library and an engine of its own; the library is never closed.
+  environment's `lib/`, where a program `mopm build` links finds it by name. Each `collect`, each
+  `collect_background` and each sink opens the library and an engine of its own; the library is never closed.
 
 ## Build files
 
@@ -857,6 +948,6 @@ what it writes, and build `komira//src/komira:lib` on the farm.
 `:komira` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`): a package that lists it in `deps`
 links the same archive, and its runs, like the README's examples above (`[tests][readme]`), are given
 `//src/so:libkomira[mojo_host_dist]` (`lib_dirs`) as a library directory. `BUCK` also declares the stand-in
-libraries `test_library` and `test_run_handle` open. The release's install test (`//release/readme_e2e/verify:komira`)
+libraries `test_library`, `test_query_handle` and `test_run_handle` open. The release's install test (`//release/readme_e2e/verify:komira`)
 installs the staged package into an empty project, runs these examples against it, and runs two `LazyFrame`
 queries whose printed output it holds byte for byte.

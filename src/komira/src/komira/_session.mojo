@@ -36,6 +36,13 @@ struct Session(Movable):
         self._ctx = ctx
         self._sources = 0
 
+    def __init__(out self, *, var lib: Library, ctx: Int):
+        """The engine `ctx`, made in `lib` by the caller, which this Session
+        now owns and frees."""
+        self._lib = lib^
+        self._ctx = ctx
+        self._sources = 0
+
     def _next_source_name(mut self) -> String:
         """The name the next `files` source of a frame is bound as on this
         session: `#frame-source-1`, `#frame-source-2`, and so on."""
