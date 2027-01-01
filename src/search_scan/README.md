@@ -37,8 +37,8 @@ in-memory one.
 Two splits published to an in-memory catalog, then one live scan for "error"
 drained the way an engine reads it: one batch per split, in publish order:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from scan_resolver.drain_scan import drain_scan
 from scan_resolver.scan_source_resolver import ScanRequest
 from scan_source.scan_resolver import resolve_for_execution
@@ -63,33 +63,34 @@ def build_split(texts: List[String], seed: UInt8) raises -> List[UInt8]:
     )
 
 
-var catalog = InMemorySearchIndexCatalog()
-catalog.create_index("logs", "body", AnalyzerConfig.text("body"))
-var first: List[String] = ["error disk full", "all good"]
-var second: List[String] = ["disk error again"]
-assert_equal(catalog.publish("logs", build_split(first, 1)), 1)
-assert_equal(catalog.publish("logs", build_split(second, 2)), 2)
-var resolver = search_scan_resolver(catalog^)
+def main() raises:
+    var catalog = InMemorySearchIndexCatalog()
+    catalog.create_index("logs", "body", AnalyzerConfig.text("body"))
+    var first: List[String] = ["error disk full", "all good"]
+    var second: List[String] = ["disk error again"]
+    assert_equal(catalog.publish("logs", build_split(first, 1)), 1)
+    assert_equal(catalog.publish("logs", build_split(second, 2)), 2)
+    var resolver = search_scan_resolver(catalog^)
 
-var fp = analyzer_config_fingerprint(AnalyzerConfig.text("body"))
-var plan = search_scan_binding("logs", "body", "error", fp)
-var run = resolve_for_execution(resolver, plan)
-assert_equal(run.snapshot_token, UInt64(2))  # the live generation, read now
+    var fp = analyzer_config_fingerprint(AnalyzerConfig.text("body"))
+    var plan = search_scan_binding("logs", "body", "error", fp)
+    var run = resolve_for_execution(resolver, plan)
+    assert_equal(run.snapshot_token, UInt64(2))  # the live generation, read now
 
-var opened = drain_scan(resolver, ScanRequest(run^))
-assert_equal(opened.num_batches(), 2)
-assert_equal(opened.num_rows(), 2)
-ref batches = opened.batches[]
-assert_equal(String(batches[0].column_at(2).as_string().get(0)), "error disk full")
-assert_equal(String(batches[1].column_at(2).as_string().get(0)), "disk error again")
-assert_equal(search_split_key("logs", 1), "logs/1")
+    var opened = drain_scan(resolver, ScanRequest(run^))
+    assert_equal(opened.num_batches(), 2)
+    assert_equal(opened.num_rows(), 2)
+    ref batches = opened.batches[]
+    assert_equal(String(batches[0].column_at(2).as_string().get(0)), "error disk full")
+    assert_equal(String(batches[1].column_at(2).as_string().get(0)), "disk error again")
+    assert_equal(search_split_key("logs", 1), "logs/1")
 ```
 
 A plan built against a different analyzer is refused by name rather than
 returning hits tokenized another way:
 
-<!-- mojo-hidden from std.testing import assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_true
 from scan_resolver.drain_scan import drain_scan
 from scan_resolver.scan_source_resolver import ScanRequest
 from scan_source.scan_resolver import resolve_for_execution
@@ -97,16 +98,18 @@ from search import AnalyzerConfig
 from search_scan import InMemorySearchIndexCatalog, analyzer_config_fingerprint
 from search_scan import search_scan_binding, search_scan_resolver
 
-var catalog = InMemorySearchIndexCatalog()
-catalog.create_index("logs", "body", AnalyzerConfig.text("body"))
-var other = AnalyzerConfig.keyword("body")
-var resolver = search_scan_resolver(catalog^)
-var plan = search_scan_binding("logs", "body", "error", analyzer_config_fingerprint(other))
 
-var refused = False
-try:
-    _ = drain_scan(resolver, ScanRequest(resolve_for_execution(resolver, plan)))
-except e:
-    refused = String(e).find("SEARCH_ANALYZER_MISMATCH").or_else(-1) >= 0
-assert_true(refused)
+def main() raises:
+    var catalog = InMemorySearchIndexCatalog()
+    catalog.create_index("logs", "body", AnalyzerConfig.text("body"))
+    var other = AnalyzerConfig.keyword("body")
+    var resolver = search_scan_resolver(catalog^)
+    var plan = search_scan_binding("logs", "body", "error", analyzer_config_fingerprint(other))
+
+    var refused = False
+    try:
+        _ = drain_scan(resolver, ScanRequest(resolve_for_execution(resolver, plan)))
+    except e:
+        refused = String(e).find("SEARCH_ANALYZER_MISMATCH").or_else(-1) >= 0
+    assert_true(refused)
 ```
