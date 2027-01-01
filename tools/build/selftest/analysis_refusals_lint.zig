@@ -4,9 +4,9 @@
 //!     readme_api_coverage, surface_capability_matrix, test_weld): naming
 //!     neither `tree` nor `files`, or both, is refused at analysis. Catches
 //!     any one of the five `fail()`s deleted.
-//!   - retired_names: an `unchecked` entry naming no file of the tree is
-//!     refused at analysis, by its own message. Catches the membership
-//!     `fail()` deleted.
+//!   - retired_names: a `checked` entry, and an `unchecked` entry, naming
+//!     no file of the tree are each refused at analysis, by their own
+//!     messages. Catches either membership `fail()` deleted.
 //!   - The surface capability matrix in a scratch tree (scratch.zig): a row
 //!     naming a target that does not exist, and a row naming a test
 //!     incompatible with the lint's platform under a package pattern, are
@@ -120,6 +120,12 @@ const ROWS = [_]lib.Row{
         .target = "tests//negative/surface_capability_matrix:given_package_not_a_surface",
         .text = "packages: `spark` is not a surface",
         .also = &.{"surface_capability_matrix: 1 finding line(s)"},
+    },
+    .{
+        .name = "retired_names_stale_checked",
+        .target = "tests//negative/retired_names:stale_checked",
+        .text = "checked names negative/retired_names/gone/, which names no file of the tree; delete the entry",
+        .also = &.{ "retired_names tests//negative/retired_names:stale_checked (" },
     },
     .{
         .name = "retired_names_stale_unchecked",
