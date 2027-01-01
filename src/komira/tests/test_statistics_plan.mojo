@@ -7,9 +7,12 @@ What it holds:
   float64 under polars' output name, in a select (one group) and under
   group_by + agg; `std` and `var` with no ddof are the sample ones;
 - quantile_cont's fraction is the aggregate's second slot, a float64 literal;
+  each of polars' methods but "linear" ("nearest", polars' default, "lower",
+  "higher" and "midpoint") is its third slot, a string literal of its name,
+  and "linear" has no third slot;
 - every refusal by name, with its code and exact message: a ddof that is
-  neither 0 nor 1, polars' default interpolation and every method but
-  "linear", a fraction outside 0 to 1, and a statistic of a column that is not
+  neither 0 nor 1, an interpolation that is none of polars' five methods
+  (naming them), a fraction outside 0 to 1, and a statistic of a column that is not
   a number, a statistic over rows (inside `over`, or beside a column of
   `select`, `with_columns` or `filter`), which no window function computes;
   and how each is spelled in a refusal.
@@ -34,7 +37,7 @@ from komira._types import ARROW_BOOL, ARROW_FLOAT64, ARROW_INT64, ARROW_STRING
 from komira.expr import Expr
 from komira_error import KomiraError, Stage
 from plan_proto.plan import WireAggExpr, WireField, WireParquetSource, WirePlan, WirePlanEnvelope, WireSchema
-from plan_proto.plan_vocabulary import AggFn
+from plan_proto.plan_vocabulary import AggFn, ScalarKind
 from proto_codec import decode_proto
 
 
@@ -135,6 +138,39 @@ def test_quantile_cont_holds_its_fraction_as_a_float64_literal() raises:
     assert_equal(fraction.float_val, 0.9)
     assert_equal(node.agg_exprs[1].child1[0].literal.value().float_val, 1.0)
     assert_equal(node.agg_exprs[0].child0[0].col_ref.value().name, "fare")
+    # "linear" sends no method: the plan of SQL's quantile_cont.
+    for i in range(2):
+        assert_false(node.agg_exprs[i].has_child2)
+        assert_false(node.agg_exprs[i].has_child3)
+
+
+def test_each_method_but_linear_is_the_third_slot_a_string_of_its_name() raises:
+    var exprs = List[Expr]()
+    exprs.append(col("fare").quantile(0.5).alias("d"))
+    exprs.append(col("fare").quantile(0.5, "nearest").alias("n"))
+    exprs.append(col("fare").quantile(0.5, "lower").alias("l"))
+    exprs.append(col("n").quantile(0.5, "higher").alias("h"))
+    exprs.append(col("n").quantile(0.5, interpolation="midpoint").alias("m"))
+    exprs.append(col("n").quantile(0.5, "linear").alias("i"))
+    var p = _plan(_select(exprs^))
+    assert_equal(_names(p), "d:12? n:12? l:12? h:12? m:12? i:12? ")
+    var aggs = _aggs(p)
+    var names = List[String]()
+    names.append("nearest")
+    names.append("nearest")
+    names.append("lower")
+    names.append("higher")
+    names.append("midpoint")
+    for i in range(5):
+        assert_equal(Int(aggs[i].func.value), AggFn.AGG_QUANTILE_CONT)
+        assert_true(aggs[i].has_child1)
+        assert_true(aggs[i].has_child2)
+        assert_false(aggs[i].has_child3)
+        var method = aggs[i].child2[0].literal.value().copy()
+        assert_true(method.kind.value == ScalarKind.SCALAR_KIND_STRING)
+        assert_equal(method.string_val, names[i])
+    assert_true(aggs[5].has_child1)
+    assert_false(aggs[5].has_child2)
 
 
 def test_a_ddof_that_is_neither_0_nor_1_is_refused_by_name() raises:
@@ -152,19 +188,15 @@ def test_a_ddof_that_is_neither_0_nor_1_is_refused_by_name() raises:
     )
 
 
-def test_an_interpolation_other_than_linear_is_refused_by_name() raises:
-    # polars' default is "nearest".
-    var e = _refusal(col("fare").quantile(0.5))
-    assert_equal(e.code.value(), "EXPRESSION_UNSUPPORTED")
-    assert_equal(
-        String(e),
-        'col("fare").quantile(): interpolation="nearest" is not supported; only "linear" is, SQL\'s quantile_cont: write quantile(q, interpolation="linear")',
-    )
-    for how in ["lower", "higher", "midpoint"]:
-        e = _refusal(col("fare").quantile(0.5, how))
+def test_an_interpolation_that_is_not_one_of_polars_methods_is_refused_by_name() raises:
+    # polars' "equiprobable" is not served; the names are polars' own, in
+    # lower case.
+    for how in ["equiprobable", "Nearest", "", "linear "]:
+        var e = _refusal(col("fare").quantile(0.5, how))
+        assert_equal(e.code.value(), "EXPRESSION_UNSUPPORTED")
         assert_equal(
             String(e),
-            'col("fare").quantile(): interpolation="' + how + '" is not supported; only "linear" is, SQL\'s quantile_cont: write quantile(q, interpolation="linear")',
+            'col("fare").quantile(): interpolation="' + how + '" is not supported; use "nearest", "lower", "higher", "midpoint" or "linear"',
         )
 
 

@@ -1,6 +1,6 @@
 """The runs of the Mojo task examples (docs/design/task_examples_languages.md, section 4).
 
-`mojo_task_examples(name, files, display, package)` declares one
+`mojo_task_examples(name, files, display, package, stores = {})` declares one
 `mojo_task_example` per task directory of `files` (the tree package's
 `glob(["*/**"], ...)`), named as the directory, and one per probe,
 `<task>__probe_<name>`. A run reads only its own task directory: the
@@ -41,11 +41,26 @@ task_example.zig) in one build action:
     `probe_<name>.error.txt`; a program that does not compile named by the
     compiler's first error.
 
+With `store`, an executable (a target with a `RunInfo`) that serves S3 and Azure
+Blob from the files under a root folder, the run starts it beside the program:
+Mojo has no HTTP server, so an example that reads from an object store cannot
+start one itself. The tool starts it as `<store> --root <the folder the gate
+runs the program from>`, reads the one line of space-separated endpoints it
+prints, and passes each endpoint to the program as one argument, in order;
+the store is killed when the run ends. A store that does not print its
+endpoints is the run's verdict. On macOS such a run binds sockets on a farm job that
+may (access.bzl, `macos_loopback`), as a library with `access = ["loopback"]`
+does. `stores` of `mojo_task_examples` maps a task
+directory's name to the target of its store: each run of that task, its
+example and each probe, Linux and macOS, gets it; a name that is no task
+directory is refused when the BUCK file loads.
+
 Its output, `<name>.pass`, exists only when the run passed. With
 `expect_failure`, it passes only when the run's verdict is exactly that line:
 the package's `refuses_*` targets, which prove the run can fail.
 """
 
+load(":access.bzl", "macos_loopback")
 load(":compile.bzl", "c_link", "dep_closure", "link_tail", "mojo_compile_cmd")
 load(":opt_level.bzl", "TEST_OPT_LEVEL", "opt_level_args")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo")
@@ -67,6 +82,8 @@ def macos_twin(run):
 
 def _impl(ctx):
     label = str(ctx.label.raw_target())
+    if ctx.attrs.access_refusal:
+        fail(ctx.attrs.access_refusal)
     if (ctx.attrs.task == None) == (ctx.attrs.probe == None):
         fail("{}: name exactly one of task and probe".format(label))
     if ctx.attrs.expect_failure == "":
@@ -92,6 +109,14 @@ def _impl(ctx):
         link_tail = link_tail(c_link(ctx)),
     )
     compile, compile_in = ctx.actions.write("compile.cmd", build, allow_args = True, with_inputs = True)
+
+    # The object store stand-in's command, as words (task_example.zig --store).
+    store_flag = []
+    store_in = []
+    if ctx.attrs.store != None:
+        store_cmd, store_hidden = ctx.actions.write("store.cmd", cmd_args(ctx.attrs.store[RunInfo]), allow_args = True, with_inputs = True)
+        store_flag = ["--store", store_cmd]
+        store_in = [store_hidden]
 
     # The gate of every welded test (test_runtime.bzl, gate_mojo), up to the
     # label: the tool adds the label, the test, its marker and --stdout.
@@ -128,7 +153,8 @@ def _impl(ctx):
             out.as_output(),
             lib_dir_args(dep_system_libs(ctx.attrs.deps)),
             ["--expect-failure", ctx.attrs.expect_failure] if ctx.attrs.expect_failure != None else [],
-            hidden = [compile_in, run_in],
+            store_flag,
+            hidden = [compile_in, run_in] + store_in,
         ),
         env = salted(),
         category = "mojo_task_example",
@@ -139,10 +165,12 @@ _mojo_task_example = rule(
     impl = _impl,
     doc = "One Mojo task example, or one of its probes, compiled against `deps`, run through the gate from an empty folder and held to its expected output (task_examples.bzl). Its output exists only when the run passed; with `expect_failure`, only when it failed with exactly that line.",
     attrs = {
+        "access_refusal": attrs.string(default = "", doc = "Why the run cannot be placed on a macOS job that may bind sockets, which a run with a store needs (access.bzl); the analysis fails with it."),
         "deps": attrs.list(attrs.dep(), doc = "The Mojo packages the program may import."),
         "display": attrs.string(doc = "The tree's directory from the repository root, which every verdict names the files under."),
         "expect_failure": attrs.option(attrs.string(), default = None, doc = "The one verdict line the run must fail with."),
         "probe": attrs.option(attrs.string(), default = None, doc = "`<rank>-<slug>/<name>`: the probe `probe_<name>.mojo` of the task directory."),
+        "store": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None, doc = "An executable that serves S3 and Azure Blob from the files under the run directory, for a program with no HTTP server of its own: it is started as `<store> --root <run directory>`, prints one line of space-separated endpoints and serves until killed, and each endpoint reaches the program as one argument, in order."),
         "task": attrs.option(attrs.string(), default = None, doc = "`<rank>-<slug>`: the task directory whose `example.mojo` runs."),
         "toolchain": attrs.toolchain_dep(default = "toolchains//:mojo", providers = [MojoToolchainInfo]),
         "tree": attrs.dep(doc = "A target whose output is a directory holding the task directory."),
@@ -152,8 +180,15 @@ _mojo_task_example = rule(
 
 def _example(macos = False, **kwargs):
     if macos:
+        # A run with a store binds sockets on loopback: on macOS it runs on
+        # a farm job that may (access.bzl, `macos_loopback`).
+        extra = []
+        if kwargs.get("store") != None:
+            loopback = macos_loopback("//{}:{}".format(native.package_name(), kwargs["name"]))
+            extra = loopback.constraints
+            kwargs["access_refusal"] = loopback.refusal
         _mojo_task_example(
-            exec_compatible_with = DARWIN_ARM64,
+            exec_compatible_with = DARWIN_ARM64 + extra,
             target_compatible_with = DARWIN_ARM64,  # komira-limit:mojo-task-examples-macos-arm64
             **kwargs
         )
@@ -175,19 +210,24 @@ def package_deps(package):
         fail("mojo_task_examples: `{}` is not a package of release/readme_e2e/packages.bzl, so a reader cannot install what its examples import".format(package))
     return ["//src/{0}:{0}".format(package)]
 
-def _mojo_task_examples_macro(name, files, display, package):
+def _mojo_task_examples_macro(name, files, display, package, stores = {}):
     """One run per task directory and per probe of `files`, their macOS
-    twins, and the aggregates of each (see the module's doc)."""
+    twins, and the aggregates of each (see the module's doc). `stores` maps a
+    task directory's name to the object store stand-in its runs start."""
+    dirs = task_dirs(files)
+    for s in stores:
+        if s not in dirs:
+            fail("mojo_task_examples: `stores` names `{}`, which is no task directory of `files`".format(s))
     deps = package_deps(package)
     runs = []
-    for t in task_dirs(files):
+    for t in dirs:
         native.filegroup(
             name = t + "__files",
             srcs = [f for f in files if f.split("/")[0] == t],
         )
-        runs.append(struct(name = t, task = t, probe = None, tree = ":" + t + "__files"))
+        runs.append(struct(name = t, task = t, probe = None, tree = ":" + t + "__files", store = stores.get(t)))
     for p in task_probes(files, ".mojo"):
-        runs.append(struct(name = probe_target(p), task = None, probe = p, tree = ":" + p.split("/")[0] + "__files"))
+        runs.append(struct(name = probe_target(p), task = None, probe = p, tree = ":" + p.split("/")[0] + "__files", store = stores.get(p.split("/")[0])))
     for r in runs:
         for macos in (False, True):
             _example(
@@ -198,6 +238,7 @@ def _mojo_task_examples_macro(name, files, display, package):
                 task = r.task,
                 probe = r.probe,
                 tree = r.tree,
+                store = r.store,
             )
     ci_aggregate(name = name, deps = [":" + r.name for r in runs])
     ci_aggregate(

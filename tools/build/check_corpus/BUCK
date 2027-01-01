@@ -1,0 +1,39 @@
+# The trees of the external cells RULES.toml pins, which `buildrules check-corpus` is given with `--cell-dir` after the merge
+# (.github/workflows/corpus.yml, README.md): GitHub's archive of each pinned commit, pinned by its sha256 and size, unpacked. The engine
+# checks each tree against the digest RULES.toml holds before it reads a file of it.
+load("@komira//tools/build/mojo:download.bzl", "pinned_file")
+load(":defs.bzl", "cell_tree")
+
+# Buck2's source at the commit of the pinned buck2 (tools/buck2), whose `prelude/` is the bundled prelude: RULES.toml's
+# `[external_cells.prelude]`. The archive decompresses to a tar of 71915520 bytes; 96 MiB leaves room and stops a bomb.
+pinned_file(
+    name = "buck2.tar.gz",
+    sha256 = "393ba6feec4698c664dbabb798693450a3a8c943631e2ce32a9a62a356d2214a",
+    size_bytes = 28204111,
+    url = "https://github.com/facebook/buck2/archive/5b3b13d3eacefe325bf971369197e33c5f4b3968.tar.gz",
+)
+
+cell_tree(
+    name = "buck2",
+    archive = ":buck2.tar.gz",
+    max_output = 96 * 1024 * 1024,
+    sha256 = "393ba6feec4698c664dbabb798693450a3a8c943631e2ce32a9a62a356d2214a",
+    size_bytes = 28204111,
+)
+
+# buildrules at the `commit_hash` of .buckconfig's `[external_cell_buildrules]`: RULES.toml's `[external_cells.buildrules]`. The
+# archive decompresses to a tar of 38082560 bytes; 64 MiB leaves room and stops a bomb.
+pinned_file(
+    name = "buildrules.tar.gz",
+    sha256 = "47fad87f677291b2dd60aba696825e81274f1732f5ad7dcea11c16300338aa60",
+    size_bytes = 7657630,
+    url = "https://github.com/komira-ai/buildrules/archive/3547cd3dfe2eaa786b2076fe8563e00c27c05b28.tar.gz",
+)
+
+cell_tree(
+    name = "buildrules",
+    archive = ":buildrules.tar.gz",
+    max_output = 64 * 1024 * 1024,
+    sha256 = "47fad87f677291b2dd60aba696825e81274f1732f5ad7dcea11c16300338aa60",
+    size_bytes = 7657630,
+)

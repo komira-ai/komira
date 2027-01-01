@@ -172,8 +172,8 @@ class LazyGroupBy:
 
     def quantile(self, quantile: float, interpolation: str = "nearest"):
         """The `quantile` quantile of every column that is not a key, by
-        linear interpolation (`Expr.quantile`): only
-        `interpolation="linear"` is supported."""
+        polars' `interpolation` method, "nearest" by default
+        (`Expr.quantile`)."""
         check_fraction(quantile, interpolation)
         return self._each("quantile", True, quantile, interpolation)
 

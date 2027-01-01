@@ -1,0 +1,1 @@
+cast: a cast from date32 to string is not supported yet

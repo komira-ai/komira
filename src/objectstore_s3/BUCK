@@ -198,6 +198,8 @@ mojo_library(
             "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
         },
     },
+    # -O1: at -O0, test_s3_user_metadata segfaults (exit 139) in its run.
+    test_optimization_level = "1",
     test_srcs = [
         "tests/test_no_env_reads.mojo",
         "tests/test_s3_basics.mojo",

@@ -3,8 +3,8 @@
 `materialize_agg_input` lifts every aggregate input that is not a column
 reference (or an alias of one) into a Project spliced under the Aggregate,
 and points the aggregate at the new column. A QUANTILE_CONT's literal
-fraction is a parameter, not an input, and stays in its slot. Each test names the defect it
-catches.
+fraction and literal interpolation method are parameters, not inputs, and
+stay in their slots. Each test names the defect it catches.
 """
 
 from std.testing import assert_equal, assert_true, assert_false
@@ -369,6 +369,39 @@ def test_quantile_fraction_expression_is_still_lifted() raises:
     assert_equal(_slot_name(out._aggregate.value()[].agg_exprs[0].child1), String("__agg_in_0"))
 
 
+def test_quantile_method_literal_stays_in_its_slot() raises:
+    """quantile_cont(a, 0.5, 'nearest') over Scan(a,b,c): no Project, and
+    slot 2 is still the string literal. The method is a parameter the sink
+    reads when it is built, not an input column.
+
+    Catches: the method lifted into `__agg_in_0`, which the sink then refuses
+    as "takes its interpolation method as a constant string"."""
+    var agg = _quantile(Expr.col_ref("a"), Expr.literal(ScalarValue.from_float(0.5)), "q")
+    agg.child2 = Optional(Expr.literal(ScalarValue.from_string("nearest")))
+    var out = materialize_agg_input(LogicalPlan.aggregate(ExprArray(), _one(agg^), _scan()))
+    assert_equal(_child(out).tag, PLAN_SCAN)
+    ref slot2 = out._aggregate.value()[].agg_exprs[0].child2
+    assert_true(Bool(slot2))
+    assert_equal(slot2.value().tag, EXPR_LITERAL)
+    assert_equal(slot2.value().literal_value().string_val, String("nearest"))
+
+
+def test_quantile_method_expression_is_still_lifted() raises:
+    """quantile_cont(a, 0.5, b + 1): a method that is not a literal is lifted
+    like any derived input, so the sink sees a column and refuses it by name,
+    and the literal fraction stays.
+
+    Catches: every slot 2 of a QUANTILE_CONT kept, a derived one included,
+    which the sink would then have to evaluate."""
+    var agg = _quantile(Expr.col_ref("a"), Expr.literal(ScalarValue.from_float(0.5)), "q")
+    agg.child2 = Optional(Expr.binary(BIN_ADD, Expr.col_ref("b"), _lit(1)))
+    var out = materialize_agg_input(LogicalPlan.aggregate(ExprArray(), _one(agg^), _scan()))
+    assert_equal(_child(out).tag, PLAN_PROJECT)
+    ref lifted = out._aggregate.value()[].agg_exprs[0]
+    assert_equal(_slot_name(lifted.child2), String("__agg_in_0"))
+    assert_equal(lifted.child1.value().tag, EXPR_LITERAL)
+
+
 def test_literal_input_of_another_aggregate_is_lifted() raises:
     """sum(7): a literal in an input slot of any aggregate but QUANTILE_CONT's
     fraction is lifted, as before.
@@ -412,5 +445,7 @@ def main() raises:
     test_quantile_derived_value_is_lifted_and_fraction_kept()
     test_quantile_fraction_expression_is_still_lifted()
     test_quantile_fraction_literal_stays_in_its_slot()
+    test_quantile_method_expression_is_still_lifted()
+    test_quantile_method_literal_stays_in_its_slot()
     test_trivially_resolvable_and_referenced_name()
     print("All optimizer_materialize_agg_input tests passed.")

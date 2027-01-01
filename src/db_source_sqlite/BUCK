@@ -44,7 +44,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   nothing, a sink whose batch was refused rolling back and removing the file
 #   it created when dropped, a sink used before `init_sink`, the writer's
 #   refusal unchanged.
-#   src/so's test_sqlite_write_plan runs the sink through the plan door.
+#   komira_so_session's test_sqlite_write_plan (src/tests/helpers/komira_so_door)
+#   runs the sink through libkomira's plan door.
 mojo_library(
     name = "db_source_sqlite",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),

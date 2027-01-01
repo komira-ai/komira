@@ -327,3 +327,166 @@ mojo_library(
     ],
     visibility = ["PUBLIC"],
 )
+
+# Test-only: the rest of libkomira's calls on a session, and the tests of
+# src/so that check what those calls do. `SoSession`
+# (komira_so_session/so_session.mojo) is a `SoDoor` and libkomira's calls on
+# its bindings and credentials on the same context: komira_csv_binding (with a
+# skip too), komira_json_binding, komira_parquet_schema, komira_plan_render,
+# komira_credential_add, _set and _seal, komira_bind_source,
+# komira_bound_source and komira_udf_runtime_set. Its C calls are
+# komira_plan_harness/door_ffi.mojo's, beside the DoorSession whose context
+# they use; it holds no foreign pointer of its own. It imports no engine code, so a test over it
+# compiles in about the time its own file takes.
+#
+# libkomira's directory reaches every run of the welded tests through
+# komira_so_door's `lib_dirs`, so each waits for the library, runs again when
+# its bytes change, and links none of the engine
+# (//tools/build/selftest/graph:libkomira_engine_free).
+#
+# The welded tests (each file's header says what each case holds):
+#   test_bind_source     a plan that scans a source bound by name on the S3
+#                        and Azure fakes: its rows, no credential in its
+#                        bytes, a name the session does not bind refused.
+#   test_bind_source_stores  a local file, S3 objects and globs and Azure
+#                        blobs bound by name and read by a plan, the value
+#                        sealed when the plan runs, a rebound name, and
+#                        every refusal word for word.
+#   test_bound_source    komira_bound_source: the WireParquetSource of a
+#                        bound source, with no store or credential in it,
+#                        and a plan built from it.
+#   test_plan_cancel     a plan under a run handle: rows and progress, a
+#                        cancelled run's named refusal, a decode or lower
+#                        refusal that keeps its own text, a cancelled write
+#                        that writes no file.
+#   test_plan_result_udfs  a plan whose UDFs run on the reference runtime
+#                        echo.so: refused at bind with no runtime, run once
+#                        komira_udf_runtime_set gives one, its failures by
+#                        code, and each refusal of setting a runtime.
+#   test_sources         the session's operations on values: a Parquet file
+#                        bound by name, the CSV and JSON bindings, a plan
+#                        rendered, and what a plan answers or refuses.
+#   test_sqlite_write_plan  a plan that writes into a SQLite table: each mode,
+#                        no rows, a refused row rolled back, a cancelled
+#                        write, messages that quote no value.
+#   test_url_path_refused  a URL given to every call that takes a local path:
+#                        refused first as STORAGE_URL_REFUSED, word for word.
+#
+# `deps` is the full transitive closure of the imports.
+mojo_library(
+    name = "komira_so_session",
+    srcs = glob(["komira_so_session/*.mojo"]),
+    conda = False,
+    deps = [
+        ":komira_so_door",
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/atomic_alias:atomic_alias",
+        "//src/byte_buffer:byte_buffer",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/host_probe:host_probe",
+        "//src/libc:libc",
+        "//src/lz4:lz4",
+        "//src/simd_ops:simd_ops",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//src/zlib:zlib",
+    ],
+    readme = False,
+    test_data = {
+        "tests/test_plan_result_udfs.mojo": {"echo.so": "//src/tests/helpers/komira_udf_spike_abi:echo"},
+        "tests/test_sources.mojo": _TWO_COLUMNS,
+        "tests/test_url_path_refused.mojo": _TWO_COLUMNS,
+    },
+    # What the tests build their plans, files and fakes with; none of it is
+    # the engine.
+    test_deps = [
+        ":komira_so_stores",
+        "//src/async_rt:async_rt",
+        "//src/db:db",
+        "//src/db_source_sqlite:db_source_sqlite",
+        "//src/db_sqlite:db_sqlite",
+        "//src/file_binding:file_binding",
+        "//src/parquet_footers:parquet_footers",
+        "//src/parquet_writer:parquet_writer",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_proto:plan_proto",
+        "//src/plan_wire:plan_wire",
+        "//src/proto_codec:proto_codec",
+        "//src/scan_source:scan_source",
+        "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
+        "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
+        "//src/tests/helpers/komira_test_udf_host:komira_test_udf_host",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "tests/test_bind_source.mojo",
+        "tests/test_bind_source_stores.mojo",
+        "tests/test_bound_source.mojo",
+        "tests/test_plan_cancel.mojo",
+        "tests/test_plan_result_udfs.mojo",
+        "tests/test_sources.mojo",
+        "tests/test_sqlite_write_plan.mojo",
+        "tests/test_url_path_refused.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# Test-only: an in-memory object store fake (komira_test_fake_s3's
+# FakeS3Connector, komira_test_fake_azure's FakeAzureConnector, any http_core
+# Connector) served on 127.0.0.1, port 0, from a thread of its own
+# (komira_so_stores/loopback.mojo, `LoopbackStore`), so that libkomira, which
+# dials the endpoint a bound source names with its own connector, reads the
+# same fake a test of src/so handed the engine in process. Each connection is
+# one request, answered by a fresh connection of the fake. The welded tests of
+# komira_so_session that bind a store are its tests.
+#
+# `deps` is the full transitive closure of the imports.
+mojo_library(
+    name = "komira_so_stores",
+    srcs = glob(["komira_so_stores/*.mojo"]),
+    conda = False,
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/awslc:awslc",
+        "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
+        "//src/column_kernels:column_kernels",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/crypto:crypto",
+        "//src/dynamic_filter:dynamic_filter",
+        "//src/encoding:encoding",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/http_core:http_core",
+        "//src/join_assembly:join_assembly",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/lz4:lz4",
+        "//src/metrics:metrics",
+        "//src/name_registry:name_registry",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_stats:plan_stats",
+        "//src/retry:retry",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_source:scan_source",
+        "//src/simd_ops:simd_ops",
+        "//src/spsc_ring:spsc_ring",
+        "//src/sync:sync",
+        "//src/trace:trace",
+        "//src/zlib:zlib",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    readme = False,
+    visibility = ["PUBLIC"],
+)

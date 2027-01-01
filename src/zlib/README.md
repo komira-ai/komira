@@ -45,113 +45,121 @@ A gzip round trip, and the empty input as a 20-byte gzip stream (the 10-byte
 RFC 1952 header, a 2-byte empty deflate block and the 8-byte CRC-32 / size
 trailer):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from zlib import ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_GZIP
 from zlib import zlib_compress_bound, zlib_deflate_into, zlib_inflate_into
 
-var text = String("to be or not to be, ") * 40
-var src = text.as_bytes()
-var packed = List[UInt8](length=zlib_compress_bound(len(src), ZLIB_WINDOW_BITS_GZIP), fill=0)
-var plen = zlib_deflate_into(Span(packed), src, ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_GZIP)
-assert_equal(packed[0], 0x1F)  # the gzip magic
-assert_equal(packed[1], 0x8B)
 
-var out = List[UInt8](length=len(src), fill=0)
-assert_equal(zlib_inflate_into(Span(out), Span(packed)[0:plen]), len(src))
-assert_equal(String(unsafe_from_utf8=out), text)
+def main() raises:
+    var text = String("to be or not to be, ") * 40
+    var src = text.as_bytes()
+    var packed = List[UInt8](length=zlib_compress_bound(len(src), ZLIB_WINDOW_BITS_GZIP), fill=0)
+    var plen = zlib_deflate_into(Span(packed), src, ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_GZIP)
+    assert_equal(packed[0], 0x1F)  # the gzip magic
+    assert_equal(packed[1], 0x8B)
 
-var empty = List[UInt8]()
-var empty_gz = List[UInt8](length=zlib_compress_bound(0, ZLIB_WINDOW_BITS_GZIP), fill=0)
-assert_equal(zlib_deflate_into(Span(empty_gz), Span(empty), ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_GZIP), 20)
+    var out = List[UInt8](length=len(src), fill=0)
+    assert_equal(zlib_inflate_into(Span(out), Span(packed)[0:plen]), len(src))
+    assert_equal(String(unsafe_from_utf8=out), text)
+
+    var empty = List[UInt8]()
+    var empty_gz = List[UInt8](length=zlib_compress_bound(0, ZLIB_WINDOW_BITS_GZIP), fill=0)
+    assert_equal(zlib_deflate_into(Span(empty_gz), Span(empty), ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_GZIP), 20)
 ```
 
 Two zlib streams back to back: `zlib_skip_stream` finds where the second one
 starts. A destination one byte short and a stream with a flipped byte are both
 refused:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from zlib import ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_ZLIB
 from zlib import zlib_compress_bound, zlib_deflate_into, zlib_inflate_into, zlib_skip_stream
 
-var first = String("first stream, first stream").as_bytes()
-var second = String("second").as_bytes()
-var bound = zlib_compress_bound(len(first), ZLIB_WINDOW_BITS_ZLIB)
-bound += zlib_compress_bound(len(second), ZLIB_WINDOW_BITS_ZLIB)
-var packed = List[UInt8](length=bound, fill=0)
-var a = zlib_deflate_into(Span(packed), first, ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_ZLIB)
-var b = zlib_deflate_into(Span(packed)[a:], second, ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_ZLIB)
-var both = Span(packed)[0 : a + b]
 
-assert_equal(zlib_skip_stream(both), a)
-var out = List[UInt8](length=len(second), fill=0)
-assert_equal(zlib_inflate_into(Span(out), both[a:]), len(second))
-assert_equal(String(unsafe_from_utf8=out), "second")
+def main() raises:
+    var first = String("first stream, first stream").as_bytes()
+    var second = String("second").as_bytes()
+    var bound = zlib_compress_bound(len(first), ZLIB_WINDOW_BITS_ZLIB)
+    bound += zlib_compress_bound(len(second), ZLIB_WINDOW_BITS_ZLIB)
+    var packed = List[UInt8](length=bound, fill=0)
+    var a = zlib_deflate_into(Span(packed), first, ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_ZLIB)
+    var b = zlib_deflate_into(Span(packed)[a:], second, ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_ZLIB)
+    var both = Span(packed)[0 : a + b]
 
-var short = List[UInt8](length=len(second) - 1, fill=0)
-var refused = False
-try:
-    _ = zlib_inflate_into(Span(short), both[a:])
-except:
-    refused = True
-assert_true(refused)
+    assert_equal(zlib_skip_stream(both), a)
+    var out = List[UInt8](length=len(second), fill=0)
+    assert_equal(zlib_inflate_into(Span(out), both[a:]), len(second))
+    assert_equal(String(unsafe_from_utf8=out), "second")
 
-packed[a - 1] ^= 0xFF  # the last byte of the first stream's Adler-32
-var big = List[UInt8](length=len(first), fill=0)
-refused = False
-try:
-    _ = zlib_inflate_into(Span(big), Span(packed)[0:a])
-except:
-    refused = True
-assert_true(refused)
+    var short = List[UInt8](length=len(second) - 1, fill=0)
+    var refused = False
+    try:
+        _ = zlib_inflate_into(Span(short), both[a:])
+    except:
+        refused = True
+    assert_true(refused)
+
+    packed[a - 1] ^= 0xFF  # the last byte of the first stream's Adler-32
+    var big = List[UInt8](length=len(first), fill=0)
+    refused = False
+    try:
+        _ = zlib_inflate_into(Span(big), Span(packed)[0:a])
+    except:
+        refused = True
+    assert_true(refused)
 ```
 
 A gzip stream decoded through a 64-byte buffer, offered 10 bytes at a time,
 and the same stream cut one byte short, refused by `finish`:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from zlib import ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_GZIP, ZlibInflater
 from zlib import zlib_compress_bound, zlib_deflate_into
 
-var text = String("to be or not to be, ") * 40
-var src = text.as_bytes()
-var packed = List[UInt8](length=zlib_compress_bound(len(src), ZLIB_WINDOW_BITS_GZIP), fill=0)
-var plen = zlib_deflate_into(Span(packed), src, ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_GZIP)
 
-for cut in [0, 1]:
-    var gz = Span(packed)[0 : plen - cut]
-    var inflater = ZlibInflater()
-    var buf = List[UInt8](length=64, fill=0)
-    var out = List[UInt8]()
-    var at = 0
-    while True:
-        var step = inflater.inflate(Span(buf), gz[at : min(at + 10, len(gz))])
-        at += step.consumed
-        out.extend(Span(buf)[0 : step.written])
-        if step.ended or (step.consumed == 0 and step.written == 0):
-            break
-    var refused = False
-    try:
-        inflater.finish()  # the source has ended: was the stream whole?
-    except:
-        refused = True
-    assert_equal(refused, cut == 1)
-    if cut == 0:
-        assert_equal(String(unsafe_from_utf8=out), text)
+def main() raises:
+    var text = String("to be or not to be, ") * 40
+    var src = text.as_bytes()
+    var packed = List[UInt8](length=zlib_compress_bound(len(src), ZLIB_WINDOW_BITS_GZIP), fill=0)
+    var plen = zlib_deflate_into(Span(packed), src, ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_GZIP)
+
+    for cut in [0, 1]:
+        var gz = Span(packed)[0 : plen - cut]
+        var inflater = ZlibInflater()
+        var buf = List[UInt8](length=64, fill=0)
+        var out = List[UInt8]()
+        var at = 0
+        while True:
+            var step = inflater.inflate(Span(buf), gz[at : min(at + 10, len(gz))])
+            at += step.consumed
+            out.extend(Span(buf)[0 : step.written])
+            if step.ended or (step.consumed == 0 and step.written == 0):
+                break
+        var refused = False
+        try:
+            inflater.finish()  # the source has ended: was the stream whole?
+        except:
+            refused = True
+        assert_equal(refused, cut == 1)
+        if cut == 0:
+            assert_equal(String(unsafe_from_utf8=out), text)
 ```
 
 The CRC-32 check value of the digits `123456789`, whole and in two pieces:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from zlib import zlib_crc32
 
-assert_equal(zlib_crc32("123456789".as_bytes()), 0xCBF43926)
-var head = zlib_crc32("1234".as_bytes())
-assert_equal(zlib_crc32("56789".as_bytes(), head), 0xCBF43926)
-assert_equal(zlib_crc32("".as_bytes()), 0)
+
+def main() raises:
+    assert_equal(zlib_crc32("123456789".as_bytes()), 0xCBF43926)
+    var head = zlib_crc32("1234".as_bytes())
+    assert_equal(zlib_crc32("56789".as_bytes(), head), 0xCBF43926)
+    assert_equal(zlib_crc32("".as_bytes()), 0)
 ```
 
 ## Files

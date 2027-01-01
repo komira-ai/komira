@@ -187,11 +187,14 @@ behind unit tests that call each with a clean and a defective input.
 
 **The aggregate holds no Python.** Python serves only the Python SDK and its
 tests (`PYTHON_SURFACE` in `tests/python_closure_allowlist.bzl`: the binding
-tests and `python/`), so the checks of `EXCLUDED` in `rules.bzl` are left out of
-`TARGETS` and of the completeness guard, each with its reason: the pinned
-CPython and wheels (`third_party/python`), the py_test of the CI scripts, and
-the three TLS interop tests that run a CPython peer. A row whose package is
-deleted fails the generator; delete the row with it.
+tests and `python/`), so the Python checks are rows of `EXCLUDED` in
+`rules.bzl`, left out of `TARGETS` and of the completeness guard, each with its
+reason: the pinned CPython and wheels (`third_party/python`), the py_test of the
+CI scripts, and the TLS interop tests that run a CPython peer. The other rows
+are targets built on request and never by a pull request (integration targets
+that run on the farm, the macOS builds, a benchmark of the engine in process),
+each with its reason. A row whose package is deleted fails the generator; delete
+the row with it.
 
 ```sh
 ./buck2 bxl komira//tools/build/ci/python_guard.bxl:check

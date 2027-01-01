@@ -68,9 +68,9 @@ df.to_parquet("s3://sales/out/east.parquet", storage_options={"key": key_id, "se
 komira.read_parquet(komira.files("az://reports/2026/q1.parquet", credential=komira.AzureSas(...)))
 ```
 
-What does not change: the SQL text is DuckDB's; a local path reads as it does today; the existing
-`Session.add_sql_binding(name, komira.files(...))` spelling, with the same credential classes, keeps
-working, and the two task pages that use it keep their output.
+What does not change: the SQL text is DuckDB's; a local path reads as it does today; the
+`Session.add_sql_binding(name, komira.files(...))` spelling kept the same credential classes until
+ABI 2.0 removed it; `komira.files` binds through `komira_bind_source` now.
 
 ## How each format is read, and how a file gets a SQL name
 
@@ -175,7 +175,7 @@ store, never guessed.
 `azure_blob` has no write through `AzureFs`, the file system every scan uses; `AzureStore.put_blob`,
 one request with the whole blob in memory, exists below it.
 
-What a user meets today:
+What a user met before ABI 2.0 removed the SQL and register calls:
 
 - **`komira.files` with `add_sql_binding`** reads Parquet from `s3://` and `az://`. That is the form
   the pages of ranks 31 and 93 show, each against a stand-in server in the example itself.
@@ -184,7 +184,8 @@ What a user meets today:
   `AwsProfile` on S3, and a CSV or JSON object in `komira.files` (`BIND_SOURCE_UNSUPPORTED`); a
   scope (`BIND_SCOPE_NOT_A_TABLE`).
 - **Refused by name, with `STORAGE_URL_REFUSED`** (`file_binding/url_path.mojo`): a URL in the SQL text
-  (`FROM 's3://...'`, `read_parquet('s3://...')`, `read_csv('s3://...')`), and a URL given to
+  (`FROM 's3://...'`, `read_parquet('s3://...')`, `read_csv('s3://...')`; the SQL shell now reads
+  SQL text), and a URL given to
   `register_parquet`, `register_csv`, `register_json`, `komira.read_parquet`, `read_csv`,
   `read_json` or `komira.pl.scan_*`. `_local_path`
   ([python/komira/_session.py](../../python/komira/_session.py)) passes the URL to the library
@@ -721,7 +722,7 @@ read `MapEnv` and `MapFiles`, nothing reaches a cloud, and no test asserts timin
 | layer | what exists | what the slices add |
 |---|---|---|
 | Mojo, the store libraries | `FakeS3Connector` (`src/tests/helpers/komira_test_fake_s3`): GET, ranges, HEAD, ListObjectsV2, PutObject, every multipart verb, injected faults. `FakeAzureConnector`: HEAD and GET only. `FakeGcsStorageBackend`, in memory | Azure: List Blobs, Put Block and Put Block List in the fake (slices 7, 9). GCS: the unsigned mode and the trusted-root endpoint over the scripted connector, and the loopback gRPC stand-in binary (slice 8a) |
-| Mojo, `so` and `sdk_exec` | `test_add_sql_binding.mojo`, `test_store_fs.mojo` and `test_credentials.mojo` over those fakes | one test file per slice over the same fakes; the chain under `MapEnv` and `MapFiles` with a fake credential transport, so the instance metadata step never dials |
+| Mojo, `so` and `sdk_exec` | `test_store_fs.mojo` and `test_credentials.mojo` over those fakes, and `komira_so_session`'s `test_bind_source_stores.mojo` over the same fakes on loopback through libkomira | one test file per slice over the same fakes; the chain under `MapEnv` and `MapFiles` with a fake credential transport, so the instance metadata step never dials |
 | Python | `FakeS3` (checks SigV4) and `FakeAzure` (checks Shared Key and SAS) on `127.0.0.1:0`, in `objectstore_fakes.py`, used by `sql_binding_test` and `objectstore_installed_test`. Both answer any write with 405 | PUT, `?uploads`, `?partNumber=&uploadId=`, complete and abort in `FakeS3` (slice 6a); a public-bucket mode in `FakeS3` and `FakeAzure` that answers unsigned requests (slice 2b); the Buck2-built gRPC stand-in for `gs://`, started by the test (slice 8b); Azure blocks (slice 9) |
 | task pages | ranks 31 and 93 each run a stdlib stand-in inside `example.py`, in the hermetic CPython | the pages of ranks 32 and 96, each with its own stand-in; probes for the forms that are not built yet; `gs://` fences marked `not-tested` with their reason (decision 2) |
 

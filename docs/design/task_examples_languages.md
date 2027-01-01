@@ -12,6 +12,11 @@ this document applies the rule and does not make a new one. Counts are from main
 repository at commit 4371842 (`git rev-parse --short origin/main` when this text was last
 changed), and each count names how it was taken. *[est]* marks an estimate.
 
+SQL left the SDKs and the C API in ABI 2.0: the Python and TypeScript packages and the Mojo package run
+frames only, and SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../src/sql_shell/README.md)).
+Where the text below says that the Python package's `sql()` or `register_*` ran SQL, read it as the design
+when it was written; the SQL tree is kept for the SQL shell to run.
+
 It is a separate document, not a section of `documentation_tests.md`. That document's decisions
 are already taken, and a separate page leaves the accepted text alone. `documentation_tests.md`
 lists TypeScript as held: it "needs a contract this doc does not write". This document is that
@@ -142,7 +147,7 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
     a text search.
   - The Node package's `package.json` has no `bin`.
   - The only Mojo programs a package declares (`bins` in a `src/*/mopm.toml`) are a benchmark's.
-  - A reader runs SQL only through the Python SDK's `sql()`, and the owner has ruled that no new
+  - A reader ran SQL only through the Python SDK's `sql()` (removed in ABI 2.0), and the owner has ruled that no new
     program runs a `.sql` file; SQL leaves the TypeScript package ([sql_frontend.md](sql_frontend.md)). The engine parses `COPY ... TO`
     (`src/sql/sql_parser.mojo`), and three Python examples use it to write files.
 - **The one `files` source.** Python has `komira.files(location, ...)` (`python/komira/_sources.py`),
@@ -182,8 +187,9 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
     the typed Mojo SDK; it is the one that links the engine's Mojo libraries. The untyped package is `komira`, which the owner has
     confirmed. The Mojo SDK design
     (komira-ai/komira#2496) works this out.
-  - `sdk_exec` runs SQL over Parquet, CSV and local Iceberg (`run_sql`, `EngineContext`) inside the
-    engine; `komira_direct` would rest on it.
+  - `sdk_exec` ran SQL over Parquet, CSV and local Iceberg (`run_sql`, `EngineContext`) inside the
+    engine; `run_sql` now lives in the test-only library `sql_run`, and `sdk_exec` runs plans (`run_plan_with`),
+    which `komira_direct` would rest on.
   - `src/sdk/table_display.mojo` has
     `def format_table(batch: RecordBatch, max_rows: Int = 20) raises -> String`.
   - `sdk` and `sdk_exec` are unpublished because they depend on unpublished libraries, and so is
@@ -228,7 +234,9 @@ Today it prints 16 `sql-only` lines (the examples that use no frame API), `60 no
 - **No SQL tab: 3.** Ranks 22, 89 and 90 store rows in a database with Python's `sqlite3`; a `.sql`
   file runs only SQL, and komira's SQL writes to no database.
 - **Not yet in SQL, for a reason other than writing it: 2.** Ranks 31 and 93 read cloud storage with
-  a credential, which komira's SQL cannot name yet.
+  a credential, which a SQL statement never names (`CREATE SECRET` is refused,
+  [credentials_and_writes.md](credentials_and_writes.md)); the process's own identity, which needs
+  no credential in the text, reads no bucket yet (`CREDENTIALS_NOT_FOUND`).
 - **Rank 60** ("convert column to numbers") has no SQL in its Python example, which uses the
   polars-shaped `cast(strict=False)`. That is not shown to be impossible in SQL, so it is counted
   with the tasks whose SQL is written first.
@@ -243,8 +251,8 @@ per language, which have no tab and which are not yet.
 |---|---|---|
 | Python | 80 (47 `works`, 33 `partial`) | 0. The 33 `partial` ones do part of their task |
 | SQL | 0 | no tab: 3 (22, 89, 90). Not yet: 2 (31, 93), and up to 64 to be written first *[est]* |
-| TypeScript | 0 | no tab: none. Not yet: the same 5, and the same 64 to write *[est]*. The package passes credentials to the shared library's binding call (`scanParquet` of a `files` source): rank 31 is shown, and rank 93 is to be written; 22, 89 and 90 with Node's own `node:sqlite` |
-| Mojo | 0 | no tab: none. Not yet: the same 5 and 64 *[est]*. It hands a logical plan to the shared library, never SQL text, so it can express what logical plans express, and reads CSV and JSON through `scan_csv` and `scan_ndjson`. Ranks 31 and 93 come once `files` names a credential (the Mojo SDK design's slice 4); 22, 89 and 90 once a SQLite library is published for Mojo |
+| TypeScript | 0 | no tab: none. Not yet: the same 5 less 31 and 93, and the same 64 to write *[est]*. The package passes credentials to the shared library's binding call (`scanParquet` of a `files` source): ranks 31 and 93 are shown; 22, 89 and 90 with Node's own `node:sqlite` |
+| Mojo | 0 | no tab: none. Not yet: the same 5 less 31 and 93, and 64 *[est]*. It hands a logical plan to the shared library, never SQL text, so it can express what logical plans express, and reads CSV and JSON through `scan_csv` and `scan_ndjson`. `files` names a credential (the Mojo SDK design's slice 4), and ranks 31 and 93 are shown, each read from a stand-in store the runner starts beside the program ([the runs](../tasks/README.md#what-the-pull-requests-check-holds)); 22, 89 and 90 once a SQLite library is published for Mojo |
 | Mojo direct | 0 | all 80 not yet, until `komira_direct` exists (the Mojo SDK design); its no-tab list is set then |
 
 Rank 75 reads two CSV files. Its Mojo example reads them with `read_csv('<file>')` in the
@@ -290,7 +298,7 @@ Where each tree sits:
   slice that adds the tree adds its row to [docs/architecture.md](../architecture.md).
 - **The `mojo_plan` tree** (Mojo direct, section 7) is `src/komira_direct/docs/tasks/`, in
   the package `komira_direct` that owns that surface (the Mojo SDK design), with its own tab.
-- **The SQL tree** is `python/docs/sql_tasks/`, beside `run_sql.py`, the Python lines that run it.
+- **The SQL tree** is `python/docs/sql_tasks/`, beside `run_sql.py`, the Python lines that ran it (the file no longer exists).
   Its per-task runs install the wheel, which `//:python_closure` allows only under `python/`, and
   they are declared from a glob of the tree's own folders, which only the tree's own BUCK file can
   read. The Node run reads the same files from another package through a filegroup that holds no
@@ -371,7 +379,7 @@ language would:
 
 | Form | What it prints |
 |---|---|
-| SQL | what `run_sql.py` prints: per statement, a line of column names, then a line per row, tab-separated, a null as `NULL` (section 4) |
+| SQL | what `run_sql.py` printed: per statement, a line of column names, then a line per row, tab-separated, a null as `NULL` (section 4) |
 | Python | as today: `to_pylist()` dict reprs (`{'id': 1, 'name': 'Ana'}`), `None`, `7.0`, dtype names (`int64 float64`). Each of the 7 lines of rank 1's `expected_output.txt` (read by hand) is Python `print` output of a dict, a list or dtype names |
 | TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. Slice 1 fixed the form by running rank 75: a line of column names, then a line per row, tab-separated, each value written with `String(v)` and a null as `NULL` (an Int64 value is a `bigint`, which `String` writes without its `n`), the same lines the SQL form prints; [docs/tasks/README.md](../tasks/README.md#writing-an-example-whose-output-is-stable) holds it |
 | Mojo, and Mojo direct | `print(result)`, as the Mojo SDK design (komira-ai/komira#2496) proposes: how each form's result prints is that design's (its section on `Result` for `komira`, its section 5 for `komira_direct`) |
@@ -449,9 +457,9 @@ pages need the printed table compared too. The compare is part of slice 5. So:
   `expected_output.txt` holds only what a successful print writes. An example also makes its own
   input with `COPY ... TO`, as that design's README example does.
 
-**SQL.** No program of its own runs a `.sql` file: the Python package's `sql()` runs it. So the SQL
-form is run by a few lines of the Python SDK, and the page shows those same lines. The file is kept
-once for the whole SQL tree, `python/docs/sql_tasks/run_sql.py`, which the Python run executes
+**SQL.** No program of its own ran a `.sql` file: the Python package's `sql()` ran it (removed in ABI 2.0). So the SQL
+form was run by a few lines of the Python SDK, and the page showed those same lines. The file was kept
+once for the whole SQL tree, `python/docs/sql_tasks/run_sql.py`, which the Python run executed
 exactly as written:
 
 ```python
@@ -544,6 +552,9 @@ fixture files from its package's `tests/fixtures/`, as Python's do:
 | Mojo (each form) | `refuses_wrong_expected_output`, `refuses_example_that_raises`, `refuses_example_that_does_not_compile`, `refuses_probe_that_runs`, `refuses_probe_with_another_error`, `refuses_probe_that_does_not_compile` |
 | SQL | `refuses_wrong_expected_output`, `refuses_example_that_fails`, `refuses_probe_that_runs`, `refuses_probe_with_another_error`, in `python/docs/sql_tasks`; `refuses_sql_output_that_differs` (a statement selecting a boolean, which Python and JavaScript print differently) and `refuses_sql_wrong_expected_output`, in `node/docs` |
 
+The `komira` Mojo tree also has `refuses_example_whose_store_does_not_start`: a run whose object
+store stand-in exits before it prints its endpoints.
+
 Each tree's root files name its `:pages`, `:examples` and `:refuses_*` targets, or a target
 that depends on the first two in their place, as `ci/roots/komira/python/docs/tasks:llms` does. Adding a task folder still adds no root file.
 
@@ -551,7 +562,7 @@ that depends on the first two in their place, as `ci/roots/komira/python/docs/ta
 example binds its input with `files` in every form whose SDK has it for the task's file kind:
 Python's `komira.files` and Mojo's `files`. Both pass on the shared library's binding call, which
 reads Parquet today; a kind it lacks is a gap in the shared library, not in one SDK. For any other kind, the example reads the file in the SQL text,
-`read_csv('<file>')`, which needs no `files`; Python's older examples use `register_csv`. Each batch of slice 4 moves the examples it touches to `files` as each kind lands. TypeScript
+`read_csv('<file>')`, which needs no `files`; Python's older examples used `register_csv`, which the package no longer has. Each batch of slice 4 moves the examples it touches to `files` as each kind lands. TypeScript
 has no `files` yet; its examples read files in the SQL text until it does.
 
 ## 5. The catalogue
@@ -749,7 +760,7 @@ would pass the pull request's check and fail for every reader.
    adds its folders, changes the records of the same entries, and moves the examples it touches to
    `files` where `files` reads their input. No batch touches the Python tree except for that move.
 5. **The Mojo tree**, after the Mojo SDK design's slice 2a publishes its four packages: the `mojo`
-   profile's tree, `mojo_task_examples` (the runner both Mojo forms use) and its six `refuses_*`
+   profile's tree, `mojo_task_examples` (the runner both Mojo forms use) and its `refuses_*`
    targets, the compare phase in the release's
    README e2e, the byte-for-byte compare of each output with its `expected_output.txt`, and the
    Mojo examples of the tasks it can show, rank 75 among them. Built: the tree, the runner (each
@@ -783,7 +794,7 @@ Every row has a negative case that must go red and name the line or the entry.
 | Probes per form | a probe rule that reads the wrong status | a Python `partial` folder with probes whose entry is `works` through TypeScript passes; a probe in a `works` form is refused |
 | Mojo tree's library | a Mojo tab for a library a reader cannot install | a `mojo_task_examples` naming a package that is not in `release/readme_e2e/packages.bzl` fails loading |
 | TypeScript run | changed output, a throw, a type error, a probe that passes, fails another way or fails on a syntax error | the six `refuses_*` targets |
-| Mojo run | changed output, a raise, a compile error, a probe that passes, fails another way or does not compile | the six `refuses_*` targets, for each Mojo form |
+| Mojo run | changed output, a raise, a compile error, a probe that passes, fails another way or does not compile, a store that does not start | the `refuses_*` targets, for each Mojo form |
 | SQL run | changed output, a failing statement, a probe that passes or fails another way | the four `refuses_*` targets |
 | SQL in two SDKs | a SQL example whose output depends on the SDK that ran it | `refuses_sql_output_that_differs` |
 
@@ -794,10 +805,10 @@ The owner's rule (the start of this document), counted on main at commit 4371842
 
 | Language | No tab: the language cannot express the task | Not yet: written once something lands |
 |---|---|---|
-| SQL | 22, 89, 90: the task stores rows in a database, and the Python example does it with Python's own `sqlite3`; a `.sql` file runs only SQL, and komira's SQL writes to no database | 31, 93: they read cloud storage with a credential, which komira's SQL cannot name yet; and every task whose SQL is still to be written (up to 64, rank 60 among them) |
+| SQL | 22, 89, 90: the task stores rows in a database, and the Python example does it with Python's own `sqlite3`; a `.sql` file runs only SQL, and komira's SQL writes to no database | 31, 93: they read cloud storage with a credential, which a SQL statement never names, and the process's own identity reads no bucket yet; and every task whose SQL is still to be written (up to 64, rank 60 among them) |
 | Python | none | none: all 80 are shown |
-| TypeScript | none | 22, 89, 90: Node has its own SQLite module, `node:sqlite`, as Python has `sqlite3`, so these can be written (whether it needs a flag on the pinned Node lines is not checked here); 93: its example is to be written, since the package passes credentials (`scanParquet` of a `files` source, which rank 31 shows); and the examples still to be written |
-| Mojo (`komira`) | none | 22, 89, 90: no SQLite library a Mojo user can install yet (`db_sqlite` is unpublished, its native dependency pending, [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md)); 31, 93: `files` names no credential until the Mojo SDK design's slice 4; and the examples still to be written |
+| TypeScript | none | 22, 89, 90: Node has its own SQLite module, `node:sqlite`, as Python has `sqlite3`, so these can be written (whether it needs a flag on the pinned Node lines is not checked here); and the examples still to be written |
+| Mojo (`komira`) | none | 22, 89, 90: no SQLite library a Mojo user can install yet (`db_sqlite` is unpublished, its native dependency pending, [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md)); and the examples still to be written |
 | Mojo direct (`komira_direct`) | not known until the surface exists: its no-tab list is what its first builder cannot express, set when its tree lands | every task, until `komira_direct` exists |
 
 Rank 60 has no SQL in its Python example, but SQL is not shown to be unable to do it, so it is not

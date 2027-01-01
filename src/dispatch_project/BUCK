@@ -17,6 +17,8 @@ mojo_library(
         "//src/plan_ir:plan_ir",
         "//src/scalar_arithmetic:scalar_arithmetic",
     ],
+    # -O1: at -O0, test_compute_project_column_arms segfaults (exit 139) in its run.
+    test_optimization_level = "1",
     test_srcs = [
         # integer + - * overflow raises on both routes, never wraps or declines
         "tests/test_computed_project_int_overflow_raises.mojo",

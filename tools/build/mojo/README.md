@@ -58,7 +58,7 @@ mojo_library(
   (docs/design/optimized_plan.md §4.1). It reads `deps` only; `test_deps`
   reach the welded tests, not consumers.
 - **The gate.** Each file in `test_srcs` is built from that one file against
-  the ungated package (at `test_optimization_level`, default `-O1`; see [Optimization levels](#optimization-levels)) and run;
+  the ungated package (at `test_optimization_level`, default `-O0`; see [Optimization levels](#optimization-levels)) and run;
   a failing test prints `GATED TEST FAILED: <label> (exit N)`. The public
   package `L/pkg/<I>.mojoc` is a copy of the ungated one that takes every
   test's PASS marker as an input, so it cannot exist unless every test passed,
@@ -589,14 +589,16 @@ ordinary target's commands and action keys as they were.
 
 ## Optimization levels
 
-Tests compile at `-O1`; what ships compiles at `-O3`. A test is built, run
+Tests compile at `-O0`; what ships compiles at `-O3`. A test is built, run
 once and thrown away, so its compile is most of what it costs, while a binary
 or shared library runs in production.
 
 | what | level | override |
 |---|---|---|
-| `mojo_test` | `-O1` | `optimization_level` |
-| each `test_srcs` file of a `mojo_library` (the gate) | `-O1` | `test_optimization_level` |
+| `mojo_test` | `-O0` | `optimization_level` |
+| each `test_srcs` file of a `mojo_library` (the gate) | `-O0` | `test_optimization_level` |
+| a README's examples (`[tests][readme]`) | `-O0` | `test_optimization_level` |
+| a `mojo_shared_lib`'s `gate_srcs` drivers | `-O0` | `driver_optimization_level` |
 | `mojo_binary`, and its `[shared]` library | `-O3` | `optimization_level` |
 | the shared libraries a bundle packs (a binary's `[shared]`) | `-O3` | the binary's `optimization_level` |
 
@@ -606,7 +608,7 @@ that library's own target built it (a `.so` at `-O3`, a C library at its own
 `compiler_flags`); a `.mojoc` holds no machine code, so a package has no
 level of its own and is compiled into each binary at that binary's level. A
 `[run_check]` runs the binary its target built. A test program declared as a
-`mojo_binary` (for `expected_stdout`) states `optimization_level = "1"`
+`mojo_binary` (for `expected_stdout`) states `optimization_level = "0"`
 itself, as [`examples/aws_lc`](../examples/aws_lc/BUCK) and
 [`examples/s2n_tls`](../examples/s2n_tls/BUCK) do. Levels are `0` to `3`;
 anything else is refused at analysis. Each compile records the level it
@@ -616,9 +618,32 @@ puts on its command line, and the rules return the record as
 (target, action category, level) holds: `:opt_levels` in
 [`examples`](../examples/BUCK), [`examples/aws_lc`](../examples/aws_lc/BUCK)
 and [`examples/s2n_tls`](../examples/s2n_tls/BUCK) hold the defaults and the
-test programs' `-O1`, and
+test programs' `-O0`, and
 [`tests//functional/opt_level:levels`](../tests/functional/opt_level/BUCK)
 the overrides.
+
+Why `-O0`: a `.mojoc` holds no machine code, so each test program generates
+the machine code of every function it reaches in its closure, and a test that
+runs a plan compiles most of the engine. At `-O0` the compiler does that in
+less wall time than at `-O1`, with more CPU time and more memory. Each test below compiled at both levels on the build farm, from
+one commit, with every other action a cache hit (wall: the worker's execute
+time from the build's event log; peak: the compile's largest process, as the
+toolchain's `busybox time -v` printed it):
+
+| test | compile `-O1` | compile `-O0` | CPU time `-O0` / `-O1` | peak `-O0` / `-O1` |
+|---|---|---|---|---|
+| `sdk_exec` `test_run_plan_remote` | 878 s | 508 s | 3.6 | 3.0 |
+| `sdk_exec` README, the `run_plan_write` example | 682 s | 362 s | 3.1 | 3.0 |
+| `so` `test_bound_source` | 1288 s | 617 s | 3.9 | 2.5 |
+| `sql_run` `test_sql_run_beside_run_plan` | 833 s | 440 s | 3.6 | 2.7 |
+| `bench_q6_phases` `test_probe_phases` | 762 s | 363 s | 2.7 | 2.9 |
+| `pipeline_exec` `test_sink_count_distinct` | 423 s | 298 s | 2.3 | 3.0 |
+| `unicode_norm` `test_nfkc_edges` | 20 s | 14 s | 1.1 | 1.4 |
+| `unicode_norm` `test_password_forms` | 18 s | 13 s | 1.1 | 1.3 |
+
+The runs of these tests (`mojo_gated_test`, from the same builds' event logs)
+took longer at `-O0`, the longest 20 s against 4 s at `-O1`, far inside their
+time limits.
 
 ## Assert level, defines and memory cap
 
