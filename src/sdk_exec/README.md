@@ -592,7 +592,7 @@ The tests of this package:
 | `test_run_plan` | `run_plan`, `run_plan_write`, `optimize_for_run`, `lower_for_context` | none fits | 9 / 49 | stays: this file holds what the moved files left, each plan bound against a catalog of the file's own: the lowered-plan checks, the plans `plan_wire` refuses (a scan of memory, a NULL literal in arithmetic), the TIME column and the full disk; the tests beside `run_sql` are in `src/sql_shell/sql_run/tests/test_sql_run_beside_run_plan.mojo`, and the cases of `codec_refused.tsv` are in `src/sql_shell/tests/test_run_sql_codec_refused.mojo` |
 | `test_run_plan_context` | `run_plan`, `EngineOptions`, the footer cache, `phase_timers` | `komira_plan_stream` | 10 / 60 | moves in part. Move: `test_a_tiny_memory_budget_is_refused_at_execute`, `test_contexts_can_be_created_and_dropped_repeatedly`, `test_the_same_budget_without_a_spill_directory_is_refused_at_execute`. The rest stay: timers, footer cache counts, `EngineOptions` checks, spill directory |
 | `test_run_plan_into_sink` | `run_plan_into_sink`, a `Sink` of its own | none fits | 8 / 17 | stays: internal function; the ABI takes no sink |
-| `test_run_plan_remote` | `run_plan_with`, the S3, GCS and Azure openers | none fits | 9 / 19 | stays: fake object stores |
+| `test_run_plan_remote` | `run_plan_with`, the GCS opener | none fits | 7 / 19 | moved in part: the S3 and Azure cases are `komira_engine_linked_conformance`'s `test_run_plan_remote`. The GCS cases and the refusals of a scan no opener of the run serves stay: libkomira reads GCS over gRPC on TLS only, so no fake on loopback serves it, and the GCS fake is a backend handed to the opener in this process |
 | `test_run_plan_scan_kind` | `EngineContext.register_scan_kind` | none fits | 4 / 22 | stays: scan-kind registration |
 | `test_secret_capability_reveal` | `SecretCapability.open_connection_for` | none fits | 6 / 19 | stays: internal function, with a consumer and a store of its own |
 
@@ -608,6 +608,7 @@ there it holds the answers, here the cases the others left.
 | `test_run_plan_control` | `run_plan_with`, `run_plan_write`, `RunControl` | `komira_plan_stream`, `komira_plan_stream_run`, `komira_run_*` | 7 / 26 | moved |
 | `test_run_plan_duration` | `run_plan` | `komira_plan_stream` | 4 / 5 | moved |
 | `test_run_plan_operators` | `run_plan`, `optimize_for_run`, `lower_for_context` | `komira_plan_stream` | 19 / 13 | moved; the lowered-plan checks stay in `test_run_plan` |
+| `test_run_plan_remote` | `run_plan_with`, the S3 and Azure openers | `komira_plan_stream`, `komira_credential_*`, `komira_bind_source` | 6 / 14 | moved: the S3 and Azure cases, over the fakes served on loopback (`komira_so_stores`) through sources bound on the session; the GCS cases stay in `test_run_plan_remote` here |
 | `test_run_plan_sources` | `run_plan`, `run_plan_with` | `komira_plan_stream` | 16 / 57 | moved; in-memory scans, FROM-less queries and `make_date` of a NULL literal stay in `test_run_plan` |
 | `test_run_plan_write` | `run_plan_write` | `komira_plan_stream` | 9 / 42 | moved; the in-memory TIME table and the full disk (`komira_fs_test_inject_write_failure`) stay in `test_run_plan` |
 | `test_run_plan_write_partitioned` | `run_plan_write`, `run_sql` | `komira_plan_stream` | 6 / 25 | moved; the comparison with SQL COPY stays in `test_run_plan` |

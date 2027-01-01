@@ -884,7 +884,8 @@ Iceberg catalog client and no HTTP stack in it.
   `register_iceberg_table`.
 - The Iceberg cases of `sql_shell/tests/test_run_sql_engine_internals.mojo` call `sql_run`'s own
   `register_iceberg_table`.
-- `http_client` stays a test dependency of `sdk_exec`, for `test_run_plan_remote`.
+- `http_client` is not a test dependency of `sdk_exec`: the S3 and Azure cases of `test_run_plan_remote`
+  run through libkomira, in `komira_engine_linked_conformance`.
 
 The same walk over the imports of `sdk_exec`'s other modules then gives:
 

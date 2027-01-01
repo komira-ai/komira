@@ -42,9 +42,9 @@ mojo_library(
     visibility = [
         "//release:",
         "//src/objectstore_s3:",
-        "//src/sdk_exec:",
         "//src/so:",
         "//src/sql_shell:",
+        "//src/tests/conformance/komira_engine_linked_conformance:",
         "//src/tests/helpers/komira_so_door:",
     ],
 )

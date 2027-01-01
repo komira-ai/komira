@@ -10,8 +10,9 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 # //tools/build/selftest/graph:libkomira_engine_free refuses an import of the
 # engine.
 #
-# The welded tests (each file's header says what each case holds, and each has a
-# case that the wrong-row stand-in fails its checks):
+# The welded tests (each file's header says what each case holds, and each but
+# test_run_plan_remote has a case that the wrong-row stand-in fails its checks:
+# test_run_plan_remote binds sources on a session, a call the stand-in lacks):
 #   test_hive_scan                   a glob registered over a Hive tree: the h_*
 #                                    queries of komira_multifile_scan_conformance's
 #                                    `:answers` over its `:files`.
@@ -23,6 +24,10 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 #   test_run_plan_duration           a cast to a DURATION type.
 #   test_run_plan_operators          joins, subqueries, windows, set operations,
 #                                    aggregates.
+#   test_run_plan_remote             Parquet objects in S3 and Azure, read from
+#                                    the fakes served on loopback
+#                                    (komira_so_stores) through sources bound
+#                                    on the session.
 #   test_run_plan_sources            CSV, trees, globs, Iceberg, generate_series.
 #   test_run_plan_write              a plan written to Parquet, CSV and JSON.
 #   test_run_plan_write_partitioned  a plan written to a partition tree.
@@ -122,11 +127,16 @@ mojo_library(
         "//src/plan_wire:plan_wire",
         "//src/proto_codec:proto_codec",
         "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_source:scan_source",
         "//src/sql:sql",
         "//src/sql_parquet_catalog:sql_parquet_catalog",
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
         "//src/tests/helpers/komira_so_door:komira_so_door",
+        "//src/tests/helpers/komira_so_door:komira_so_session",
+        "//src/tests/helpers/komira_so_door:komira_so_stores",
         "//src/tests/helpers/komira_so_door:komira_sql_door",
+        "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
+        "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
@@ -136,6 +146,7 @@ mojo_library(
         "tests/test_run_plan_control.mojo",
         "tests/test_run_plan_duration.mojo",
         "tests/test_run_plan_operators.mojo",
+        "tests/test_run_plan_remote.mojo",
         "tests/test_run_plan_sources.mojo",
         "tests/test_run_plan_write.mojo",
         "tests/test_run_plan_write_partitioned.mojo",
