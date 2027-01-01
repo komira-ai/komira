@@ -11,7 +11,7 @@ from async_rt.runtime.tcp_stream import TcpStream
 from http_core.transport.io_stream import IoStream
 from http_core.transport.kernel_tcp import TcpIoStream
 from mail_message import MessageBuilder
-from net.dns import resolve_host_be
+from host_resolve import resolve_host_be
 
 from .config import SmtpClientConfig, SmtpCredentials, check_config
 from .reply import SmtpReply

@@ -1,1 +1,0 @@
-108	The block opens TCP sockets on ::1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.

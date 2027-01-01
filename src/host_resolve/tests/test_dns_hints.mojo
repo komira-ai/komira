@@ -19,7 +19,7 @@
 
 from std.testing import assert_equal
 
-from net.dns import _resolver_hints
+from host_resolve.resolve import _resolver_hints
 
 
 def test_hints_carry_no_flags() raises:
@@ -44,4 +44,4 @@ def test_hints_ask_for_ipv4_stream() raises:
 def main() raises:
     test_hints_carry_no_flags()
     test_hints_ask_for_ipv4_stream()
-    print("PASS net.dns resolver hints")
+    print("PASS host_resolve resolver hints")

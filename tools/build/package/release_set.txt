@@ -79,7 +79,9 @@ member secret_store
 member secret_env
 member fs
 member http_core
-member net
+member ip_addr
+member host_resolve
+member tcp_dial
 member supervisor
 member http_client
 member objectstore

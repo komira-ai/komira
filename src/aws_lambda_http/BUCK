@@ -13,7 +13,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # LambdaPostResponseFlush, which is what lets the loop tests drive them with
 # no socket and no cloud. LambdaRuntimeApiClient is the transport over the
 # Lambda Runtime API (HTTP/1.1 through async_rt's TcpStream, the response
-# head parsed by http_client, the host resolved by net), and
+# head parsed by http_client, the host resolved by host_resolve), and
 # AwsServerlessEntry is http_server's ServerlessEntry for Lambda: the client,
 # AwsLambdaRuntime and run_api_gateway_pump. A binary still supplies its own
 # log drain. The JSON DOM comes from json and base64 from encoding; neither
@@ -55,11 +55,12 @@ mojo_library(
     deps = [
         "//src/async_rt:async_rt",
         "//src/encoding:encoding",
+        "//src/host_resolve:host_resolve",
         "//src/http_client:http_client",
         "//src/http_core:http_core",
         "//src/http_server:http_server",
+        "//src/ip_addr:ip_addr",
         "//src/json:json",
-        "//src/net:net",
     ],
     test_data = {
         "tests/test_no_env_reads.mojo": {

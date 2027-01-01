@@ -85,8 +85,8 @@ Build: `Commands: 4748 (cached: 4744, remote: 4, local: 0)`. The same programs w
 ordinary `mojo_binary` targets, and each symbol was matched against the dynamic symbols that the
 files of the runnable directory's `lib/` define (`nm -D --defined-only`).
 
-komira has no package named `io`. File and socket input and output are in `fs`, `libc`, `net` and
-`async_rt`, which the service's closure holds (STATED: `ls src`, `src/job_supervisor/BUCK`).
+komira has no package named `io`. File and socket input and output are in `fs`, `libc`, `host_resolve`,
+`ip_addr` and `async_rt`, which the service's closure holds (STATED: `ls src`, `src/job_supervisor/BUCK`).
 
 ### The result (MEASURED)
 

@@ -3,7 +3,7 @@
 # =============================================================================
 # HERMETIC unit test for the platform-branched `struct
 # addrinfo` field-offset parser (`_collect_a_records_from_addrinfo_list` in
-# net.dns).
+# host_resolve.resolve).
 #
 # The motivation: BSD/Darwin's `struct addrinfo` SWAPS `ai_addr` and
 # `ai_canonname` relative to glibc — ai_addr lives at +32 on macOS but +24 on
@@ -22,10 +22,8 @@
 from std.testing import assert_equal, assert_true
 from std.sys.info import CompilationTarget
 
-from net.dns import (
-    IpAddr,
-    _collect_a_records_from_addrinfo_list,
-)
+from host_resolve.resolve import _collect_a_records_from_addrinfo_list
+from ip_addr import IpAddr
 
 
 comptime _AF_INET: Int32 = Int32(2)
@@ -234,4 +232,4 @@ def main() raises:
     test_canonname_offset_not_mistaken_for_addr()
     test_skips_non_inet_and_walks_next()
     test_empty_list_null_head()
-    print("PASS net.dns addrinfo field-offset parser")
+    print("PASS host_resolve addrinfo field-offset parser")

@@ -52,9 +52,9 @@ _STILL_WIDEN = [
 
 # A README's waivers and its `:docs_readmes`, and another package's, which a change to the
 # first must not select.
-_WAIVERS = "src/net/docs_readmes_allow.tsv"
-_WAIVERS_CHECK = "komira//src/net:docs_readmes"
-_WAIVERS_LIBRARY = "komira//src/net:net"
+_WAIVERS = "src/tcp_dial/docs_readmes_allow.tsv"
+_WAIVERS_CHECK = "komira//src/tcp_dial:docs_readmes"
+_WAIVERS_LIBRARY = "komira//src/tcp_dial:tcp_dial"
 _OTHER_CHECK = "komira//src/async_rt:docs_readmes"
 
 def _path(value):

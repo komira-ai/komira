@@ -1,0 +1,28 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# IP addresses and socket addresses: the IpAddr and SockAddr value types, IPv4
+# and IPv6 literals read from a host, and socket addresses read from text
+# (`A.B.C.D:PORT`, `[IPV6]:PORT`). Values and text only: no system call, and
+# no dependency outside the standard library. See __init__.mojo.
+#
+# The welded tests (each file's header says what each case holds):
+# - test_ip_literal, test_ip_literal_edges: loopback aliases, dotted quads and
+#   their byte order, DNS names as None, every malformed IPv4 literal refused.
+# - test_ipv6_literal: every RFC 4291 text form of an IPv6 literal, bare and
+#   in brackets, and IPv4 literals unchanged beside them.
+# - test_ipv6_literal_malformed: every malformed IPv6 literal refused with
+#   its message.
+# - test_sock_addr: socket addresses of both families read from text, and
+#   every malformed one refused.
+mojo_library(
+    name = "ip_addr",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    test_srcs = [
+        "tests/test_ip_literal.mojo",
+        "tests/test_ip_literal_edges.mojo",
+        "tests/test_ipv6_literal.mojo",
+        "tests/test_ipv6_literal_malformed.mojo",
+        "tests/test_sock_addr.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

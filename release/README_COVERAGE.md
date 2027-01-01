@@ -171,6 +171,7 @@ Run by nobody:
 | [`hashing`](../src/hashing/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`host_probe`](../src/host_probe/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`host_profile`](../src/host_profile/README.md) | no | no | mojo_library | yes | build gate |
+| [`host_resolve`](../src/host_resolve/README.md) | no | no | mojo_library | yes | build gate |
 | [`hostkeeper_hook`](../src/hostkeeper_hook/README.md) | no | no | mojo_library | yes | build gate |
 | [`http_auth`](../src/http_auth/README.md) | no | no | mojo_library | yes | build gate |
 | [`http_client`](../src/http_client/README.md) | no | no | mojo_library | yes | build gate |
@@ -181,6 +182,7 @@ Run by nobody:
 | [`iceberg_scan`](../src/iceberg_scan/README.md) | no | no | mojo_library | yes | build gate |
 | [`identity_token`](../src/identity_token/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`imap_server`](../src/imap_server/README.md) | no | no | mojo_library | yes | build gate |
+| [`ip_addr`](../src/ip_addr/README.md) | no | no | mojo_library | yes | build gate |
 | [`job_report_proto`](../src/job_report_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`job_supervisor`](../src/job_supervisor/README.md) | no | no | mojo_library | yes | build gate |
 | [`join_assembly`](../src/join_assembly/README.md) | no | no | mojo_library | yes | build gate |
@@ -226,7 +228,6 @@ Run by nobody:
 | [`morsel`](../src/morsel/README.md) | no | no | mojo_library | yes | build gate |
 | [`mysql_wire`](../src/mysql_wire/README.md) | no | no | mojo_library | yes | build gate |
 | [`name_registry`](../src/name_registry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
-| [`net`](../src/net/README.md) | no | no | mojo_library | yes | build gate |
 | [`nfs3_server`](../src/nfs3_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`notify_client`](../src/notify_client/README.md) | no | no | mojo_library | yes | build gate |
 | [`notify_signal`](../src/notify_signal/README.md) | no | no | mojo_library | yes | build gate |
@@ -330,6 +331,7 @@ Run by nobody:
 | [`sync`](../src/sync/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`table_store`](../src/table_store/README.md) | no | no | mojo_library | yes | build gate |
 | [`tar`](../src/tar/README.md) | no | no | mojo_library | yes | build gate |
+| [`tcp_dial`](../src/tcp_dial/README.md) | no | no | mojo_library | yes | build gate |
 | [`telemetry_read`](../src/telemetry_read/README.md) | no | no | mojo_library | yes | build gate |
 | [`telemetry_store`](../src/telemetry_store/README.md) | no | no | mojo_library | yes | build gate |
 | [`test_run_id`](../src/test_run_id/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |

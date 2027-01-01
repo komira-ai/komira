@@ -66,7 +66,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`aws_ecs`](../src/aws_ecs/) | depends on an unpublished library | imports `aws_core`, `http_client`; its client is generated at build time by the AWS client generator |
 | [`aws_iam`](../src/aws_iam/) | depends on an unpublished library | imports `aws_core`, `http_client`; its client is generated at build time by the AWS client generator |
 | [`aws_lambda`](../src/aws_lambda/) | depends on an unpublished library | imports `aws_core`, `http_client`; its client is generated at build time by the AWS client generator |
-| [`aws_lambda_http`](../src/aws_lambda_http/) | depends on an unpublished library | imports `http_client`, `http_server`, `net` |
+| [`aws_lambda_http`](../src/aws_lambda_http/) | depends on an unpublished library | imports `host_resolve`, `http_client`, `http_server` |
 | [`aws_logs`](../src/aws_logs/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
 | [`aws_metrics`](../src/aws_metrics/) | depends on an unpublished library | imports `aws_core`, `metrics_reader` |
 | [`aws_pricing`](../src/aws_pricing/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
@@ -101,9 +101,9 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`contacts`](../src/contacts/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`crm`](../src/crm/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`csv`](../src/csv/) | depends on an unpublished library | imports `fs`, `row_format`, `scan_source` |
-| [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `net` |
+| [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `host_resolve` |
 | [`db_source`](../src/db_source/) | depends on an unpublished library | imports `scan_source` |
-| [`db_source_mysql`](../src/db_source_mysql/) | depends on an unpublished library | imports `db_source`, `morsel`, `mysql_wire`, `net`, `plan_expr`, `scan_source` |
+| [`db_source_mysql`](../src/db_source_mysql/) | depends on an unpublished library | imports `db_source`, `host_resolve`, `morsel`, `mysql_wire`, `plan_expr`, `scan_source` |
 | [`db_source_postgres`](../src/db_source_postgres/) | depends on an unpublished library | imports `db_postgres`, `db_source`, `morsel`, `scan_source` |
 | [`db_source_sqlite`](../src/db_source_sqlite/) | depends on an unpublished library | imports `db_source`, `morsel`, `scan_source` |
 | [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -148,14 +148,16 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`group_ratchet`](../src/group_ratchet/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`grpc`](../src/grpc/) | depends on an unpublished library | imports `connect`, `http_client` |
 | [`host_profile`](../src/host_profile/) | depends on an unpublished library | imports `physical_plan` |
+| [`host_resolve`](../src/host_resolve/) | depends on an unpublished library | imports `ip_addr` |
 | [`hostkeeper_hook`](../src/hostkeeper_hook/) | native dependency pending | owns C (_hook_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`http_auth`](../src/http_auth/) | depends on an unpublished library | imports `http_client`, `http_server` |
-| [`http_client`](../src/http_client/) | depends on an unpublished library | imports `net` |
+| [`http_client`](../src/http_client/) | depends on an unpublished library | imports `host_resolve`, `ip_addr` |
 | [`http_server`](../src/http_server/) | build option pending | its tests bind Unix sockets, so its `mojo_library` takes `access = ["loopback"]` for macOS, which `mojo_package` does not take yet |
 | [`iceberg`](../src/iceberg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`iceberg_catalog`](../src/iceberg_catalog/) | depends on an unpublished library | imports `fs`, `http_client`, `iceberg`, `objectstore` |
 | [`iceberg_scan`](../src/iceberg_scan/) | depends on an unpublished library | imports `avro`, `column_kernels`, `fs`, `parquet`, `physical_plan`, `plan_expr`, `scan_source` |
 | [`imap_server`](../src/imap_server/) | depends on an unpublished library | imports `comms_index`, `mail_auth`, `mail_store`, `mail_tls`, `objectstore`, `smtp_server` |
+| [`ip_addr`](../src/ip_addr/) | none | it imports no library, and its README.md holds 3 examples |
 | [`job_supervisor`](../src/job_supervisor/) | depends on an unpublished library | imports `aws_core`, `gcp_core`, `http_client`, `objectstore`, `objectstore_gcs`, `objectstore_s3`, `secret_env`, `supervisor` |
 | [`join_assembly`](../src/join_assembly/) | depends on an unpublished library | imports `column_kernels`, `plan_ir` |
 | [`json_index`](../src/json_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -180,7 +182,6 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`metrics_reader`](../src/metrics_reader/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`morsel`](../src/morsel/) | depends on an unpublished library | imports `column_kernels`, `exec_types`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_source` |
 | [`mysql_wire`](../src/mysql_wire/) | none | every library it imports is published, and its README.md holds 2 examples |
-| [`net`](../src/net/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`nfs3_server`](../src/nfs3_server/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`notify_client`](../src/notify_client/) | depends on an unpublished library | imports `http_client`, `oauth` |
 | [`notify_signal`](../src/notify_signal/) | depends on an unpublished library | imports `http_auth`, `oauth`, `relay`, `relay_sdk` |
@@ -254,7 +255,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`secrets_keychain`](../src/secrets_keychain/) | depends on an unpublished library | imports `supervisor` |
 | [`shuffle`](../src/shuffle/) | depends on an unpublished library | imports `objectstore` |
 | [`shuffle_streaming`](../src/shuffle_streaming/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`smtp_client`](../src/smtp_client/) | depends on an unpublished library | imports `http_client`, `net` |
+| [`smtp_client`](../src/smtp_client/) | depends on an unpublished library | imports `host_resolve`, `http_client` |
 | [`smtp_server`](../src/smtp_server/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`so`](../src/so/) | depends on an unpublished library | imports `csv`, `gcp_core`, `objectstore_gcs`, `plan_ir`, `plan_wire`, `scan_source`, `sdk`, `sdk_exec`, `secret_registry`, `sql` |
 | [`source_url`](../src/source_url/) | depends on an unpublished library | imports `plan_expr` |
@@ -266,6 +267,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`supervisor`](../src/supervisor/) | native dependency pending | owns C (the `_proc*.c` shims of its folder) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`table_store`](../src/table_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`tar`](../src/tar/) | none | it imports no library, and its README.md holds examples |
+| [`tcp_dial`](../src/tcp_dial/) | depends on an unpublished library | imports `ip_addr` |
 | [`telemetry_read`](../src/telemetry_read/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`telemetry_store`](../src/telemetry_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`toml`](../src/toml/) | none | every library it imports is published, and its README.md holds examples |

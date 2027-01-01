@@ -2,7 +2,7 @@
 # test_ip_be_from_host_v6.mojo
 # =============================================================================
 # The dial address of a URL host (`_ip_be_from_host`) is IPv4 only. An IPv6
-# literal now parses in `net`, so this path refuses it by name instead of
+# literal now parses in `ip_addr`, so this path refuses it by name instead of
 # dialling the zero IPv4 address an IPv6 `IpAddr` carries. IPv4 literals and
 # the loopback alias are unchanged. Hermetic: literals never reach
 # getaddrinfo.

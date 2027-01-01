@@ -63,8 +63,8 @@ and a deadline on every phase. What it offers:
 - `Clock` / `Rng` seams (`MockClock`, `DeterministicRng`) so retry timing is
   testable.
 
-Host names are resolved by `net`. It has no cookie jar, no HTTP/3
-and no proxy (`CONNECT`) support.
+Host names are resolved by `host_resolve`, and addresses are `ip_addr`'s. It
+has no cookie jar, no HTTP/3 and no proxy (`CONNECT`) support.
 
 ## Examples
 
@@ -521,7 +521,7 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from http_core.tls import tls_init
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
-from net.dns import IpAddr
+from ip_addr import IpAddr
 from http_client import AddressClass, AddressGuard, ClientIdentity
 from http_client import ClientTlsConnector, HeaderMap, JudgedAddressConnector
 from http_client import TlsTrust, UnixConnector, classify_address

@@ -10,13 +10,12 @@
 
 from std.testing import assert_equal, assert_true
 
-from net.dns import (
-    IpAddr,
-    SockAddr,
+from host_resolve.resolve import (
     _connect_targets,
     _first_ip_be,
     _raise_if_no_a_record,
 )
+from ip_addr import IpAddr, SockAddr
 
 
 comptime _AF_INET: Int32 = Int32(2)
@@ -90,4 +89,4 @@ def main() raises:
     test_first_ip_be_is_the_first_target()
     test_first_ip_be_of_no_target_raises()
     test_no_a_record_raises_only_for_zero()
-    print("PASS net.dns connect targets and guards")
+    print("PASS host_resolve connect targets and guards")

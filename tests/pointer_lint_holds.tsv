@@ -165,6 +165,7 @@ wildcard_origin	src/csv/parallel_reader.mojo	2	predates the lint
 wildcard_origin	src/eval/tests/test_adaptive_filter_convergence.mojo	7	predates the lint
 wildcard_origin	src/eval/tests/test_dict_filter.mojo	1	predates the lint
 wildcard_origin	src/eval/tests/test_selective_decode.mojo	9	predates the lint
+wildcard_origin	src/host_resolve/tests/test_dns_addrinfo_offsets.mojo	15	predates the lint
 wildcard_origin	src/http_client/tests/test_L1_tls_client_hostname_verify.mojo	1	predates the lint
 wildcard_origin	src/http_client/tests/test_L1_tls_config_lifetime_uaf.mojo	3	predates the lint
 wildcard_origin	src/http_client/tests/test_L1_tls_connector_move_no_stray_write.mojo	1	predates the lint
@@ -208,8 +209,6 @@ wildcard_origin	src/morsel/tests/test_scan_resolver_c_box.mojo	1	predates the li
 wildcard_origin	src/morsel/tests/test_vtable_seam_cost.mojo	6	predates the lint
 wildcard_origin	src/morsel/tests/test_vtable_source_parity.mojo	4	predates the lint
 wildcard_origin	src/morsel/vtable_source.mojo	12	predates the lint
-wildcard_origin	src/net/dns.mojo	7	predates the lint
-wildcard_origin	src/net/tests/test_dns_addrinfo_offsets.mojo	15	predates the lint
 wildcard_origin	src/objectstore/tests/test_cas_manifest_concurrent_offline.mojo	7	predates the lint
 wildcard_origin	src/op_agg_state/accumulator_set.mojo	16	predates the lint
 wildcard_origin	src/op_agg_state/agg_fn_acc.mojo	2	predates the lint

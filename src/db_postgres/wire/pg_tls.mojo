@@ -66,7 +66,7 @@ from std.pathlib import Path
 
 from async_rt.ops.waker_sink import WakerSink
 from async_rt.reactor.reactor import Reactor
-from net.dns import resolve_host_be
+from host_resolve import resolve_host_be
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.tcp_stream import TcpStream
 from async_rt.reactor.socket_io import try_io_read, try_io_write

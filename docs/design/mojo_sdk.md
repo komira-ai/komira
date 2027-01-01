@@ -897,7 +897,7 @@ The same walk over the imports of `sdk_exec`'s other modules then gives:
 | of the 57: no README example | 17 |
 | of the 57: native dependency pending | 5: `async_rt`, `fs`, `objectstore`, `parquet_codec`, `scan_source` |
 | of the 57: none | 3: `column_format`, `plan_expr`, `secret_store` |
-| left out of the physical-plan surface's first package (Iceberg catalogs) | `http_client`, `http_core`, `iceberg`, `iceberg_catalog`, `net` |
+| left out of the physical-plan surface's first package (Iceberg catalogs) | `host_resolve`, `http_client`, `http_core`, `iceberg`, `iceberg_catalog`, `ip_addr` |
 
 The split matters most for `http_core`. It is the one native library with no path in a single pull
 request: s2n-tls built on komira's renamed aws-lc (`komira_s2n_*` called by `external_call`) would

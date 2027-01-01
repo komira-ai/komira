@@ -66,7 +66,7 @@ extracted unmodified as that target's files.
 - **The AWS, Google and Azure clients**: compiled into libkomira, as Mojo,
   for the object stores a bound table reads. The Mojo closure of the `so`
   package (read from the `deps` of each `BUCK` file from `so` down) is
-  `sdk_exec`'s, which holds `http_client`, `http_core`, `net`, `objectstore`,
+  `sdk_exec`'s, which holds `http_client`, `http_core`, `host_resolve`, `ip_addr`, `objectstore`,
   `iceberg_catalog` and `crypto`, and the object stores of `so.store_fs`:
   `objectstore_s3` (with `aws_core` and `aws_s3`), `azure_blob` (with
   `azure_core`) and `objectstore_gcs` (with `gcp_core`, `gcp_storage` and
@@ -93,7 +93,7 @@ Verified by reading, not by running anything on a developer machine:
   credential's kind, name and field values, a run handle, or the bytes of a bound source, and return bytes,
   text, an id, a run handle, two counts, an Arrow C stream or a status.
 - The closure holds network code: `async_rt`'s reactor and socket primitives,
-  `net`, `http_core` (HTTP and TLS) and `http_client`, which the engine uses
+  `host_resolve`, `ip_addr`, `http_core` (HTTP and TLS) and `http_client`, which the engine uses
   to read object stores and to call an Iceberg REST catalog. These exports
   reach it, and only for a table the caller bound to an object store:
   `komira_bind_source`, given an

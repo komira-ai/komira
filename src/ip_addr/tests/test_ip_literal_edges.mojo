@@ -1,5 +1,5 @@
 # =============================================================================
-# test_dns_literal_edges.mojo
+# test_ip_literal_edges.mojo
 # =============================================================================
 # parse_ip_literal at its boundaries: the loopback aliases match exactly (not
 # as prefixes), the octet range ends at 255, a one-character host is no alias,
@@ -9,8 +9,8 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
-from net.dns import parse_ip_literal
-from async_rt.reactor.socket_setup import inet_loopback_be
+from ip_addr import parse_ip_literal
+from ip_addr.addr import _INET_LOOPBACK_BE
 
 
 def _raised(host: String) -> String:
@@ -30,7 +30,7 @@ def test_aliases_match_exactly_not_as_prefixes() raises:
     var ten = parse_ip_literal(String("127.0.0.10"))
     assert_true(Bool(ten))
     assert_equal(Int(ten.value().v4_be), 127 | (10 << 24))
-    assert_true(Int(ten.value().v4_be) != Int(inet_loopback_be()))
+    assert_true(Int(ten.value().v4_be) != Int(_INET_LOOPBACK_BE))
 
 
 def test_one_digit_host_is_no_alias() raises:
@@ -112,4 +112,4 @@ def main() raises:
     test_a_letter_wins_over_a_malformed_shape()
     test_wrong_count_reported_before_octet_range()
     test_empty_octet_reported_before_count()
-    print("PASS net.dns parse_ip_literal edges")
+    print("PASS ip_addr parse_ip_literal edges")

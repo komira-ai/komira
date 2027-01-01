@@ -47,7 +47,7 @@ from http_client.url import Url
 from http_core.transport.io_stream import TRANSPORT_KIND_KERNEL_TCP
 from http_core.transport.kernel_tcp import KernelTcpConnector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
-from net.dns import IpAddr
+from ip_addr import IpAddr
 
 
 comptime _RT = PerCoreAsyncRuntime[NoopSink]
@@ -65,7 +65,7 @@ def _text(a: Int, b: Int, c: Int, d: Int) -> String:
 
 
 def _ip(a: Int, b: Int, c: Int, d: Int) -> UInt32:
-    """The address a.b.c.d in network byte order, as `net` stores it."""
+    """The address a.b.c.d in network byte order, as `ip_addr` stores it."""
     return UInt32(a) | (UInt32(b) << 8) | (UInt32(c) << 16) | (UInt32(d) << 24)
 
 
