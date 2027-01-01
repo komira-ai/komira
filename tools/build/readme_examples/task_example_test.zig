@@ -414,8 +414,8 @@ test "the endpoints are the words of the first line: extra spaces and a carriage
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const args = try te.storeArgs(a, "  http://a   http://b \r\nhttp://c\n");
-    const want = [_][]const u8{ "--arg", "http://a", "--arg", "http://b" };
+    const args = try te.storeArgs(a, "  http://127.0.0.1:1   http://127.0.0.1:2 \r\nhttp://127.0.0.1:3\n");
+    const want = [_][]const u8{ "--arg", "http://127.0.0.1:1", "--arg", "http://127.0.0.1:2" };
     try t.expectEqual(want.len, args.len);
     for (want, args) |x, y| try t.expectEqualStrings(x, y);
 }
@@ -426,7 +426,7 @@ test "an empty line of endpoints, and text with no line feed, are refused" {
     const a = arena.allocator();
     try t.expectError(error.EmptyLine, te.storeArgs(a, "\n"));
     try t.expectError(error.EmptyLine, te.storeArgs(a, " \r\n"));
-    try t.expectError(error.NoLineFeed, te.storeArgs(a, "http://a"));
+    try t.expectError(error.NoLineFeed, te.storeArgs(a, "http://127.0.0.1:1"));
     try t.expectError(error.NoLineFeed, te.storeArgs(a, ""));
 }
 
@@ -457,10 +457,10 @@ test "the first line of a pipe is read up to its line feed, whatever follows" {
     {
         const w = std.fs.File{ .handle = fds[1] };
         defer w.close();
-        try w.writeAll("http://a http://b\nmore");
+        try w.writeAll("http://127.0.0.1:1 http://127.0.0.1:2\nmore");
     }
     const got = try te.awaitLine(arena.allocator(), fds[0], 1000);
-    try t.expectEqualStrings("http://a http://b\n", got.line);
+    try t.expectEqualStrings("http://127.0.0.1:1 http://127.0.0.1:2\n", got.line);
 }
 
 test "a pipe written in two pieces gives one line, and one closed before a line feed gives none" {
@@ -470,11 +470,11 @@ test "a pipe written in two pieces gives one line, and one closed before a line 
     const fds = try std.posix.pipe();
     defer std.posix.close(fds[0]);
     const w = std.fs.File{ .handle = fds[1] };
-    try w.writeAll("http://a ");
-    try w.writeAll("http://b\n");
+    try w.writeAll("http://127.0.0.1:1 ");
+    try w.writeAll("http://127.0.0.1:2\n");
     const got = try te.awaitLine(a, fds[0], 1000);
-    try t.expectEqualStrings("http://a http://b\n", got.line);
-    try w.writeAll("http://c");
+    try t.expectEqualStrings("http://127.0.0.1:1 http://127.0.0.1:2\n", got.line);
+    try w.writeAll("http://127.0.0.1:3");
     w.close();
     try t.expect((try te.awaitLine(a, fds[0], 1000)) == .eof);
 }
