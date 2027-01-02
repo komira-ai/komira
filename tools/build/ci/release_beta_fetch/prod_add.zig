@@ -68,6 +68,7 @@ pub const add_set = [_][]const u8{
     "komira-ai/log",
     "komira-ai/lz4",
     "komira-ai/metrics",
+    "komira-ai/zlib",
 };
 
 /// The full name of the project `add` makes. Its namespace is no one's on prod, and nothing is published.

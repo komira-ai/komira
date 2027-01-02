@@ -173,7 +173,11 @@ fails, naming the package, for a declared load whose lock has no `system_libs`
 (a lock an older mopm wrote), for a platform subdir the lock records a toolchain for
 and `system_libs` has no library for, and for a package whose sources call
 `OwnedDLHandle(`, `DLHandle(` or `dlopen(` in code while no manifest
-declares a load (the pins would be missing without the declaration saying so). A
+declares a load (the pins would be missing without the declaration saying so),
+unless its own `mopm.toml` declares a native of its own with `mode = "load"`
+(`[native.<name>]`, a library it provides, such as `komira`'s libkomira): that
+library is opened from the package's own install, so its lock has nothing to pin
+for it (`providesLoad` in `lock_graphs.zig`). A
 comment, a string literal and a docstring that name a call are skipped; the source
 reading is lexical and tracks only those. The manifest reading accepts every
 spelling mopm's reader accepts for `mode = "load"` of a native dependency (inline

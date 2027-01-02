@@ -2,8 +2,10 @@
 # xz_buffer.mojo: .xz streams, through liblzma's single-call buffer API
 # =============================================================================
 #
-# FFI-BOUNDARY: liblzma, through the process-lifetime handle of
-# codec_libraries.mojo. Single-call encode and decode with the NULL allocator
+# FFI-BOUNDARY: liblzma (xz 5.8.5, //third_party/xz), linked into the program
+# with every global renamed komira_lzma_* (lzma_easy_buffer_encode is
+# komira_lzma_easy_buffer_encode), so no liblzma is opened at run time and a
+# process that also loads the system's liblzma calls its own copy. Single-call encode and decode with the NULL allocator
 # (liblzma's malloc and free): liblzma keeps no pointer past a call and owns
 # no memory a caller sees.
 #
@@ -19,29 +21,22 @@
 #                                      size_t* out_pos, size_t out_size);
 #
 # Both return LZMA_OK (0), LZMA_BUF_ERROR (10) when the output space ran out,
-# or another code. For a stream that has not ended, what
-# lzma_stream_buffer_decode returns depends on the liblzma version, and
-# liblzma.so.5 is the system's, not pinned:
-#   * before xz 5.8.4 (and before the same fix on the v5.2, v5.4 and v5.6
-#     branches), stream_buffer_decoder.c restores `*in_pos` to its start
-#     before it tests whether all input was consumed, so a non-empty input
-#     cut short comes back LZMA_BUF_ERROR, the same as a short destination;
-#   * from xz 5.8.4 on, the test reads the consumed position, so a truncated
-#     input comes back LZMA_DATA_ERROR (9).
-# An empty input is LZMA_DATA_ERROR in both. So across versions this module
-# cannot tell a short destination from a truncated stream: truncation is
-# either None or a raise with rc=9.
+# or another code. For a stream that has not ended, the pinned liblzma (xz
+# 5.8.5; the behaviour is from 5.8.4 on) reads the consumed input position, so
+# a non-empty input cut short comes back LZMA_DATA_ERROR (9), as an empty
+# input does. (Before 5.8.4, stream_buffer_decoder.c restored `*in_pos` to its
+# start before that test, so a truncated input came back LZMA_BUF_ERROR, the
+# same as a short destination.)
 #
 # Public entries (no pointer in a signature):
 #   * `xz_compress_into(dst, src, preset, check) -> Int`
 #   * `xz_decompress_into(dst, src, memlimit) -> Optional[Int]`: None on
-#     LZMA_BUF_ERROR (a short destination, or, before xz 5.8.4, a truncated
-#     stream: a caller that grows and retries bounds its growth)
+#     LZMA_BUF_ERROR, a short destination
 #   * `XZ_PRESET_DEFAULT` (6), `XZ_CHECK_CRC64` (4), `XZ_DEFAULT_MEMLIMIT`
 #     (16 GiB)
 # =============================================================================
 
-from compression.codec_libraries import _lzma_handle
+from std.ffi import external_call
 
 
 comptime XZ_PRESET_DEFAULT: UInt32 = 6
@@ -106,12 +101,11 @@ def xz_compress_into[
     var src_scratch = Array[UInt8, 1](fill=UInt8(0))
     var dst_scratch = Array[UInt8, 1](fill=UInt8(0))
     var out_pos = UInt64(0)
-    var handle_ptr = _lzma_handle()
     # SAFETY: liblzma reads `n` bytes at the source address and writes at
     # most `cap` (= `len(dst)`) bytes at the destination address, advancing
     # `out_pos`, a stack local. All are alive across this synchronous call;
     # liblzma keeps none of the pointers.
-    var rc = handle_ptr[].call["lzma_easy_buffer_encode", Int32](
+    var rc = external_call["komira_lzma_easy_buffer_encode", Int32](
         preset,
         check,
         _null_allocator(),
@@ -135,19 +129,13 @@ def xz_decompress_into[
     dst: Span[UInt8, dori], src: Span[UInt8, _], memlimit: UInt64
 ) raises -> Optional[Int]:
     """Decode the .xz stream `src` into `dst`, with at most `memlimit` bytes
-    of decoder memory; return the bytes written, or None on LZMA_BUF_ERROR.
-    None means the stream decodes to more than `len(dst)`, or, with a
-    liblzma older than xz 5.8.4 (or a v5.2, v5.4 or v5.6 release without
-    the same fix), that a non-empty `src` ends before the stream does. From
-    xz 5.8.4 on, a truncated `src` raises with rc=9 instead (see the
-    header). A caller must treat truncation as either None or a raise, and
-    a caller that grows `dst` and retries on None must bound its growth.
-    liblzma writes no byte past `len(dst)`.
+    of decoder memory; return the bytes written, or None on LZMA_BUF_ERROR:
+    the stream decodes to more than `len(dst)`. liblzma writes no byte past
+    `len(dst)`.
 
     Raises `lzma_stream_buffer_decode failed (rc=R, input_len=N,
-    output_cap=C)` for any other failure: an empty `src` (rc=9,
-    LZMA_DATA_ERROR), a truncated `src` on xz 5.8.4 and later (rc=9), a
-    corrupt stream, a memory limit too low.
+    output_cap=C)` for any other failure: an empty or truncated `src` (rc=9,
+    LZMA_DATA_ERROR), a corrupt stream, a memory limit too low.
     """
     var n = len(src)
     var cap = len(dst)
@@ -156,12 +144,11 @@ def xz_decompress_into[
     var limit = memlimit
     var in_pos = UInt64(0)
     var out_pos = UInt64(0)
-    var handle_ptr = _lzma_handle()
     # SAFETY: liblzma reads at most `n` bytes at the source address and
     # writes at most `cap` (= `len(dst)`) bytes at the destination address,
     # updating `limit`, `in_pos` and `out_pos`, stack locals. All are alive
     # across this synchronous call; liblzma keeps none of the pointers.
-    var rc = handle_ptr[].call["lzma_stream_buffer_decode", Int32](
+    var rc = external_call["komira_lzma_stream_buffer_decode", Int32](
         Pointer(to=limit).unsafe_origin_cast[MutUntrackedOrigin](),
         UInt32(0),  # flags
         _null_allocator(),

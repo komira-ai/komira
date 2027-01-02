@@ -1,9 +1,10 @@
 # zlib
 
 One-shot deflate and inflate, a streaming inflate, a stream skipper and CRC-32
-over the system libz, which is opened at run time (`libz.so.1`, `libz.dylib` on
-macOS) so there is nothing to link. Every entry takes a byte span and writes
-into a buffer the caller owns:
+over libz: zlib 1.3.1, linked into the program with every symbol renamed
+`komira_zlib_*`, so no library is opened at run time and a static program
+(`mojo_binary(static = True)`) can use the package. Every entry takes a byte
+span and writes into a buffer the caller owns:
 
 - `zlib_deflate_into(dst, src, level, window_bits)` compresses all of `src` as
   one stream and returns the bytes written; `dst` must hold
@@ -165,21 +166,23 @@ def main() raises:
 
 | file | what it holds |
 |---|---|
-| `zlib_ffi.mojo` | the libz FFI: the handle opened once per process, `zlib_deflate_into`, `zlib_inflate_into`, `zlib_inflate_once`, `zlib_skip_stream`, `zlib_crc32` and the framing constants |
+| `zlib_ffi.mojo` | the libz FFI: `zlib_deflate_into`, `zlib_inflate_into`, `zlib_inflate_once`, `zlib_skip_stream`, `zlib_crc32` and the framing constants |
 | `zlib_stream.mojo` | the streaming inflate: `ZlibInflater`, which owns one libz `z_stream`, and `ZlibInflateStep` |
 
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `zlib`, version 0.1.0
-(`mopm.toml`). The library is `src/zlib/`, its test is `tests/`. The package links no native code: it opens
-the system libz when a program first calls it, so `mopm.toml` declares it under `[native-dependencies]` with
-`mode = "load"`, and `mopm pack` writes the conda package that ships libz (`libzlib`) as a dependency of the package, so
-installing `zlib` installs libz. The files that are not sources:
+(`mopm.toml`). The library is `src/zlib/`, its tests are `tests/`. It has one native library: zlib is
+linked, `[native.komira_zlib]` of `mopm.toml`, whose archive `libkomira_zlib.a` is built by the `native_library`
+target `//third_party/zlib:zlib_native` (zlib 1.3.1 from its pinned archive, C, every symbol renamed
+`komira_zlib_*`) and named in `natives` of `BUCK`; `mopm.toml` declares it `provided = true` (mopm compiles no
+source for it). It is linked into every test of the package and of the packages that depend on it, and `:conda`
+holds it at `lib/libkomira_zlib.a`. The files that are not sources:
 
 | file | what |
 |---|---|
-| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the libz dependency, where the library and its tests are |
-| `mopm.lock` | what `mopm lock` writes (with no registry reachable); the package has no Mojo dependencies, so it pins the toolchain and, under `system_libs`, the conda package of the library it opens at run time (`libzlib`, for each platform; mopm 0.0.83 or later writes it, and a lock without it fails `lock_graphs.bxl:check`) |
+| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the linked zlib, where the library and its tests are |
+| `mopm.lock` | what `mopm lock` writes (with no registry reachable); the package has no Mojo dependencies and opens no library at run time, so it pins the toolchain only |
 | `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses (written by hand) |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above; `buildrules mojo check` fails when they are stale |
 
@@ -187,7 +190,8 @@ installing `zlib` installs libz. The files that are not sources:
 source, a test, `mopm.toml`, `mopm.lock` or `mopm-toolchain.toml`, run `buildrules mojo sync`, commit what it
 writes, and build `komira//src/zlib:lib` on the farm.
 
-`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.zlib-0.1.0-mojo1.3.0_0.conda`): the `.mojoc`, requiring
-`libzlib`. `:zlib` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`); it declares
-`dlopen = ["libz.so.1"]`, which `:zlib_conda` (the release set's packaging) turns into the same requirement.
+`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.zlib-0.1.0-mojo1.3.0_0.conda`): the `.mojoc` and
+`lib/libkomira_zlib.a`, requiring nothing. `:zlib` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`); it
+names the older `//third_party/zlib:zlib` in `c_deps` with `native_static`, so `:zlib_conda` (the release set's
+packaging) ships the archive and a dependent's link finds its owner.
 It also compiles and runs the README's examples above (`[tests][readme]`) against `:lib`.

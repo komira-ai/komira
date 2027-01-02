@@ -352,6 +352,7 @@ const NATIVES = [_][]const u8{
     "komira-ai/log",
     "komira-ai/lz4",
     "komira-ai/metrics",
+    "komira-ai/zlib",
 };
 
 /// The calls a run makes when the `mopm add` of `name` is the one that fails: init, then each add of `add_set`
@@ -385,6 +386,7 @@ const SERVED = [_]Pkg{
     .{ .name = "komira-ai/lz4", .bytes = "lz4 bytes and its archive" },
     .{ .name = "komira-ai/metrics", .bytes = "metrics bytes and its archive" },
     .{ .name = "komira-ai/uuid", .bytes = "uuid bytes", .deps = &.{ "komira-ai/clock", "komira-ai/awslc" } },
+    .{ .name = "komira-ai/zlib", .bytes = "zlib bytes and its archive" },
 };
 
 /// What prod also holds: the release before, built for the Mojo `mopm init` writes, one for each of `SERVED`.
@@ -613,6 +615,7 @@ test "add: prod serves the set; init, an add per package, then sync, and the loc
         "add komira-ai/log --registry prod",
         "add komira-ai/lz4 --registry prod",
         "add komira-ai/metrics --registry prod",
+        "add komira-ai/zlib --registry prod",
         try std.fmt.allocPrint(a, "sync --registry prod --cache {s}", .{cache}),
     };
     try t.expectEqual(want.len, fake.calls.items.len);
@@ -754,7 +757,8 @@ test "add: a mopm that locks for the Mojo init wrote gets the release before, an
         "  komira-ai/log: the lock records version 0.1.8; this release published 0.1.9\n" ++
         "  komira-ai/lz4: the lock records version 0.1.8; this release published 0.1.9\n" ++
         "  komira-ai/metrics: the lock records version 0.1.8; this release published 0.1.9\n" ++
-        "  komira-ai/uuid: the lock records version 0.1.8; this release published 0.1.9", why);
+        "  komira-ai/uuid: the lock records version 0.1.8; this release published 0.1.9\n" ++
+        "  komira-ai/zlib: the lock records version 0.1.8; this release published 0.1.9", why);
 }
 
 test "add: a channel with no build of a member for this release's Mojo fails at its `mopm add`, naming it" {

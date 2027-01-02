@@ -185,7 +185,7 @@ built is in [Layers still to come](#layers-still-to-come).
 | [`xml`](../src/xml/) | a general XML codec: reader, tree, writer and escaping. |
 | [`zip`](../src/zip/) | a zip archive reader over any `FileSystem`, for reading `.xlsx` workbooks: the end record (searched under any comment), the zip64 end record and locator, the central directory with zip64 extra fields, and stored and deflate members read whole to their declared size, checked against the local header, the size and the CRC-32, every refusal by name (`XLSX_NOT_A_ZIP`, `XLSX_COMPOUND_FILE`, `XLSX_ZIP_CORRUPT`, `XLSX_ZIP_ENCRYPTED`, `XLSX_ZIP_METHOD_UNSUPPORTED`). It reads only. Depends on `fs` and `zlib`. |
 | [`zip_testing`](../src/zip_testing/) | test-only, for `zip` and the libraries above it: `TestZipArchive` writes a zip archive into a buffer (stored or deflated members, data descriptors, zip64 records, extra fields, and headers that lie on purpose), and `MemoryFileSystem` serves whole files from memory through `FileSystem` as an object store does. No release package; a library names it in `test_deps`. |
-| [`zlib`](../src/zlib/) | a zero-dependency FFI facade over libz, so a consumer that needs only zlib framing does not depend on a file-format reader. |
+| [`zlib`](../src/zlib/) | a zero-dependency FFI facade over zlib, a C library built from the pinned tarball and linked into the program, so a consumer that needs only zlib framing does not depend on a file-format reader. |
 
 ### File formats
 

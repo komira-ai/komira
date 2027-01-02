@@ -1764,7 +1764,7 @@ are its native libraries: `libkomira.dylib`, `libkomira_udf_python.dylib` and th
 `libkomira.so`, `libkomira_udf_python.so` and the runtime `.so` files on Linux (the native owners are linked into `libkomira.so`).
 
 **What the macOS wheel takes from the host, before the merge.** The libraries libkomira opens at run time
-with `dlopen` are in neither wheel. `//tools/build/package/libkomira:dist_opens`, a Linux target of the pull
+with `dlopen` (none today) are in neither wheel. `//tools/build/package/libkomira:dist_opens`, a Linux target of the pull
 request's check, refuses at analysis a Mojo closure of libkomira that opens a library the hosts of a
 platform of the native directory do not provide (`HOST_LIBS` of `tools/build/package/system_libs.bzl`; macOS
 provides libz, libbz2 and liblzma). The `dlopen` declarations are the same for every platform, so the

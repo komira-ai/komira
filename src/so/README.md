@@ -1213,17 +1213,13 @@ reach one, so that it comes back as a status:
   anything is allocated; `src/batch_eval/tests/test_string_fn_n_kernels.mojo`
   holds the `lpad` and `rpad` counts of 2^63 - 1 and the pad ceiling's
   boundary.
-- libz, which the codec packages open by soname at first use in an
-  initializer that cannot raise, is opened first by a probe that can, at the
-  start of every call that can reach a codec (the Parquet, CSV, JSON, Arrow IPC
-  and ORC binding and describe calls, `komira_plan_stream` and
-  `komira_plan_stream_run`; `komira_plan_render` reads no file and is not
-  probed). A missing library is `compression: cannot load
-  <soname>: <the loader's error>`, not an abort in the middle of a plan.
-  zstd and lz4 are not opened at all: their C libraries are linked into
-  libkomira (`//third_party/zstd`, `//third_party/lz4`, every symbol renamed
-  `komira_zstd_*` and `komira_lz4_*`), so a host without libzstd or liblz4,
-  such as macOS, reads and writes zstd and lz4 Parquet.
+- No codec of a Parquet, CSV or JSON read or write is opened at run time:
+  zlib, zstd and lz4 are linked into libkomira (`//third_party/zlib`,
+  `//third_party/zstd`, `//third_party/lz4`, every symbol renamed
+  `komira_zlib_*`, `komira_zstd_*` and `komira_lz4_*`), so a host without
+  libz, libzstd or liblz4, such as macOS without the latter two, reads and
+  writes gzip, zstd and lz4 Parquet, and no query can stop on a missing codec
+  library.
 
 What is left ends the host process, and the bindings say so. The library is
 built at the compiler's default assert level (`safe`): the `debug_assert`s

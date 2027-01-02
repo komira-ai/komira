@@ -5,17 +5,19 @@
 # # Why this is its OWN library
 #
 # A consumer that only needs zlib framing must not depend on the query engine.
-# This package is a zero-dependency FFI leaf (std.ffi + std.memory + std.os +
-# std.sys.info, nothing else). If it lived inside the parquet library, any user
+# This package is a zero-dependency FFI leaf (std.ffi and std.memory, and
+# nothing else of Mojo). If it lived inside the parquet library, any user
 # of zlib framing (for example, a git server's loose-object framing) would pull
 # parquet, the compiler, the engine operators and runtime, and every format
 # reader into its build closure, and a compile break in any of them would block
 # a release of code that never touches them. `parquet` depends on this
 # library for its GZIP/zlib page codec instead of containing it.
 #
-# Both compression directions delegate to the system libz through a runtime
-# dlopen: a native inflate/deflate implementation is not worth carrying when
-# libz is already the reference it would be measured against.
+# Both compression directions delegate to libz, zlib 1.3.1 linked into the
+# program with every symbol renamed komira_zlib_* (//third_party/zlib): no
+# library is opened at run time, so a static program can use this package. A
+# native inflate/deflate implementation is not worth carrying when libz is
+# already the reference it would be measured against.
 #
 # Public symbols (stable surface for `parquet`'s compression codec):
 #   * `ZlibInflater(window_bits=ZLIB_WINDOW_BITS_AUTO)`, the streaming
@@ -47,7 +49,6 @@
 # =============================================================================
 
 from .zlib_ffi import (
-    LIBZ_SONAME,
     ZLIB_LEVEL_DEFAULT,
     ZLIB_WINDOW_BITS_AUTO,
     ZLIB_WINDOW_BITS_GZIP,

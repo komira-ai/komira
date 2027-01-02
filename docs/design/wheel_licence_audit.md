@@ -15,7 +15,7 @@ the built files; this page adds what each file contains.
 
 | file | third-party code inside | licence | required notice | `NOTICE` section |
 |---|---|---|---|---|
-| `libkomira.so` | lz4 1.10.0, the library (static, names prefixed `komira_lz4_`); SQLite 3.53.4, the amalgamation (static, names prefixed `komira_sqlite3_`); otherwise komira's own Mojo, compiled by Modular's compiler | BSD-2-Clause (lz4); public domain (SQLite); Apache-2.0 | lz4: copyright notice, conditions and disclaimer reproduced for binary redistribution; SQLite: none required | "Third-party code inside the native files" 7 and 8; (LICENSE) |
+| `libkomira.so` | lz4 1.10.0, the library (static, names prefixed `komira_lz4_`); SQLite 3.53.4, the amalgamation (static, names prefixed `komira_sqlite3_`); zlib 1.3.1, without its gz* file functions (static, names prefixed `komira_zlib_`); otherwise komira's own Mojo, compiled by Modular's compiler | BSD-2-Clause (lz4); public domain (SQLite); zlib License (zlib); Apache-2.0 | lz4: copyright notice, conditions and disclaimer reproduced for binary redistribution; SQLite: none required; zlib: none required for a binary, its notice reproduced anyway | "Third-party code inside the native files" 7, 8 and 10; (LICENSE) |
 | `libkomira_async_rt_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
 | `libkomira_async_api_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
 | `libkomira_fs_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
@@ -23,7 +23,7 @@ the built files; this page adds what each file contains.
 | `libkomira_metrics_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
 | `libkomira_objectstore_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
 | `libkomira_scan_source_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
-| `libkomira_compression_native.so.1` | snappy 1.3.1 (static); zstd 1.5.7 (static, names prefixed `komira_zstd_`); LLVM libc++ and libc++abi from the Zig toolchain (static, symbols local) | BSD-3-Clause (snappy); BSD-3-Clause, the option komira takes of zstd's BSD-3-Clause or GPL-2.0; Apache-2.0 with LLVM exceptions | snappy and zstd: copyright notice, conditions and disclaimer reproduced for binary redistribution; libc++: none for object code (LLVM exception), recorded anyway | "Third-party code inside the native files" 1, 3 and 6 |
+| `libkomira_compression_native.so.1` | snappy 1.3.1 (static); zstd 1.5.7 (static, names prefixed `komira_zstd_`); bzip2 1.0.8, the library (static, names prefixed `komira_bz2_`); liblzma of xz 5.8.5 (static, names prefixed `komira_lzma_`); LLVM libc++ and libc++abi from the Zig toolchain (static, symbols local) | BSD-3-Clause (snappy); BSD-3-Clause, the option komira takes of zstd's BSD-3-Clause or GPL-2.0; bzip2's BSD-style licence; 0BSD (liblzma); Apache-2.0 with LLVM exceptions | snappy, zstd and bzip2: copyright notice, conditions and disclaimer reproduced for binary redistribution; liblzma: none required, its licence reproduced anyway; libc++: none for object code (LLVM exception), recorded anyway | "Third-party code inside the native files" 1, 3, 6, 11 and 12 |
 | `libkomira_parquet_codec_native.so.1` | Brotli decoder 1.1.0 (static, names prefixed `komira_brotli_`) | MIT | copyright notice and permission notice reproduced | same section, 2 |
 | `libkomira_crypto_native.so.1` | aws-lc 1.39.0 libcrypto (static, names prefixed `komira_awslc_`), with komira's SHA-256 C; libsodium 1.0.20's Argon2 and its BLAKE2b, utils and codecs (static, names prefixed `komira_sodium_`), with komira's Argon2id entry | Apache-2.0 OR ISC (AWS-LC's files); OpenSSL License and original SSLeay License, ISC, MIT, BSD-3-Clause (inherited parts, as its LICENSE states); ISC (libsodium), CC0 1.0 (its Argon2 and BLAKE2b files) | aws-lc: its NOTICE reproduced in `NOTICE`; its LICENSE (every notice, condition and disclaimer of those licences) carried unmodified as `.dist-info/licenses/AWS_LC_LICENSE`; libsodium: copyright notice and permission notice reproduced | same section, 4 and 8 |
 | `libkomira_http_core_native.so.1` | s2n-tls 1.5.6 (static, names prefixed `komira_s2n_`); `DT_NEEDED` on the crypto owner above | Apache-2.0 | its NOTICE reproduced in `NOTICE`; its LICENSE carried unmodified as `.dist-info/licenses/S2N_TLS_LICENSE` | same section, 5 |
@@ -33,9 +33,9 @@ the built files; this page adds what each file contains.
 
 Sources and pins: snappy `//third_party/snappy` (version and archive sha256
 there), Brotli `//third_party/brotli`, aws-lc `//third_party/aws-lc`, s2n-tls
-`//third_party/s2n-tls`, zstd `//third_party/zstd`, lz4 `//third_party/lz4`
-(same), libsodium `//src/crypto:sodium_native` (its archive's `LICENSE` is
-staged unmodified by `:sodium_native_upstream`). The archive's `COPYING`, `LICENSE` and (lz4) `lib/LICENSE` are
+`//third_party/s2n-tls`, zstd `//third_party/zstd`, lz4 `//third_party/lz4`,
+zlib `//third_party/zlib`, bzip2 `//third_party/bzip2`, xz `//third_party/xz` (same), libsodium `//src/crypto:sodium_native` (its archive's `LICENSE` is
+staged unmodified by `:sodium_native_upstream`). The archive's `COPYING`, `COPYING.0BSD` (xz), `LICENSE` and (lz4) `lib/LICENSE` are
 extracted unmodified as that target's files.
 
 ## What the wheel does not carry
@@ -49,20 +49,9 @@ extracted unmodified as that target's files.
   `libpthread.so.0`, `ld-linux-x86-64.so.2` (glibc; the wheel tag
   `manylinux_2_35` is its floor: `libAsyncRTRuntimeGlobals.so` needs
   `GLIBC_2.35`, one above the floor of komira's own files).
-- **Codec libraries opened at run time**: `libz`, `libbz2`, `liblzma` are
-  opened with `dlopen` by soname on first use of their codec
-  (`src/compression/src/compression/codec_libraries.mojo` and the zlib
-  package). zstd and lz4 are not among them: they are linked in (above). They are not `DT_NEEDED`, not carried, and are
-  the host's own files under their own licences; komira neither copies nor
-  links them, so no notice of theirs is owed by the wheel.
-  If one is absent, the first call of that codec aborts with
-  `compression: cannot load <soname>`; other codecs and Parquet files that do
-  not use it are unaffected.
-  Each must be a library the hosts of the wheel's platform provide:
-  `komira//tools/build/package/libkomira:dist_opens` refuses, in the pull
-  request's check, a closure that opens one a platform's row of `HOST_LIBS`
-  (`tools/build/package/system_libs.bzl`) lacks. macOS provides libz, libbz2
-  and liblzma, and no libzstd or liblz4.
+- **Codec libraries from the host**: none. zlib, bzip2, liblzma, zstd,
+  lz4 and snappy are linked in (above), so no codec library is opened at run
+  time, `DT_NEEDED` or carried, and a host needs none of them.
 - **The AWS, Google and Azure clients**: compiled into libkomira, as Mojo,
   for the object stores a bound table reads. The Mojo closure of the `so`
   package (read from the `deps` of each `BUCK` file from `so` down) is

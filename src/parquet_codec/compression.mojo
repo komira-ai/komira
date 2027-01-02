@@ -12,13 +12,13 @@
 #   - LZ4:          the DEPRECATED codec id 5, READ ONLY, by framing
 #                   detection across its three in-the-wild layouts. A distinct
 #                   codec from LZ4_RAW; never written.
-#   - GZIP:         libz through compression's zlib (window_bits=15+32:
+#   - GZIP:         zlib through compression's zlib (window_bits=15+32:
 #                   a gzip or a zlib wrapper).
 #   - BROTLI:       the statically linked Brotli decoder
 #                   (brotli/brotli_ffi.mojo); read only.
 # The LZ4 frame codec (lz4_frame/lz4_ffi.mojo) is also reachable directly,
-# for `.lz4` text files. snappy, zstd, libz and lz4 are compression's (it
-# links snappy, zstd and lz4 and owns libz's soname); only the Brotli
+# for `.lz4` text files. snappy, zstd, zlib and lz4 are compression's (it
+# links snappy and zstd, and links zlib and lz4 through its zlib and lz4); only the Brotli
 # decoder is linked and called from this package.
 #
 # Contract:
@@ -44,7 +44,7 @@ from .zstd.zstd_ffi import (
     _zstd_compress_into,
     _zstd_compress_bound,
 )
-# zlib/GZIP codec: compression's zlib (zlib, the libz owner).
+# zlib/GZIP codec: compression's zlib (zlib, which links zlib).
 from compression.zlib import (
     ZLIB_LEVEL_DEFAULT,
     ZLIB_WINDOW_BITS_AUTO,
@@ -107,7 +107,7 @@ def decompress[
       - ZSTD:    libzstd
       - LZ4_RAW: liblz4 raw block
       - LZ4:     liblz4, by framing detection (see `_decompress_lz4_deprecated`)
-      - GZIP:    libz (a gzip or a zlib wrapper)
+      - GZIP:    zlib (a gzip or a zlib wrapper)
       - BROTLI:  the Brotli decoder (statically linked)
 
     Args:

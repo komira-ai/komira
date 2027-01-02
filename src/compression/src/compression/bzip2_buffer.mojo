@@ -2,9 +2,11 @@
 # bzip2_buffer.mojo: bzip2 streams, through libbz2's buffer-to-buffer API
 # =============================================================================
 #
-# FFI-BOUNDARY: libbz2, through the process-lifetime handle of
-# codec_libraries.mojo. One-shot calls: libbz2 keeps no pointer past a call
-# and owns no memory a caller sees.
+# FFI-BOUNDARY: libbz2 (bzip2 1.0.8, //third_party/bzip2), linked into the
+# program with every global renamed komira_bz2_* (BZ2_bzBuffToBuffCompress is
+# komira_bz2_bzBuffToBuffCompress), so no libbz2 is opened at run time and a
+# process that also loads the system's libbz2 calls its own copy. One-shot
+# calls: libbz2 keeps no pointer past a call and owns no memory a caller sees.
 #
 #   int BZ2_bzBuffToBuffCompress(char* dest, unsigned* destLen,
 #                                char* source, unsigned sourceLen,
@@ -27,7 +29,7 @@
 #   * `BZIP2_DEFAULT_BLOCK_SIZE_100K` (9), `BZIP2_DEFAULT_WORK_FACTOR` (0)
 # =============================================================================
 
-from compression.codec_libraries import _bz2_handle
+from std.ffi import external_call
 
 
 comptime BZIP2_DEFAULT_BLOCK_SIZE_100K: Int32 = 9
@@ -90,12 +92,11 @@ def bzip2_compress_into[
     var src_scratch = Array[UInt8, 1](fill=UInt8(0))
     var dst_scratch = Array[UInt8, 1](fill=UInt8(0))
     var dest_len = UInt32(cap)
-    var handle_ptr = _bz2_handle()
     # SAFETY: libbz2 reads `n` bytes at the source address and writes at most
     # `dest_len` (<= `len(dst)`) bytes at the destination address, then stores
     # the count written in `dest_len`, a stack local. All are alive across
     # this synchronous call; libbz2 keeps none of the pointers.
-    var rc = handle_ptr[].call["BZ2_bzBuffToBuffCompress", Int32](
+    var rc = external_call["komira_bz2_bzBuffToBuffCompress", Int32](
         _ptr(dst, dst_scratch),
         Pointer(to=dest_len).unsafe_origin_cast[MutUntrackedOrigin](),
         _ptr(src, src_scratch),
@@ -128,10 +129,9 @@ def bzip2_decompress_into[
     var src_scratch = Array[UInt8, 1](fill=UInt8(0))
     var dst_scratch = Array[UInt8, 1](fill=UInt8(0))
     var dest_len = UInt32(cap)
-    var handle_ptr = _bz2_handle()
     # SAFETY: as `bzip2_compress_into`: libbz2 reads `n` bytes, writes at
     # most `dest_len` (<= `len(dst)`) and stores the count in the stack local `dest_len`.
-    var rc = handle_ptr[].call["BZ2_bzBuffToBuffDecompress", Int32](
+    var rc = external_call["komira_bz2_bzBuffToBuffDecompress", Int32](
         _ptr(dst, dst_scratch),
         Pointer(to=dest_len).unsafe_origin_cast[MutUntrackedOrigin](),
         _ptr(src, src_scratch),

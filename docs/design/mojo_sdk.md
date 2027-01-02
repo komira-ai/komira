@@ -1121,7 +1121,7 @@ A user's build needs:
 | the project | `mopm init`, `[toolchain] mojo` set to that one pin (init writes mopm's own default, and `mopm add` resolves the newest build for the project's Mojo), `mopm add komira-ai/komira`, `mopm sync` | the `prod-add` job ([docs/ci.md](../ci.md)) |
 | platform | Linux on x86_64 or macOS on arm64. Neither Mojo package is built for linux-arm64 (§2 says why for each) | [docs/releases.md](../releases.md) |
 | host | what the Python wheel needs on Linux: glibc 2.35 or newer and an x86-64-v3 CPU, since the same shared library is inside it | [docs/install.md](../install.md) |
-| system libraries | `compression` opens libzstd, libbz2 and liblzma, and `zlib` and `lz4` open libz and liblz4, at run time. Each package declares them as `[native-dependencies]`, so `mopm sync` installs them from conda-forge | those packages' `mopm.toml`, `tools/build/package/system_libs.bzl` |
+| system libraries | none. `compression`, `zlib` and `lz4` link their codec libraries (zlib, bzip2, liblzma, zstd, snappy, lz4) statically, so no package opens a system library at run time and `mopm sync` installs none for them | those packages' `mopm.toml`, `tools/build/package/system_libs.bzl` |
 
 ## 8. The relation to the C interface
 

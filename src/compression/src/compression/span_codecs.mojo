@@ -132,8 +132,8 @@ struct Snappy(Compression):
 # and DuckDB can open and one they refuse. `compress_gzip_file` below is the
 # file-framing entry; use it for any whole-file `.gz` sink.
 #
-# libz itself is loaded, once per process, by zlib; this file holds no
-# libz handle and declares no libz symbol.
+# libz is linked into the program by zlib; this file declares no libz
+# symbol.
 # =============================================================================
 
 

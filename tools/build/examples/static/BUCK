@@ -7,7 +7,9 @@
 # static runtime (third_party/mojo_compiler_rt/README.md); together they import
 # every entry point it defines (third_party/mojo_compiler_rt:entries_golden).
 # `cadd` and `snappy` hold a C and a C++ library, which a static program's
-# closure builds for musl (tools/build/mojo/static.bzl).
+# closure builds for musl (tools/build/mojo/static.bzl); `zlib` and `codecs`
+# hold Mojo packages whose C libraries (libz, and every codec's) are linked,
+# not opened at run time.
 load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
 load("@komira//tools/build/mojo:run_check.bzl", "run_check_wired")
@@ -48,6 +50,19 @@ mojo_binary(
     srcs = ["cadd_user.mojo"],
     deps = ["//tools/build/examples/cshim:cadd"],
     expected_stdout = "2 + 3 = 5\n",
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
+# Every codec of a Mojo package (//src/compression): zstd, the LZ4 frame, gzip,
+# snappy, bzip2 and xz, each a round trip. Their C and C++ libraries are
+# linked in, built for musl, and the closure declares no library opened at run
+# time; snappy is C++, so the link takes zig's libc++ for musl.
+mojo_binary(
+    name = "codecs",
+    srcs = ["codecs.mojo"],
+    deps = ["//src/compression:compression"],
+    expected_stdout = "zstd: ok\nlz4 frame: ok\ngzip: ok\nsnappy: ok\nbzip2: ok\nxz: ok\n",
     static = True,
     visibility = ["PUBLIC"],
 )
@@ -118,6 +133,23 @@ mojo_binary(
     visibility = ["PUBLIC"],
 )
 
+# zlib through its Mojo package (//src/zlib, which links libz and opens no
+# library at run time): the pinned zlib 1.3.1 tarball, a gzip stream, beside
+# the program with zlib.h as busybox tar extracted it, is inflated and its
+# zlib.h held to that copy (zlib_inflate.mojo says how).
+mojo_binary(
+    name = "zlib",
+    srcs = ["zlib_inflate.mojo"],
+    deps = ["//src/zlib:zlib"],
+    expected_stdout = "zlib-1.3.1.tar.gz: inflated to its trailer's length\nzlib.h: equal to the extracted copy\n",
+    helpers = {
+        "zlib-1.3.1.tar.gz": "//third_party/zlib:zlib-1.3.1.tar.gz",
+        "zlib.h": "//third_party/zlib:files[zlib.h]",
+    },
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
 # Every program above returns its run check as a validation.
 run_check_wired(
     name = "run_checks_wired",
@@ -125,10 +157,12 @@ run_check_wired(
         ":alloc",
         ":argv",
         ":cadd",
+        ":codecs",
         ":globals",
         ":hello",
         ":maps",
         ":raises",
         ":snappy",
+        ":zlib",
     ],
 )

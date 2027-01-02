@@ -6,8 +6,8 @@ MOJO = "1.3.0"
 CLOSURE_SHA256 = "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6"
 MANIFEST_SHA256 = {
     "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
-    "mopm.lock": "cd97ab386c3d766a9457c42b0c4feeb611230db3c7c120c9b66a032a7d618b40",
-    "mopm.toml": "10b9567b689ba69a4687500edf33e7fa7d09b3dacad854bad5b1960f18d57e90",
+    "mopm.lock": "d4a3589fbf49d8f3708a7895a1111f71f5fe90f944409f1bddbfb08edd4bbb54",
+    "mopm.toml": "da79265c616546d01a433a04deea3f9d40b13e648dc914b72bbe0bca09426aa7",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
@@ -25,9 +25,6 @@ GRAPH_JSON = r'''{
       {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda", "sha256": "447ca10a96813d70f8ae7e8cb6e5d0b43b426081456d1cd1b15eea78388448b4", "size": 55336156}
     ]
   },
-  "system_libs": [
-    {"name": "libzlib", "version": "1.3.2", "build": "h25fd6f3_3", "url": "https://conda.anaconda.org/conda-forge/linux-64/libzlib-1.3.2-h25fd6f3_3.conda", "sha256": "eb8a0db0aa570124f7d2a93d7c7f596e3390df5e047818d873baad32985fc736", "size": 63713}
-  ],
   "units": [
     {
       "id": "komira-ai/zlib@0.1.0#mojo1.3.0/lib",
@@ -37,15 +34,34 @@ GRAPH_JSON = r'''{
       "kind": "lib",
       "root": "src/zlib/src/zlib",
       "srcs": [
-        {"path": "src/zlib/src/zlib/__init__.mojo", "sha256": "21319895f3646f9fbba14602e7e3d672bcf71e220c78a240eb2213012aead704"},
-        {"path": "src/zlib/src/zlib/zlib_ffi.mojo", "sha256": "1807a84f0acec3fde2af2f35441245cb9fd750b8d05309ecc63027633bb134b7"},
-        {"path": "src/zlib/src/zlib/zlib_stream.mojo", "sha256": "a34cf23796e990ea1fbc22d52b00f2cccb46368d0aa0d26feab234fced20de98"}
+        {"path": "src/zlib/src/zlib/__init__.mojo", "sha256": "3ef76e7483b738011a54c42cb6dab02ab2339ef536f7cb4f66109fcb84f9da5e"},
+        {"path": "src/zlib/src/zlib/zlib_ffi.mojo", "sha256": "5383387fd178005ebcf94ebfc9dcb0bc8f64f35b611baa337eaaf6de6e1c1e05"},
+        {"path": "src/zlib/src/zlib/zlib_stream.mojo", "sha256": "d7553928c2cbf3fbaf09a2555a21dee54ef6c4c447e87a4c1293e70e6e001b64"}
       ],
       "deps": [],
-      "natives": [],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["zlib.mojoc"],
-      "key": "34cab317a9af8a39ce631e0c1f4e3e95f8fe6cff3a3971aa774f199f2d9f5510"
+      "key": "06ab8d2ff8e4b6ccad8f3dac442e2ed0ab04aa1f94f0daa3be88298fa8042421"
+    },
+    {
+      "id": "komira-ai/zlib@0.1.0#mojo1.3.0/test:src/zlib/tests/test_static_zlib.mojo",
+      "package": "komira-ai/zlib",
+      "import": "zlib",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/zlib/tests/test_static_zlib.mojo", "sha256": "f5bf1eba360bb8363615b4f1f05f834a36035e62b5eee4c9a755d99977b5af98"}
+      ],
+      "deps": ["komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_static_zlib.pass"],
+      "key": "0b108668060af843e1f02005021049c44265f345f2ecf4dc13e043f0313870e9"
     },
     {
       "id": "komira-ai/zlib@0.1.0#mojo1.3.0/test:src/zlib/tests/test_zlib_into.mojo",
@@ -57,11 +73,12 @@ GRAPH_JSON = r'''{
         {"path": "src/zlib/tests/test_zlib_into.mojo", "sha256": "6e389a8d22ee0d8b709eaa6f40746f7d4fcf3ad5e03be2d5cf8fb2f68eb8790c"}
       ],
       "deps": ["komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
-      "natives": [],
-      "loads": ["libzlib"],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_zlib_into.pass"],
-      "key": "705cc1b67607d97e64982b5e7fa2f6b51e522c5968498c1af2ffe84148840455"
+      "key": "abfdd604ad2ecdf8b3f01d5fb2bcb99da5a6b947347456ad7725e1dee927b275"
     },
     {
       "id": "komira-ai/zlib@0.1.0#mojo1.3.0/test:src/zlib/tests/test_zlib_stream.mojo",
@@ -73,11 +90,25 @@ GRAPH_JSON = r'''{
         {"path": "src/zlib/tests/test_zlib_stream.mojo", "sha256": "ae23105d44dd89682dbb82bdd83a04ab4954bf451d52bad140c5f93d06c06bf6"}
       ],
       "deps": ["komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
-      "natives": [],
-      "loads": ["libzlib"],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_zlib_stream.pass"],
-      "key": "e8c932c0e0c900a8f83138b0d715d410a8f63113b27acd48b95c9bfaf53df036"
+      "key": "8ddc02cfe892fcfccddbcc5b9439c9f2185587dca9ea7cf8803136a452a8b9e8"
+    },
+    {
+      "id": "native:komira-ai/zlib/komira_zlib",
+      "package": "komira-ai/zlib",
+      "import": "zlib",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_zlib.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_zlib.a"],
+      "key": "c0f0cde2b3d4021bb44c5e2e409630f221715538eaccb2eca50039dd7da6db81"
     }
   ]
 }
@@ -99,9 +130,6 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.3.0-release.conda", "sha256": "367565fb1ced310ab0c42cc6fb3a681eb5e7eb9304054229222bb643c67c2f74", "size": 54073926}
     ]
   },
-  "system_libs": [
-    {"name": "libzlib", "version": "1.3.2", "build": "hdc9db2a_3", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libzlib-1.3.2-hdc9db2a_3.conda", "sha256": "76efa6cc9d7e6f5ee3bbca0939f64054af2bdfb3c3632531f8e633cf6c2ea41e", "size": 70108}
-  ],
   "units": [
     {
       "id": "komira-ai/zlib@0.1.0#mojo1.3.0/lib",
@@ -111,15 +139,34 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "lib",
       "root": "src/zlib/src/zlib",
       "srcs": [
-        {"path": "src/zlib/src/zlib/__init__.mojo", "sha256": "21319895f3646f9fbba14602e7e3d672bcf71e220c78a240eb2213012aead704"},
-        {"path": "src/zlib/src/zlib/zlib_ffi.mojo", "sha256": "1807a84f0acec3fde2af2f35441245cb9fd750b8d05309ecc63027633bb134b7"},
-        {"path": "src/zlib/src/zlib/zlib_stream.mojo", "sha256": "a34cf23796e990ea1fbc22d52b00f2cccb46368d0aa0d26feab234fced20de98"}
+        {"path": "src/zlib/src/zlib/__init__.mojo", "sha256": "3ef76e7483b738011a54c42cb6dab02ab2339ef536f7cb4f66109fcb84f9da5e"},
+        {"path": "src/zlib/src/zlib/zlib_ffi.mojo", "sha256": "5383387fd178005ebcf94ebfc9dcb0bc8f64f35b611baa337eaaf6de6e1c1e05"},
+        {"path": "src/zlib/src/zlib/zlib_stream.mojo", "sha256": "d7553928c2cbf3fbaf09a2555a21dee54ef6c4c447e87a4c1293e70e6e001b64"}
       ],
       "deps": [],
-      "natives": [],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["zlib.mojoc"],
-      "key": "2f61688102950697356ba0f9e752069092e083d3eb06c57c6d24e8157f9f8885"
+      "key": "189c8bbf0358b1ebff3f11805e81f9dcfe6250e746b6c326c16aec779b9c877b"
+    },
+    {
+      "id": "komira-ai/zlib@0.1.0#mojo1.3.0/test:src/zlib/tests/test_static_zlib.mojo",
+      "package": "komira-ai/zlib",
+      "import": "zlib",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/zlib/tests/test_static_zlib.mojo", "sha256": "f5bf1eba360bb8363615b4f1f05f834a36035e62b5eee4c9a755d99977b5af98"}
+      ],
+      "deps": ["komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_static_zlib.pass"],
+      "key": "9ee33256cdbee5462c07e6d573301726d78dd57baec8dd07ebec4981ef2a2063"
     },
     {
       "id": "komira-ai/zlib@0.1.0#mojo1.3.0/test:src/zlib/tests/test_zlib_into.mojo",
@@ -131,11 +178,12 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/zlib/tests/test_zlib_into.mojo", "sha256": "6e389a8d22ee0d8b709eaa6f40746f7d4fcf3ad5e03be2d5cf8fb2f68eb8790c"}
       ],
       "deps": ["komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
-      "natives": [],
-      "loads": ["libzlib"],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_zlib_into.pass"],
-      "key": "d5e62c89de5ae5ef98bb976828706b56e079a1031c58f4422d2d9a7cd451f13e"
+      "key": "9ba9027f819178120f9f8416e43d50ab57a158bb556912d1d7160f4c1eaf14aa"
     },
     {
       "id": "komira-ai/zlib@0.1.0#mojo1.3.0/test:src/zlib/tests/test_zlib_stream.mojo",
@@ -147,11 +195,25 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/zlib/tests/test_zlib_stream.mojo", "sha256": "ae23105d44dd89682dbb82bdd83a04ab4954bf451d52bad140c5f93d06c06bf6"}
       ],
       "deps": ["komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
-      "natives": [],
-      "loads": ["libzlib"],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_zlib_stream.pass"],
-      "key": "a423271ac922dad2d66e1ab76e165c48e2f6ff1191445122870093894e03ab7c"
+      "key": "0af3d7a71409ac8ee3e436eb3432119ba020cb40ecf6ec54aedf385545148b4e"
+    },
+    {
+      "id": "native:komira-ai/zlib/komira_zlib",
+      "package": "komira-ai/zlib",
+      "import": "zlib",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_zlib.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_zlib.a"],
+      "key": "c826826811e7cf6464f8b2101c2c5f832c03831b1d4535c6741a78dfdc767328"
     }
   ]
 }
@@ -170,9 +232,6 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.3.0-release.conda", "sha256": "f9f65ca386c73f58d5fad58abb33f08ba2cbcff5d4d8b7360589f28be7c33307", "size": 59349113}
     ]
   },
-  "system_libs": [
-    {"name": "libzlib", "version": "1.3.2", "build": "h8088a28_3", "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libzlib-1.3.2-h8088a28_3.conda", "sha256": "a18fa5d5bac452401459f966cf0d872224e8080c4ff93c77e168d43ab42ef9d7", "size": 47822}
-  ],
   "units": [
     {
       "id": "komira-ai/zlib@0.1.0#mojo1.3.0/lib",
@@ -182,15 +241,34 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "lib",
       "root": "src/zlib/src/zlib",
       "srcs": [
-        {"path": "src/zlib/src/zlib/__init__.mojo", "sha256": "21319895f3646f9fbba14602e7e3d672bcf71e220c78a240eb2213012aead704"},
-        {"path": "src/zlib/src/zlib/zlib_ffi.mojo", "sha256": "1807a84f0acec3fde2af2f35441245cb9fd750b8d05309ecc63027633bb134b7"},
-        {"path": "src/zlib/src/zlib/zlib_stream.mojo", "sha256": "a34cf23796e990ea1fbc22d52b00f2cccb46368d0aa0d26feab234fced20de98"}
+        {"path": "src/zlib/src/zlib/__init__.mojo", "sha256": "3ef76e7483b738011a54c42cb6dab02ab2339ef536f7cb4f66109fcb84f9da5e"},
+        {"path": "src/zlib/src/zlib/zlib_ffi.mojo", "sha256": "5383387fd178005ebcf94ebfc9dcb0bc8f64f35b611baa337eaaf6de6e1c1e05"},
+        {"path": "src/zlib/src/zlib/zlib_stream.mojo", "sha256": "d7553928c2cbf3fbaf09a2555a21dee54ef6c4c447e87a4c1293e70e6e001b64"}
       ],
       "deps": [],
-      "natives": [],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["zlib.mojoc"],
-      "key": "ee8636a58f4eeec0e0811f00b86a822b4005926f280b554ad5ca44cb1a25c8ba"
+      "key": "ac2bc6f034550f0e809dac02511eb3e558fc1f360d362dd86ad6b071b4a33dbc"
+    },
+    {
+      "id": "komira-ai/zlib@0.1.0#mojo1.3.0/test:src/zlib/tests/test_static_zlib.mojo",
+      "package": "komira-ai/zlib",
+      "import": "zlib",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/zlib/tests/test_static_zlib.mojo", "sha256": "f5bf1eba360bb8363615b4f1f05f834a36035e62b5eee4c9a755d99977b5af98"}
+      ],
+      "deps": ["komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_static_zlib.pass"],
+      "key": "2818d429c541534355940c32e938178a07098db162a85b57b31e651228cb996f"
     },
     {
       "id": "komira-ai/zlib@0.1.0#mojo1.3.0/test:src/zlib/tests/test_zlib_into.mojo",
@@ -202,11 +280,12 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/zlib/tests/test_zlib_into.mojo", "sha256": "6e389a8d22ee0d8b709eaa6f40746f7d4fcf3ad5e03be2d5cf8fb2f68eb8790c"}
       ],
       "deps": ["komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
-      "natives": [],
-      "loads": ["libzlib"],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_zlib_into.pass"],
-      "key": "b9fe13c80895231151c2b75bbbc13a70043f7137f062e2a4cb8ab5018a0aaf1c"
+      "key": "fa2cf7839d13647ab9e0734a88fcb6bb2ce7d96885d3e7bdb546661598d889fc"
     },
     {
       "id": "komira-ai/zlib@0.1.0#mojo1.3.0/test:src/zlib/tests/test_zlib_stream.mojo",
@@ -218,11 +297,25 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/zlib/tests/test_zlib_stream.mojo", "sha256": "ae23105d44dd89682dbb82bdd83a04ab4954bf451d52bad140c5f93d06c06bf6"}
       ],
       "deps": ["komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
-      "natives": [],
-      "loads": ["libzlib"],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_zlib_stream.pass"],
-      "key": "969f863d83dc8596ff6daab861b2608c53785e51a0fd5bf82fef6ebf56b9d9d6"
+      "key": "e2ac0b154187a9165e20f9099f20aa28d45388bab1d58618311abe37b98d77f1"
+    },
+    {
+      "id": "native:komira-ai/zlib/komira_zlib",
+      "package": "komira-ai/zlib",
+      "import": "zlib",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_zlib.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_zlib.a"],
+      "key": "feda06746b43ec33680dce6da980d778e4fc33c9667c1dadae018f2492373c6f"
     }
   ]
 }

@@ -93,6 +93,7 @@ letsencrypt.org	the certificate authority whose chain a TLS test reads
 opensource.org	licence texts
 contributor-covenant.org	the code of conduct's source
 sourceforge.net	an upstream project's home
+sourceware.org	the bzip2 release archive (third_party/bzip2)
 xxhash.com	the xxHash specification
 lemire.me	a cited paper's author page
 semanticscholar.org	a cited paper

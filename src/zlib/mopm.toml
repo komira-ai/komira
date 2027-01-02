@@ -1,14 +1,18 @@
 [package]
 name = "komira-ai/zlib"
 version = "0.1.0"
-description = "One-shot deflate and inflate, a streaming inflate, a bounded stream skipper and CRC-32 over the system libz, opened at run time."
+description = "One-shot deflate and inflate, a streaming inflate, a bounded stream skipper and CRC-32 over zlib 1.3.1, linked statically with every symbol renamed komira_zlib_*."
 license = "Apache-2.0"
 repository = "https://github.com/komira-ai/komira"
 readme = "README.md"
 mojo = ["1.3.0"]
 
-[native-dependencies]
-zlib = { version = ">=1.2.13,<2", kind = "shared", mode = "load" }
+# libkomira_zlib.a is built by the `native_library` target //third_party/zlib:zlib_native (zlib 1.3.1, C, every
+# symbol renamed komira_zlib_*), which BUCK's `natives = {...}` names: an archive of the build, not compiled from
+# sources by mopm.
+[native.komira_zlib]
+kind = "static"
+provided = true
 
 [targets]
 lib = { path = "src/zlib" }

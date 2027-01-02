@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # Re-exports zlib's Span API, the implementation layer that owns libz
-# (its soname, its process-lifetime handle and its FFI) for this package. A
+# (zlib 1.3.1, linked into the program, and its FFI) for this package. A
 # package outside compression imports these names from here.
 #
 #   * `zlib_inflate_into(dst, src, window_bits=ZLIB_WINDOW_BITS_AUTO) -> Int`

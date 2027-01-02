@@ -29,7 +29,7 @@ What `read` checks before it returns a member's bytes:
   marker; the member's data ends before the directory starts;
 - a stored member's two sizes are equal; a deflate member declares at most
   1,032 bytes per compressed byte (`ZIP_DEFLATE_MAX_RATIO`, the most deflate
-  can produce) and less than 4 GiB (`ZIP_WHOLE_MEMBER_MAX`, libz's limit for
+  can produce) and less than 4 GiB (`ZIP_WHOLE_MEMBER_MAX`, zlib's limit for
   one call; streaming is a later slice), inflates to exactly its declared size, and its stream ends
   exactly at its compressed size. The buffer is one byte longer than declared
   while it inflates, so a stream that goes on is seen doing so, and a member

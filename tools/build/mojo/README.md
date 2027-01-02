@@ -515,7 +515,7 @@ gated test action, and so their cache keys.
     `mojo_url`).
 - No timestamp and no serial number: one build graph gives the same bytes on every worker.
 
-Not listed: a library a package opens at run time rather than links (zlib, see `dlopen`), the C
+Not listed: a library a package opens at run time rather than links (see `dlopen`), the C
 library of the host (a dynamic program links glibc of its `os_floor` at run time), and first-party C code
 under `src/`, which is part of its package.
 

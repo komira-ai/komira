@@ -8,16 +8,16 @@ MANIFEST_SHA256 = {
     "../atomic_alias/mopm.toml": "a8c09daefd6e2b34131a448996203cb145ae63c420070e44a7d52dd133a1b0a2",
     "../byte_buffer/mopm.toml": "c0ed4e0503de004c07eb5c5396be774b127f97145b279a4503bec2d76f544a66",
     "../cgroup/mopm.toml": "7c502538c3696f577a3707621c18e4b6c85fed92ec3593a0ace59625f66ff675",
-    "../compression/mopm.toml": "9adb7593646681ff82eb171a50555abae6c163db113594656d9f54af7f82b57c",
+    "../compression/mopm.toml": "92ecb6494170deed8048d780414dc130fbf0ac89fcd2521ca504017ba3694f42",
     "../containers/mopm.toml": "75c3a389c31eaa4bf2d8e3c8fbb25902d32a6009992cf0c3c5aefa1ce348ae9c",
     "../counters/mopm.toml": "a4acec607c5077f72a4fdf46230978c3ee8a6f28afa2dda6cd3ddde4130d06de",
     "../host_probe/mopm.toml": "9a13826190cc532998d7d7b60781c8de0527d11bbfb24de6ed7ecb3f480ecd49",
     "../libc/mopm.toml": "881ef47772fb349f2d3d4f037bd892385edd1c8125fd81a81338569ab49f62a9",
     "../lz4/mopm.toml": "8a8386c11e8111d8808f7b15b06389c33682f875f1580b47d08270b40eeac822",
     "../simd_ops/mopm.toml": "6d59dc0d339b1c89dd56d1b8530399dfe3147e31f759ff5d9041ee0d909e6a08",
-    "../zlib/mopm.toml": "10b9567b689ba69a4687500edf33e7fa7d09b3dacad854bad5b1960f18d57e90",
+    "../zlib/mopm.toml": "da79265c616546d01a433a04deea3f9d40b13e648dc914b72bbe0bca09426aa7",
     "mopm-toolchain.toml": "07eb59f654a43049397303068c67ab4151fa51402907cb0c79cc10ad69ecc955",
-    "mopm.lock": "807f4484291c9c8e2ac9218990452e1748a9f848ed40fc2479daf167d7dad0d8",
+    "mopm.lock": "454ed9e673e09ed05b389851afb8ab4c927c724c8ce17788cbbb9583f7e0573a",
     "mopm.toml": "1fbc27d22f2d350ea359da4c883603a5f353a00e67a63d7b5338cf2938d6dfb8",
 }
 GRAPH_JSON = r'''{
@@ -36,11 +36,6 @@ GRAPH_JSON = r'''{
       {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda", "sha256": "447ca10a96813d70f8ae7e8cb6e5d0b43b426081456d1cd1b15eea78388448b4", "size": 55336156}
     ]
   },
-  "system_libs": [
-    {"name": "bzip2", "version": "1.0.8", "build": "hda65f42_10", "url": "https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda", "sha256": "1a0d382c515ebf55f8ee1f38c8b81bc95af5c2acc42ad53b66bc5df932032f96", "size": 257808},
-    {"name": "liblzma", "version": "5.8.3", "build": "hb03c661_1", "url": "https://conda.anaconda.org/conda-forge/linux-64/liblzma-5.8.3-hb03c661_1.conda", "sha256": "9787df8c22a59c9a70d3e5a10db9ad663485e75e9ccc3f09bd092cb7b95e0dab", "size": 112995},
-    {"name": "libzlib", "version": "1.3.2", "build": "h25fd6f3_3", "url": "https://conda.anaconda.org/conda-forge/linux-64/libzlib-1.3.2-h25fd6f3_3.conda", "sha256": "eb8a0db0aa570124f7d2a93d7c7f596e3390df5e047818d873baad32985fc736", "size": 63713}
-  ],
   "units": [
     {
       "id": "komira-ai/arrow@0.1.0#mojo1.3.0/lib",
@@ -111,8 +106,11 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib", "komira-ai/compression@0.1.0#mojo1.3.0/lib", "komira-ai/containers@0.1.0#mojo1.3.0/lib", "komira-ai/counters@0.1.0#mojo1.3.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
@@ -131,13 +129,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_coverage_g_nested.pass"]
     },
@@ -152,13 +152,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_coverage_h_union.pass"]
     },
@@ -173,13 +175,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_field_param_round_trip.pass"]
     },
@@ -194,13 +198,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_offset_overflow.pass"]
     },
@@ -215,13 +221,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_table.pass"]
     },
@@ -236,13 +244,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_table_accessors.pass"]
     },
@@ -257,13 +267,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_types.pass"]
     },
@@ -278,13 +290,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_types_enum_round_trip.pass"]
     },
@@ -299,13 +313,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_as_primitive_sliced_column_byte_equiv.pass"]
     },
@@ -320,13 +336,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_b5_segfault.pass"]
     },
@@ -341,13 +359,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_band_view_behaviour.pass"]
     },
@@ -362,13 +382,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_batch_view.pass"]
     },
@@ -383,13 +405,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_batch_view_u3_extensions.pass"]
     },
@@ -404,13 +428,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bitmap.pass"]
     },
@@ -425,13 +451,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bitmap_ops.pass"]
     },
@@ -446,13 +474,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bool_is_not_a_fixed_byte_width.pass"]
     },
@@ -467,13 +497,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_boolean_array.pass"]
     },
@@ -488,13 +520,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bound_schema.pass"]
     },
@@ -509,13 +543,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chunk_typed_behaviour.pass"]
     },
@@ -530,13 +566,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_col_scalar_type_complete.pass"]
     },
@@ -551,13 +589,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_accessors_refuse_offset.pass"]
     },
@@ -572,13 +612,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_binary.pass"]
     },
@@ -593,13 +635,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_builder.pass"]
     },
@@ -614,13 +658,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_move.pass"]
     },
@@ -635,13 +681,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_native.pass"]
     },
@@ -656,13 +704,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_dictionary_inputs.pass"]
     },
@@ -677,13 +727,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_dictionary_merge_inputs.pass"]
     },
@@ -698,13 +750,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_nway_arms.pass"]
     },
@@ -719,13 +773,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_nway_correctness.pass"]
     },
@@ -740,13 +796,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_pairwise_arms.pass"]
     },
@@ -761,13 +819,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_sliced_inputs.pass"]
     },
@@ -782,13 +842,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_copy_column_ref_behaviour.pass"]
     },
@@ -803,13 +865,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_csv_emit.pass"]
     },
@@ -824,13 +888,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_csv_write_dialect.pass"]
     },
@@ -845,13 +911,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_decimal256_array_behaviour.pass"]
     },
@@ -866,13 +934,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_concat_adversarial.pass"]
     },
@@ -887,13 +957,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_concat_probe_bound.pass"]
     },
@@ -908,13 +980,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_merge.pass"]
     },
@@ -929,13 +1003,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_merge_offsets.pass"]
     },
@@ -950,13 +1026,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dictionary_temporal.pass"]
     },
@@ -971,13 +1049,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fixed_array.pass"]
     },
@@ -992,13 +1072,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_interval_mdn_array_behaviour.pass"]
     },
@@ -1013,13 +1095,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_key_column_view.pass"]
     },
@@ -1034,13 +1118,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_large_arrays.pass"]
     },
@@ -1055,13 +1141,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_multi_way_concat.pass"]
     },
@@ -1076,13 +1164,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_mutable_array.pass"]
     },
@@ -1097,13 +1187,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_nary_foundation.pass"]
     },
@@ -1118,13 +1210,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_nested_arrays.pass"]
     },
@@ -1139,13 +1233,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_numeric_dict_flat_offset_validity.pass"]
     },
@@ -1160,13 +1256,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_p0_arrow_spec_fixes.pass"]
     },
@@ -1181,13 +1279,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_parallel_work.pass"]
     },
@@ -1202,13 +1302,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_parallel_work_behaviour.pass"]
     },
@@ -1223,13 +1325,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_phase4_asof_right_takeover.pass"]
     },
@@ -1244,13 +1348,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_poc_partition_row_view.pass"]
     },
@@ -1265,13 +1371,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_primitive_array.pass"]
     },
@@ -1286,13 +1394,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_quick_wins_arrow.pass"]
     },
@@ -1307,13 +1417,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_quote_styles_behaviour.pass"]
     },
@@ -1328,13 +1440,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_record_batch_arms.pass"]
     },
@@ -1349,13 +1463,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_record_batch_builder_string_type.pass"]
     },
@@ -1370,13 +1486,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_schema_copy.pass"]
     },
@@ -1391,13 +1509,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_schema_identity_behaviour.pass"]
     },
@@ -1412,13 +1532,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_schema_recordbatch.pass"]
     },
@@ -1433,13 +1555,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_selection_column_behaviour.pass"]
     },
@@ -1454,13 +1578,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_selection_vector_behaviour.pass"]
     },
@@ -1475,13 +1601,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_selection_vector_row_behaviour.pass"]
     },
@@ -1496,13 +1624,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_serde_format_behaviour.pass"]
     },
@@ -1517,13 +1647,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_serde_format_v23.pass"]
     },
@@ -1538,13 +1670,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_shared_aligned_buffer_elaboration.pass"]
     },
@@ -1559,13 +1693,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_string_array.pass"]
     },
@@ -1580,13 +1716,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_string_column_slot.pass"]
     },
@@ -1601,13 +1739,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_string_column_view.pass"]
     },
@@ -1622,13 +1762,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_table_to_record_batch.pass"]
     },
@@ -1643,13 +1785,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_untyped_multi_column_sink.pass"]
     },
@@ -1664,13 +1808,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_write_target.pass"]
     },
@@ -1685,13 +1831,15 @@ GRAPH_JSON = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_write_target_behaviour.pass"]
     },
@@ -1742,7 +1890,10 @@ GRAPH_JSON = r'''{
       "root": "src/compression/src/compression",
       "deps": ["komira-ai/lz4@0.1.0#mojo1.3.0/lib", "komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
@@ -1834,9 +1985,37 @@ GRAPH_JSON = r'''{
       "kind": "lib",
       "root": "src/zlib/src/zlib",
       "deps": [],
-      "natives": [],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["zlib.mojoc"]
+    },
+    {
+      "id": "native:komira-ai/compression/komira_bz2",
+      "package": "komira-ai/compression",
+      "import": "compression",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_bz2.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_bz2.a"],
+      "key": "ee8b36ed824772f303d0a3c7f878ddaf48a0b51cbb02231c85bd62f37f8e3edc"
+    },
+    {
+      "id": "native:komira-ai/compression/komira_lzma",
+      "package": "komira-ai/compression",
+      "import": "compression",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_lzma.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_lzma.a"],
+      "key": "ded26a27518fa7a0527f342abdbb908d9758de8efa36fab0fc8d996385388af9"
     },
     {
       "id": "native:komira-ai/compression/komira_zstd",
@@ -1894,6 +2073,19 @@ GRAPH_JSON = r'''{
       "natives": [],
       "outputs": ["libkomira_lz4.a"],
       "key": "0b76230ee508e663c7f03fdecba65f65737863618e21512025663f266627bcef"
+    },
+    {
+      "id": "native:komira-ai/zlib/komira_zlib",
+      "package": "komira-ai/zlib",
+      "import": "zlib",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_zlib.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_zlib.a"],
+      "key": "c0f0cde2b3d4021bb44c5e2e409630f221715538eaccb2eca50039dd7da6db81"
     }
   ]
 }
@@ -1915,11 +2107,6 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.3.0-release.conda", "sha256": "367565fb1ced310ab0c42cc6fb3a681eb5e7eb9304054229222bb643c67c2f74", "size": 54073926}
     ]
   },
-  "system_libs": [
-    {"name": "bzip2", "version": "1.0.8", "build": "h4777abc_10", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/bzip2-1.0.8-h4777abc_10.conda", "sha256": "24eacc8a20fd7c4616566178562bef7f9344eb4a8700cfc3180fa75a6ff9d39f", "size": 194694},
-    {"name": "liblzma", "version": "5.8.3", "build": "he30d5cf_1", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/liblzma-5.8.3-he30d5cf_1.conda", "sha256": "f760669fd1cea27f689f411c0d5488e26ce50e382c9b63e4ad348f959850124a", "size": 125578},
-    {"name": "libzlib", "version": "1.3.2", "build": "hdc9db2a_3", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libzlib-1.3.2-hdc9db2a_3.conda", "sha256": "76efa6cc9d7e6f5ee3bbca0939f64054af2bdfb3c3632531f8e633cf6c2ea41e", "size": 70108}
-  ],
   "units": [
     {
       "id": "komira-ai/arrow@0.1.0#mojo1.3.0/lib",
@@ -1990,8 +2177,11 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib", "komira-ai/compression@0.1.0#mojo1.3.0/lib", "komira-ai/containers@0.1.0#mojo1.3.0/lib", "komira-ai/counters@0.1.0#mojo1.3.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
@@ -2010,13 +2200,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_coverage_g_nested.pass"]
     },
@@ -2031,13 +2223,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_coverage_h_union.pass"]
     },
@@ -2052,13 +2246,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_field_param_round_trip.pass"]
     },
@@ -2073,13 +2269,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_offset_overflow.pass"]
     },
@@ -2094,13 +2292,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_table.pass"]
     },
@@ -2115,13 +2315,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_table_accessors.pass"]
     },
@@ -2136,13 +2338,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_types.pass"]
     },
@@ -2157,13 +2361,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_types_enum_round_trip.pass"]
     },
@@ -2178,13 +2384,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_as_primitive_sliced_column_byte_equiv.pass"]
     },
@@ -2199,13 +2407,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_b5_segfault.pass"]
     },
@@ -2220,13 +2430,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_band_view_behaviour.pass"]
     },
@@ -2241,13 +2453,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_batch_view.pass"]
     },
@@ -2262,13 +2476,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_batch_view_u3_extensions.pass"]
     },
@@ -2283,13 +2499,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bitmap.pass"]
     },
@@ -2304,13 +2522,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bitmap_ops.pass"]
     },
@@ -2325,13 +2545,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bool_is_not_a_fixed_byte_width.pass"]
     },
@@ -2346,13 +2568,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_boolean_array.pass"]
     },
@@ -2367,13 +2591,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bound_schema.pass"]
     },
@@ -2388,13 +2614,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chunk_typed_behaviour.pass"]
     },
@@ -2409,13 +2637,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_col_scalar_type_complete.pass"]
     },
@@ -2430,13 +2660,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_accessors_refuse_offset.pass"]
     },
@@ -2451,13 +2683,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_binary.pass"]
     },
@@ -2472,13 +2706,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_builder.pass"]
     },
@@ -2493,13 +2729,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_move.pass"]
     },
@@ -2514,13 +2752,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_native.pass"]
     },
@@ -2535,13 +2775,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_dictionary_inputs.pass"]
     },
@@ -2556,13 +2798,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_dictionary_merge_inputs.pass"]
     },
@@ -2577,13 +2821,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_nway_arms.pass"]
     },
@@ -2598,13 +2844,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_nway_correctness.pass"]
     },
@@ -2619,13 +2867,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_pairwise_arms.pass"]
     },
@@ -2640,13 +2890,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_sliced_inputs.pass"]
     },
@@ -2661,13 +2913,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_copy_column_ref_behaviour.pass"]
     },
@@ -2682,13 +2936,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_csv_emit.pass"]
     },
@@ -2703,13 +2959,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_csv_write_dialect.pass"]
     },
@@ -2724,13 +2982,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_decimal256_array_behaviour.pass"]
     },
@@ -2745,13 +3005,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_concat_adversarial.pass"]
     },
@@ -2766,13 +3028,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_concat_probe_bound.pass"]
     },
@@ -2787,13 +3051,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_merge.pass"]
     },
@@ -2808,13 +3074,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_merge_offsets.pass"]
     },
@@ -2829,13 +3097,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dictionary_temporal.pass"]
     },
@@ -2850,13 +3120,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fixed_array.pass"]
     },
@@ -2871,13 +3143,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_interval_mdn_array_behaviour.pass"]
     },
@@ -2892,13 +3166,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_key_column_view.pass"]
     },
@@ -2913,13 +3189,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_large_arrays.pass"]
     },
@@ -2934,13 +3212,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_multi_way_concat.pass"]
     },
@@ -2955,13 +3235,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_mutable_array.pass"]
     },
@@ -2976,13 +3258,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_nary_foundation.pass"]
     },
@@ -2997,13 +3281,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_nested_arrays.pass"]
     },
@@ -3018,13 +3304,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_numeric_dict_flat_offset_validity.pass"]
     },
@@ -3039,13 +3327,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_p0_arrow_spec_fixes.pass"]
     },
@@ -3060,13 +3350,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_parallel_work.pass"]
     },
@@ -3081,13 +3373,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_parallel_work_behaviour.pass"]
     },
@@ -3102,13 +3396,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_phase4_asof_right_takeover.pass"]
     },
@@ -3123,13 +3419,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_poc_partition_row_view.pass"]
     },
@@ -3144,13 +3442,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_primitive_array.pass"]
     },
@@ -3165,13 +3465,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_quick_wins_arrow.pass"]
     },
@@ -3186,13 +3488,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_quote_styles_behaviour.pass"]
     },
@@ -3207,13 +3511,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_record_batch_arms.pass"]
     },
@@ -3228,13 +3534,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_record_batch_builder_string_type.pass"]
     },
@@ -3249,13 +3557,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_schema_copy.pass"]
     },
@@ -3270,13 +3580,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_schema_identity_behaviour.pass"]
     },
@@ -3291,13 +3603,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_schema_recordbatch.pass"]
     },
@@ -3312,13 +3626,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_selection_column_behaviour.pass"]
     },
@@ -3333,13 +3649,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_selection_vector_behaviour.pass"]
     },
@@ -3354,13 +3672,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_selection_vector_row_behaviour.pass"]
     },
@@ -3375,13 +3695,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_serde_format_behaviour.pass"]
     },
@@ -3396,13 +3718,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_serde_format_v23.pass"]
     },
@@ -3417,13 +3741,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_shared_aligned_buffer_elaboration.pass"]
     },
@@ -3438,13 +3764,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_string_array.pass"]
     },
@@ -3459,13 +3787,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_string_column_slot.pass"]
     },
@@ -3480,13 +3810,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_string_column_view.pass"]
     },
@@ -3501,13 +3833,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_table_to_record_batch.pass"]
     },
@@ -3522,13 +3856,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_untyped_multi_column_sink.pass"]
     },
@@ -3543,13 +3879,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_write_target.pass"]
     },
@@ -3564,13 +3902,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_write_target_behaviour.pass"]
     },
@@ -3621,7 +3961,10 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/compression/src/compression",
       "deps": ["komira-ai/lz4@0.1.0#mojo1.3.0/lib", "komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
@@ -3713,9 +4056,37 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "lib",
       "root": "src/zlib/src/zlib",
       "deps": [],
-      "natives": [],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["zlib.mojoc"]
+    },
+    {
+      "id": "native:komira-ai/compression/komira_bz2",
+      "package": "komira-ai/compression",
+      "import": "compression",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_bz2.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_bz2.a"],
+      "key": "8402b8c319a07f7db21ee58df59bb45efcf8759cd4df6108f4551870a01efdef"
+    },
+    {
+      "id": "native:komira-ai/compression/komira_lzma",
+      "package": "komira-ai/compression",
+      "import": "compression",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_lzma.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_lzma.a"],
+      "key": "8d5764f63f837509194cb384b5e44ca7512bba12d42bfd83ffd54df223dbc032"
     },
     {
       "id": "native:komira-ai/compression/komira_zstd",
@@ -3773,6 +4144,19 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "outputs": ["libkomira_lz4.a"],
       "key": "a57c259e7b69ab8be71ee5d09378cd422beb8fb7073c1c5c8be8221688d79893"
+    },
+    {
+      "id": "native:komira-ai/zlib/komira_zlib",
+      "package": "komira-ai/zlib",
+      "import": "zlib",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_zlib.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_zlib.a"],
+      "key": "c826826811e7cf6464f8b2101c2c5f832c03831b1d4535c6741a78dfdc767328"
     }
   ]
 }
@@ -3791,11 +4175,6 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       {"name": "mojo-compiler", "version": "1.3.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.3.0-release.conda", "sha256": "f9f65ca386c73f58d5fad58abb33f08ba2cbcff5d4d8b7360589f28be7c33307", "size": 59349113}
     ]
   },
-  "system_libs": [
-    {"name": "bzip2", "version": "1.0.8", "build": "h4e30115_10", "url": "https://conda.anaconda.org/conda-forge/osx-arm64/bzip2-1.0.8-h4e30115_10.conda", "sha256": "8ec22f0ba25cbfc2e64d70cf29459eccd7ffdf6436f6a6ff15bbfef799f7d4f6", "size": 124965},
-    {"name": "liblzma", "version": "5.8.3", "build": "h8088a28_1", "url": "https://conda.anaconda.org/conda-forge/osx-arm64/liblzma-5.8.3-h8088a28_1.conda", "sha256": "23d0630046a3e8b164d8f80f2b74ed2605af2e7050ab9913018056402fae4311", "size": 91720},
-    {"name": "libzlib", "version": "1.3.2", "build": "h8088a28_3", "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libzlib-1.3.2-h8088a28_3.conda", "sha256": "a18fa5d5bac452401459f966cf0d872224e8080c4ff93c77e168d43ab42ef9d7", "size": 47822}
-  ],
   "units": [
     {
       "id": "komira-ai/arrow@0.1.0#mojo1.3.0/lib",
@@ -3866,8 +4245,11 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.3.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.3.0/lib", "komira-ai/compression@0.1.0#mojo1.3.0/lib", "komira-ai/containers@0.1.0#mojo1.3.0/lib", "komira-ai/counters@0.1.0#mojo1.3.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
@@ -3886,13 +4268,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_coverage_g_nested.pass"]
     },
@@ -3907,13 +4291,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_coverage_h_union.pass"]
     },
@@ -3928,13 +4314,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_field_param_round_trip.pass"]
     },
@@ -3949,13 +4337,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_offset_overflow.pass"]
     },
@@ -3970,13 +4360,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_table.pass"]
     },
@@ -3991,13 +4383,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_table_accessors.pass"]
     },
@@ -4012,13 +4406,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_types.pass"]
     },
@@ -4033,13 +4429,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_arrow_types_enum_round_trip.pass"]
     },
@@ -4054,13 +4452,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_as_primitive_sliced_column_byte_equiv.pass"]
     },
@@ -4075,13 +4475,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_b5_segfault.pass"]
     },
@@ -4096,13 +4498,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_band_view_behaviour.pass"]
     },
@@ -4117,13 +4521,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_batch_view.pass"]
     },
@@ -4138,13 +4544,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_batch_view_u3_extensions.pass"]
     },
@@ -4159,13 +4567,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bitmap.pass"]
     },
@@ -4180,13 +4590,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bitmap_ops.pass"]
     },
@@ -4201,13 +4613,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bool_is_not_a_fixed_byte_width.pass"]
     },
@@ -4222,13 +4636,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_boolean_array.pass"]
     },
@@ -4243,13 +4659,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bound_schema.pass"]
     },
@@ -4264,13 +4682,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chunk_typed_behaviour.pass"]
     },
@@ -4285,13 +4705,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_col_scalar_type_complete.pass"]
     },
@@ -4306,13 +4728,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_accessors_refuse_offset.pass"]
     },
@@ -4327,13 +4751,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_binary.pass"]
     },
@@ -4348,13 +4774,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_builder.pass"]
     },
@@ -4369,13 +4797,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_move.pass"]
     },
@@ -4390,13 +4820,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_column_native.pass"]
     },
@@ -4411,13 +4843,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_dictionary_inputs.pass"]
     },
@@ -4432,13 +4866,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_dictionary_merge_inputs.pass"]
     },
@@ -4453,13 +4889,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_nway_arms.pass"]
     },
@@ -4474,13 +4912,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_nway_correctness.pass"]
     },
@@ -4495,13 +4935,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_pairwise_arms.pass"]
     },
@@ -4516,13 +4958,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_concat_sliced_inputs.pass"]
     },
@@ -4537,13 +4981,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_copy_column_ref_behaviour.pass"]
     },
@@ -4558,13 +5004,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_csv_emit.pass"]
     },
@@ -4579,13 +5027,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_csv_write_dialect.pass"]
     },
@@ -4600,13 +5050,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_decimal256_array_behaviour.pass"]
     },
@@ -4621,13 +5073,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_concat_adversarial.pass"]
     },
@@ -4642,13 +5096,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_concat_probe_bound.pass"]
     },
@@ -4663,13 +5119,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_merge.pass"]
     },
@@ -4684,13 +5142,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dict_merge_offsets.pass"]
     },
@@ -4705,13 +5165,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dictionary_temporal.pass"]
     },
@@ -4726,13 +5188,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fixed_array.pass"]
     },
@@ -4747,13 +5211,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_interval_mdn_array_behaviour.pass"]
     },
@@ -4768,13 +5234,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_key_column_view.pass"]
     },
@@ -4789,13 +5257,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_large_arrays.pass"]
     },
@@ -4810,13 +5280,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_multi_way_concat.pass"]
     },
@@ -4831,13 +5303,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_mutable_array.pass"]
     },
@@ -4852,13 +5326,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_nary_foundation.pass"]
     },
@@ -4873,13 +5349,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_nested_arrays.pass"]
     },
@@ -4894,13 +5372,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_numeric_dict_flat_offset_validity.pass"]
     },
@@ -4915,13 +5395,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_p0_arrow_spec_fixes.pass"]
     },
@@ -4936,13 +5418,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_parallel_work.pass"]
     },
@@ -4957,13 +5441,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_parallel_work_behaviour.pass"]
     },
@@ -4978,13 +5464,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_phase4_asof_right_takeover.pass"]
     },
@@ -4999,13 +5487,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_poc_partition_row_view.pass"]
     },
@@ -5020,13 +5510,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_primitive_array.pass"]
     },
@@ -5041,13 +5533,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_quick_wins_arrow.pass"]
     },
@@ -5062,13 +5556,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_quote_styles_behaviour.pass"]
     },
@@ -5083,13 +5579,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_record_batch_arms.pass"]
     },
@@ -5104,13 +5602,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_record_batch_builder_string_type.pass"]
     },
@@ -5125,13 +5625,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_schema_copy.pass"]
     },
@@ -5146,13 +5648,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_schema_identity_behaviour.pass"]
     },
@@ -5167,13 +5671,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_schema_recordbatch.pass"]
     },
@@ -5188,13 +5694,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_selection_column_behaviour.pass"]
     },
@@ -5209,13 +5717,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_selection_vector_behaviour.pass"]
     },
@@ -5230,13 +5740,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_selection_vector_row_behaviour.pass"]
     },
@@ -5251,13 +5763,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_serde_format_behaviour.pass"]
     },
@@ -5272,13 +5786,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_serde_format_v23.pass"]
     },
@@ -5293,13 +5809,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_shared_aligned_buffer_elaboration.pass"]
     },
@@ -5314,13 +5832,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_string_array.pass"]
     },
@@ -5335,13 +5855,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_string_column_slot.pass"]
     },
@@ -5356,13 +5878,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_string_column_view.pass"]
     },
@@ -5377,13 +5901,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_table_to_record_batch.pass"]
     },
@@ -5398,13 +5924,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_untyped_multi_column_sink.pass"]
     },
@@ -5419,13 +5947,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_write_target.pass"]
     },
@@ -5440,13 +5970,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
       "link": ["c++"],
-      "loads": ["bzip2", "liblzma", "libzlib"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_write_target_behaviour.pass"]
     },
@@ -5497,7 +6029,10 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/compression/src/compression",
       "deps": ["komira-ai/lz4@0.1.0#mojo1.3.0/lib", "komira-ai/zlib@0.1.0#mojo1.3.0/lib"],
       "natives": [
+        {"id": "komira_bz2", "soname": "libkomira_bz2.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_bz2"},
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_lzma", "soname": "libkomira_lzma.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_lzma"},
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
         {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
       ],
@@ -5589,9 +6124,37 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "lib",
       "root": "src/zlib/src/zlib",
       "deps": [],
-      "natives": [],
+      "natives": [
+        {"id": "komira_zlib", "soname": "libkomira_zlib.a", "package": "komira-ai/zlib", "kind": "static", "built": "native:komira-ai/zlib/komira_zlib"}
+      ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["zlib.mojoc"]
+    },
+    {
+      "id": "native:komira-ai/compression/komira_bz2",
+      "package": "komira-ai/compression",
+      "import": "compression",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_bz2.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_bz2.a"],
+      "key": "5dc2df0eebd23db7c34e520d842df1adc6403a90fd70eb8fdc6c055e6d5850d1"
+    },
+    {
+      "id": "native:komira-ai/compression/komira_lzma",
+      "package": "komira-ai/compression",
+      "import": "compression",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_lzma.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_lzma.a"],
+      "key": "a970a9c02202e57e18134333b895371a6471e1032852376961eb59723723e5db"
     },
     {
       "id": "native:komira-ai/compression/komira_zstd",
@@ -5649,6 +6212,19 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "outputs": ["libkomira_lz4.a"],
       "key": "db81eb6de69bc798164b30949d2e0ae4f61e8b9504ed908d6fe18904ad815f48"
+    },
+    {
+      "id": "native:komira-ai/zlib/komira_zlib",
+      "package": "komira-ai/zlib",
+      "import": "zlib",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_zlib.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_zlib.a"],
+      "key": "feda06746b43ec33680dce6da980d778e4fc33c9667c1dadae018f2492373c6f"
     }
   ]
 }

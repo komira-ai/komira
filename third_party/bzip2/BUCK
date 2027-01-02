@@ -1,0 +1,130 @@
+load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS", "third_party_archive", "third_party_upstream")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+load("@buildrules//rules/native:defs.bzl", "native_library")
+load("@komira//tools/build/mojo:archive.bzl", "archive_files")
+load("@komira//tools/build/mojo:download.bzl", "pinned_file")
+load("@komira//tools/build/native:defs.bzl", "checked_cxx_library", "prefix_header", "prefixed_archive_check")
+
+# bzip2 1.0.8, the release tarball, under the bzip2 licence (a BSD-style
+# licence; LICENSE in the archive). Nothing of it is committed here: the
+# archive is fetched at build time, checked against its sha256, and the files
+# below extracted from it.
+pinned_file(**third_party_archive("third_party/bzip2"))
+
+# The library's C sources: the block sorter, the Huffman coder, the CRC and
+# randomisation tables, the compressor, the decompressor and the C API
+# (bzlib.c). bzip2.c (the command-line program), bzip2recover.c and the
+# test and demonstration programs are left out.
+_SRCS = [
+    "blocksort.c",
+    "bzlib.c",
+    "compress.c",
+    "crctable.c",
+    "decompress.c",
+    "huffman.c",
+    "randtable.c",
+]
+
+# The headers the sources include: bzlib.h is the C API, bzlib_private.h the
+# library's internals.
+_PRIVATE_HEADERS = [
+    "bzlib.h",
+    "bzlib_private.h",
+]
+
+archive_files(
+    name = "src",
+    exec_compatible_with = LINUX_X86_64,
+    archive = ":bzip2-1.0.8.tar.gz",
+    one_tree = True,
+    files = ["LICENSE"] + _SRCS + _PRIVATE_HEADERS,
+    strip_prefix = "bzip2-1.0.8",
+    visibility = ["PUBLIC"],
+)
+
+# What upstream's Makefile compiles with, less its warning and debug flags:
+# -O2, and -D_FILE_OFFSET_BITS=64 (its BIGFILES: a 64-bit off_t for the stdio
+# calls of BZ2_bzReadOpen and BZ2_bzWriteOpen on 32-bit targets). BZ_NO_STDIO
+# is not defined: with it the library calls a bz_internal_error that its user
+# must supply. bzip2 does not read NDEBUG.
+_DEFINES = ["-D_FILE_OFFSET_BITS=64"]
+
+# Every argument of the bzip2 compile but the prefix (below): the library,
+# static, with its C API <bzlib.h>. The sources include bzlib_private.h by
+# name from their own directory, found at its real path in :src (one_tree,
+# raw_headers).
+_BZIP2 = dict(
+    srcs = [":src[{}]".format(s) for s in _SRCS],
+    raw_headers = [":src[{}]".format(h) for h in _PRIVATE_HEADERS],
+    compiler_flags = ["-O2"] + _DEFINES,
+    exported_headers = {
+        "bzlib.h": ":src[bzlib.h]",
+    },
+    header_namespace = "",
+)
+
+# bzip2 with upstream's names. Nothing links it: its archive's symbol table is
+# the list of names :prefix_symbols renames.
+cxx_library(
+    name = "bzip2_unprefixed",
+    **_BZIP2
+)
+
+# Every global symbol renamed komira_bz2_*: BZ2_X becomes komira_bz2_X
+# (BZ2_bzBuffToBuffCompress is komira_bz2_bzBuffToBuffCompress), any other
+# global X komira_bz2__X. An unprefixed exported BZ2_* would interpose on, or
+# be interposed by, another libbz2 in the same process (a Python process
+# holds one).
+prefix_header(
+    name = "prefix_symbols",
+    archive = ":bzip2_unprefixed[static-pic]",
+    exec_compatible_with = LINUX_X86_64,
+    header = "bzip2_prefix_symbols.h",
+    min_symbols = 30,
+    prefix = "komira_bz2_",
+    strip = "BZ2_",
+    style = "strip",
+)
+
+cxx_library(
+    name = "bzip2_prefixed",
+    exported_preprocessor_flags = ["-include", "$(location :prefix_symbols)"],
+    **_BZIP2
+)
+
+# Every symbol :bzip2_prefixed defines is komira_bz2_*, and it references
+# none of the library's unprefixed names.
+prefixed_archive_check(
+    name = "bzip2_symbols",
+    archive = ":bzip2_prefixed[static-pic]",
+    exec_compatible_with = LINUX_X86_64,
+    min_defined = 30,
+    original_names = [":prefix_symbols[symbols]"],
+    prefix = THIRD_PARTY_OWNERS["third_party/bzip2"].prefix,
+)
+
+# bzip2 as its users take it: the C API is komira_bz2_bzBuffToBuffCompress,
+# komira_bz2_bzBuffToBuffDecompress, ... (C callers that include <bzlib.h>
+# get the renamed names), and :bzip2_symbols gates every build holding it.
+checked_cxx_library(
+    name = "bzip2",
+    checks = [":bzip2_symbols"],
+    lib = ":bzip2_prefixed",
+    visibility = ["PUBLIC"],
+)
+
+# bzip2 as buildrules' native_library builds it, for the mopm package
+# compression (`natives = {"libkomira_bz2.a": ...}`): `libkomira_bz2.a`, the
+# same sources, flags and renaming as :bzip2 above, for linux and macOS alike
+# (the sources are C only). :bzip2 is what the packages still on the older
+# rules link.
+native_library(
+    name = "bzip2_native",
+    upstream = third_party_upstream("third_party/bzip2", "bzip2-1.0.8", ["LICENSE"] + _SRCS + _PRIVATE_HEADERS),
+    srcs = _SRCS,
+    includes = ["."],
+    exported_includes = ["."],
+    cflags = _DEFINES,
+    prefix = {"name": "komira_bz2_", "strip": "BZ2_", "min": 30},
+    soname = "libkomira_bz2.a",
+)

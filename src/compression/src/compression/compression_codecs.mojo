@@ -29,8 +29,8 @@
 #     to the lz4 Span API.
 #
 # HANDLES: no library is opened here. zstd and lz4 are linked into the
-# program; libz is zlib's, with its own process-lifetime singleton and
-# known-answer tests.
+# program; libz is zlib's, linked the same way, with its own known-answer
+# tests.
 # =============================================================================
 
 from std.ffi import external_call

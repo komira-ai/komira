@@ -66,24 +66,22 @@ def main() raises:
 
 ## Native libraries
 
-snappy and the Brotli decoder are linked statically, from
-`//third_party/snappy` (through `compression`) and
-`//third_party/brotli`, so neither library is needed at run time. Everything
-else is opened by name with `dlopen` at first use by `compression`,
-which owns every codec library, and must be installed on the machine that
-runs the code:
+Every codec library is linked statically, so none is opened at run time and
+none must be installed on the machine that runs the code. `compression` owns
+the codec libraries (snappy, zlib, zstd and lz4, through `zlib` and `lz4`); the
+Brotli decoder is linked from `//third_party/brotli`:
 
 | codec | library | through |
 |---|---|---|
 | SNAPPY | linked | `compression.snappy_block` |
 | LZ4_RAW, LZ4 | linked | `compression.lz4` |
-| GZIP | `libz.so.1` (`libz.dylib`) | `compression.zlib` |
+| GZIP | linked | `compression.zlib` |
 | ZSTD | linked | `compression.zstd_frame` |
 
-snappy, lz4 and zstd are linked into the program (lz4 and zstd from
-`//third_party/lz4` and `//third_party/zstd`, every symbol renamed
-`komira_lz4_*` and `komira_zstd_*`); libz is opened at run time, and a missing
-libz aborts the process at the first call that needs it.
+snappy, zlib, lz4 and zstd are linked into the program (zlib, lz4 and zstd from
+`//third_party/zlib`, `//third_party/lz4` and `//third_party/zstd`, every symbol
+renamed `komira_zlib_*`, `komira_lz4_*` and `komira_zstd_*`), so no host needs a
+libz and no codec can be missing.
 
 ## Tests
 

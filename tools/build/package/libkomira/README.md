@@ -73,7 +73,7 @@ C API (`src/so`), and the check that installs it.
   [`../system_libs.bzl`](../system_libs.bzl). On macOS that is libz, libbz2 and
   liblzma. macOS ships no libzstd and no liblz4. The check fails at analysis
   with one line per soname a platform lacks, naming the libraries that declare
-  it, for example:
+  it, for example (an illustration: no library declares a soname today):
 
   ```text
   darwin-arm64: libkomira's closure opens libzstd.so.1 at run time (`dlopen` of compression), which a darwin-arm64 host does not provide and the native directory does not carry

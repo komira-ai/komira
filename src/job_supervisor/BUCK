@@ -121,6 +121,24 @@ mojo_binary(
     visibility = ["PUBLIC"],
 )
 
+# The same program linked static (`static = True`, tools/build/mojo/static.bzl;
+# docs/design/static_mojo_programs.md, section 5): one ELF file with no program
+# interpreter and no shared library, which the `static_elf` validation of every
+# build checks. Its closure's C libraries, the codecs of `compression` and
+# `zlib` among them, are built for musl and linked in; none is opened at run
+# time.
+mojo_binary(
+    name = "job_supervisor_main_static",
+    srcs = ["main/job_supervisor_main.mojo"],
+    main = "main/job_supervisor_main.mojo",
+    deps = [
+        ":job_supervisor",
+        "//src/async_rt:async_rt",
+    ],
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
 # The program as a process (tests/standalone/test_job_supervisor_main.mojo):
 # started with arguments the entrypoint refuses, it exits 2 with nothing on
 # stdout and the refusal, exactly, on stderr. Standalone rather than in

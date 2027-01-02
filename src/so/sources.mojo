@@ -34,17 +34,11 @@ error. Nothing here holds a pointer.
   a caller's `RunControl`, whose cancel refuses the run with the named error
   `QUERY_CANCELLED` (`is_cancelled_error`). A refusal is recorded on the
   session as its last error, with the step and the code.
-
-Every operation but `plan_render_text` (which reads no file) first calls `probe_codec_libraries` (libz; zstd and lz4 are linked in),
-so a codec library missing from the host is a raise
-`compression: cannot load <soname>: <loader error>` before anything is read,
-and not an abort of the process when a codec first opens it.
 """
 
 from aws_core import AwsClock
 from arrow.write_target import WriteTarget
 from byte_buffer.file_identity import FileIdentity
-from compression.codec_libraries import probe_codec_libraries
 from db_postgres.wire.pg_config import PgTlsMode
 from db_source_postgres import PostgresTableSink, PostgresWriteTarget
 from db_source_sqlite.sqlite_scan_kind import SQLITE_BUSY_TIMEOUT_MS
@@ -195,12 +189,9 @@ def parquet_schema_bytes(path: String) raises -> List[UInt8]:
 
     Raises:
         `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
-        anything is read;
-        Error `compression: cannot load <soname>: <loader error>` when a codec
-        library cannot be loaded, before anything is read.
+        anything is read.
     """
     refuse_url_path(path, "Parquet")
-    probe_codec_libraries()
     var footer = read_parquet_footer(path)
     var schema = footer.take_schema()
     return schema_to_bytes(schema)
@@ -228,8 +219,7 @@ def parquet_source_bytes(
         read; the errors of `resolve_parquet_source` (among them
         `PARQUET_GLOB_NO_MATCH`, naming the pattern, and
         `PARQUET_FILES_SCHEMA_MISMATCH`); an error naming a file whose footer
-        does not read; `compression: cannot load <soname>: <loader error>`
-        when a codec library cannot be loaded, before anything is read.
+        does not read.
     """
     refuse_url_path(path, "Parquet")
     var mode: UInt8
@@ -247,7 +237,6 @@ def parquet_source_bytes(
             + " is none of KOMIRA_HIVE_AUTO (0), KOMIRA_HIVE_ON (1) and"
             + " KOMIRA_HIVE_OFF (2)"
         )
-    probe_codec_libraries()
     var resolved = resolve_parquet_source(session.engine.footers, path, mode, True)
     # The files' schema as `parquet_schema_bytes` reads it, from the first
     # file's footer: the footer cache's schema can carry a field whose DType
@@ -309,12 +298,9 @@ def csv_binding_bytes(
 
     Raises:
         `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
-        anything is read;
-        Error `compression: cannot load <soname>: <loader error>` when a codec
-        library cannot be loaded, before anything is read.
+        anything is read.
     """
     refuse_url_path(path, "CSV")
-    probe_codec_libraries()
     # The binding is taken from the source variant, which owns the parameter
     # set that is the scan's identity.
     var variant = _csv_source(
@@ -332,12 +318,9 @@ def json_binding_bytes(path: String) raises -> List[UInt8]:
 
     Raises:
         `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
-        anything is read;
-        Error `compression: cannot load <soname>: <loader error>` when a codec
-        library cannot be loaded, before anything is read.
+        anything is read.
     """
     refuse_url_path(path, "JSON")
-    probe_codec_libraries()
     var variant = _json_source(path)
     return binding_to_bytes(variant.binding_ref(), variant.tag)
 
@@ -354,15 +337,12 @@ def arrow_binding_bytes(path: String) raises -> List[UInt8]:
 
     Raises:
         `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
-        anything is read;
-        Error `compression: cannot load <soname>: <loader error>` when a codec
-        library cannot be loaded, before anything is read.
+        anything is read.
 
         Error `arrow ipc: '<path>' ...` naming the path, from
         `read_arrow_ipc_file_facts`, for a file it refuses.
     """
     refuse_url_path(path, "Arrow IPC")
-    probe_codec_libraries()
     var facts = read_arrow_ipc_file_facts(path)
     var source = ArrowSource(
         String(path),
@@ -388,9 +368,7 @@ def orc_binding_bytes(path: String) raises -> List[UInt8]:
 
     Raises:
         `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
-        anything is read;
-        Error `compression: cannot load <soname>: <loader error>` when a codec
-        library cannot be loaded, before anything is read.
+        anything is read.
 
         `orc_file_schema`'s refusals, each naming the path: a glob, a file
         whose footer cannot be read (missing, empty, not ORC), a Hive ACID
@@ -398,7 +376,6 @@ def orc_binding_bytes(path: String) raises -> List[UInt8]:
         type the scan does not read.
     """
     refuse_url_path(path, "ORC")
-    probe_codec_libraries()
     var variant = orc_file_source(path)
     return binding_to_bytes(variant.binding_ref(), variant.tag)
 
@@ -479,9 +456,6 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
     (`LOWERING_UDF_UNSERVED`).
 
     Raises:
-        Error `compression: cannot load <soname>: <loader error>` when a codec
-        library cannot be loaded, before the plan is decoded.
-
         Error `<step>: <reason>`, where `<step>` is `decode` when the bytes are
         not a plan this build runs (among them a scan naming a source the
         session does not bind, `BIND_NAME_UNBOUND`), `bind` when the
@@ -560,7 +534,6 @@ def plan_result_with[
     (`store_opener`). A scan's
     bound name is resolved against `plan_bound_sources(session)` when the
     bytes are decoded."""
-    probe_codec_libraries()
     var plan: LogicalPlan
     var target: Optional[WriteTarget]
     var udfs: List[UdfRef]

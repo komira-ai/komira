@@ -63,11 +63,14 @@ SRC_C_LIBRARIES = [
 THIRD_PARTY_C_LIBRARIES = [
     "//third_party/aws-lc:crypto",
     "//third_party/brotli:brotlidec",
+    "//third_party/bzip2:bzip2",
     "//third_party/lz4:lz4",
     "//third_party/s2n-tls:s2n",
     "//third_party/sha1collisiondetection:sha1dc",
     "//third_party/snappy:snappy",
     "//third_party/sqlite:sqlite3",
+    "//third_party/xz:lzma",
+    "//third_party/zlib:zlib",
     "//third_party/zstd:zstd",
 ]
 
@@ -99,11 +102,14 @@ def one_definition_listed(name):
 THIRD_PARTY_OWNERS = {
     "third_party/aws-lc": struct(owner = "//src/awslc:awslc", prefix = "komira_awslc_"),
     "third_party/brotli": struct(owner = "//src/parquet_codec:parquet_codec", prefix = "komira_brotli_"),
+    "third_party/bzip2": struct(owner = "//src/compression:compression", prefix = "komira_bz2_"),
     "third_party/lz4": struct(owner = "//src/lz4:lz4", prefix = "komira_lz4_"),
     "third_party/s2n-tls": struct(owner = "//src/http_core:http_core", prefix = "komira_s2n_"),
     "third_party/sha1collisiondetection": struct(owner = None, prefix = ""),
     "third_party/snappy": struct(owner = "//src/compression:compression", prefix = "komira_snappy_"),
     "third_party/sqlite": struct(owner = "//src/db_sqlite:db_sqlite", prefix = "komira_sqlite3_"),
+    "third_party/xz": struct(owner = "//src/compression:compression", prefix = "komira_lzma_"),
+    "third_party/zlib": struct(owner = "//src/zlib:zlib", prefix = "komira_zlib_"),
     "third_party/zstd": struct(owner = "//src/compression:compression", prefix = "komira_zstd_"),
 }
 
@@ -130,6 +136,15 @@ THIRD_PARTY_PINS = {
         url = "https://github.com/google/brotli/archive/refs/tags/v1.1.0.tar.gz",
         sha256 = "e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff",
         size = 511969,
+        built_in = [],
+    ),
+    "third_party/bzip2": struct(
+        name = "bzip2",
+        version = "1.0.8",
+        archive = "bzip2-1.0.8.tar.gz",
+        url = "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz",
+        sha256 = "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269",
+        size = 810029,
         built_in = [],
     ),
     "third_party/lz4": struct(
@@ -175,6 +190,24 @@ THIRD_PARTY_PINS = {
         url = "https://www.sqlite.org/2026/sqlite-autoconf-3530400.tar.gz",
         sha256 = "0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c",
         size = 3283177,
+        built_in = [],
+    ),
+    "third_party/xz": struct(
+        name = "xz",
+        version = "5.8.5",
+        archive = "xz-5.8.5.tar.gz",
+        url = "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz",
+        sha256 = "7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789",
+        size = 3086994,
+        built_in = [],
+    ),
+    "third_party/zlib": struct(
+        name = "zlib",
+        version = "1.3.1",
+        archive = "zlib-1.3.1.tar.gz",
+        url = "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
+        sha256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
+        size = 1512791,
         built_in = [],
     ),
     "third_party/zstd": struct(
