@@ -190,15 +190,12 @@ pub fn rd(comptime T: type, b: []const u8, off: u64) Error!T {
     return std.mem.readInt(T, b[at..][0..@sizeOf(T)], .little);
 }
 
-/// `base + add`, the offset of a `len`-byte `what` in an ELF file; refused
-/// when that runs past the largest 64-bit offset (a crafted header), which
-/// `rd` could not otherwise see.
-pub fn offsetOf(alloc: Alloc, what: []const u8, base: u64, add: u64, len: u64) Error!u64 {
-    const at = std.math.add(u64, base, add) catch
-        return refuse(alloc, "ELF: {s} at {d} + {d} is past {d}, the largest 64-bit offset", .{ what, base, add, std.math.maxInt(u64) });
+/// Refused when the `len` bytes of a `what` at offset `at` of an ELF file,
+/// an offset read from the file, run past the largest 64-bit offset (a
+/// crafted header): `at + len` and the reads within it would overflow.
+pub fn endFits(alloc: Alloc, what: []const u8, at: u64, len: u64) Error!void {
     _ = std.math.add(u64, at, len) catch
         return refuse(alloc, "ELF: {s} at {d} + {d} is past {d}, the largest 64-bit offset", .{ what, at, len, std.math.maxInt(u64) });
-    return at;
 }
 
 /// Whether the e_ident of `elf` names a 64-bit (EI_CLASS 2) little-endian
@@ -238,7 +235,9 @@ pub fn dynamicStrings(alloc: Alloc, elf: []const u8, tag_wanted: u64) Error![]co
     var seen = false;
     var i: u64 = 0;
     while (i < shnum) : (i += 1) {
-        const sh = try offsetOf(alloc, "section header", shoff, i * 64, 64);
+        // No overflow: for i > 0, section header 0 was read inside the file.
+        const sh = shoff + i * 64;
+        try endFits(alloc, "section header", sh, 64);
         if (try rd(u32, elf, sh + 4) != SHT_DYNAMIC) continue;
         if (seen) {
             why = "ELF: two dynamic sections";
@@ -252,7 +251,9 @@ pub fn dynamicStrings(alloc: Alloc, elf: []const u8, tag_wanted: u64) Error![]co
             why = "ELF: the dynamic section links no section";
             return error.Refused;
         }
-        const str_sh = try offsetOf(alloc, "section header", shoff, @as(u64, link) * 64, 64);
+        // No overflow: section header `i` was read inside the file, so
+        // `shoff` is below its length, and `link` is below `shnum`.
+        const str_sh = shoff + @as(u64, link) * 64;
         const str_off = try rd(u64, elf, str_sh + 0x18);
         const str_size = try rd(u64, elf, str_sh + 0x20);
         if (str_off > elf.len or elf.len - str_off < str_size) {
@@ -262,7 +263,9 @@ pub fn dynamicStrings(alloc: Alloc, elf: []const u8, tag_wanted: u64) Error![]co
         const strtab = elf[@intCast(str_off)..@intCast(str_off + str_size)];
         var at: u64 = 0;
         while (at + 16 <= size) : (at += 16) {
-            const entry = try offsetOf(alloc, "dynamic entry", off, at, 16);
+            // No overflow: for at > 0, the entry at `off` was read inside the file.
+            const entry = off + at;
+            try endFits(alloc, "dynamic entry", entry, 16);
             const tag = try rd(u64, elf, entry);
             if (tag == DT_NULL) break;
             if (tag != tag_wanted) continue;

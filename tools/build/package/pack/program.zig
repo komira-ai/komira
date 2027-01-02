@@ -29,7 +29,8 @@
 //! `metadata.json` (`files`: the sha256 and size of every regular file of
 //! the archive). `archive-install` checks the manifest and the archive's
 //! hash, unpacks the archive no further than the ustar size of the `files`
-//! rows, holds what it holds to those rows, and only then writes it, with the
+//! rows (a row without a size, written before rows carried one, counts as
+//! the largest file the packer reads), holds what it holds to those rows, and only then writes it, with the
 //! top directory stripped, into a staging directory that is renamed to the
 //! prefix: a refused or failed install leaves no prefix.
 //!
@@ -137,7 +138,7 @@ fn nameAt(strtab: []const u8, at: u32) Error![]const u8 {
 /// largest 64-bit offset.
 pub fn versionNeeds(alloc: Alloc, elf: []const u8) Error![]const []const u8 {
     const rd = pack_conda_lib.rd;
-    const offsetOf = pack_conda_lib.offsetOf;
+    const endFits = pack_conda_lib.endFits;
     if (!pack_conda_lib.isElf64Le(elf)) {
         pack_conda_lib.why = "not a 64-bit little-endian ELF file";
         return error.Refused;
@@ -147,7 +148,9 @@ pub fn versionNeeds(alloc: Alloc, elf: []const u8) Error![]const []const u8 {
     var list = std.ArrayList([]const u8).empty;
     var i: u64 = 0;
     while (i < shnum) : (i += 1) {
-        const sh = try offsetOf(alloc, "section header", shoff, i * 64, 64);
+        // No overflow: for i > 0, section header 0 was read inside the file.
+        const sh = shoff + i * 64;
+        try endFits(alloc, "section header", sh, 64);
         if (try rd(u32, elf, sh + 4) != SHT_GNU_VERNEED) continue;
         const off = try rd(u64, elf, sh + 0x18);
         const link = try rd(u32, elf, sh + 0x28);
@@ -155,7 +158,9 @@ pub fn versionNeeds(alloc: Alloc, elf: []const u8) Error![]const []const u8 {
             pack_conda_lib.why = "ELF: the version needs link no section";
             return error.Refused;
         }
-        const str_sh = try offsetOf(alloc, "section header", shoff, @as(u64, link) * 64, 64);
+        // No overflow: section header `i` was read inside the file, so
+        // `shoff` is below its length, and `link` is below `shnum`.
+        const str_sh = shoff + @as(u64, link) * 64;
         const str_off = try rd(u64, elf, str_sh + 0x18);
         const str_size = try rd(u64, elf, str_sh + 0x20);
         if (str_off > elf.len or elf.len - str_off < str_size) {
@@ -163,19 +168,23 @@ pub fn versionNeeds(alloc: Alloc, elf: []const u8) Error![]const []const u8 {
             return error.Refused;
         }
         const strtab = elf[@intCast(str_off)..@intCast(str_off + str_size)];
-        var at = try offsetOf(alloc, "version need", off, 0, 16);
+        // `off` is read from the file, any u64; every later offset adds a
+        // u32 to one whose 16 bytes were just read inside the file, so it
+        // cannot overflow.
+        var at = off;
+        try endFits(alloc, "version need", at, 16);
         while (true) {
             const count = try rd(u16, elf, at + 2);
             const aux = try rd(u32, elf, at + 8);
             const next = try rd(u32, elf, at + 12);
-            var a = try offsetOf(alloc, "version need entry", at, aux, 16);
+            var a = at + aux;
             var j: u16 = 0;
             while (j < count) : (j += 1) {
                 try list.append(alloc, try nameAt(strtab, try rd(u32, elf, a + 8)));
-                a = try offsetOf(alloc, "version need entry", a, try rd(u32, elf, a + 12), 16);
+                a += try rd(u32, elf, a + 12);
             }
             if (next == 0) break;
-            at = try offsetOf(alloc, "version need", at, next, 16);
+            at += next;
         }
     }
     return list.toOwnedSlice(alloc);
@@ -627,29 +636,73 @@ fn readJson(alloc: Alloc, dir: std.fs.Dir, name: []const u8) Error!json.Value {
     return json.parseFromSliceLeaky(json.Value, alloc, bytes, .{}) catch refuse(alloc, "{s} is not valid JSON", .{name});
 }
 
-/// No deflate stream unpacks to more than this many bytes per byte of it: a
-/// 258-byte match coded in two bits.
-const deflate_max_ratio = 1032;
+/// A writer that keeps everything written to it, growing its buffer as it
+/// is asked to, and fails a write that would take it past `room` bytes.
+const CappedWriter = struct {
+    alloc: Alloc,
+    room: usize,
+    out_of_memory: bool = false,
+    writer: std.Io.Writer,
+
+    fn init(alloc: Alloc, room: usize) CappedWriter {
+        return .{ .alloc = alloc, .room = room, .writer = .{ .vtable = &.{ .drain = drain, .rebase = rebase }, .buffer = &.{} } };
+    }
+
+    /// Room for `len` more bytes after those written, and, as the
+    /// decompressor asserts of a rebase, a buffer of at least `preserve +
+    /// len` bytes.
+    fn ensure(c: *CappedWriter, preserve: usize, len: usize) std.Io.Writer.Error!void {
+        const w = &c.writer;
+        const end = std.math.add(usize, w.end, len) catch return error.WriteFailed;
+        if (end > c.room) return error.WriteFailed;
+        const floor = @max(end, preserve +| len);
+        if (w.buffer.len >= floor) return;
+        const size = @max(floor, @min(w.buffer.len *| 2, @max(c.room, floor)));
+        w.buffer = c.alloc.realloc(w.buffer, size) catch {
+            c.out_of_memory = true;
+            return error.WriteFailed;
+        };
+    }
+
+    fn rebase(w: *std.Io.Writer, preserve: usize, len: usize) std.Io.Writer.Error!void {
+        const c: *CappedWriter = @fieldParentPtr("writer", w);
+        try c.ensure(preserve, len);
+    }
+
+    fn drain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {
+        const c: *CappedWriter = @fieldParentPtr("writer", w);
+        const pattern = data[data.len - 1];
+        var total = std.math.mul(usize, pattern.len, splat) catch return error.WriteFailed;
+        for (data[0 .. data.len - 1]) |bytes| total = std.math.add(usize, total, bytes.len) catch return error.WriteFailed;
+        try c.ensure(0, total);
+        for (data[0 .. data.len - 1]) |bytes| {
+            @memcpy(w.buffer[w.end..][0..bytes.len], bytes);
+            w.end += bytes.len;
+        }
+        for (0..splat) |_| {
+            @memcpy(w.buffer[w.end..][0..pattern.len], pattern);
+            w.end += pattern.len;
+        }
+        return total;
+    }
+};
 
 /// The gzip stream `gz` (named `what`) unpacked, refused when it is not one
-/// or unpacks to more than `cap` bytes. The stream is unpacked into a buffer
-/// one byte past the cap (or past the most `gz` can unpack to, when that is
-/// less), whose writer fails when it is full, so a small file that unpacks
-/// to a large one is refused, not held.
+/// or unpacks to more than `cap` bytes. The stream is unpacked into a writer
+/// that fails a write past one byte beyond the cap, so a small file that
+/// unpacks to a large one is refused when its output reaches the cap, not
+/// held.
 pub fn gunzip(alloc: Alloc, gz: []const u8, what: []const u8, cap: u64) Error![]u8 {
-    const most = std.math.mul(u64, gz.len, deflate_max_ratio) catch std.math.maxInt(u64);
-    const room = std.math.cast(usize, @min(cap, most) +| 1) orelse return error.OutOfMemory;
-    const buf = try alloc.alloc(u8, room);
+    var out = CappedWriter.init(alloc, std.math.cast(usize, cap +| 1) orelse std.math.maxInt(usize));
     var in: std.Io.Reader = .fixed(gz);
     var dec = std.compress.flate.Decompress.init(&in, .gzip, &.{});
-    var out: std.Io.Writer = .fixed(buf);
     const too_large = "{s}: unpacks to more than {d} bytes, the ustar size of the files its metadata lists";
-    _ = dec.reader.streamRemaining(&out) catch |err| switch (err) {
-        error.WriteFailed => return refuse(alloc, too_large, .{ what, cap }),
+    _ = dec.reader.streamRemaining(&out.writer) catch |err| switch (err) {
+        error.WriteFailed => return if (out.out_of_memory) error.OutOfMemory else refuse(alloc, too_large, .{ what, cap }),
         error.ReadFailed => return refuse(alloc, "{s}: not a valid gzip stream", .{what}),
     };
-    if (out.end > cap) return refuse(alloc, too_large, .{ what, cap });
-    return buf[0..out.end];
+    if (out.writer.end > cap) return refuse(alloc, too_large, .{ what, cap });
+    return out.writer.buffer[0..out.writer.end];
 }
 
 pub const Member = struct { path: []const u8, mode: u32, dir: bool, data: []const u8 };
@@ -679,7 +732,8 @@ pub fn paxPath(data: []const u8) ?[]const u8 {
     while (at < data.len) {
         const space = std.mem.indexOfScalarPos(u8, data, at, ' ') orelse return null;
         const len = std.fmt.parseInt(usize, data[at..space], 10) catch return null;
-        if (len == 0 or at + len > data.len) return null;
+        // `<len> <key>=<value>\n`: inside `data`, and past its space and newline.
+        if (len > data.len - at or at + len < space + 2) return null;
         const rec = data[space + 1 .. at + len - 1];
         if (std.mem.startsWith(u8, rec, "path=")) return rec["path=".len..];
         at += len;
@@ -735,8 +789,9 @@ fn safePath(alloc: Alloc, full: []const u8) Error!void {
 }
 
 /// A `files` row of metadata.json: a regular file of the archive, its path
-/// under the top directory, its sha256 and its size in bytes.
-const Row = struct { path: []const u8, sha256: []const u8, size: u64 };
+/// under the top directory, its sha256 and its size in bytes, null in a row
+/// written before rows carried one.
+const Row = struct { path: []const u8, sha256: []const u8, size: ?u64 };
 
 fn readRows(alloc: Alloc, metadata: json.Value, metadata_file: []const u8) Error![]Row {
     const rows = try field(alloc, metadata, "files", metadata_file);
@@ -746,15 +801,18 @@ fn readRows(alloc: Alloc, metadata: json.Value, metadata_file: []const u8) Error
         const path = try stringField(alloc, row, "path", "a files row");
         const sha = try stringField(alloc, row, "sha256", "a files row");
         try safePath(alloc, path);
-        const size = try field(alloc, row, "size", "a files row");
-        if (size != .integer or size.integer < 0) return refuse(alloc, "a files row: `size` of {s} is not a non-negative integer", .{path});
-        try list.append(alloc, .{ .path = path, .sha256 = sha, .size = @intCast(size.integer) });
+        const size: ?u64 = if (row.object.get("size")) |v| blk: {
+            if (v != .integer or v.integer < 0) return refuse(alloc, "a files row: `size` of {s} is not a non-negative integer", .{path});
+            break :blk @intCast(v.integer);
+        } else null;
+        try list.append(alloc, .{ .path = path, .sha256 = sha, .size = size });
     }
     return list.toOwnedSlice(alloc);
 }
 
 /// The bytes of the ustar archive the packer writes of `rows` under `top`/:
-/// every file of a row, every directory above one, and the end marker.
+/// every file of a row, every directory above one, and the end marker. A row
+/// without a size counts as the largest file the packer reads (`max_file`).
 fn tarSizeOf(alloc: Alloc, top: []const u8, rows: []const Row, metadata_file: []const u8) Error!u64 {
     var dirs = std.StringHashMap(void).init(alloc);
     var total: ?u64 = pack_common.tar_end_bytes;
@@ -768,7 +826,7 @@ fn tarSizeOf(alloc: Alloc, top: []const u8, rows: []const Row, metadata_file: []
             const d = try std.fmt.allocPrint(alloc, "{s}/{s}/", .{ top, r.path[0..slash] });
             if (!(try dirs.getOrPut(d)).found_existing) total = add(total, pack_common.tarEntryBytes(d, 0));
         }
-        total = add(total, pack_common.tarEntryBytes(try std.fmt.allocPrint(alloc, "{s}/{s}", .{ top, r.path }), r.size));
+        total = add(total, pack_common.tarEntryBytes(try std.fmt.allocPrint(alloc, "{s}/{s}", .{ top, r.path }), r.size orelse max_file));
     }
     return total orelse refuse(alloc, "{s}: the sizes of its files rows add up past {d}", .{ metadata_file, std.math.maxInt(u64) });
 }
@@ -783,7 +841,8 @@ const Unpacked = struct { path: []const u8, mode: u32, data: []const u8 };
 /// metadata.json) into `root`, top directory stripped, once the archive has
 /// been held to the `files` rows of metadata.json: it unpacks to no more than
 /// the ustar size of those rows, each row's file is in it with that sha256
-/// and size, and it holds no regular file that no row names. Nothing is
+/// and size (when the row gives one), and it holds no regular file that no
+/// row names. Nothing is
 /// written unless every check passes; a write that then fails (a file that
 /// is already there, a full disk) leaves what was written, which
 /// `archiveInstall` answers by writing into a staging directory.
@@ -833,8 +892,8 @@ pub fn installArchive(alloc: Alloc, src: std.fs.Dir, root: std.fs.Dir) Error!voi
         const f = files.get(r.path) orelse return refuse(alloc, "{s} names {s}, which the archive does not hold", .{ metadata_file, r.path });
         if (!std.mem.eql(u8, r.sha256, &sha256Hex(f.data)))
             return refuse(alloc, "{s}: sha256 is {s}, {s} says {s}", .{ r.path, &sha256Hex(f.data), metadata_file, r.sha256 });
-        if (r.size != f.data.len)
-            return refuse(alloc, "{s}: size is {d}, {s} says {d}", .{ r.path, f.data.len, metadata_file, r.size });
+        if (r.size) |n| if (n != f.data.len)
+            return refuse(alloc, "{s}: size is {d}, {s} says {d}", .{ r.path, f.data.len, metadata_file, n });
     }
     for (files.keys()) |p| {
         if (!named.contains(p)) return refuse(alloc, "{s} is in the archive, and no row of {s} names it", .{ p, metadata_file });

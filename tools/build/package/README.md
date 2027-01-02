@@ -297,7 +297,9 @@ They refuse an executable whose `DT_RUNPATH` lacks `$ORIGIN/../lib/<program>`,
 a `DT_NEEDED` that is neither packed nor one of the C library's, and a glibc
 symbol version above the floor. `komira_pack archive-install --dir D --prefix P`
 unpacks a program archive no further than the size its metadata's `files` rows
-add up to, holds it to those rows (sha256 and size), and writes it into
+add up to (a row without a `size`, from an archive written before rows carried
+one, counts as the largest file the packer reads), holds it to those rows
+(sha256, and size when given), and writes it into
 `P.partial`, renamed to `P` once complete: `P` must be absent or empty, and a
 refused install leaves neither.
 

@@ -298,6 +298,8 @@ test "a 32-bit or big-endian ELF file is refused, as the executable, as a librar
         try expectRefused("lib/komira-sql/libkomira.so: " ++ want, program.check(alloc, try withFile(alloc, good, "libkomira.so", lib)));
         try expectRefused(want, program.versionNeeds(alloc, lib));
     }
+    // Shorter than e_ident's class and byte-order bytes.
+    try expectRefused(want, program.versionNeeds(alloc, "\x7fELF\x02"));
 }
 
 test "a glibc floor or a needed glibc version with a part above the largest u32 is refused by name" {
@@ -421,6 +423,10 @@ test "the PAX path of an extended header is found among its records" {
     try t.expectEqual(@as(?[]const u8, null), program.paxPath("x path=a\n"));
     try t.expectEqual(@as(?[]const u8, null), program.paxPath("0 path=a\n"));
     try t.expectEqual(@as(?[]const u8, null), program.paxPath("99 path=a\n"));
+    // A length that ends before its own space and newline, or past the largest usize.
+    try t.expectEqual(@as(?[]const u8, null), program.paxPath("1 x\n"));
+    try t.expectEqual(@as(?[]const u8, null), program.paxPath("2 x\n"));
+    try t.expectEqual(@as(?[]const u8, null), program.paxPath("9 mtime=\n18446744073709551615 path=a\n"));
 }
 
 // ---- the runtime directory -----------------------------------------------
@@ -1132,7 +1138,7 @@ test "archive-install refuses an archive that unpacks to more than the ustar siz
     }
 }
 
-test "archive-install refuses a files row whose size is missing, not a count, not the file's, or past the largest u64 in sum" {
+test "archive-install refuses a files row without a sha256, or whose size is not a count, not the file's, or past the largest u64 in sum" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const alloc = arena.allocator();
@@ -1140,7 +1146,8 @@ test "archive-install refuses a files row whose size is missing, not a count, no
     const program_sha = try sha(alloc, "program");
     const row = "{{\"path\":\"bin/x\",\"sha256\":\"{s}\"{s}}}";
     const cases = [_]struct { []const u8, []const u8 }{
-        .{ try std.fmt.allocPrint(alloc, "{{\"files\":[" ++ row ++ "]}}\n", .{ program_sha, "" }), "a files row has no `size`" },
+        .{ "{\"files\":[{\"path\":\"bin/x\",\"size\":7}]}\n", "a files row has no `sha256`" },
+        .{ "{\"files\":[{\"path\":\"bin/x\",\"sha256\":7,\"size\":7}]}\n", "a files row: `sha256` is not a string" },
         .{ try std.fmt.allocPrint(alloc, "{{\"files\":[" ++ row ++ "]}}\n", .{ program_sha, ",\"size\":-1" }), "a files row: `size` of bin/x is not a non-negative integer" },
         .{ try std.fmt.allocPrint(alloc, "{{\"files\":[" ++ row ++ "]}}\n", .{ program_sha, ",\"size\":\"7\"" }), "a files row: `size` of bin/x is not a non-negative integer" },
         .{ try std.fmt.allocPrint(alloc, "{{\"files\":[" ++ row ++ "]}}\n", .{ program_sha, ",\"size\":9" }), "bin/x: size is 7, metadata.json says 9" },
@@ -1329,4 +1336,47 @@ test "program-conda and program-archive refuse a flag value of the wrong shape b
     try expectRefused("platform `linux-arm64`: this tool writes linux-x86_64 only", program.programArchive(alloc, try argsOf(alloc, try withFlag(alloc, archive, "--platform", "linux-arm64"))));
     // Nothing was written.
     try absent(&tmp, "out");
+}
+
+test "archive-install installs an archive whose rows carry no size, the rows of an earlier packer, held to their sha256" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const tar = try tarOf(alloc, &good_tar_entries);
+    const rows = "{{\"files\":[{{\"path\":\"bin/x\",\"sha256\":\"{s}\"}}]}}\n";
+    {
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        var src = try archiveDir(alloc, &tmp, tar, &.{}, .{ .metadata = try std.fmt.allocPrint(alloc, rows, .{try sha(alloc, "program")}) });
+        defer src.close();
+        try tmp.dir.makePath("dest");
+        var root = try tmp.dir.openDir("dest", .{});
+        defer root.close();
+        try program.installArchive(alloc, src, root);
+        try t.expectEqualStrings("program", try root.readFileAlloc(alloc, "bin/x", 100));
+    }
+    {
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        const want = try std.fmt.allocPrint(alloc, "bin/x: sha256 is {s}, metadata.json says {s}", .{ &pack_common.sha256Hex("program"), &pack_common.sha256Hex("other") });
+        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, tar, &.{}, .{ .metadata = try std.fmt.allocPrint(alloc, rows, .{try sha(alloc, "other")}) }), want);
+    }
+}
+
+test "archive-install refuses a prefix that names no directory, cannot be made or is a file, and a --dir it cannot open" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var src = try archiveDir(alloc, &tmp, try tarOf(alloc, &good_tar_entries), &.{.{ "bin/x", "program" }}, .{});
+    src.close();
+    try tmp.dir.writeFile(.{ .sub_path = "file", .data = "f" });
+    try expectRefused("--prefix `/` names no directory to create", program.archiveInstall(alloc, try argsOf(alloc, &.{ "komira_pack", "archive-install", "--dir", try tmpPath(alloc, &tmp, "src"), "--prefix", "/" })));
+    try expectRefused(try std.fmt.allocPrint(alloc, "cannot create {s}: NotDir", .{try tmpPath(alloc, &tmp, "file")}), program.archiveInstall(alloc, try installWords(alloc, &tmp, "file/prefix")));
+    try expectRefused(try std.fmt.allocPrint(alloc, "cannot rename {s}.partial to {s}: NotDir", .{ try tmpPath(alloc, &tmp, "file"), try tmpPath(alloc, &tmp, "file") }), program.archiveInstall(alloc, try installWords(alloc, &tmp, "file")));
+    try t.expectEqualStrings("f", try tmp.dir.readFileAlloc(alloc, "file", 10));
+    try absent(&tmp, "file.partial");
+    try expectRefused("cannot open --dir: FileNotFound", program.archiveInstall(alloc, try argsOf(alloc, &.{ "komira_pack", "archive-install", "--dir", try tmpPath(alloc, &tmp, "missing"), "--prefix", try tmpPath(alloc, &tmp, "prefix") })));
+    try absent(&tmp, "prefix");
 }
