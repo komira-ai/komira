@@ -4,9 +4,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # http_core Connector whose streams answer the read verbs of the Blob service
 # path-style, as the Azurite emulator is addressed (Get Blob Properties, Get
 # Blob whole or by range), with one fault a test sets (a trapped blob answered
-# 403). Test-only, so no conda package: azure_blob and sdk_exec name it in
-# `test_deps`, which reaches those libraries' welded tests and nothing they
-# ship (tools/build/mojo/test_deps.bzl).
+# 403). Test-only, so no conda package: the packages its visibility lists
+# name it in `test_deps`, which reaches their tests and nothing they ship
+# (tools/build/mojo/test_deps.bzl).
 #
 # The welded test, test_fake_azure_answers, holds each answer the fake gives
 # to a request's bytes: a HEAD's size and no body, a whole GET, a closed and
@@ -28,9 +28,9 @@ mojo_library(
     visibility = [
         "//release:",
         "//src/azure_blob:",
-        "//src/sdk_exec:",
         "//src/so:",
         "//src/sql_shell:",
+        "//src/tests/conformance/komira_engine_linked_conformance:",
         "//src/tests/helpers/komira_so_door:",
     ],
 )

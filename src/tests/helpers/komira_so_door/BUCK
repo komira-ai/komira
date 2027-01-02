@@ -441,8 +441,9 @@ mojo_library(
 # (komira_so_stores/loopback.mojo, `LoopbackStore`), so that libkomira, which
 # dials the endpoint a bound source names with its own connector, reads the
 # same fake a test of src/so handed the engine in process. Each connection is
-# one request, answered by a fresh connection of the fake. The welded tests of
-# komira_so_session that bind a store are its tests.
+# one request, answered by a fresh connection of the fake. Its tests are the
+# welded tests of komira_so_session that bind a store and
+# komira_engine_linked_conformance's test_run_plan_remote.
 #
 # `deps` is the full transitive closure of the imports.
 mojo_library(
