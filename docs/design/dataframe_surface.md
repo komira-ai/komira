@@ -12,8 +12,8 @@ neither. The verbs, the plan each one builds and
 its matrix cell are in [dataframe_surface_verbs.md](dataframe_surface_verbs.md). This document gives
 the rules those verbs follow.
 
-SQL is not a surface of the package: `Session.sql`, `add_sql_binding` and the other SQL calls this document
-names were removed with SQL from the SDKs and, in ABI 2.0, from `libkomira`
+SQL is not a surface of the package: `Session.sql` and `add_sql_binding` (removed from the Python package 2026-12-29) and
+the other SQL calls this document names were removed with SQL from the SDKs and, in ABI 2.0 (2027-01-01), from `libkomira`
 ([sql_frontend.md](sql_frontend.md)). Where a rule or a row below names one, it is the design as written.
 
 ## What problem does this solve?
@@ -164,8 +164,8 @@ The frames are immutable, except for one pandas idiom:
 
 - A frame's plan is a tree of the private node classes. Each verb appends nodes, and nothing renders SQL
   text.
-- SQL the user writes was a different entry of `libkomira`, `komira_sql_stream`, where the library turned
-  the text into a logical plan; ABI 2.0 removed it, and SQL runs in the SQL shell, which sends a plan.
+- SQL the user writes was, until ABI 2.0 (2027-01-01), a different entry of `libkomira`, `komira_sql_stream`, where the library turned
+  the text into a logical plan; ABI 2.0 (2027-01-01) removed it, and SQL runs in the SQL shell, which sends a plan.
   A frame never went through it.
 - At a terminal, the encoder writes the tree as a `komira.plan.v1.WirePlanEnvelope`
   ([src/plan_proto/plan.proto](../../src/plan_proto/plan.proto)), using the generated protobuf modules
@@ -221,18 +221,18 @@ The frames are immutable, except for one pandas idiom:
   process's default session when `session` is `None`, as `km.sql` did. `Session` gains no reader
   methods, so there is one way to read a file.
 - **Frames of two sessions never meet.** A verb that combines them (`merge`, `join`, `concat`, `isin`)
-  raises `UnsupportedOperation`. So did adding a frame with `add_sql_binding`, or passing it to a `sql` call, on a session that is not the frame's own (both removed).
+  raises `UnsupportedOperation`. So did adding a frame with `add_sql_binding`, or passing it to a `sql` call, on a session that is not the frame's own (both removed from the Python package 2026-12-29).
 - **`from_arrow(data, *, session=None)`** makes a frame of any object that exports the Arrow C stream
   (`__arrow_c_stream__`): a `pyarrow.Table`, a polars `DataFrame`, or a pandas `DataFrame`. The stream
   is read once, when `from_arrow` is called, and held as a table of the session. This needs an in-memory
   table of the engine, which plan bytes do not carry and which `libkomira` no longer holds
-  (`komira_register_arrow_stream`, removed in ABI 2.0). Until that lands, the scan raises at the terminal.
-- **A frame was to be a source for SQL (designed, never built, and the calls are removed).** `Session.add_sql_binding(name, frame)`, or `s.sql(query, name=frame)`
-  for one statement, would name a frame's plan so that the SQL reads it as a view (the `view` capability). `km.add_sql_binding(name, frame)` would do the same on
+  (`komira_register_arrow_stream`, removed in ABI 2.0, 2027-01-01). Until that lands, the scan raises at the terminal.
+- **A frame was to be a source for SQL (designed, never built, and the calls are removed, 2026-12-29).** `Session.add_sql_binding(name, frame)`, or `s.sql(query, name=frame)`
+  for one statement, would name a frame's plan so that the SQL reads it as a view (the `view` capability). `km.add_sql_binding(name, frame)` (removed 2026-12-29) would do the same on
   the default session. This would be the one SQL binding of every kind of source
   ([credentials_and_writes.md decision 2](credentials_and_writes.md#2-binding-a-sql-name-on-the-session-or-for-one-call)),
   and it would replace the `register_view` of earlier drafts. The readers take objects or paths directly and
-  read no SQL binding. The view binding was not built. What was built, `Session.register(name, obj)` (DuckDB's `register`, removed with the SQL calls), ran a frame's plan now, on the frame's own session (which may be another
+  read no SQL binding. The view binding was not built. What was built, `Session.register(name, obj)` (DuckDB's `register`, removed with the SQL calls, 2026-12-29), ran a frame's plan now, on the frame's own session (which may be another
   one), and copied the rows into a table the session held, as it did for any object with the Arrow C
   stream interface (python_package.md).
 
@@ -619,7 +619,7 @@ package design). D4 to D18 are this design's own.
 
 | | point | earlier SDK | here | why |
 |---|---|---|---|---|
-| D1 | the route | a frame could be rendered to SQL text and re-parsed, chosen by a switch | a frame is only a plan for `komira_plan_stream`; `explain()` renders the plan, not SQL | the SDK builds logical plans; SQL text had its own entry, `komira_sql_stream`, removed in ABI 2.0 |
+| D1 | the route | a frame could be rendered to SQL text and re-parsed, chosen by a switch | a frame is only a plan for `komira_plan_stream`; `explain()` renders the plan, not SQL | the SDK builds logical plans; SQL text had its own entry, `komira_sql_stream`, removed in ABI 2.0 (2027-01-01) |
 | D2 | the executed frame | `materialize()` gave a `MaterializedFrame`, `collect()` a polars-shaped `DataFrame` | both give the first release's `Result`, read once (section 2) | one result class for every query, as the Python package design fixes |
 | D3 | table names | readers registered each file under an automatic name (`t1`, `t2`) and a public `session()` accessor reached the default session | a reader's scan carries its file and registers no name; readers take `session=` (section 4) | the package design drops automatic names and the accessor |
 | D4 | NULL placement in a sort | a sort the engine could not place as the library does was refused, on a column holding NULLs | every sort key carries the library's placement explicitly, and nothing is refused for it (section 8, ruling 5) | the plan honours an explicit placement per key; the refusal answered an engine limit that no longer holds |
@@ -635,7 +635,7 @@ package design). D4 to D18 are this design's own.
 | D14 | engine limits | some were checked in Python (NULL placement, `head(0)`) | refused by the engine at the terminal, with its step and code (section 6) | the Python checks went stale when the engine moved |
 | D15 | `len(df)` and `bool(df)` | ran the query | raise `UnsupportedOperation` naming the terminal (section 2) | no dunder runs a query |
 | D16 | ties chosen by row order | `drop_duplicates(subset=...)` was refused | the library's default is accepted and returns any tied row (pandas `drop_duplicates(subset)` and `duplicated` take `keep="first"` and `"last"` as that default); an explicit order-dependent choice is refused (section 7) | the default asks a question the plan can answer, with a listed departure |
-| D17 | verbs the earlier SDK lacked | absent: `with_columns`/`assign` over the Mojo builder's rules, `rename`, `dropna`/`drop_nulls`, `concat`, `fillna`, `astype`/`cast`, `value_counts`, `nlargest`/`top_k`, `tail`, `merge_asof`/`join_asof`, `from_arrow`, binding a frame by name (`add_sql_binding`) | carried from the Mojo builders where one exists (section 9), with rulings 14 and 15 | the Python skins lacked the verbs the Mojo surface has |
+| D17 | verbs the earlier SDK lacked | absent: `with_columns`/`assign` over the Mojo builder's rules, `rename`, `dropna`/`drop_nulls`, `concat`, `fillna`, `astype`/`cast`, `value_counts`, `nlargest`/`top_k`, `tail`, `merge_asof`/`join_asof`, `from_arrow`, binding a frame by name (`add_sql_binding`, removed 2026-12-29) | carried from the Mojo builders where one exists (section 9), with rulings 14 and 15 | the Python skins lacked the verbs the Mojo surface has |
 | D18 | where the matrix tests live | no matrix | `src/tests/e2e/pandas_e2e` and `polars_e2e` (section 10) | the matrix lint's package rule |
 
 ## What must always hold?

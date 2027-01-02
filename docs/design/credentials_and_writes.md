@@ -3,17 +3,20 @@
 Status: design, not built. **EXISTS** names code on `main`; **PROPOSED** is new. Statements the author
 deduced rather than read are marked *(inferred)*.
 
-ABI 2.0 note: SQL left the SDKs and the C API. `komira_sql_stream`, `komira_sql_stream_run`,
-`komira_add_sql_binding` and `komira_register_parquet`, `_csv`, `_json` and `_arrow_stream` are
-removed from `libkomira`, and `komira_bind_source` is the one call that binds a source to a name
-(`add_sql_binding` of this document is its former name; the SDKs have no `sql` and no
-`Session.add_sql_binding`). SQL runs in the SQL shell ([sql_frontend.md](sql_frontend.md)), which
-binds names itself and sends a plan. This document keeps its design as written, with the ABI 1.x
-numbers and the SQL-first calls of its time; where it names a removed call, read the note above.
+ABI 2.0 note: SQL left the SDKs and the C API. The SQL calls of `libkomira`
+(`komira_sql_stream`, `komira_sql_stream_run`; removed in ABI 2.0, 2027-01-01), the call that added
+a SQL binding and the calls that registered Parquet, CSV, JSON and Arrow streams are removed, and
+`komira_bind_source` is the one call that binds a source to a name (src/so/abi/komira.tsv). The
+SDKs have no `sql`; they take frames and sources and run a plan through `komira_plan_stream`. SQL,
+and the table names it reads, live in the SQL shell ([sql_frontend.md](sql_frontend.md),
+`src/sql_shell`, program `komira-sql`), which binds names itself and sends a plan. This document
+keeps its design as written, with the ABI 1.x numbers and the SQL-first calls of its time. A line
+that names a removed call carries the date its call was removed, from an SDK or, in ABI 2.0, from
+`libkomira`: it records the design as it was, and this note says what is there now.
 
 ## What a user types
 
-Every table name a statement reads is bound on the session with `add_sql_binding`, or for one
+Every table name a statement reads is bound on the session with `add_sql_binding` (removed 2026-12-29), or for one
 statement as a keyword of `sql`. URLs and local paths written in the SQL need no name.
 
 A bucket with keys:
@@ -22,7 +25,7 @@ A bucket with keys:
 import komira
 
 s = komira.Session()
-s.add_sql_binding("raw_orders", komira.files(
+s.add_sql_binding("raw_orders", komira.files(  # removed from the Python package 2026-12-29
     "s3://raw-events/orders/*.parquet",
     credential=komira.AwsKeys("raw-etl", key_id=key_id, secret=secret),
     region="eu-west-1",
@@ -38,14 +41,14 @@ sales_catalog = komira.iceberg(
     warehouse="prod",
     credential=komira.OAuth2ClientCredentials("catalog-etl", client_id="etl", client_secret=client_secret),
 )
-s.add_sql_binding("sales_catalog", sales_catalog)
+s.add_sql_binding("sales_catalog", sales_catalog)  # removed from the Python package 2026-12-29
 s.sql("SELECT * FROM sales_catalog.sales.orders LIMIT 10")
 ```
 
 One table of that catalog, bound under a name of its own, so SQL says just the name:
 
 ```python
-s.add_sql_binding("orders_table", sales_catalog.table("sales.orders"))
+s.add_sql_binding("orders_table", sales_catalog.table("sales.orders"))  # removed from the Python package 2026-12-29
 s.sql("SELECT count(*) FROM orders_table")
 ```
 
@@ -90,10 +93,10 @@ The rest of the document assumes the recommendation.
 | plaintext `http://` URLs in a query | reads them | refuses them by name (`STORAGE_URL_REFUSED`); plaintext only through a bound source's `endpoint=` | refuse: a URL in a query should not be able to turn off transport security |
 | an S3 source with no region from any setting | assumes `us-east-1` | refuses by name (`STORAGE_REGION_UNKNOWN`) | refuse: a guessed region turns a missing setting into a redirect error from the wrong place |
 | `COPY ... TO` with no `FORMAT` and an extension it cannot read | writes CSV | refuses by name (`COPY_FORMAT_NOT_INFERRED`) | refuse: guessing writes a file the statement may not have meant |
-| a URL under no bound scope, on the default session or any other | sends the request with no credential unless a secret was created; the provider chain is opt-in (`CREATE SECRET (TYPE s3, PROVIDER credential_chain)`) *(to confirm against the pinned DuckDB)* | every session starts with `s3://` and `gs://` scopes bound to `komira.AMBIENT`, the process's own identity through the provider chains (decision 3) | keep the ambient default: it is what boto3, pyarrow and polars do beside komira *(inferred from their default credential chains)*, and `s.add_sql_binding("public", komira.files("s3://", credential=komira.ANONYMOUS, region="us-east-1"))` turns it off for SQL. The third default scope, `https://`, is `komira.ANONYMOUS`. An `az://` URL has no default scope and is refused with `CREDENTIALS_NOT_FOUND` until a scope is bound |
+| a URL under no bound scope, on the default session or any other | sends the request with no credential unless a secret was created; the provider chain is opt-in (`CREATE SECRET (TYPE s3, PROVIDER credential_chain)`) *(to confirm against the pinned DuckDB)* | every session starts with `s3://` and `gs://` scopes bound to `komira.AMBIENT`, the process's own identity through the provider chains (decision 3) | keep the ambient default: it is what boto3, pyarrow and polars do beside komira *(inferred from their default credential chains)*, and `s.add_sql_binding("public", komira.files("s3://", credential=komira.ANONYMOUS, region="us-east-1"))` turns it off for SQL (call removed 2026-12-29). The third default scope, `https://`, is `komira.ANONYMOUS`. An `az://` URL has no default scope and is refused with `CREDENTIALS_NOT_FOUND` until a scope is bound |
 | the environment variables below, which `komira.AMBIENT` reads | its credential chain reads the same providers' variables | reads exactly the list below, inside the library, only for `komira.AMBIENT`, and `AwsProfile` reads only the file locators | allow the whole list as rule S2's provider-standard credentials, including the names outside `AWS_*` and `GOOGLE_*`: they are how the providers find credentials, and nothing else in komira reads the environment |
 
-**The unnamed-source form, `s.sql(source, query)`, read as `self`.** The ruling keeps two ways to bind a name: `add_sql_binding` on the session, and a keyword of one `sql` call. This third spelling follows the owner's own sketch, `s.sql(t, "COMMAND")`, and is not ruled. Recommendation: keep it. Keeping it costs a third spelling of a call binding, a reserved name `self` that every SDK spells (`{ self: source }` in TypeScript and Mojo), and two `TypeError` rules (a second unnamed source, and `self=` beside one); it changes no plan, because `self` is a session-local name and never reaches the wire. Dropping it costs nothing in the plan or the library; a one-source query is written `s.sql("SELECT count(*) FROM t", t=t)` instead, and the examples that use `self` change.
+**The unnamed-source form, `s.sql(source, query)`, read as `self`.** The ruling keeps two ways to bind a name: `add_sql_binding` on the session (removed 2026-12-29), and a keyword of one `sql` call. This third spelling follows the owner's own sketch, `s.sql(t, "COMMAND")`, and is not ruled. Recommendation: keep it. Keeping it costs a third spelling of a call binding, a reserved name `self` that every SDK spells (`{ self: source }` in TypeScript and Mojo), and two `TypeError` rules (a second unnamed source, and `self=` beside one); it changes no plan, because `self` is a session-local name and never reaches the wire. Dropping it costs nothing in the plan or the library; a one-source query is written `s.sql("SELECT count(*) FROM t", t=t)` instead, and the examples that use `self` change.
 
 ### The environment komira reads
 
@@ -141,7 +144,7 @@ It replaces the spellings that earlier drafts proposed for the same thing:
 The ABI design for running a query hands credentials to this design
 ([libkomira_run_abi.md §10](libkomira_run_abi.md#10-new-relative-to-the-earlier-abi)). It also leaves
 statements that are not queries refused "until writes have their own design"
-([§3](libkomira_run_abi.md#what-komira_sql_stream-runs)). The Python package design promises a
+([§3](libkomira_run_abi.md#what-komira_sql_stream-ran-removed-in-abi-20-2027-01-01), a call removed in ABI 2.0, 2027-01-01). The Python package design promises a
 `KomiraError` with `code` and `step` ([decision 9](python_package.md#9-errors)), and the ABI gives no
 source for either. This design settles both.
 
@@ -165,14 +168,14 @@ Fixed before this design and not reopened:
   - A string literal (`FROM 'x.parquet'`, `read_parquet('...')`) becomes a source without the
     catalog, and its footer is read at bind time.
   - A qualified name `a.b` keeps only `b` ([src/sql/sql_parser.mojo](../../src/sql/sql_parser.mojo)).
-  - The session kept one catalog (`src/so/session.mojo`), filled by `komira_register_parquet`; ABI 2.0
+  - The session kept one catalog (`src/so/session.mojo`), filled by `komira_register_parquet`; ABI 2.0 (2027-01-01)
     removed both, and the session holds the Parquet sources bound by `komira_bind_source` by name.
 - **EXISTS, a defect.** `SqlCatalog.add_parquet` appends, and `_find` returns the first entry with
   the name. So registering a name a second time keeps the first file. The Python package's
-  `register_parquet` says a second registration replaces the first
+  `register_parquet` (removed 2026-12-29) said a second registration replaces the first
   ([python/komira/_session.py](../../python/komira/_session.py)). Decision 2 makes replacement the
-  rule. **FIXED** with `komira_add_sql_binding`: `register_parquet` (`src/so/sources.mojo`) now
-  replaces a taken name (`test_register_parquet_replaces_a_taken_name`).
+  rule. **FIXED** with `komira_add_sql_binding` (removed 2027-01-01): `register_parquet` (`src/so/sources.mojo`) now
+  replaces a taken name (`test_register_parquet_replaces_a_taken_name`; the call is gone since 2027-01-01).
 - **EXISTS, no credential anywhere in the plan.**
   - `WireParquetSource` (`paths` = 1 to `fs_is_local` = 10, [src/plan_proto/plan.proto](../../src/plan_proto/plan.proto))
     carries verbatim paths, and the codec refuses a non-local file system unless the scan names a
@@ -292,7 +295,7 @@ A SQL name is bound in one of two ways (**PROPOSED**). Both bind the same source
 
 | spelling | lasts | example |
 |---|---|---|
-| `s.add_sql_binding(name, source)` | until the session closes, or until the name is added again | `s.add_sql_binding("sales_catalog", sales_catalog)` |
+| `s.add_sql_binding(name, source)` | until the session closes, or until the name is added again | `s.add_sql_binding("sales_catalog", sales_catalog)` (removed 2026-12-29) |
 | `s.sql(query, /, **sources)` | this statement | `s.sql("SELECT * FROM orders_table", orders_table=sales_catalog.table("sales.orders"))` |
 | `s.sql(source, query, /, **sources)` | this statement; the one unnamed source is bound as `self` | `s.sql(raw_orders, "SELECT count(*) FROM self")` |
 
@@ -305,7 +308,7 @@ A SQL name is bound in one of two ways (**PROPOSED**). Both bind the same source
   - The session binding is untouched, and the next statement sees it again:
 
     ```python
-    s.add_sql_binding("orders_table", sales_catalog.table("sales.orders"))
+    s.add_sql_binding("orders_table", sales_catalog.table("sales.orders"))  # removed from the Python package 2026-12-29
     s.sql("SELECT count(*) FROM orders_table",
           orders_table=sales_catalog.table("sales.orders_archive"))   # reads sales.orders_archive
     s.sql("SELECT count(*) FROM orders_table")                         # reads sales.orders again
@@ -321,21 +324,21 @@ A SQL name is bound in one of two ways (**PROPOSED**). Both bind the same source
   - Named sources may be added beside it.
   - A second unnamed source raises `TypeError`, and so does a keyword `self=` beside an unnamed one.
   - The unnamed source may be of any kind. A catalog is read as `self.ns.t`.
-- **`add_sql_binding` always takes a name.** An unnamed session binding would make `self` mean
+- **`add_sql_binding` always took a name (removed 2026-12-29).** An unnamed session binding would make `self` mean
   whatever was added last.
 - **Re-adding a name on the session replaces its binding.** Nothing appends behind the user's back.
 - **`sql` takes no keyword other than sources, now or later.** Every keyword names a source, so a
   future option can never collide with a table name. Options belong on `Session`.
 - **What a binding reads when it is added.** A `komira.files` source of a local path resolves a
   relative path against the working directory, and reads the footer when it is added, as
-  `register_parquet` does. It infers the format from the extension. As a call binding, it reads the
+  `register_parquet` (removed 2026-12-29) did. It infers the format from the extension. As a call binding, it reads the
   footer when the call starts, before the statement binds, so a missing file raises at that call. A
   remote source, a catalog and a catalog table are read when a statement first uses them.
 - **The SDK seals credentials, then binds.** It seals every credential the source names, a catalog's
   own and its `data_access` credential included. Then it adds the session binding, or passes the call
   binding. A refused binding leaves the binding table unchanged.
 - **`self` is the Python spelling only.** TypeScript and Mojo write `{ self: source }` and
-  `{"self": source}`, which give the same plan. `add_sql_binding("self", x)` is allowed, and an
+  `{"self": source}`, which give the same plan. `add_sql_binding("self", x)` (removed 2026-12-29) was allowed, and an
   unnamed call source wins over it for its statement, as any call binding does.
 
 **Credential values, and their generations.** The plan carries only a credential's name, so a name has
@@ -344,7 +347,7 @@ one value in a statement. The value is set when a binding, or a DataFrame reader
 - **Every value has a generation** (**PROPOSED**), drawn from one counter per session, for each value
   sealed on the session or for a call.
   - **The session's value of a name** is the value of the latest session seal of it. A session seal is
-    `add_sql_binding`, or a DataFrame reader's source. The value is kept until the session closes.
+    `add_sql_binding` (removed 2026-12-29), or a DataFrame reader's source. The value is kept until the session closes.
   - A session seal byte-equal to the session's value keeps its generation. Any other value gets a new
     one.
   - A call value byte-equal to the session's value takes the session's generation, and is no
@@ -354,7 +357,7 @@ one value in a statement. The value is set when a binding, or a DataFrame reader
     value, at the same generation.
   - The identity of a read includes the generation (decision 6). So no cache answers a call from a
     value other than the one that call carried.
-- **A value brought by `add_sql_binding`** is the session's value of its name.
+- **A value brought by `add_sql_binding`** is the session's value of its name (call removed 2026-12-29).
   - Re-adding a binding with a new value under an existing credential name changes it for every
     binding that uses that name, at a new generation. This is intended: the plan says only the name,
     so a name has one value in a session at a time.
@@ -363,7 +366,7 @@ one value in a statement. The value is set when a binding, or a DataFrame reader
     a session.
 - **A value brought by a call binding** lives in that call's overlay, and never changes the session's
   value.
-  - It is dropped when the call returns. That is safe because `komira_sql_stream` materializes its
+  - It is dropped when the call returns. That was safe because `komira_sql_stream` (removed in ABI 2.0, 2027-01-01) materialized its
     result before it returns ([libkomira_run_abi.md §5](libkomira_run_abi.md#5-the-result-an-arrow-c-stream)),
     so no read under the call's value happens later.
   - If a later ABI streams results incrementally, the overlay lives until the stream is released.
@@ -376,7 +379,7 @@ one value in a statement. The value is set when a binding, or a DataFrame reader
   Example:
 
   ```python
-  s.add_sql_binding("raw_orders", komira.files("s3://raw-events/orders/*.parquet",
+  s.add_sql_binding("raw_orders", komira.files("s3://raw-events/orders/*.parquet",  # removed from the Python package 2026-12-29
                                                credential=komira.AwsKeys("raw-etl", ...)))   # value v1
   s.sql("SELECT count(*) FROM raw_returns",
         raw_returns=komira.files("s3://raw-events/returns/*.parquet",
@@ -393,17 +396,17 @@ one value in a statement. The value is set when a binding, or a DataFrame reader
   - gives the new value a new credential name.
 
   So reading one location under two credentials in one statement needs two credential names.
-- **Module-level spellings.** `komira.add_sql_binding(name, source)`, `komira.sql(query, /, **sources)`
-  and `komira.sql(source, query, /, **sources)` act on the default session
+- **Module-level spellings (removed 2026-12-29).** `komira.add_sql_binding(name, source)`, `komira.sql(query, /, **sources)`
+  and `komira.sql(source, query, /, **sources)` (removed 2026-12-29) acted on the default session
   ([python_package.md decision 5](python_package.md#5-the-default-session)).
 
 What happens to each earlier spelling:
 
 | spelling | where it came from | now |
 |---|---|---|
-| `Session.register_parquet(name, path)` and its C row `komira_register_parquet` | the package design; built and released (**EXISTS**) | kept until ABI 2.0 removed it, as a spelling of `add_sql_binding(name, komira.files(path))`: the library implements it as `komira_add_sql_binding` of a local file source. It kept what it did: a relative path resolved against the working directory at the call, `~` was expanded in Python, and the footer was read at the call, so a missing file raised there. It was not deprecated, because it was released and removing it would break a public call. Its docs pointed at `add_sql_binding` |
-| `Session.attach_iceberg(name, uri=, warehouse=, auth=)` and `Session.catalog(name)` | the Iceberg design, not merged | gone. `komira.iceberg(...)` is the catalog. The user holds it, and adds it with `add_sql_binding` |
-| `Session.register_view(name, frame)` | the DataFrame design, not built | gone. `s.add_sql_binding(name, frame)`, or the frame passed to one `sql` call |
+| `Session.register_parquet(name, path)` and its C row `komira_register_parquet` | the package design; built and released until removed (from Python 2026-12-29, from libkomira in ABI 2.0, 2027-01-01) | kept until then, as a spelling of `add_sql_binding(name, komira.files(path))`: the library implemented it as `komira_add_sql_binding` of a local file source. It kept what it did: a relative path resolved against the working directory at the call, `~` was expanded in Python, and the footer was read at the call, so a missing file raised there. It was not deprecated, because it was released and removing it would break a public call. Its docs pointed at `add_sql_binding`. Now a source is a frame or a file read by an SDK, and a table name is a name in the SQL shell (`src/sql_shell`) |
+| `Session.attach_iceberg(name, uri=, warehouse=, auth=)` and `Session.catalog(name)` | the Iceberg design, not merged | gone. `komira.iceberg(...)` is the catalog. The user holds it, and added it with `add_sql_binding` (removed 2026-12-29) |
+| `Session.register_view(name, frame)` | the DataFrame design, not built | gone. It was `s.add_sql_binding(name, frame)`, or the frame passed to one `sql` call (removed 2026-12-29); a frame now runs through `komira_plan_stream` |
 | `komira.session()` | the Iceberg design's example | not added. The class is `komira.Session`, and the package design has no `session()` accessor |
 | `read_table(catalog, name, as_of=)` and `frame.write_table(catalog, name, mode=)` | the plan design §15.9 and the Iceberg design | kept, as the DataFrame door's verbs. They take a held catalog object and read no SQL binding. They emit the plan that the SQL `catalog.ns.t`, `INSERT` and `CREATE [OR REPLACE] TABLE ... AS` emit, with the same source and credential name. `as_of=` has no SQL spelling, because the Iceberg design refuses SQL time travel |
 
@@ -451,7 +454,7 @@ How each kind of name in SQL finds its source:
   They have no names.
   - **A scope is keyed by its normalised location**, not by its binding name. Binding a scope at a
     location that already has one replaces it, whatever either is called, for example
-    `s.add_sql_binding("public", komira.files("s3://", credential=komira.ANONYMOUS, region="us-east-1"))`.
+    `s.add_sql_binding("public", komira.files("s3://", credential=komira.ANONYMOUS, region="us-east-1"))` (removed 2026-12-29).
   - A call binding of a scope replaces, for that statement only, the session scope at the same
     normalised location, whatever either is called.
   - `BIND_NAME_UNBOUND` lists names, not scopes.
@@ -523,7 +526,7 @@ message WireIcebergCatalog {
 }
 
 // bound_source.proto (EXISTS with `files` only, beside WireSourceAccess and AddressingStyleWire; the
-// other arms are held). The input of komira_add_sql_binding (decision 8): a source as the user declared it.
+// other arms are held). The input of komira_add_sql_binding (decision 8): a source as the user declared it. (removed in ABI 2.0, 2027-01-01)
 // The binder translates it into the plan's own source messages; it is never part of a plan.
 message WireBoundSource {
   oneof kind {
@@ -664,7 +667,7 @@ bytes whichever party runs it.
   - `ambient` resolves through the provider chains (decision 7), and `anonymous` sends nothing.
   - Python seals a credential's value each time a binding, or a DataFrame reader's source, that uses
     it is added (decision 2).
-  - **One value per name in a statement.** A value brought by `add_sql_binding` is the session's
+  - **One value per name in a statement.** A value brought by `add_sql_binding` (removed 2026-12-29) is the session's
     value of its name. A new one replaces it, at a new generation, for every binding that uses the
     name. A value brought by a call lives only in that call's overlay, with its own generation.
     Nothing cached under another generation is used for it (decisions 2 and 6).
@@ -811,7 +814,7 @@ read for identity A.
 ### 8. The C ABI
 
 The three credential rows **EXIST** at ABI 1.2, with session scope only, the kinds and the
-fields below (the `Password` kind and its two fields at ABI 1.15), the two error rows **EXIST** at ABI 1.7, and `komira_add_sql_binding`
+fields below (the `Password` kind and its two fields at ABI 1.15), the two error rows **EXIST** at ABI 1.7, and `komira_add_sql_binding` (removed 2027-01-01)
 **EXISTED** at ABI 1.10 (its row below is the one of the golden before ABI 2.0, which removed it; `komira_bind_source` is the same call), with session scope only and the `files` kind only (a local path, or
 Parquet objects of an `s3://`, `az://` or `gs://` location; see [Where is the code?](#where-is-the-code)),
 in the golden's spelling ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)):
@@ -820,7 +823,7 @@ in the golden's spelling ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)):
 komira_credential_add	Int32	Handle,Int32,CStr,Pointer[Int32]	1.2
 komira_credential_set	Int32	Handle,Int32,Int32,ConstBytes,UInt64	1.2
 komira_credential_seal	Int32	Handle,Int32,Int32	1.2
-komira_add_sql_binding	Int32	Handle,CStr,ConstBytes,UInt64,Int32	1.10
+komira_add_sql_binding	Int32	Handle,CStr,ConstBytes,UInt64,Int32	1.10  # removed in ABI 2.0, 2027-01-01
 komira_last_error_code	Int32	Handle,Pointer[UInt8],UInt64,Pointer[UInt64]	1.7
 komira_last_error_step	Int32	Handle	1.7
 ```
@@ -828,11 +831,11 @@ komira_last_error_step	Int32	Handle	1.7
 - **A credential is defined in three calls.** `komira_credential_add(ctx, kind, name, &id)` starts a
   definition. `komira_credential_set(ctx, id, field, value, len)` sets one field. Then
   `komira_credential_seal(ctx, id, scope)` makes it the value of `name`. `scope` is
-  `KOMIRA_BIND_SESSION` 1 (**EXISTS**) or `KOMIRA_BIND_CALL` 2 (**PROPOSED**, with `komira_sql_stream`;
+  `KOMIRA_BIND_SESSION` 1 (**EXISTS**) or `KOMIRA_BIND_CALL` 2 (**PROPOSED**, with `komira_sql_stream`, removed in ABI 2.0, 2027-01-01;
   until then a scope other than 1 is refused with `CREDENTIALS_INVALID`) (`constant` rows).
   - With `KOMIRA_BIND_SESSION`, it is the session's value: a new generation, unless the name already
     holds a byte-equal value.
-  - With `KOMIRA_BIND_CALL`, it is the next `komira_sql_stream` call's value, with the generation of
+  - With `KOMIRA_BIND_CALL`, it is the next `komira_sql_stream` call's value (call removed 2027-01-01), with the generation of
     decision 2, dropped when that call returns.
   - When the run starts, a call value that differs from the session's value of the name, or from
     another call value of it, is refused with `CREDENTIAL_NAME_CONFLICT` (decision 2).
@@ -858,10 +861,10 @@ komira_last_error_step	Int32	Handle	1.7
     `SecretStore`, one `secret_ref` per field, bound by node id in the session's `SecretBindings`. A
     consumer reads one only through `SecretCapability.open_connection_for` over those bindings and
     that store, which hands it a zeroizing `SecretValue` for the call.
-- **`komira_add_sql_binding(ctx, name, source, len, scope)`** (now `komira_bind_source`, with the same arguments; `KOMIRA_BIND_CALL` and the SQL calls it names were never built and are not in 2.0) binds the SQL name `name` to a source.
+- **`komira_add_sql_binding(ctx, name, source, len, scope)`** (removed in ABI 2.0, 2027-01-01; now `komira_bind_source`, with the same arguments; `KOMIRA_BIND_CALL` and the SQL calls it names were never built and are not in 2.0) bound the SQL name `name` to a source.
   - With `KOMIRA_BIND_SESSION`, the binding is on the session, replacing any binding of that name.
-    `Session.add_sql_binding` uses this.
-  - With `KOMIRA_BIND_CALL`, it applies to the next `komira_sql_stream` on the context, and wins over
+    `Session.add_sql_binding` (removed 2026-12-29) used this.
+  - With `KOMIRA_BIND_CALL`, it applies to the next `komira_sql_stream` (removed 2027-01-01) on the context, and wins over
     a session binding of the same name for that call. A plan has no SQL names, so `komira_plan_stream`
     takes no call binding. It is
     dropped when the call returns, whether it succeeds or fails. The keywords and the unnamed source
@@ -871,11 +874,11 @@ komira_last_error_step	Int32	Handle	1.7
     every SDK already encodes for the plan door.
   - The binder translates it into the plan's source messages (decision 4).
   - Credentials never travel in these bytes, only their names.
-  - `komira_sql_stream` runs its statement over the context's whole session table and the call's
+  - `komira_sql_stream` (removed 2027-01-01) ran its statement over the context's whole session table and the call's
     bindings (decision 3).
   - The order is: seal every credential the source names, then add the binding (decision 2).
   - **The SDK holds its session lock from the first call-scope seal or binding through the
-    `komira_sql_stream` that consumes them**, so two threads on one session never mix their call
+    `komira_sql_stream` (removed 2027-01-01) that consumes them**, so two threads on one session never mix their call
     bindings ([python_package.md](python_package.md) decision 3).
   - A staged call binding that no run consumes is dropped by the next call on the context that is not
     a staging call.
@@ -892,7 +895,7 @@ komira_last_error_step	Int32	Handle	1.7
     test holds: the prose prefixes `SQL syntax error: `, `SQL bind error: ` and `SQL not supported: `
     give `SQL_SYNTAX_ERROR`, `SQL_BIND_ERROR` and `SQL_NOT_SUPPORTED`; otherwise a leading
     `CODE: ` of upper-case words joined by underscores is the code; otherwise the code is empty.
-    For `komira_sql_stream` the rule is applied to the text after the `<step>: ` prefix. Bindings
+    For `komira_sql_stream` (removed 2027-01-01) the rule was applied to the text after the `<step>: ` prefix. Bindings
     never parse the text.
   - A binding loaded against a library without these calls sets `code` and `step` to `None`.
 - **The ABI 1.1 conventions hold for every call:**
@@ -931,7 +934,7 @@ and redirect bullets below change with it.
 
 ### 10. Writes
 
-`komira_sql_stream` and `komira_plan_stream` are built. The pandas-shaped write terminals `to_parquet`,
+`komira_plan_stream` is built; `komira_sql_stream` was built (until ABI 2.0, 2027-01-01). The pandas-shaped write terminals `to_parquet`,
 `to_csv` and `to_json` are **EXISTS**: each sends the plan through `komira_plan_stream` with
 `write_target` set and returns `None`. The polars-shaped `sink_parquet`, `sink_csv` and `sink_ndjson`
 of `komira.pl` are **EXISTS** the same way. `write_table` and the catalog statements are **PROPOSED**.
@@ -943,9 +946,9 @@ catalog, with `write_table`. There is no
 
 | statement | served when | goes through | returns |
 |---|---|---|---|
-| `COPY <table or (query)> TO '<dest>' (<options>)` | always: `dest` is a local path or a URL under a scope | `komira_sql_stream` | one row, one `BIGINT` column `Count`: the rows written, as DuckDB answers |
-| `INSERT INTO t SELECT ...` or `VALUES ...`, where `t` is bound to one catalog table (`catalog.table(...)`) | always: it is the same append as `INSERT INTO c.ns.t` | `komira_sql_stream` | `Count` |
-| `CREATE TABLE c.ns.t AS ...`, `CREATE OR REPLACE TABLE c.ns.t AS ...`, `CREATE TABLE c.ns.t (columns)`, `INSERT INTO c.ns.t SELECT ...` or `VALUES ...` | `c` is bound to a catalog ([the Iceberg design](#reconciling-with-the-iceberg-design)) | `komira_sql_stream` | what DuckDB returns: `Count`, or no rows for `CREATE TABLE` with a column list |
+| `COPY <table or (query)> TO '<dest>' (<options>)` | always: `dest` is a local path or a URL under a scope | `komira_sql_stream` (removed in ABI 2.0, 2027-01-01) | one row, one `BIGINT` column `Count`: the rows written, as DuckDB answers |
+| `INSERT INTO t SELECT ...` or `VALUES ...`, where `t` is bound to one catalog table (`catalog.table(...)`) | always: it is the same append as `INSERT INTO c.ns.t` | `komira_sql_stream` (removed in ABI 2.0, 2027-01-01) | `Count` |
+| `CREATE TABLE c.ns.t AS ...`, `CREATE OR REPLACE TABLE c.ns.t AS ...`, `CREATE TABLE c.ns.t (columns)`, `INSERT INTO c.ns.t SELECT ...` or `VALUES ...` | `c` is bound to a catalog ([the Iceberg design](#reconciling-with-the-iceberg-design)) | `komira_sql_stream` (removed in ABI 2.0, 2027-01-01) | what DuckDB returns: `Count`, or no rows for `CREATE TABLE` with a column list |
 | pandas-shaped `to_parquet`, `to_csv`, `to_json(orient="records", lines=True)`; polars-shaped `sink_parquet`, `sink_csv`, `sink_ndjson` ([dataframe_surface_verbs.md](dataframe_surface_verbs.md)) | with the DataFrame surface, to the destinations `COPY` serves | `komira_plan_stream` with `write_target` set | `None`, as pandas and polars return, after the write is complete |
 | `frame.write_table(catalog, name, mode=)` | with the DataFrame surface, into a held catalog source | `komira_plan_stream`, the plan `INSERT` or `CREATE [OR REPLACE] TABLE ... AS` emits | `None` |
 
@@ -996,7 +999,7 @@ catalog, with `write_table`. There is no
 - **Paths and URLs.** SQL takes `dest` as written. A relative path resolves against the process's
   working directory when the statement runs. A URL takes its credential and settings from its scope
   (decision 3), and the plan carries them in `WireWriteTarget.access`. The Python terminals resolve a
-  local path when called, as `register_parquet` does.
+  local path when called, as `register_parquet` (removed 2026-12-29) did.
 - **Remote destinations.** `s3://` is written once the S3 write arm lands. `gs://`, `az://` and
   `https://` destinations are refused with `STORAGE_WRITE_UNSUPPORTED`, because the GCS and Azure file
   systems do not write today and HTTP has no write.
@@ -1009,7 +1012,7 @@ spelling that works.
 |---|---|
 | `CREATE TABLE t AS ...`, `INSERT INTO t ...` where `t` is neither in a bound catalog nor bound to one catalog table | komira keeps no tables of its own. Bind a catalog and write `c.ns.t` |
 | `CREATE [OR REPLACE] TABLE t ...` where `t` is bound to one catalog table | a table binding names a table that exists. Create through its catalog, as `c.ns.t` |
-| `CREATE VIEW` | add a frame with `add_sql_binding` |
+| `CREATE VIEW` | a frame runs as a plan through `komira_plan_stream`, and the SDKs have no SQL; in the SQL shell a view is a query named by `WITH`. It was: add a frame with `add_sql_binding` (removed 2026-12-29) |
 | `ATTACH`, `CREATE SECRET`, `DROP SECRET`, `SET s3_*` and the other credential settings | sources and credentials are bound from the SDK, never in SQL, which is logged and carried in plans |
 | `INSTALL`, `LOAD` (`httpfs` among them) | remote reads are built in. Remove the statement |
 | `UPDATE`, `DELETE`, `MERGE INTO`, `ALTER TABLE`, `DROP TABLE`, `CREATE SCHEMA` | not in the first Iceberg slice ([the Iceberg design](#reconciling-with-the-iceberg-design)) |
@@ -1022,16 +1025,16 @@ Every refusal in the table below has a named code, which the library returns thr
 is the empty string. The Python classes below are the package's
 table ([python_package.md decision 9](python_package.md#9-errors)).
 
-`BindError`, `CredentialsError` and `StorageError` are public names now (**EXISTS**), each a
-`KomiraError`, as are `ParseError` and `UnsupportedOperation`. The Iceberg design's `IcebergError`
+`CredentialsError`, `StorageError` and `UnsupportedOperation` are public names now (**EXISTS**), each a
+`KomiraError`. `BindError` and `ParseError` were too, until the SQL calls left the package (removed 2026-12-29). The Iceberg design's `IcebergError`
 is a `KomiraError` too and is **PROPOSED**.
 
 | code | when | step | Python class |
 |---|---|---|---|
-| `BIND_NAME_UNBOUND` | a name in the statement has no binding; the message lists the bound names | `bind` | `BindError` |
-| `BIND_NOT_A_CATALOG` | a qualified name's first part is bound to something other than a catalog | `bind` | `BindError` |
-| `BIND_SCOPE_NOT_A_TABLE` | a scope (a location ending in `/`) is named as a table | `bind` | `BindError` |
-| `BIND_VIEW_NOT_A_QUERY` | a bound frame's plan carries a write target or a UDF list | `bind` | `BindError` |
+| `BIND_NAME_UNBOUND` | a name in the statement has no binding; the message lists the bound names | `bind` | `BindError` (removed 2026-12-29) |
+| `BIND_NOT_A_CATALOG` | a qualified name's first part is bound to something other than a catalog | `bind` | `BindError` (removed 2026-12-29) |
+| `BIND_SCOPE_NOT_A_TABLE` | a scope (a location ending in `/`) is named as a table | `bind` | `BindError` (removed 2026-12-29) |
+| `BIND_VIEW_NOT_A_QUERY` | a bound frame's plan carries a write target or a UDF list | `bind` | `BindError` (removed 2026-12-29) |
 | `CREDENTIAL_UNBOUND` | a source or a plan names a credential the session cannot resolve | `bind` | `CredentialsError` |
 | `CREDENTIAL_NAME_CONFLICT` | one statement carries two different values under one credential name: a call value against the session's, or two call values | `bind` | `CredentialsError` |
 | `CREDENTIAL_KIND_MISMATCH` | a credential does not fit its source (an Azure key on `s3://`) | `bind` | `CredentialsError` |
@@ -1092,8 +1095,8 @@ is a `KomiraError` too and is **PROPOSED**.
 
 ### 12. Every SDK builds the same plan
 
-Python had the session method `s.add_sql_binding(name, source)` and bound for one call with keywords
-of `sql` and one unnamed source (removed in ABI 2.0). The TypeScript package and the Mojo SDK run frames only and have no
+Python had the session method `s.add_sql_binding(name, source)` (removed 2026-12-29) and bound for one call with keywords
+of `sql` and one unnamed source (removed with it). The TypeScript package and the Mojo SDK run frames only and have no
 SQL call: the TypeScript package binds a source with `scanParquet(files(...))`. They call the same
 library functions, so one source over the same bindings gives the same plan bytes in each. Each has the same source and
 credential objects: `km.files`, `km.iceberg` and `catalog.table` in TypeScript, with
@@ -1110,7 +1113,7 @@ const byRegion = await orders.groupBy("region").agg(km.col("amount").sum()).coll
 ```
 
 ```mojo
-session.add_sql_binding("sales_catalog", km.iceberg(uri, warehouse="prod",
+session.add_sql_binding("sales_catalog", km.iceberg(uri, warehouse="prod",  # removed from the Mojo package 2026-12-08
     credential=km.OAuth2ClientCredentials("catalog-etl", client_id="etl", client_secret=client_secret)))
 var result = session.sql("SELECT * FROM sales_catalog.sales.orders LIMIT 10")
 ```
@@ -1120,7 +1123,7 @@ var result = session.sql("SELECT * FROM sales_catalog.sales.orders LIMIT 10")
 | milestone | what |
 |---|---|
 | first release (local only) | `COPY ... TO` a local Parquet, CSV or JSON file: `Count`, the all-or-nothing write, extension inference. `SQL_STATEMENT_UNSUPPORTED` for the refused statements. `komira_last_error_code` and `_step` (built, ABI 1.7). Every remote URL refused with `STORAGE_URL_REFUSED` |
-| bindings | `komira_add_sql_binding`, `Session.add_sql_binding`, `sql` with call bindings and the unnamed source, `komira.files` for local files and frames, `BIND_NAME_UNBOUND`. `register_parquet` becomes `add_sql_binding` underneath, which fixes its re-registration defect |
+| bindings | `komira_add_sql_binding`, `Session.add_sql_binding`, `sql` with call bindings and the unnamed source, `komira.files` for local files and frames, `BIND_NAME_UNBOUND`. `register_parquet` becomes `add_sql_binding` underneath, which fixes its re-registration defect (removed from Python 2026-12-29, from libkomira in ABI 2.0, 2027-01-01) |
 | object stores | credentials and their ABI calls; `WireSourceAccess` on the wire; the S3 read arm with `ambient`; `https://` reads; the S3 write arm; GCS and Azure reads. Built: the credential calls, the S3 and Azure read arms of a bound `files` source at ABI 1.10 (S3 with `AwsKeys`, Azure with `AzureKey`, `AzureSas` or `anonymous`), and the GCS read arm with `GcpToken`, which adds no ABI row; not built: `ambient`, `AwsProfile`, `GcpServiceAccount`, `https://` reads and every write |
 | catalogs | `komira.iceberg` and the Iceberg statements ([the Iceberg design](#reconciling-with-the-iceberg-design)) |
 | DataFrame surface | built: the pandas-shaped write terminals (`to_parquet`, `to_csv`, `to_json`) with `compression=`, through `komira_plan_stream`, which no longer refuses a write target. Built too: the polars-shaped `sink_parquet`, `sink_csv` and `sink_ndjson` of `komira.pl`. Built too: `komira.read_parquet` and `komira.pl.scan_parquet` take `komira.files` sources, bound on the session under a name (ABI 1.15). Built too: `to_sql`, which writes a table of a SQLite file ([database_table_write.md](database_table_write.md)). To come: `write_table`, and the CSV and JSON readers over object stores |
@@ -1160,7 +1163,7 @@ merged) conforms to this model. The changes it makes:
 
 | Iceberg design today | under this model |
 |---|---|
-| `komira.session()`, `s.attach_iceberg("lake", uri=, warehouse=, auth=, access_delegation=)`, `s.catalog("lake")` | `komira.Session()`; `sales_catalog = komira.iceberg(uri, warehouse=, credential=, signing=, access_delegation=)`, a catalog of many tables, added with `s.add_sql_binding("sales_catalog", sales_catalog)`. One table is `sales_catalog.table("sales.orders")`, which can be added under a name of its own. `komira.read_table(sales_catalog, "sales.orders", as_of=)` takes the catalog object and reads no SQL binding |
+| `komira.session()`, `s.attach_iceberg("lake", uri=, warehouse=, auth=, access_delegation=)`, `s.catalog("lake")` | `komira.Session()`; `sales_catalog = komira.iceberg(uri, warehouse=, credential=, signing=, access_delegation=)`, a catalog of many tables, added with `s.add_sql_binding("sales_catalog", sales_catalog)`. One table is `sales_catalog.table("sales.orders")`, which can be added under a name of its own. `komira.read_table(sales_catalog, "sales.orders", as_of=)` takes the catalog object and reads no SQL binding. (`add_sql_binding` removed 2026-12-29) |
 | `auth=komira.BearerToken(token)`, `OAuth2ClientCredentials(client_id, client_secret, ...)`, `AwsSigV4(region, signing_name)` | the same classes take a name first, and are `credential=`. SigV4 becomes `signing=komira.SigV4(region, service)` with an AWS credential (`AMBIENT` for the chain) |
 | `IcebergTableRef.catalog = 1`: a catalog name the deployment maps to an endpoint and credentials | `WireIcebergCatalog catalog = 1`: the catalog's `uri`, `warehouse` and `access` (credential name, signing). A session-local name never reaches the wire |
 | "the committer hands each host the credentials for its job" | each host resolves the catalog's credential name and loads an existing table's vended credentials itself. A staged `CREATE TABLE ... AS` on several hosts writes with `data_access`, the scope covering the staged location, and is refused with `ICEBERG_STAGED_CREATE_NO_SCOPE` when none does (decision 5). No value reaches a host except through the resolver |
@@ -1169,7 +1172,7 @@ merged) conforms to this model. The changes it makes:
 | `ICEBERG_CATALOG_NOT_ATTACHED` | `BIND_NAME_UNBOUND`, or `BIND_NOT_A_CATALOG` |
 | the plan design's `km.catalog("lake")` | `komira.iceberg(...)`, the catalog object; `km.catalog(name)` is not added |
 | `SQL_STATEMENT_UNSUPPORTED` for `UPDATE`, `ATTACH` and the rest | the same code, now for every refused statement, `STATEMENT_NOT_A_QUERY` included (decision 10) |
-| `komira.IcebergError` | a `KomiraError`, beside `BindError`, `CredentialsError` and `StorageError` |
+| `komira.IcebergError` | a `KomiraError`, beside `BindError` (removed 2026-12-29), `CredentialsError` and `StorageError` |
 
 Its served statements (`CREATE TABLE ... AS`, `CREATE OR REPLACE TABLE ... AS`, `CREATE TABLE` with
 columns, `INSERT`) and their `Count` result are decision 10's catalog row.
@@ -1217,7 +1220,7 @@ that changes an answer or a refusal.
 
 - **Binding.**
   - A CTE hides a binding of the same name.
-  - Re-adding a name replaces its binding. A test that fails today holds this for `register_parquet`.
+  - Re-adding a name replaces its binding. A test that fails today holds this for `register_parquet` (removed 2026-12-29).
   - A call binding wins over a session binding of the same name for its statement, and the next
     statement reads the session binding again (decision 2's example).
   - Call bindings are gone after the call, both after a success and after a failure.
@@ -1350,7 +1353,7 @@ that changes an answer or a refusal.
 - **`~` in SQL paths.** Whether DuckDB expands `~` in a `COPY` destination or a `read_parquet` path is
   checked against DuckDB by the write pull request. komira does what DuckDB does, or refuses by name.
 - **In-memory data.** A frame over Arrow data the user passed (`from_arrow`) has no wire form, and
-  `komira_add_sql_binding` (now `komira_bind_source`) has no case for it. It needs the engine's in-memory table call, which is not in this
+  `komira_add_sql_binding` (removed 2027-01-01; now `komira_bind_source`) had no case for it. It needs the engine's in-memory table call, which is not in this
   ABI yet ([dataframe_surface.md §4](dataframe_surface.md#4-readers-sessions-and-in-memory-data)).
   Until that lands, its scan raises at the terminal. A plan with one can never go to a job manager,
   and the existing `PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY` refuses it.
@@ -1364,8 +1367,8 @@ that changes an answer or a refusal.
   - it is a second way to bind the thing a source already describes;
   - it cannot give one statement two identities for two sources;
   - it does not reach catalogs.
-- **A verb per kind** (`attach_iceberg`, `register_parquet`, `register_view`). Rejected: each new kind
-  would add a verb. `register_parquet` stays only as a spelling of `add_sql_binding`, because it is
+- **A verb per kind** (`attach_iceberg`, `register_parquet` (removed 2026-12-29), `register_view`). Rejected: each new kind
+  would add a verb. `register_parquet` stayed only as a spelling of `add_sql_binding` (both removed 2026-12-29), because it was
   released.
 - **Only one of the two forms** (session bindings only, or call bindings only). Rejected: the owner
   asked for both. A session binding serves the tables a user reads all day, and a call binding serves
@@ -1376,7 +1379,7 @@ that changes an answer or a refusal.
   - naming the source after the caller's variable, as DuckDB's Python replacement scans do. It
     depends on frame inspection, breaks under a rename, and gives no name for an expression;
   - a `source.sql(query)` method on every source kind, which would be a second door beside
-    `Session.sql`, and would not say which session runs it;
+    `Session.sql` (removed 2026-12-29), and would not say which session runs it;
   - another fixed name (`this`, `t`, `_`). `self` is the name polars users have met *(inferred)*.
 - **Session-local names on the wire** (the Iceberg design's catalog name). Rejected: a job manager
   would have to map one user's `sales_catalog` to a catalog, and two users' `sales_catalog` may differ. Credential names
@@ -1408,18 +1411,18 @@ decision 1's credential objects in Python (`python/komira/_credentials.py`, refu
 and `OAuth2ClientCredentials` stay private until a catalog can be bound.
 `komira.files(location, *, credential=AMBIENT, endpoint=None, region=None, url_style=None)` is built
 over `komira_bind_source` (`python/komira/_sources.py`, `_session.py`); ABI 2.0 removed
-`komira_add_sql_binding` and the SQL calls, and the SDKs have no `Session.add_sql_binding`: the session
+`komira_add_sql_binding` and the SQL calls (removed 2027-01-01), and the SDKs have no `Session.add_sql_binding` (removed 2026-12-29): the session
 seals the source's credential, then binds the source's `WireBoundSource` bytes, under one hold of its lock. `files` checks types, a
 credential that fits the location's store, and no setting on a local path when it is built;
 `hive_partitioning=` is not taken yet, since the library reads a local path's partitioning by itself
 and refuses it on an object store. `komira.read_parquet(source)` and `komira.pl.scan_parquet(source)`
 bind the source the same way under a name `#frame-source-<n>` (`komira_bind_source`) and scan the
 bytes of `komira_bound_source`; `read_csv`, `read_json`, `scan_csv` and `scan_ndjson` read a source of
-a local path as a path and refuse an object store's with `BIND_SOURCE_UNSUPPORTED`. The module-level `komira.add_sql_binding`, call bindings
+a local path as a path and refuse an object store's with `BIND_SOURCE_UNSUPPORTED`. The module-level `komira.add_sql_binding` (removed 2026-12-29), call bindings
 (`sql(query, **sources)`) and the unnamed source are not built, and the SDKs have no `sql`.
 Section 1's `komira.iceberg`, `catalog.table` and `komira.SigV4` are built as Python values, checked when
 built and private (`python/komira/_iceberg.py`).
-`komira_bind_source` is built ([src/so](../../src/so/README.md), `bindings.mojo`; it was `komira_add_sql_binding`, ABI 1.10, until ABI 2.0):
+`komira_bind_source` is built ([src/so](../../src/so/README.md), `bindings.mojo`; it was `komira_add_sql_binding`, ABI 1.10, until ABI 2.0, 2027-01-01):
 session scope only; `WireBoundSource` (`src/plan_proto/bound_source.proto`) with its `files` arm
 only; a local path, or Parquet objects (one key or a glob) of an `s3://`/`s3a://` location read with
 `AwsKeys`, of an `az://`/`abfs://`/`abfss://` location read with `AzureKey`, `AzureSas` or

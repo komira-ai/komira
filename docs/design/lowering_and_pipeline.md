@@ -779,7 +779,7 @@ ANALYZE, cloud scans) arrives as its own module of functions over the same struc
 |---|---|
 | `engine_options` | `EngineOptions` (§5.2; built: `worker_count`, `memory_budget_bytes`, `spill_directory`) |
 | `engine_context` | the struct, its constructor and accessors |
-| `engine_catalog` | built: `register_parquet`; planned: an in-memory batch, resolve a name. Removed in ABI 2.0, with the context's catalog: every local Parquet scan lowers through the scan's own files |
+| `engine_catalog` | built: `register_parquet`; planned: an in-memory batch, resolve a name. Removed in ABI 2.0 (2027-01-01), with the context's catalog: every local Parquet scan lowers through the scan's own files |
 | `engine_footers`, `engine_optimize` | planned modules. Built: the context holds `ParquetFooters` (§6.2) and `engine_sql` calls `optimize` itself; the plan gates are not called |
 | `engine_lower` | `LoweringInputs` from the footers; the call into `lower` |
 | `engine_execute` | `run_lowered_plan`: `run_plan` over the context |
@@ -831,13 +831,16 @@ hands over. This section is the design of the door as built before that.)
 ### 6.1 `run_sql`
 
 ```mojo
-def run_sql(mut ctx: EngineContext, text: String) -> SqlOutcome
+def run_sql(mut sql: SqlEngine, text: String) -> SqlOutcome
 ```
+
+(Now in `src/sql_shell/sql_run/sql_run.mojo`, with an overload that takes a `RunControl`. The text below
+describes the door before ABI 2.0, when it took the `EngineContext`.)
 
 `SqlOutcome` holds the result batches or a `SqlRefusal` (the step, one of `parse`, `bind`, `optimize`, `lower`,
 `execute`, and that step's own message). `run_sql` does not raise.
 
-The catalog was the context's `SqlCatalog`; a caller registered tables on the context (`register_parquet(name, path)`)
+The catalog was the context's `SqlCatalog`; before ABI 2.0 (2027-01-01) a caller registered tables on the context (`register_parquet(name, path)`)
 and passed the context, which is the one place a name, a footer and a worker pool meet. It composes, in order:
 
 1. `tokenize` and `parse_sql`.
