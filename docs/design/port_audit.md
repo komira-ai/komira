@@ -4,10 +4,10 @@ This audit replaces the earlier comparison by file basename. For every package o
 
 "The earlier tree" is the code base the current engine was ported from. Paths in the tables are relative to its `src/` directory (`komira_<package>/<file>`); current paths are repository paths.
 
-ABI 2.0 removed `komira_sql_stream`, `komira_sql_stream_run`, `komira_add_sql_binding` and
-`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream` from `libkomira`, and `sdk_exec`'s `run_sql`,
+ABI 2.0 (2027-01-01) removed `komira_sql_stream`, `komira_sql_stream_run`, `komira_add_sql_binding` and
+`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream` from `libkomira` (2027-01-01), and `sdk_exec`'s `run_sql`,
 catalog and in-memory table registration with them ([sql_frontend.md](sql_frontend.md)). A row that names one of
-them records the audit as it was; `run_sql` and `register_parquet` of the SQL shell are in `src/sql_shell/sql_run`.
+them records the audit as it was; `run_sql` and the Parquet registration of the SQL shell are in `src/sql_shell/sql_run`.
 
 ## Method
 
@@ -68,10 +68,10 @@ The tables carry many per-file gap rows; they collapse to these capabilities. Ta
 | NDJSON scans and CSV over several files (Parquet files, globs, directories and Hive sets, and local CSV and NDJSON files and globs, are served; a CSV or NDJSON glob binds as a UNION ALL of one scan per file) | none for local files | dispatch, parquet group, sdk group | pysdk-engine-multifile-scan |
 | CSV and NDJSON sources in SQL | none for local files: read_csv and read_json lower to SOURCE_CSV and SOURCE_JSONL scans, one per file of a glob | parquet group, sdk group | pysdk-engine-csv-source, pysdk-engine-jsonl-source |
 | Arrow IPC file scans (one local Feather v2 file) | served: `komira_arrow_binding` (ABI 1.13, `src/so/_c_abi.mojo`) binds the file (footer schema at exact types, first batch's codec: `src/op_sources/arrow_ipc_file_facts.mojo`), lowering cuts it to a `SOURCE_ARROW_IPC` segment and `km.read_feather` and `kpl.scan_ipc` read it; an Arrow IPC stream is refused by name; an ORC scan is cut to a `SOURCE_ORC` segment (SQL `read_orc`) and an Avro scan is still refused at lower | dispatch, sdk group | xsdk-engine-scan-arrow-ipc-orc-avro |
-| In-memory tables (register an Arrow stream or batch) | served in C through ABI 1.x: `komira_register_arrow_stream` (ABI 1.9) drained an Arrow C stream into a table `run_sql` scanned and joined; `komira_add_sql_binding` (ABI 1.10) bound a table name to a `WireBoundSource`; the Python binding was `Session.register(name, obj)`. ABI 2.0 removed all three; not built: an in-memory source on the plan wire | dispatch, sdk group | pysdk-engine-inmem-table (C and Python done, then removed in ABI 2.0) |
+| In-memory tables (register an Arrow stream or batch) | served in C through ABI 1.x: `komira_register_arrow_stream` (ABI 1.9) drained an Arrow C stream into a table `run_sql` scanned and joined; `komira_add_sql_binding` (ABI 1.10) bound a table name to a `WireBoundSource`; the Python binding was `Session.register(name, obj)` (removed from the Python package 2026-12-29). ABI 2.0 (2027-01-01) removed the two C calls; not built: an in-memory source on the plan wire | dispatch, sdk group | pysdk-engine-inmem-table (C and Python done; Python removed 2026-12-29, C in ABI 2.0, 2027-01-01) |
 | Local Parquet write sink | `src/parquet_writer` is not reachable from a plan; no write sink | dispatch, parquet group, sdk group | pysdk-engine-write-parquet, pysdk-engine-write-csv-jsonl |
 | Plan bytes to result front door (plan endpoint) | built: `komira_plan_stream` (ABI 1.8) runs a serialized plan into an Arrow C stream (`src/so/sources.mojo` plan_result, `src/sdk_exec/engine_plan.mojo` run_plan) under the ABI's input byte limit; the earlier endpoint's timing and its own refusal code table are not carried | sdk group, categories | pysdk-design-abi-run-door, pysdk-abi-run-plan |
-| C ABI calls that run SQL or a plan into an Arrow stream | built: `komira_plan_stream` (ABI 1.8) in `src/so/abi/komira.tsv`; `komira_sql_stream` (ABI 1.3) and `komira_sql_stream_run` (1.6) were removed in ABI 2.0 | sdk group, categories | pysdk-abi-run-sql, pysdk-abi-run-plan, pysdk-abi-arrow-stream-export |
+| C ABI calls that run SQL or a plan into an Arrow stream | built: `komira_plan_stream` (ABI 1.8) in `src/so/abi/komira.tsv`; `komira_sql_stream` (ABI 1.3) and `komira_sql_stream_run` (1.6) were removed in ABI 2.0 (2027-01-01) | sdk group, categories | pysdk-abi-run-sql, pysdk-abi-run-plan, pysdk-abi-arrow-stream-export |
 | CAST to VARCHAR operator | no cast-to-string operator in `pipeline_exec` | operators | new, "pysdk-engine-cast-varchar" |
 | Driver for `operator_api` sinks | morsel sinks in `src/op_*` have no driver in `pipeline_exec` | operators | covered by the operator tasks above (pysdk-refactor-lowering-split first) |
 

@@ -156,7 +156,7 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
   - The engine parses `COPY ... TO` (`src/sql/sql_parser.mojo`), and the shell runs it: a SQL
     example writes its own input files with it, as Python examples do.
 - **The one `files` source.** Python has `komira.files(location, ...)` (`python/komira/_sources.py`),
-  which the session binds to a name with `komira_bind_source` (`Session.add_sql_binding` did, until SQL left the SDKs). It reads Parquet today. The Mojo SDK
+  which the session binds to a name with `komira_bind_source` (`Session.add_sql_binding` did, until SQL left the SDKs; removed from the Python package 2026-12-29). It reads Parquet today. The Mojo SDK
   design proposes `files` for Mojo only as far as the shared library's binding call goes, so
   Parquet today.
   TypeScript has `files` and the credential classes, read by `scanParquet`. A form that runs SQL
@@ -561,7 +561,7 @@ that depends on the first two in their place, as `ci/roots/komira/python/docs/ta
 example binds its input with `files` in every form whose SDK has it for the task's file kind:
 Python's `komira.files` and Mojo's `files`. Both pass on the shared library's binding call, which
 reads Parquet today; a kind it lacks is a gap in the shared library, not in one SDK. For any other kind, the example reads the file in the SQL text,
-`read_csv('<file>')`, which needs no `files`; Python's older examples used `register_csv`, which the package no longer has. Each batch of slice 4 moves the examples it touches to `files` as each kind lands. TypeScript
+`read_csv('<file>')`, which needs no `files`; Python's older examples used `register_csv`, which the package no longer has (removed 2026-12-29). Each batch of slice 4 moves the examples it touches to `files` as each kind lands. TypeScript
 has no `files` yet; its examples read files in the SQL text until it does.
 
 ## 5. The catalogue
@@ -738,7 +738,7 @@ would pass the pull request's check and fail for every reader.
      targets with their fixtures;
    - `node/docs/tasks/75-join-value-falls-two-bounds/`. It runs the same two joins over the same
      two CSV files, but reads them with `read_csv('<file>')` in the SQL text where the Python
-     example calls `register_csv`, since `registerCsv` was refused. Its page said so in its notes; it is
+     example called `register_csv` (removed from the Python package 2026-12-29), since `registerCsv` was refused (removed from the TypeScript package 2026-12-28). Its page said so in its notes; it is
      a frame program now, as every TypeScript example is;
    - the form the TypeScript examples print rows in, chosen by running rank 75 and written into
      "Writing an example whose output is stable" of `docs/tasks/README.md`;

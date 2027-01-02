@@ -247,7 +247,7 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
 - `//python/docs/tasks:frames_only` reads the `example.py` of each directory its list names, one
   per line in sorted order, and runs none: it is red when one's code calls a method that reaches
   SQL in an earlier release of the package (`sql`, `register`, `register_<anything>` or
-  `add_sql_binding`, which it has none of now), naming the line of the
+  an SQL-binding method, which it has none of now), naming the line of the
   first such call (`python/tests/run_task_example.py`, `--frames-only`). It and its refusing
   targets below are roots of the check set of their own, one file each under
   `ci/roots/komira/python/docs/`.
