@@ -14,7 +14,7 @@
 # case, so a case passes only when the write itself raises no signal.
 # =============================================================================
 
-from std.ffi import ErrNo, external_call
+from std.ffi import ErrNo, external_call, get_errno
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -32,6 +32,22 @@ comptime _AF_INET: Int32 = Int32(2)
 comptime _SOCK_STREAM: Int32 = Int32(1)
 comptime _SIGPIPE: Int32 = Int32(13)
 comptime _SIG_DFL: Int64 = Int64(0)
+comptime _SOL_SOCKET_LINUX: Int32 = Int32(1)
+comptime _SOL_SOCKET_MACOS: Int32 = Int32(0xFFFF)
+comptime _SO_LINGER_LINUX: Int32 = Int32(13)
+comptime _SO_LINGER_MACOS: Int32 = Int32(0x80)
+
+
+def _sol_socket() -> Int32:
+    comptime if CompilationTarget.is_linux():
+        return _SOL_SOCKET_LINUX
+    return _SOL_SOCKET_MACOS
+
+
+def _so_linger() -> Int32:
+    comptime if CompilationTarget.is_linux():
+        return _SO_LINGER_LINUX
+    return _SO_LINGER_MACOS
 
 
 def _epipe() -> Int64:
@@ -131,23 +147,52 @@ struct _TcpPair(Movable):
             raise Error("accept() failed")
 
 
+def _abort_on_close(fd: Int32) raises:
+    """SO_LINGER {on, 0 seconds} on `fd`: its close sends RST, not FIN."""
+    var linger = Array[Int32, 2](fill=Int32(0))
+    linger[0] = Int32(1)
+    # SAFETY: `linger` is a stack local that outlives the call; setsockopt(2)
+    # reads its 8 bytes (struct linger: int l_onoff, int l_linger, on both
+    # platforms) and keeps no pointer.
+    if external_call["setsockopt", Int32](
+        fd, _sol_socket(), _so_linger(), linger.unsafe_ptr(), UInt32(8)
+    ) < Int32(0):
+        raise Error("setsockopt(SO_LINGER) failed")
+
+
+def _wait_for_reset(fd: Int32) raises:
+    """Blocks on `recv` of the blocking socket `fd` until the peer's reset
+    is in: the peer sent no byte and no FIN, so `recv` returns only once the
+    RST has failed the connection, with ECONNRESET."""
+    var byte = Array[UInt8, 1](fill=UInt8(0))
+    # SAFETY: `byte` is a stack local that outlives the call; recv(2) writes
+    # at most its one byte and keeps no pointer.
+    var got = external_call["recv", Int64](
+        fd, byte.unsafe_ptr(), UInt64(1), Int32(0)
+    )
+    var err = Int(get_errno().value)
+    assert_equal(got, Int64(-1), "recv() after the peer's reset")
+    assert_equal(err, Int(ErrNo.ECONNRESET.value))
+
+
 def test_a_tcp_stream_over_an_accepted_socket_survives_a_departed_peer() raises:
-    """The client of an accepted loopback connection closes. The first
-    writes may still be taken (the peer's reset is not in yet); a later one
-    fails with EPIPE, and the process lives through every one of them."""
+    """The client of an accepted loopback connection departs with a reset
+    (SO_LINGER of zero, so its close sends RST and no FIN). Once the reset is
+    in (a blocking `recv` on the accepted socket fails with ECONNRESET), a
+    write fails with EPIPE, and the process lives through it."""
     _default_sigpipe()
     var tcp = _TcpPair()
-    _ = external_call["komira_fcntl_set_nonblock", Int32](tcp.server)
+    # Wrapped while the connection is up, as a caller wraps an accepted fd:
+    # the wrap is what sets SO_NOSIGPIPE on macOS.
     var stream = TcpStream(tcp.server)
+    _abort_on_close(tcp.client)
     _close(tcp.client)
+    _wait_for_reset(stream.fd())
+    _ = external_call["komira_fcntl_set_nonblock", Int32](stream.fd())
     var payload = Array[UInt8, 64](fill=UInt8(0x5A))
-    var saw_epipe = False
-    for _ in range(64):
-        var r = try_io_write(stream.fd(), Span[UInt8](payload))
-        if Int(r.state()) == Int(TRY_IO_ERROR) and r.value() == _epipe():
-            saw_epipe = True
-            break
-    assert_true(saw_epipe, "no write met EPIPE within 64 writes")
+    var r = try_io_write(stream.fd(), Span[UInt8](payload))
+    assert_equal(Int(r.state()), Int(TRY_IO_ERROR))
+    assert_equal(r.value(), _epipe())
     _ = stream^
 
 
