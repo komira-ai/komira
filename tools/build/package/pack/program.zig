@@ -26,20 +26,24 @@
 //! the package. `program-archive` writes
 //! `<P>-<version>-<build>-<platform>.tar.gz` (a reproducible ustar under the
 //! top directory `<P>/`), `manifest.json` (artifact type ARCHIVE) and
-//! `metadata.json` (`files`: the sha256 of every regular file of the archive).
-//! `archive-install` checks the manifest and the archive's hash, unpacks it
-//! into a prefix with the top directory stripped, and holds the result to the
-//! `files` rows of metadata.json.
+//! `metadata.json` (`files`: the sha256 and size of every regular file of
+//! the archive). `archive-install` checks the manifest and the archive's
+//! hash, unpacks the archive no further than the ustar size of the `files`
+//! rows, holds what it holds to those rows, and only then writes it, with the
+//! top directory stripped, into a staging directory that is renamed to the
+//! prefix: a refused or failed install leaves no prefix.
 //!
 //! Refused before anything is written (`check`): a program name outside
 //! [a-z][a-z0-9-]*, an empty executable, a file name given twice or not a
-//! plain name, an executable whose DT_RUNPATH lacks `$ORIGIN/../lib/<P>`, a
-//! DT_NEEDED that is neither a packed file nor one of the C library's own, a
-//! glibc symbol version above the floor in the executable or a `--lib` (files
-//! built for the floor), a runtime directory holding anything but regular
-//! files. The runtime directory's libraries are the toolchain's and may need a
-//! later glibc: the requirement is then the highest version they need, not
-//! the floor.
+//! plain name, a glibc floor with a part above the largest u32, an ELF file
+//! that is not 64-bit little-endian or whose tables point outside it or past
+//! the largest 64-bit offset, an executable whose DT_RUNPATH lacks
+//! `$ORIGIN/../lib/<P>`, a DT_NEEDED that is neither a packed file nor one of
+//! the C library's own, a glibc symbol version above the floor in the
+//! executable or a `--lib` (files built for the floor), a runtime directory
+//! holding anything but regular files. The runtime directory's libraries are
+//! the toolchain's and may need a later glibc: the requirement is then the
+//! highest version they need, not the floor.
 //!
 //! Every function that can refuse returns `error.Refused` with the reason in
 //! conda_lib.why; the commands (`cmdProgramConda`, ...) print it, and their
@@ -129,14 +133,21 @@ fn nameAt(strtab: []const u8, at: u32) Error![]const u8 {
 
 /// The version names (`GLIBC_2.34`, ...) of the SHT_GNU_verneed section of a
 /// 64-bit little-endian ELF file, in order; none when it has no such section.
+/// Refused: any other file, and a table or entry outside the file or past the
+/// largest 64-bit offset.
 pub fn versionNeeds(alloc: Alloc, elf: []const u8) Error![]const []const u8 {
     const rd = pack_conda_lib.rd;
+    const offsetOf = pack_conda_lib.offsetOf;
+    if (!pack_conda_lib.isElf64Le(elf)) {
+        pack_conda_lib.why = "not a 64-bit little-endian ELF file";
+        return error.Refused;
+    }
     const shoff = try rd(u64, elf, 0x28);
     const shnum = try rd(u16, elf, 0x3C);
     var list = std.ArrayList([]const u8).empty;
     var i: u64 = 0;
     while (i < shnum) : (i += 1) {
-        const sh = shoff + i * 64;
+        const sh = try offsetOf(alloc, "section header", shoff, i * 64, 64);
         if (try rd(u32, elf, sh + 4) != SHT_GNU_VERNEED) continue;
         const off = try rd(u64, elf, sh + 0x18);
         const link = try rd(u32, elf, sh + 0x28);
@@ -144,7 +155,7 @@ pub fn versionNeeds(alloc: Alloc, elf: []const u8) Error![]const []const u8 {
             pack_conda_lib.why = "ELF: the version needs link no section";
             return error.Refused;
         }
-        const str_sh = shoff + @as(u64, link) * 64;
+        const str_sh = try offsetOf(alloc, "section header", shoff, @as(u64, link) * 64, 64);
         const str_off = try rd(u64, elf, str_sh + 0x18);
         const str_size = try rd(u64, elf, str_sh + 0x20);
         if (str_off > elf.len or elf.len - str_off < str_size) {
@@ -152,48 +163,62 @@ pub fn versionNeeds(alloc: Alloc, elf: []const u8) Error![]const []const u8 {
             return error.Refused;
         }
         const strtab = elf[@intCast(str_off)..@intCast(str_off + str_size)];
-        var at = off;
+        var at = try offsetOf(alloc, "version need", off, 0, 16);
         while (true) {
             const count = try rd(u16, elf, at + 2);
             const aux = try rd(u32, elf, at + 8);
             const next = try rd(u32, elf, at + 12);
-            var a = at + aux;
+            var a = try offsetOf(alloc, "version need entry", at, aux, 16);
             var j: u16 = 0;
             while (j < count) : (j += 1) {
                 try list.append(alloc, try nameAt(strtab, try rd(u32, elf, a + 8)));
-                a += try rd(u32, elf, a + 12);
+                a = try offsetOf(alloc, "version need entry", a, try rd(u32, elf, a + 12), 16);
             }
             if (next == 0) break;
-            at += next;
+            at = try offsetOf(alloc, "version need", at, next, 16);
         }
     }
     return list.toOwnedSlice(alloc);
 }
 
-/// `2.34` or `GLIBC_2.2.5` (the prefix given) as up to three numbers; null
-/// when it is not numbers separated by dots.
-fn versionOf(text: []const u8) ?[3]u32 {
-    var v = [_]u32{ 0, 0, 0 };
+const Version = [3]u32;
+
+/// What `versionOf` read: up to three numbers; text that is not numbers
+/// separated by dots (`PRIVATE`, four parts); or numbers with a part (given)
+/// above the largest u32.
+const Parsed = union(enum) { version: Version, not_version, too_large: []const u8 };
+
+/// `2.34` or `2.2.5` (a `GLIBC_` name without its prefix).
+fn versionOf(text: []const u8) Parsed {
+    var v = Version{ 0, 0, 0 };
     var parts = std.mem.splitScalar(u8, text, '.');
     var n: usize = 0;
     while (parts.next()) |p| : (n += 1) {
-        if (n == v.len) return null;
-        v[n] = std.fmt.parseInt(u32, p, 10) catch return null;
+        if (n == v.len) return .not_version;
+        v[n] = std.fmt.parseInt(u32, p, 10) catch |err| switch (err) {
+            error.Overflow => return .{ .too_large = p },
+            error.InvalidCharacter => return .not_version,
+        };
     }
-    return v;
+    return .{ .version = v };
 }
 
-/// The highest `GLIBC_x.y` among `names`, null when there is none.
-fn highestGlibc(names: []const []const u8) ?[]const u8 {
-    var best: ?[]const u8 = null;
-    var best_v = [_]u32{ 0, 0, 0 };
+const Glibc = struct { name: []const u8, version: Version };
+
+/// The highest `GLIBC_x.y` among the version names `names` of the file at
+/// `path`, null when there is none. A name of numbers with a part above the
+/// largest u32 is refused: no glibc has it, and skipping it would understate
+/// what the file needs.
+fn highestGlibc(alloc: Alloc, path: []const u8, names: []const []const u8) Error!?Glibc {
+    var best: ?Glibc = null;
     for (names) |n| {
         if (!std.mem.startsWith(u8, n, "GLIBC_")) continue;
-        const v = versionOf(n["GLIBC_".len..]) orelse continue;
-        if (best == null or std.mem.order(u32, &v, &best_v) == .gt) {
-            best = n;
-            best_v = v;
-        }
+        const v = switch (versionOf(n["GLIBC_".len..])) {
+            .version => |v| v,
+            .not_version => continue,
+            .too_large => |p| return refuse(alloc, "{s}: needs {s}, whose part {s} is above {d}, the largest version part", .{ path, n, p, std.math.maxInt(u32) }),
+        };
+        if (best == null or std.mem.order(u32, &v, &best.?.version) == .gt) best = .{ .name = n, .version = v };
     }
     return best;
 }
@@ -228,22 +253,21 @@ fn checkNeeded(alloc: Alloc, s: Spec, path: []const u8, data: []const u8) Error!
 }
 
 /// The highest `GLIBC_x.y` one packed ELF file needs, null when none.
-fn glibcNeeded(alloc: Alloc, path: []const u8, data: []const u8) Error!?[]const u8 {
+fn glibcNeeded(alloc: Alloc, path: []const u8, data: []const u8) Error!?Glibc {
     const names = versionNeeds(alloc, data) catch |err| switch (err) {
         error.Refused => return refuse(alloc, "{s}: {s}", .{ path, pack_conda_lib.why }),
         else => return err,
     };
-    return highestGlibc(names);
+    return highestGlibc(alloc, path, names);
 }
 
-/// A file of komira's own (the executable, a `--lib`) is held to the floor:
-/// it is built for it, so one above it is a build defect.
-fn checkGlibc(alloc: Alloc, path: []const u8, data: []const u8, floor: []const u8) Error!void {
+/// A file of komira's own (the executable, a `--lib`) is held to the floor
+/// (`floor`, its text `floor_text`): it is built for it, so one above it is a
+/// build defect.
+fn checkGlibc(alloc: Alloc, path: []const u8, data: []const u8, floor_text: []const u8, floor: Version) Error!void {
     const top = try glibcNeeded(alloc, path, data) orelse return;
-    const have = versionOf(top["GLIBC_".len..]).?;
-    const limit = versionOf(floor).?;
-    if (std.mem.order(u32, &have, &limit) == .gt)
-        return refuse(alloc, "{s}: needs {s}, above the glibc floor {s}", .{ path, top, floor });
+    if (std.mem.order(u32, &top.version, &floor) == .gt)
+        return refuse(alloc, "{s}: needs {s}, above the glibc floor {s}", .{ path, top.name, floor_text });
 }
 
 /// Refuses what is wrong with `s`, and returns its `__glibc` requirement,
@@ -256,6 +280,12 @@ pub fn check(alloc: Alloc, s: Spec) Error![]const u8 {
         for (s.files[0..i]) |g| if (std.mem.eql(u8, f.name, g.name)) return refuse(alloc, "lib/{s}/{s} given twice", .{ s.name, f.name });
     }
     const requirement = try pack_conda_lib.glibcRequirement(alloc, s.glibc_floor);
+    const floor = switch (versionOf(s.glibc_floor)) {
+        .version => |v| v,
+        .too_large => |p| return refuse(alloc, "glibc floor `{s}`: {s} is above {d}, the largest version part", .{ s.glibc_floor, p, std.math.maxInt(u32) }),
+        // glibcRequirement accepted only <digits>.<digits>.
+        .not_version => return refuse(alloc, "glibc floor `{s}` is not <major>.<minor>", .{s.glibc_floor}),
+    };
     const exe_path = try std.fmt.allocPrint(alloc, "bin/{s}", .{s.name});
     const want = try std.fmt.allocPrint(alloc, "$ORIGIN/../lib/{s}", .{s.name});
     const runpaths = pack_conda_lib.dynamicStrings(alloc, s.exe, pack_conda_lib.DT_RUNPATH) catch |err| switch (err) {
@@ -273,23 +303,22 @@ pub fn check(alloc: Alloc, s: Spec) Error![]const u8 {
         if (!isElf(f.data)) continue;
         try checkNeeded(alloc, s, try std.fmt.allocPrint(alloc, "lib/{s}/{s}", .{ s.name, f.name }), f.data);
     }
-    try checkGlibc(alloc, exe_path, s.exe, s.glibc_floor);
+    try checkGlibc(alloc, exe_path, s.exe, s.glibc_floor, floor);
     // The runtime libraries are the toolchain's, not built for the floor: the
     // package ships them, so the glibc it requires is the highest any of them
     // needs when that is above the floor.
-    var top = versionOf(s.glibc_floor).?;
+    var top = floor;
     var raised = false;
     for (s.files) |f| {
         if (!isElf(f.data)) continue;
         const path = try std.fmt.allocPrint(alloc, "lib/{s}/{s}", .{ s.name, f.name });
         if (!f.runtime) {
-            try checkGlibc(alloc, path, f.data, s.glibc_floor);
+            try checkGlibc(alloc, path, f.data, s.glibc_floor, floor);
             continue;
         }
         const needed = try glibcNeeded(alloc, path, f.data) orelse continue;
-        const v = versionOf(needed["GLIBC_".len..]).?;
-        if (std.mem.order(u32, &v, &top) == .gt) {
-            top = v;
+        if (std.mem.order(u32, &needed.version, &top) == .gt) {
+            top = needed.version;
             raised = true;
         }
     }
@@ -311,8 +340,9 @@ fn payloadEntries(alloc: Alloc, s: Spec) ![]Entry {
 }
 
 /// `{path, sha256}` rows of the regular files of `entries` under one of
-/// `prefixes` (every file when there is none), in path order.
-fn fileRows(alloc: Alloc, entries: []const Entry, prefixes: []const []const u8) !json.Value {
+/// `prefixes` (every file when there is none), in path order, each with its
+/// `size` in bytes when `sizes`.
+fn fileRows(alloc: Alloc, entries: []const Entry, prefixes: []const []const u8, sizes: bool) !json.Value {
     var rows = newArray(alloc);
     for (entries) |e| {
         var under = prefixes.len == 0;
@@ -321,6 +351,7 @@ fn fileRows(alloc: Alloc, entries: []const Entry, prefixes: []const []const u8) 
         var row = newObject(alloc);
         try row.object.put("path", str(e.path));
         try row.object.put("sha256", str(try alloc.dupe(u8, &sha256Hex(e.data))));
+        if (sizes) try row.object.put("size", .{ .integer = @intCast(e.data.len) });
         try rows.array.append(row);
     }
     return rows;
@@ -482,7 +513,7 @@ pub fn programConda(alloc: Alloc, a: Args) !void {
     try m.object.put("label", str(st.label));
     try m.object.put("mojo_pin", str(st.pin));
     try m.object.put("program", str(exe_path));
-    try m.object.put("program_files", try fileRows(alloc, pkg_entries, &.{ "bin/", lib_prefix }));
+    try m.object.put("program_files", try fileRows(alloc, pkg_entries, &.{ "bin/", lib_prefix }, false));
     try m.object.put("source_commit", str(st.commit));
     try m.object.put("stamped", .{ .bool = st.stamped() });
     try m.object.put("timestamp_ms", .{ .integer = st.timestamp });
@@ -541,7 +572,7 @@ pub fn buildArchive(alloc: Alloc, s: Spec, license: []const u8, st: Stamp, platf
     try m.object.put("build", str(st.build));
     try m.object.put("build_number", .{ .integer = st.number });
     try m.object.put("file_name", str(file_name));
-    try m.object.put("files", try fileRows(alloc, rel, &.{}));
+    try m.object.put("files", try fileRows(alloc, rel, &.{}, true));
     try m.object.put("format", str("kci.archive_metadata"));
     try m.object.put("kind", str("program"));
     try m.object.put("label", str(st.label));
@@ -596,12 +627,29 @@ fn readJson(alloc: Alloc, dir: std.fs.Dir, name: []const u8) Error!json.Value {
     return json.parseFromSliceLeaky(json.Value, alloc, bytes, .{}) catch refuse(alloc, "{s} is not valid JSON", .{name});
 }
 
-pub fn gunzip(alloc: Alloc, gz: []const u8, what: []const u8) Error![]u8 {
+/// No deflate stream unpacks to more than this many bytes per byte of it: a
+/// 258-byte match coded in two bits.
+const deflate_max_ratio = 1032;
+
+/// The gzip stream `gz` (named `what`) unpacked, refused when it is not one
+/// or unpacks to more than `cap` bytes. The stream is unpacked into a buffer
+/// one byte past the cap (or past the most `gz` can unpack to, when that is
+/// less), whose writer fails when it is full, so a small file that unpacks
+/// to a large one is refused, not held.
+pub fn gunzip(alloc: Alloc, gz: []const u8, what: []const u8, cap: u64) Error![]u8 {
+    const most = std.math.mul(u64, gz.len, deflate_max_ratio) catch std.math.maxInt(u64);
+    const room = std.math.cast(usize, @min(cap, most) +| 1) orelse return error.OutOfMemory;
+    const buf = try alloc.alloc(u8, room);
     var in: std.Io.Reader = .fixed(gz);
     var dec = std.compress.flate.Decompress.init(&in, .gzip, &.{});
-    var out = std.Io.Writer.Allocating.init(alloc);
-    _ = dec.reader.streamRemaining(&out.writer) catch return refuse(alloc, "{s}: not a valid gzip stream", .{what});
-    return out.toOwnedSlice();
+    var out: std.Io.Writer = .fixed(buf);
+    const too_large = "{s}: unpacks to more than {d} bytes, the ustar size of the files its metadata lists";
+    _ = dec.reader.streamRemaining(&out) catch |err| switch (err) {
+        error.WriteFailed => return refuse(alloc, too_large, .{ what, cap }),
+        error.ReadFailed => return refuse(alloc, "{s}: not a valid gzip stream", .{what}),
+    };
+    if (out.end > cap) return refuse(alloc, too_large, .{ what, cap });
+    return buf[0..out.end];
 }
 
 pub const Member = struct { path: []const u8, mode: u32, dir: bool, data: []const u8 };
@@ -614,6 +662,15 @@ fn octalField(alloc: Alloc, field_bytes: []const u8, path: []const u8) Error!u64
         v = v * 8 + (c - '0');
     }
     return v;
+}
+
+/// Refused unless the checksum field of the ustar header `h` (of `path`) is
+/// the sum of its bytes, the field itself counted as spaces.
+fn checkSum(alloc: Alloc, h: []const u8, path: []const u8) Error!void {
+    const stored = try octalField(alloc, h[148..156], path);
+    var sum: u64 = 0;
+    for (h, 0..) |b, i| sum += if (i >= 148 and i < 156) ' ' else b;
+    if (stored != sum) return refuse(alloc, "{s}: the tar header's checksum is {o}, the sum of its bytes {o}", .{ path, stored, sum });
 }
 
 /// The path of a PAX extended header's `path=` record, null when it has none.
@@ -631,7 +688,8 @@ pub fn paxPath(data: []const u8) ?[]const u8 {
 }
 
 /// The regular files and directories of a ustar archive; a PAX `path` is
-/// honoured. Any other entry type is refused.
+/// honoured. Any other entry type is refused, by its type; a header of a
+/// member or a PAX header whose checksum is not its bytes' sum is refused.
 pub fn readMembers(alloc: Alloc, tar: []const u8) Error![]Member {
     var list = std.ArrayList(Member).empty;
     var at: usize = 0;
@@ -647,15 +705,18 @@ pub fn readMembers(alloc: Alloc, tar: []const u8) Error![]Member {
         const data = tar[at .. at + size];
         at += (size + 511) / 512 * 512;
         switch (h[156]) {
+            'x', '0', 0, '5' => try checkSum(alloc, h, path),
+            '1' => return refuse(alloc, "archive member {s} is a hard link; only regular files and directories are installed", .{path}),
+            '2' => return refuse(alloc, "archive member {s} is a symbolic link; only regular files and directories are installed", .{path}),
+            else => return refuse(alloc, "archive member {s} has entry type `{c}`; only regular files and directories are installed", .{ path, h[156] }),
+        }
+        switch (h[156]) {
             'x' => {
                 long = paxPath(data);
                 continue;
             },
-            '0', 0 => try list.append(alloc, .{ .path = path, .mode = @intCast(try octalField(alloc, h[100..108], path)), .dir = false, .data = data }),
             '5' => try list.append(alloc, .{ .path = path, .mode = 0o755, .dir = true, .data = "" }),
-            '1' => return refuse(alloc, "archive member {s} is a hard link; only regular files and directories are installed", .{path}),
-            '2' => return refuse(alloc, "archive member {s} is a symbolic link; only regular files and directories are installed", .{path}),
-            else => return refuse(alloc, "archive member {s} has entry type `{c}`; only regular files and directories are installed", .{ path, h[156] }),
+            else => try list.append(alloc, .{ .path = path, .mode = @intCast(try octalField(alloc, h[100..108], path)), .dir = false, .data = data }),
         }
         long = null;
     }
@@ -673,10 +734,59 @@ fn safePath(alloc: Alloc, full: []const u8) Error!void {
     }
 }
 
+/// A `files` row of metadata.json: a regular file of the archive, its path
+/// under the top directory, its sha256 and its size in bytes.
+const Row = struct { path: []const u8, sha256: []const u8, size: u64 };
+
+fn readRows(alloc: Alloc, metadata: json.Value, metadata_file: []const u8) Error![]Row {
+    const rows = try field(alloc, metadata, "files", metadata_file);
+    if (rows != .array) return refuse(alloc, "{s}: `files` is not a list", .{metadata_file});
+    var list = std.ArrayList(Row).empty;
+    for (rows.array.items) |row| {
+        const path = try stringField(alloc, row, "path", "a files row");
+        const sha = try stringField(alloc, row, "sha256", "a files row");
+        try safePath(alloc, path);
+        const size = try field(alloc, row, "size", "a files row");
+        if (size != .integer or size.integer < 0) return refuse(alloc, "a files row: `size` of {s} is not a non-negative integer", .{path});
+        try list.append(alloc, .{ .path = path, .sha256 = sha, .size = @intCast(size.integer) });
+    }
+    return list.toOwnedSlice(alloc);
+}
+
+/// The bytes of the ustar archive the packer writes of `rows` under `top`/:
+/// every file of a row, every directory above one, and the end marker.
+fn tarSizeOf(alloc: Alloc, top: []const u8, rows: []const Row, metadata_file: []const u8) Error!u64 {
+    var dirs = std.StringHashMap(void).init(alloc);
+    var total: ?u64 = pack_common.tar_end_bytes;
+    const top_dir = try std.fmt.allocPrint(alloc, "{s}/", .{top});
+    try dirs.put(top_dir, {});
+    total = add(total, pack_common.tarEntryBytes(top_dir, 0));
+    for (rows) |r| {
+        var at: usize = 0;
+        while (std.mem.indexOfScalarPos(u8, r.path, at, '/')) |slash| {
+            at = slash + 1;
+            const d = try std.fmt.allocPrint(alloc, "{s}/{s}/", .{ top, r.path[0..slash] });
+            if (!(try dirs.getOrPut(d)).found_existing) total = add(total, pack_common.tarEntryBytes(d, 0));
+        }
+        total = add(total, pack_common.tarEntryBytes(try std.fmt.allocPrint(alloc, "{s}/{s}", .{ top, r.path }), r.size));
+    }
+    return total orelse refuse(alloc, "{s}: the sizes of its files rows add up past {d}", .{ metadata_file, std.math.maxInt(u64) });
+}
+
+fn add(x: ?u64, y: ?u64) ?u64 {
+    return std.math.add(u64, x orelse return null, y orelse return null) catch null;
+}
+
+const Unpacked = struct { path: []const u8, mode: u32, data: []const u8 };
+
 /// Unpacks the program archive in `src` (manifest.json, the archive and
-/// metadata.json) into `root`, top directory stripped, then holds the result to
-/// the `files` rows of metadata.json: each row's file is there with that
-/// sha256, and no regular file is there that no row names.
+/// metadata.json) into `root`, top directory stripped, once the archive has
+/// been held to the `files` rows of metadata.json: it unpacks to no more than
+/// the ustar size of those rows, each row's file is in it with that sha256
+/// and size, and it holds no regular file that no row names. Nothing is
+/// written unless every check passes; a write that then fails (a file that
+/// is already there, a full disk) leaves what was written, which
+/// `archiveInstall` answers by writing into a staging directory.
 pub fn installArchive(alloc: Alloc, src: std.fs.Dir, root: std.fs.Dir) Error!void {
     const manifest = try readJson(alloc, src, "manifest.json");
     const what = "manifest.json";
@@ -697,11 +807,13 @@ pub fn installArchive(alloc: Alloc, src: std.fs.Dir, root: std.fs.Dir) Error!voi
         return refuse(alloc, "cannot read {s}: {s}", .{ file, @errorName(err) });
     if (!std.mem.eql(u8, want_sha, &sha256Hex(gz)))
         return refuse(alloc, "{s}: sha256 is {s}, the manifest's is {s}", .{ file, &sha256Hex(gz), want_sha });
-    const members = try readMembers(alloc, try gunzip(alloc, gz, file));
+    const rows = try readRows(alloc, try readJson(alloc, src, metadata_file), metadata_file);
+    const members = try readMembers(alloc, try gunzip(alloc, gz, file, try tarSizeOf(alloc, name, rows, metadata_file)));
 
     const top = try std.fmt.allocPrint(alloc, "{s}/", .{name});
     var seen = std.StringHashMap(void).init(alloc);
-    var written = std.ArrayList([]const u8).empty;
+    var dirs = std.ArrayList([]const u8).empty;
+    var files = std.StringArrayHashMap(Unpacked).init(alloc);
     for (members) |m| {
         try safePath(alloc, m.path);
         if (!std.mem.startsWith(u8, m.path, top)) return refuse(alloc, "archive member {s} is not under the top directory {s}", .{ m.path, top });
@@ -709,35 +821,33 @@ pub fn installArchive(alloc: Alloc, src: std.fs.Dir, root: std.fs.Dir) Error!voi
         if (rel.len == 0) continue;
         if ((try seen.getOrPut(rel)).found_existing) return refuse(alloc, "archive member {s} is written twice", .{m.path});
         if (m.dir) {
-            root.makePath(rel) catch |err| return refuse(alloc, "cannot create {s}: {s}", .{ rel, @errorName(err) });
-            continue;
+            try dirs.append(alloc, rel);
+        } else {
+            try files.put(rel, .{ .path = rel, .mode = m.mode, .data = m.data });
         }
-        if (std.fs.path.dirname(rel)) |d| root.makePath(d) catch |err| return refuse(alloc, "cannot create {s}: {s}", .{ d, @errorName(err) });
-        var f = root.createFile(rel, .{ .exclusive = true }) catch |err|
-            return refuse(alloc, "cannot create {s}: {s}", .{ rel, @errorName(err) });
-        defer f.close();
-        f.writeAll(m.data) catch |err| return refuse(alloc, "cannot write {s}: {s}", .{ rel, @errorName(err) });
-        f.chmod(@intCast(m.mode & 0o777)) catch |err| return refuse(alloc, "cannot set the mode of {s}: {s}", .{ rel, @errorName(err) });
-        try written.append(alloc, rel);
     }
 
-    const rows = try field(alloc, try readJson(alloc, src, metadata_file), "files", metadata_file);
-    if (rows != .array) return refuse(alloc, "{s}: `files` is not a list", .{metadata_file});
     var named = std.StringHashMap(void).init(alloc);
-    for (rows.array.items) |row| {
-        const path = try stringField(alloc, row, "path", "a files row");
-        const sha = try stringField(alloc, row, "sha256", "a files row");
-        try safePath(alloc, path);
-        try named.put(path, {});
-        const data = root.readFileAlloc(alloc, path, max_file) catch |err| switch (err) {
-            error.FileNotFound => return refuse(alloc, "{s} names {s}, which the archive does not hold", .{ metadata_file, path }),
-            else => return refuse(alloc, "cannot read {s}: {s}", .{ path, @errorName(err) }),
-        };
-        if (!std.mem.eql(u8, sha, &sha256Hex(data)))
-            return refuse(alloc, "{s}: sha256 is {s}, {s} says {s}", .{ path, &sha256Hex(data), metadata_file, sha });
+    for (rows) |r| {
+        try named.put(r.path, {});
+        const f = files.get(r.path) orelse return refuse(alloc, "{s} names {s}, which the archive does not hold", .{ metadata_file, r.path });
+        if (!std.mem.eql(u8, r.sha256, &sha256Hex(f.data)))
+            return refuse(alloc, "{s}: sha256 is {s}, {s} says {s}", .{ r.path, &sha256Hex(f.data), metadata_file, r.sha256 });
+        if (r.size != f.data.len)
+            return refuse(alloc, "{s}: size is {d}, {s} says {d}", .{ r.path, f.data.len, metadata_file, r.size });
     }
-    for (written.items) |p| {
+    for (files.keys()) |p| {
         if (!named.contains(p)) return refuse(alloc, "{s} is in the archive, and no row of {s} names it", .{ p, metadata_file });
+    }
+
+    for (dirs.items) |d| root.makePath(d) catch |err| return refuse(alloc, "cannot create {s}: {s}", .{ d, @errorName(err) });
+    for (files.values()) |f| {
+        if (std.fs.path.dirname(f.path)) |d| root.makePath(d) catch |err| return refuse(alloc, "cannot create {s}: {s}", .{ d, @errorName(err) });
+        var out = root.createFile(f.path, .{ .exclusive = true }) catch |err|
+            return refuse(alloc, "cannot create {s}: {s}", .{ f.path, @errorName(err) });
+        defer out.close();
+        out.writeAll(f.data) catch |err| return refuse(alloc, "cannot write {s}: {s}", .{ f.path, @errorName(err) });
+        out.chmod(@intCast(f.mode & 0o777)) catch |err| return refuse(alloc, "cannot set the mode of {s}: {s}", .{ f.path, @errorName(err) });
     }
 }
 
@@ -747,18 +857,44 @@ pub fn cmdArchiveInstall(alloc: Alloc, a: Args) !void {
     std.debug.print("komira_pack archive-install: into {s} ok\n", .{prefix});
 }
 
-/// `archive-install` of the command line `a`: the archive of `--dir`
-/// installed (`installArchive`) into `--prefix`, refusing as `programConda`
-/// does. Returns the prefix.
+/// `archive-install` of the command line `a`: the archive of `--dir` is
+/// installed (`installArchive`) into the staging directory `<prefix>.partial`,
+/// which is renamed to `--prefix` only when that has passed, so the prefix is
+/// either the whole install or as it was; the staging directory is removed
+/// when the install fails. `--prefix` must not exist or be an empty
+/// directory, and `<prefix>.partial` must not exist. Returns the prefix.
 pub fn archiveInstall(alloc: Alloc, a: Args) ![]const u8 {
     allow(a, &.{"--dir"});
-    const prefix = need(a.prefix, "--prefix");
+    const given = need(a.prefix, "--prefix");
+    const prefix = std.mem.trimRight(u8, given, "/");
+    if (prefix.len == 0) return refuse(alloc, "--prefix `{s}` names no directory to create", .{given});
     var src = std.fs.cwd().openDir(need(one(a, "--dir"), "--dir"), .{}) catch |err|
         return refuse(alloc, "cannot open --dir: {s}", .{@errorName(err)});
     defer src.close();
-    try std.fs.cwd().makePath(prefix);
-    var root = try std.fs.cwd().openDir(prefix, .{});
-    defer root.close();
-    try installArchive(alloc, src, root);
+    if (std.fs.path.dirname(prefix)) |parent| std.fs.cwd().makePath(parent) catch |err|
+        return refuse(alloc, "cannot create {s}: {s}", .{ parent, @errorName(err) });
+    const stage = try std.fmt.allocPrint(alloc, "{s}.partial", .{prefix});
+    std.fs.cwd().makeDir(stage) catch |err|
+        return refuse(alloc, "cannot create the staging directory {s}: {s}", .{ stage, @errorName(err) });
+    installStaged(alloc, src, stage, prefix) catch |err| {
+        std.fs.cwd().deleteTree(stage) catch |del| {
+            if (err == error.Refused)
+                return refuse(alloc, "{s}; and the staging directory {s} could not be removed: {s}", .{ pack_conda_lib.why, stage, @errorName(del) });
+        };
+        return err;
+    };
     return prefix;
+}
+
+fn installStaged(alloc: Alloc, src: std.fs.Dir, stage: []const u8, prefix: []const u8) Error!void {
+    {
+        var root = std.fs.cwd().openDir(stage, .{}) catch |err|
+            return refuse(alloc, "cannot open the staging directory {s}: {s}", .{ stage, @errorName(err) });
+        defer root.close();
+        try installArchive(alloc, src, root);
+    }
+    std.fs.cwd().rename(stage, prefix) catch |err| switch (err) {
+        error.PathAlreadyExists => return refuse(alloc, "--prefix {s} exists and is not an empty directory", .{prefix}),
+        else => return refuse(alloc, "cannot rename {s} to {s}: {s}", .{ stage, prefix, @errorName(err) }),
+    };
 }

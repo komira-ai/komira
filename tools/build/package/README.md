@@ -296,8 +296,10 @@ under the top directory `<program>/` with its manifest and metadata.
 They refuse an executable whose `DT_RUNPATH` lacks `$ORIGIN/../lib/<program>`,
 a `DT_NEEDED` that is neither packed nor one of the C library's, and a glibc
 symbol version above the floor. `komira_pack archive-install --dir D --prefix P`
-unpacks a program archive and holds the result to the `files` rows of its
-metadata.
+unpacks a program archive no further than the size its metadata's `files` rows
+add up to, holds it to those rows (sha256 and size), and writes it into
+`P.partial`, renamed to `P` once complete: `P` must be absent or empty, and a
+refused install leaves neither.
 
 [`system_libs.bzl`](system_libs.bzl) maps each system library a package may open
 at run time (by soname) to the conda-forge requirement of the package that ships

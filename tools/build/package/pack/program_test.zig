@@ -682,7 +682,7 @@ test "program-archive writes the tarball, its manifest and its metadata, and arc
     const want_manifest = try std.fmt.allocPrint(alloc, "{{\"format\":\"kci.artifact_manifest\",\"schema_version\":1,\"artifact_type\":\"ARCHIVE\",\"name\":\"komira-sql\",\"version\":\"26.1.0\",\"platform\":\"linux-x86_64\",\"subdir\":\"linux-64\",\"file\":\"{s}\",\"sha256\":\"{s}\",\"metadata\":\"metadata.json\"}}\n", .{ file_name, try sha(alloc, gz) });
     try t.expectEqualStrings(want_manifest, try out.readFileAlloc(alloc, "manifest.json", 1 << 20));
 
-    const members = try program.readMembers(alloc, try program.gunzip(alloc, gz, file_name));
+    const members = try program.readMembers(alloc, try program.gunzip(alloc, gz, file_name, std.math.maxInt(u64)));
     const long_path = "komira-sql/share/doc/komira-sql/" ++ long_doc;
     try t.expect(long_path.len > 100);
     const wanted = [_]Wanted{
