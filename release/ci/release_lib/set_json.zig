@@ -27,22 +27,29 @@
 //! who built it (`produced_by`) is not.
 //!
 //! A member directory (one conda package, as `<lib>_conda[release]` leaves
-//! it) holds exactly `manifest.json`, the package file and `metadata.json`,
+//! it, or one program archive) holds exactly `manifest.json`, the package file and `metadata.json`,
 //! each a regular file and none a symlink. It is refused when:
 //!   - the manifest is not `kci.artifact_manifest` major 1 of a CONDA
-//!     package named as the directory is, for the release's platform (or
-//!     `noarch`), with its platform's conda subdir;
+//!     package or an ARCHIVE named as the directory is, with its platform's
+//!     conda subdir: a CONDA package is for the release's platform (or
+//!     `noarch`), an ARCHIVE for the release's platform exactly;
 //!   - `file` or `metadata` is not a bare name, or they are one name;
 //!   - the package file is empty or its sha256 is not the manifest's;
-//!   - the metadata is not `kci.conda_metadata` major 1, or disagrees with
-//!     the manifest (name, version, subdir, file name), or its `size` is not
-//!     the file's, or it is not `stamped`.
+//!   - the metadata is not major 1 of `kci.conda_metadata` (a CONDA package)
+//!     or `kci.archive_metadata` (an ARCHIVE), or its kind is not one of a
+//!     CONDA package's (library, metapackage, program) or the ARCHIVE's
+//!     (program), or it disagrees with the manifest (name, version, subdir,
+//!     file name), or its `size` is not the file's, or it is not `stamped`.
+//!
+//! A program is a member of the set beside the libraries (a CONDA package of
+//! kind program, or an ARCHIVE); release.json lists it with its
+//! `artifact_type` and `kind`.
 //!
 //! Not ported from the retired writer: a second pass over every member that
 //! catches a build writing into a sibling's directory (the set is one
 //! copied tree, so none does), the requirement closure (every requirement of
 //! a library names another library of the set), the OCI and PYTHON member
-//! types (this set has only CONDA), and the refusal of a key given twice in
+//! types (this set has only CONDA and ARCHIVE), and the refusal of a key given twice in
 //! a JSON file (std.json keeps the last).
 const std = @import("std");
 const util = @import("util.zig");
@@ -167,8 +174,9 @@ pub fn verifyMember(ctx: *Ctx, release_dir: std.fs.Dir, name: []const u8, releas
         return ctx.fail("artifact '{s}': manifest.json is not schema_version 1", .{name});
     }
     const artifact_type = try strOf(ctx, name, "manifest.json", m, "artifact_type");
-    if (!std.mem.eql(u8, artifact_type, "CONDA")) {
-        return ctx.fail("artifact '{s}': artifact_type '{s}': this set has CONDA members only", .{ name, artifact_type });
+    const is_archive = std.mem.eql(u8, artifact_type, "ARCHIVE");
+    if (!is_archive and !std.mem.eql(u8, artifact_type, "CONDA")) {
+        return ctx.fail("artifact '{s}': artifact_type '{s}': this set has CONDA and ARCHIVE members only", .{ name, artifact_type });
     }
     const mname = try strOf(ctx, name, "manifest.json", m, "name");
     if (!std.mem.eql(u8, mname, name)) {
@@ -176,6 +184,9 @@ pub fn verifyMember(ctx: *Ctx, release_dir: std.fs.Dir, name: []const u8, releas
     }
     const version = try strOf(ctx, name, "manifest.json", m, "version");
     const platform = try strOf(ctx, name, "manifest.json", m, "platform");
+    if (is_archive and !std.mem.eql(u8, platform, release_platform)) {
+        return ctx.fail("artifact '{s}': platform '{s}' is not the release's '{s}' (an ARCHIVE is built per platform)", .{ name, platform, release_platform });
+    }
     if (!std.mem.eql(u8, platform, release_platform) and !std.mem.eql(u8, platform, "noarch")) {
         return ctx.fail("artifact '{s}': platform '{s}' is neither the release's '{s}' nor 'noarch'", .{ name, platform, release_platform });
     }
@@ -215,15 +226,20 @@ pub fn verifyMember(ctx: *Ctx, release_dir: std.fs.Dir, name: []const u8, releas
     };
     const md = try objectOf(ctx, name, metadata, try parseJson(ctx, name, metadata, meta_text));
     const mformat = try strOf(ctx, name, metadata, md, "format");
-    if (!std.mem.eql(u8, mformat, "kci.conda_metadata")) {
-        return ctx.fail("artifact '{s}': {s} is format '{s}', not kci.conda_metadata", .{ name, metadata, mformat });
+    const want_format = if (is_archive) "kci.archive_metadata" else "kci.conda_metadata";
+    if (!std.mem.eql(u8, mformat, want_format)) {
+        return ctx.fail("artifact '{s}': {s} is format '{s}', not {s}", .{ name, metadata, mformat, want_format });
     }
     if (try intOf(ctx, name, metadata, md, "schema_version") != 1) {
         return ctx.fail("artifact '{s}': {s} is not schema_version 1", .{ name, metadata });
     }
     const kind = try strOf(ctx, name, metadata, md, "kind");
-    if (!std.mem.eql(u8, kind, "library") and !std.mem.eql(u8, kind, "metapackage")) {
-        return ctx.fail("artifact '{s}': {s}: kind '{s}' is neither library nor metapackage", .{ name, metadata, kind });
+    const is_program = std.mem.eql(u8, kind, "program");
+    if (is_archive and !is_program) {
+        return ctx.fail("artifact '{s}': {s}: kind '{s}' is not program (an ARCHIVE member is a program)", .{ name, metadata, kind });
+    }
+    if (!is_program and !std.mem.eql(u8, kind, "library") and !std.mem.eql(u8, kind, "metapackage")) {
+        return ctx.fail("artifact '{s}': {s}: kind '{s}' is none of library, metapackage and program", .{ name, metadata, kind });
     }
     const agree = [_][2][]const u8{
         .{ "name", mname },

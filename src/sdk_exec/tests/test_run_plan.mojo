@@ -11,11 +11,12 @@
 # (`_Authoring`), and run by `run_plan` on a context that holds no table. The
 # SQL text's own answers beside the plan door's are held by sql_run's
 # test_sql_run_beside_run_plan. Here are: run_plan over a plan authored
-# elsewhere; what optimize_for_run and lower_for_context make of a plan; a
-# query with no FROM; the plans whose bytes plan_wire refuses (an in-memory
-# source and a NULL literal of make_date); a TIME column, which only an
-# in-memory table holds; and a full disk, injected through the file system's
-# test seam of this binary.
+# elsewhere; what optimize_for_run and lower_for_context make of a plan; the
+# plans whose bytes plan_wire refuses (an in-memory source and a NULL literal
+# of make_date); a TIME column, which only an in-memory table holds; and a full
+# disk, injected through the file system's test seam of this binary. A query
+# with no FROM is held to libkomira by komira_engine_linked_conformance's
+# test_run_plan (test_a_from_less_plan_runs_on_its_one_row).
 #
 # What each test proves:
 #   * test_run_plan_answers_a_plan_authored_elsewhere: a filter with a sort and
@@ -32,9 +33,6 @@
 #   * test_a_scalar_subquery_the_optimizer_leaves_is_named: a plan with a scalar
 #     subquery that optimize_for_run cannot resolve raises
 #     OPTIMIZE_UNRESOLVED_SCALAR, and run_plan answers it.
-#   * test_a_from_less_plan_runs_on_its_one_row: SELECT 1 AS n is one
-#     INT32 row, 7 / 2 is the DOUBLE 3.5, count(*) is the BIGINT 1 and a false
-#     WHERE is no row with the column kept.
 #   * test_an_in_memory_scan_of_two_batches_is_read_whole: a scan of a source of
 #     batches of 2 and 3 rows answers all five rows; a source of none answers
 #     no row with its schema.
@@ -203,14 +201,6 @@ def _answer(mut ctx: EngineContext, var plan: LogicalPlan) raises -> RecordBatch
     return out.batches.pop(0)
 
 
-def _fresh_answer(sql: String) raises -> RecordBatch:
-    """`sql` bound on one context and run on a fresh one (no table)."""
-    var authoring = _Authoring()
-    var plan = _plan(authoring, sql)
-    var fresh = EngineContext(_options())
-    return _answer(fresh, plan^)
-
-
 def _ints(ref batch: RecordBatch, col: Int) raises -> List[Int]:
     var r = List[Int]()
     var a = batch.column_at(col).as_primitive[DType.int64]()
@@ -329,24 +319,6 @@ def test_a_scalar_subquery_the_optimizer_leaves_is_named() raises:
 # ---------------------------------------------------------------------------
 # Plans whose bytes plan_wire refuses
 # ---------------------------------------------------------------------------
-
-
-def test_a_from_less_plan_runs_on_its_one_row() raises:
-    var one = _fresh_answer("select 1 as n")
-    assert_equal(one.num_rows(), 1)
-    assert_equal(one.schema.field_name(0), "n")
-    assert_true(one.schema.field_arrow_type(0) == ArrowType.INT32)
-    assert_equal(one.column_at(0).as_primitive[DType.int32]().get(0), Int32(1))
-    var half = _fresh_answer("select 7 / 2 as q")
-    assert_true(half.schema.field_arrow_type(0) == ArrowType.FLOAT64)
-    assert_equal(half.column_at(0).as_primitive[DType.float64]().get(0), 3.5)
-    var count = _fresh_answer("select count(*) as c")
-    assert_true(count.schema.field_arrow_type(0) == ArrowType.INT64)
-    _expect_ints(_ints(count, 0), [1], "count(*)")
-    var none = _fresh_answer("select 1 as n where 1 = 0")
-    assert_equal(none.num_rows(), 0)
-    assert_equal(none.schema.field_name(0), "n")
-    assert_true(none.schema.field_arrow_type(0) == ArrowType.INT32)
 
 
 def _scan_of(var src: InMemorySource) raises -> LogicalPlan:

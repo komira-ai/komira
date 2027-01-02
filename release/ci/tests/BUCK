@@ -34,7 +34,10 @@ zig_test(
     exec_compatible_with = LINUX_X86_64,
     src = "test_release.zig",
     deps = ["//release/ci:release_lib"],
-    imports = ["test_set_json.zig"],
+    imports = [
+        "test_release_programs.zig",
+        "test_set_json.zig",
+    ],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",
     visibility = ["//release/ci:"],

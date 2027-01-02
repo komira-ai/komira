@@ -3,9 +3,10 @@
 //! Two rules protect the release and are held here, on the real files and on fixtures with the
 //! rule broken:
 //!  1. release/artifacts.textproto and tools/build/package/release_set.txt are the same release:
-//!     the same metapackage, the same members in the same order, and the same --license,
-//!     --summary and --home for the metapackage. A member in one and missing from the other is
-//!     refused, naming it.
+//!     the same metapackage, the same members in the same order, then the same programs in
+//!     the same order (a program is released beside the libraries and is no member of the
+//!     metapackage), and the same --license, --summary and --home for the metapackage. A member
+//!     or program in one and missing from the other is refused, naming it.
 //!  2. A release does not name both so packages. `so_conda` and
 //!     `komira_so_libkomira_conda` are one package name, version and build with different
 //!     contents (the second adds lib/libkomira.so), so naming both would hand a channel two
@@ -95,6 +96,19 @@ fn metaFlag(meta: Artifact, flag: []const u8) ?[]const u8 {
     return null;
 }
 
+/// Whether the metapackage's args take `name`'s manifest as a --member-manifest.
+fn metaManifest(meta: Artifact, name: []const u8) bool {
+    var i: usize = 0;
+    while (i + 1 < meta.args.len) : (i += 1) {
+        if (!std.mem.eql(u8, meta.args[i], "--member-manifest")) continue;
+        const v = meta.args[i + 1];
+        const prefix = "{release_dir}/";
+        const suffix = "/manifest.json";
+        if (std.mem.startsWith(u8, v, prefix) and std.mem.endsWith(u8, v, suffix) and std.mem.eql(u8, v[prefix.len .. v.len - suffix.len], name)) return true;
+    }
+    return false;
+}
+
 /// Null when release_set.txt is the artifacts file's release; else the refusal.
 fn checkSet(ar: std.mem.Allocator, artifacts: []const u8, set: []const u8) !?[]const u8 {
     const arts = try parseArtifacts(ar, artifacts);
@@ -106,15 +120,27 @@ fn checkSet(ar: std.mem.Allocator, artifacts: []const u8, set: []const u8) !?[]c
     if (!std.mem.eql(u8, metas[0], meta.name)) return try std.fmt.allocPrint(ar, "{s} metapackage is {s}, but the last artifact of {s} is {s}", .{ SET, metas[0], ARTIFACTS, meta.name });
     const members = try setValues(ar, set, "member");
     if (members.len == 0) return try std.fmt.allocPrint(ar, "{s} names no member: the check would be vacuous", .{SET});
+    const programs = try setValues(ar, set, "program");
+    for (programs) |p| {
+        if (contains(members, p)) return try std.fmt.allocPrint(ar, "{s} is a program in {s} and also a member there", .{ p, SET });
+        if (metaManifest(meta, p)) return try std.fmt.allocPrint(ar, "{s} is a program in {s} and its manifest is a --member-manifest of the metapackage in {s}", .{ p, SET, ARTIFACTS });
+    }
     for (libs) |a| {
-        if (!contains(members, a.name)) return try std.fmt.allocPrint(ar, "{s} is a library of {s} and is not a member in {s}", .{ a.name, ARTIFACTS, SET });
+        if (!contains(members, a.name) and !contains(programs, a.name)) return try std.fmt.allocPrint(ar, "{s} is a library of {s} and is not a member in {s}", .{ a.name, ARTIFACTS, SET });
     }
     for (members) |m| {
         if (!artifactNamed(libs, m)) return try std.fmt.allocPrint(ar, "{s} is a member in {s} and is not a library of {s}", .{ m, SET, ARTIFACTS });
     }
-    if (members.len != libs.len) return try std.fmt.allocPrint(ar, "{s} names {d} members, {s} has {d} libraries before its metapackage", .{ SET, members.len, ARTIFACTS, libs.len });
+    for (programs) |p| {
+        if (!artifactNamed(libs, p)) return try std.fmt.allocPrint(ar, "{s} is a program in {s} and is not an artifact of {s} before its metapackage", .{ p, SET, ARTIFACTS });
+    }
+    if (members.len + programs.len != libs.len) return try std.fmt.allocPrint(ar, "{s} names {d} members and {d} programs, {s} has {d} artifacts before its metapackage", .{ SET, members.len, programs.len, ARTIFACTS, libs.len });
     for (libs, 0..) |a, i| {
-        if (!std.mem.eql(u8, members[i], a.name)) return try std.fmt.allocPrint(ar, "{s} member {d} is {s}, but {s} has {s} there", .{ SET, i, members[i], ARTIFACTS, a.name });
+        if (i < members.len) {
+            if (!std.mem.eql(u8, members[i], a.name)) return try std.fmt.allocPrint(ar, "{s} member {d} is {s}, but {s} has {s} there", .{ SET, i, members[i], ARTIFACTS, a.name });
+        } else if (!std.mem.eql(u8, programs[i - members.len], a.name)) {
+            return try std.fmt.allocPrint(ar, "{s} program {d} is {s}, but {s} has {s} there (the programs follow the members)", .{ SET, i - members.len, programs[i - members.len], ARTIFACTS, a.name });
+        }
     }
     for ([_][]const u8{ "license", "summary", "home" }) |flag| {
         const got = try setValues(ar, set, flag);
@@ -176,6 +202,18 @@ const FIXTURE_ARTIFACTS =
     \\}
     \\
     \\artifacts {
+    \\  name: "prog_a"
+    \\  build_system: "buck2"
+    \\  targets: "//src/prog_a:prog_a_archive"
+    \\}
+    \\
+    \\artifacts {
+    \\  name: "prog_b"
+    \\  build_system: "buck2"
+    \\  targets: "//src/prog_b:prog_b_conda"
+    \\}
+    \\
+    \\artifacts {
     \\  name: "meta_all"
     \\  build_system: "buck2"
     \\  args: "conda-meta"
@@ -196,6 +234,8 @@ const FIXTURE_SET =
     \\metapackage meta_all
     \\member lib_a
     \\member lib_b
+    \\program prog_a
+    \\program prog_b
     \\license Apache-2.0
     \\summary One release.
     \\home https://example.invalid/home
@@ -219,6 +259,28 @@ test "the real artifacts file and the real release set are the same release" {
         std.debug.print("{s}\n", .{why});
         return error.Refused;
     }
+}
+
+test "the real release holds the SQL shell as two programs: the archive komira-sql, then the conda package komira_sql, before the metapackage" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const arts = try parseArtifacts(ar, try read(ar, "artifacts.textproto"));
+    try t.expect(arts.len >= 3);
+    const archive = arts[arts.len - 3];
+    const conda = arts[arts.len - 2];
+    try t.expectEqualStrings("komira-sql", archive.name);
+    try t.expectEqual(@as(usize, 1), archive.targets.len);
+    try t.expectEqualStrings("//src/sql_shell:komira_sql_archive", archive.targets[0]);
+    try t.expectEqualStrings("//src/sql_shell:komira_sql_archive[release]", archive.args[0]);
+    try t.expectEqualStrings("komira_sql", conda.name);
+    try t.expectEqual(@as(usize, 1), conda.targets.len);
+    try t.expectEqualStrings("//src/sql_shell:komira_sql_conda", conda.targets[0]);
+    try t.expectEqualStrings("//src/sql_shell:komira_sql_conda[release]", conda.args[0]);
+    const programs = try setValues(ar, try read(ar, "release_set.txt"), "program");
+    try t.expectEqual(@as(usize, 2), programs.len);
+    try t.expectEqualStrings("komira-sql", programs[0]);
+    try t.expectEqualStrings("komira_sql", programs[1]);
 }
 
 test "the fixture release is accepted when both files agree" {
@@ -254,6 +316,69 @@ test "the same members in another order are refused" {
     const set = try std.mem.replaceOwned(u8, ar, FIXTURE_SET, "member lib_a\nmember lib_b\n", "member lib_b\nmember lib_a\n");
     try t.expect(!std.mem.eql(u8, set, FIXTURE_SET));
     try expectRefused(try checkSet(ar, FIXTURE_ARTIFACTS, set), "member 0 is lib_b, but release/artifacts.textproto has lib_a there");
+}
+
+test "a program in the artifacts file and missing from the release set is refused, naming it" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const set = try std.mem.replaceOwned(u8, ar, FIXTURE_SET, "program prog_b\n", "");
+    try t.expect(!std.mem.eql(u8, set, FIXTURE_SET));
+    try expectRefused(try checkSet(ar, FIXTURE_ARTIFACTS, set), "prog_b is a library of release/artifacts.textproto and is not a member in tools/build/package/release_set.txt");
+}
+
+test "a program of the release set and missing from the artifacts file is refused, naming it" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const set = try std.mem.replaceOwned(u8, ar, FIXTURE_SET, "program prog_b\n", "program prog_b\nprogram prog_extra\n");
+    try t.expect(!std.mem.eql(u8, set, FIXTURE_SET));
+    try expectRefused(try checkSet(ar, FIXTURE_ARTIFACTS, set), "prog_extra is a program in tools/build/package/release_set.txt and is not an artifact of release/artifacts.textproto before its metapackage");
+}
+
+test "a program listed as a member too is refused, naming it" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const set = try std.mem.replaceOwned(u8, ar, FIXTURE_SET, "member lib_b\n", "member lib_b\nmember prog_a\n");
+    try t.expect(!std.mem.eql(u8, set, FIXTURE_SET));
+    try expectRefused(try checkSet(ar, FIXTURE_ARTIFACTS, set), "prog_a is a program in tools/build/package/release_set.txt and also a member there");
+}
+
+test "a program moved into the member list is refused where the order differs" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const set = try std.mem.replaceOwned(u8, ar, FIXTURE_SET, "member lib_b\nprogram prog_a\nprogram prog_b\n", "member lib_b\nmember prog_b\nprogram prog_a\n");
+    try t.expect(!std.mem.eql(u8, set, FIXTURE_SET));
+    try expectRefused(try checkSet(ar, FIXTURE_ARTIFACTS, set), "member 2 is prog_b, but release/artifacts.textproto has prog_a there");
+}
+
+test "a member moved into the program list is refused where the order differs" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const set = try std.mem.replaceOwned(u8, ar, FIXTURE_SET, "member lib_b\nprogram prog_a\n", "program prog_a\nprogram lib_b\n");
+    try t.expect(!std.mem.eql(u8, set, FIXTURE_SET));
+    try expectRefused(try checkSet(ar, FIXTURE_ARTIFACTS, set), "program 0 is prog_a, but release/artifacts.textproto has lib_b there (the programs follow the members)");
+}
+
+test "programs in another order are refused" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const set = try std.mem.replaceOwned(u8, ar, FIXTURE_SET, "program prog_a\nprogram prog_b\n", "program prog_b\nprogram prog_a\n");
+    try t.expect(!std.mem.eql(u8, set, FIXTURE_SET));
+    try expectRefused(try checkSet(ar, FIXTURE_ARTIFACTS, set), "program 0 is prog_b, but release/artifacts.textproto has prog_a there (the programs follow the members)");
+}
+
+test "a program whose manifest the metapackage takes is refused, naming it" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const arts = try std.mem.replaceOwned(u8, ar, FIXTURE_ARTIFACTS, "{release_dir}/lib_a/manifest.json\"", "{release_dir}/lib_a/manifest.json\"\n  args: \"--member-manifest\"\n  args: \"{release_dir}/prog_a/manifest.json\"");
+    try t.expect(!std.mem.eql(u8, arts, FIXTURE_ARTIFACTS));
+    try expectRefused(try checkSet(ar, arts, FIXTURE_SET), "prog_a is a program in tools/build/package/release_set.txt and its manifest is a --member-manifest of the metapackage in release/artifacts.textproto");
 }
 
 test "another metapackage, license, summary or home is refused" {
