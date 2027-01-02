@@ -57,6 +57,14 @@ versioning (the package version is the Mojo compiler version, the release
 iteration is the conda build number) and the metapackage are in
 [packaging/conda](../packaging/conda/README.md).
 
+The SQL shell, `komira-sql`, is a program, released beside the libraries as two artifacts of the
+release set, after them and outside the metapackage `komira_all`: `komira-sql`, an archive for
+the platform (`komira-sql-<version>-<build>-linux-x86_64.tar.gz`), and `komira_sql`, a conda
+package of kind `program`. Both hold `bin/komira-sql` and, in `lib/komira-sql/`, libkomira and the
+Mojo runtime, so the shell needs nothing else installed; its conda package requires no Mojo
+compiler (`tools/build/package/program.bzl`). Like every package of the set, they are kept with
+the release workflow's artifact and published to no channel. How to install and use the shell is [sql_shell.md](sql_shell.md).
+
 An uploader reads only a package target's `[release]` sub-target, which exists
 only for a stamped build that carries its source commit; the unstamped
 build-number-0 files the other sub-targets produce are for development and

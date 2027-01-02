@@ -206,6 +206,7 @@ const Layout = struct {
     stamped: []const u8 = "true",
     kind: []const u8 = "library",
     artifact_type: []const u8 = "CONDA",
+    md_format: []const u8 = "kci.conda_metadata",
     extra_file: ?[]const u8 = null,
     manifest: bool = true,
 };
@@ -221,8 +222,8 @@ fn writeMember(a: std.mem.Allocator, root: std.fs.Dir, l: Layout) !void {
     }
     try d.writeFile(.{ .sub_path = l.file, .data = l.file_bytes });
     try d.writeFile(.{ .sub_path = "metadata.json", .data = try std.fmt.allocPrint(a,
-        \\{{"build":"h01234567_7","format":"kci.conda_metadata","schema_version":1,"kind":"{s}","name":"{s}","version":"{s}","subdir":"{s}","file_name":"{s}","size":{d},"stamped":{s}}}
-    , .{ l.kind, l.manifest_name, l.md_version, l.subdir, l.file, l.md_size, l.stamped }) });
+        \\{{"build":"h01234567_7","format":"{s}","schema_version":1,"kind":"{s}","name":"{s}","version":"{s}","subdir":"{s}","file_name":"{s}","size":{d},"stamped":{s}}}
+    , .{ l.md_format, l.kind, l.manifest_name, l.md_version, l.subdir, l.file, l.md_size, l.stamped }) });
     if (l.extra_file) |x| try d.writeFile(.{ .sub_path = x, .data = "x" });
 }
 
@@ -288,9 +289,9 @@ test "a member is refused for each way it can disagree with itself" {
         // an unstamped package is never released
         .{ .l = .{ .stamped = "false" }, .says = "unstamped" },
         // a kind that is neither
-        .{ .l = .{ .kind = "wheel" }, .says = "neither library nor metapackage" },
+        .{ .l = .{ .kind = "wheel" }, .says = "none of library, metapackage and program" },
         // not a conda package
-        .{ .l = .{ .artifact_type = "OCI" }, .says = "CONDA members only" },
+        .{ .l = .{ .artifact_type = "OCI" }, .says = "CONDA and ARCHIVE members only" },
         // a file the manifest does not name
         .{ .l = .{ .extra_file = "stray.txt" }, .says = "does not name" },
         // a file name that climbs out of the directory

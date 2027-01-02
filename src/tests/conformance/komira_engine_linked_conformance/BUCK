@@ -15,10 +15,12 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 #   test_hive_scan                   a glob registered over a Hive tree: the h_*
 #                                    queries of komira_multifile_scan_conformance's
 #                                    `:answers` over its `:files`.
-#   test_run_plan                    a filter, a sort and an aggregate; a file
-#                                    removed after binding.
+#   test_run_plan                    a filter, a sort and an aggregate; a plan
+#                                    with no FROM; a file removed after binding.
 #   test_run_plan_asof               the as-of join node, held to DuckDB
 #                                    (`:asof_oracle`).
+#   test_run_plan_context            a session's memory budget; sessions opened
+#                                    and freed repeatedly.
 #   test_run_plan_control            a run handle's cancel and progress.
 #   test_run_plan_duration           a cast to a DURATION type.
 #   test_run_plan_operators          joins, subqueries, windows, set operations,
@@ -100,6 +102,7 @@ mojo_library(
         },
         "tests/test_run_plan.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
         "tests/test_run_plan_asof.mojo": _ASOF_TEST_DATA,
+        "tests/test_run_plan_context.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
         "tests/test_run_plan_control.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
         "tests/test_run_plan_duration.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
         "tests/test_run_plan_operators.mojo": {"standin/wrong_row.lib": _WRONG_ROW},
@@ -109,6 +112,7 @@ mojo_library(
     },
     test_deps = [
         "//src/arrow:arrow",
+        "//src/bench_corpus:bench_corpus",
         "//src/byte_buffer:byte_buffer",
         "//src/compression:compression",
         "//src/file_binding:file_binding",
@@ -133,6 +137,7 @@ mojo_library(
         "tests/test_hive_scan.mojo",
         "tests/test_run_plan.mojo",
         "tests/test_run_plan_asof.mojo",
+        "tests/test_run_plan_context.mojo",
         "tests/test_run_plan_control.mojo",
         "tests/test_run_plan_duration.mojo",
         "tests/test_run_plan_operators.mojo",

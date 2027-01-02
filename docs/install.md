@@ -6,7 +6,8 @@ instead, see [getting started](getting-started.md).
 
 > **This is an early release.** It reads files as pandas-shaped DataFrames (`komira.read_parquet`)
 > and polars-shaped LazyFrames (`komira.pl`), runs their plans, and reads each answer as pyarrow,
-> pandas or polars. It takes no SQL text: SQL runs in the separate SQL shell, `komira-sql`. The
+> pandas or polars. It takes no SQL text: SQL runs in the separate SQL shell,
+> [`komira-sql`](sql_shell.md). The
 > [DataFrame pages](../python/docs/dataframe/overview.md) say which verbs are built, and the rest
 > comes in later releases of this same package.
 
