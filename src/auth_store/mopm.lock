@@ -1,0 +1,342 @@
+{
+  "lock_version": 3,
+  "mojo": [
+    "1.3.0"
+  ],
+  "toolchain": {
+    "1.3.0": {
+      "linux-64": "e8ee6069fcb4d59e98b1d9476bb9fdedfc621731f93b00412c4e1963931f24f6",
+      "linux-aarch64": "6096bee35a69ca7546a281c0a5be8e367b38754b17fbb57c8a5c7a87f7614e3d",
+      "osx-arm64": "36e16866869e999b1c77f46a96f8fba4173d415f224a7e68abc61b920c5e654b"
+    }
+  },
+  "channels": [
+    "https://conda.mopm.dev/"
+  ],
+  "packages": [
+    {
+      "name": "komira-ai/arrow",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../arrow",
+      "deps": [
+        "komira-ai/atomic_alias",
+        "komira-ai/byte_buffer",
+        "komira-ai/compression",
+        "komira-ai/containers",
+        "komira-ai/counters",
+        "komira-ai/simd_ops"
+      ]
+    },
+    {
+      "name": "komira-ai/async_api",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../async_api",
+      "deps": [
+        "komira-ai/atomic_alias"
+      ]
+    },
+    {
+      "name": "komira-ai/async_rt",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../async_rt",
+      "deps": [
+        "komira-ai/async_api",
+        "komira-ai/atomic_alias",
+        "komira-ai/clock",
+        "komira-ai/containers",
+        "komira-ai/host_probe",
+        "komira-ai/libc",
+        "komira-ai/log",
+        "komira-ai/retry",
+        "komira-ai/sync"
+      ]
+    },
+    {
+      "name": "komira-ai/atomic_alias",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../atomic_alias"
+    },
+    {
+      "name": "komira-ai/awslc",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../awslc"
+    },
+    {
+      "name": "komira-ai/byte_buffer",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../byte_buffer",
+      "deps": [
+        "komira-ai/atomic_alias",
+        "komira-ai/host_probe",
+        "komira-ai/libc",
+        "komira-ai/simd_ops"
+      ]
+    },
+    {
+      "name": "komira-ai/cgroup",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../cgroup"
+    },
+    {
+      "name": "komira-ai/clock",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../clock"
+    },
+    {
+      "name": "komira-ai/compression",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../compression",
+      "deps": [
+        "komira-ai/lz4",
+        "komira-ai/zlib"
+      ]
+    },
+    {
+      "name": "komira-ai/containers",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../containers",
+      "deps": [
+        "komira-ai/atomic_alias"
+      ]
+    },
+    {
+      "name": "komira-ai/counters",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../counters",
+      "deps": [
+        "komira-ai/atomic_alias"
+      ]
+    },
+    {
+      "name": "komira-ai/crypto",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../crypto",
+      "deps": [
+        "komira-ai/awslc",
+        "komira-ai/encoding"
+      ]
+    },
+    {
+      "name": "komira-ai/datetime",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../datetime"
+    },
+    {
+      "name": "komira-ai/db",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../db",
+      "deps": [
+        "komira-ai/async_rt",
+        "komira-ai/containers",
+        "komira-ai/json",
+        "komira-ai/uuid"
+      ]
+    },
+    {
+      "name": "komira-ai/db_sqlite",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../db_sqlite",
+      "deps": [
+        "komira-ai/arrow",
+        "komira-ai/async_rt",
+        "komira-ai/byte_buffer",
+        "komira-ai/datetime",
+        "komira-ai/db"
+      ]
+    },
+    {
+      "name": "komira-ai/directory",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../directory",
+      "deps": [
+        "komira-ai/async_rt",
+        "komira-ai/db",
+        "komira-ai/login_tokens"
+      ]
+    },
+    {
+      "name": "komira-ai/encoding",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../encoding"
+    },
+    {
+      "name": "komira-ai/hashing",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../hashing"
+    },
+    {
+      "name": "komira-ai/host_probe",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../host_probe",
+      "deps": [
+        "komira-ai/cgroup"
+      ]
+    },
+    {
+      "name": "komira-ai/json",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../json"
+    },
+    {
+      "name": "komira-ai/libc",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../libc"
+    },
+    {
+      "name": "komira-ai/log",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../log",
+      "deps": [
+        "komira-ai/atomic_alias",
+        "komira-ai/clock",
+        "komira-ai/containers",
+        "komira-ai/hashing",
+        "komira-ai/libc",
+        "komira-ai/metrics",
+        "komira-ai/spsc_ring",
+        "komira-ai/trace"
+      ]
+    },
+    {
+      "name": "komira-ai/login_tokens",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../login_tokens",
+      "deps": [
+        "komira-ai/crypto"
+      ]
+    },
+    {
+      "name": "komira-ai/lz4",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../lz4"
+    },
+    {
+      "name": "komira-ai/metrics",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../metrics",
+      "deps": [
+        "komira-ai/atomic_alias",
+        "komira-ai/clock",
+        "komira-ai/containers",
+        "komira-ai/hashing",
+        "komira-ai/name_registry"
+      ]
+    },
+    {
+      "name": "komira-ai/name_registry",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../name_registry",
+      "deps": [
+        "komira-ai/hashing"
+      ]
+    },
+    {
+      "name": "komira-ai/password",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../password",
+      "deps": [
+        "komira-ai/crypto",
+        "komira-ai/encoding"
+      ]
+    },
+    {
+      "name": "komira-ai/retry",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../retry"
+    },
+    {
+      "name": "komira-ai/simd_ops",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../simd_ops"
+    },
+    {
+      "name": "komira-ai/spsc_ring",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../spsc_ring",
+      "deps": [
+        "komira-ai/atomic_alias",
+        "komira-ai/containers"
+      ]
+    },
+    {
+      "name": "komira-ai/sync",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../sync",
+      "deps": [
+        "komira-ai/atomic_alias",
+        "komira-ai/clock"
+      ]
+    },
+    {
+      "name": "komira-ai/totp",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../totp",
+      "deps": [
+        "komira-ai/crypto",
+        "komira-ai/encoding"
+      ]
+    },
+    {
+      "name": "komira-ai/trace",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../trace",
+      "deps": [
+        "komira-ai/atomic_alias",
+        "komira-ai/clock",
+        "komira-ai/containers",
+        "komira-ai/name_registry",
+        "komira-ai/spsc_ring"
+      ]
+    },
+    {
+      "name": "komira-ai/uuid",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../uuid",
+      "deps": [
+        "komira-ai/atomic_alias",
+        "komira-ai/awslc",
+        "komira-ai/clock"
+      ]
+    },
+    {
+      "name": "komira-ai/zlib",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../zlib"
+    }
+  ]
+}

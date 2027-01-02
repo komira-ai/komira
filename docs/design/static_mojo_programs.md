@@ -307,7 +307,7 @@ Two differences of musl in the service's own C, which step 2 does not link (sect
 step that links the service must answer (STATED, read in the sources, not run):
 `src/supervisor/_proc_shim.c` asks `posix_spawn_file_actions_addchdir_np` only when `__GLIBC__` is
 2.29 or later, so a child spawned with a working directory fails with `ENOSYS` under musl, which
-has the function; and `src/async_rt/reactor/_posix_shim.c` makes its CAS gate's rwlock prefer
+has the function; and `src/async_rt/native/_posix_shim.c` makes its CAS gate's rwlock prefer
 writers only where `PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP` is defined, which musl does not
 define, so under musl the gate keeps musl's default policy.
 
@@ -329,7 +329,7 @@ define, so under musl the gate keeps musl's default policy.
   `-z stack-size=8388608`: every thread started without a size gets 8 MiB, as on glibc. MEASURED: the
   probe link, which did not state it, has a `PT_GNU_STACK` of 16 MiB, zig's default; stating it
   keeps the value from changing with a zig pin. komira's own threads that need a size set it
-  (`komira_pthread_create_sized`, `src/async_rt/reactor/_posix_shim.c`).
+  (`komira_pthread_create_sized`, `src/async_rt/native/_posix_shim.c`).
 - **No hidden threads.** The static runtime starts no thread pool (section 3.2), so a static
   program has only the threads its code starts. A dynamic program has Modular's pool as well.
 

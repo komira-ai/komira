@@ -6,7 +6,7 @@
 #
 # What the fix does
 # -----------------
-# In `src/async_rt/runtime/worker.mojo:run_until_shutdown`'s inner
+# In `src/async_rt/src/async_rt/runtime/worker.mojo:run_until_shutdown`'s inner
 # spin loop, the per-iter `Reactor.poll_completions(Int32(0))` call —
 # which on macOS is a `kevent(0)` syscall costing ~12.5 µs/iter, and on
 # Linux is an `epoll_wait(0)` syscall costing ~1-3 µs/iter — was firing
