@@ -763,11 +763,7 @@ struct StoreScanFs[
         return -1
 
     def _refuse_duplicate(self, scheme: UInt8, bucket: String) raises:
-        if (
-            self._s3_at(bucket) >= 0
-            or self._az_at(bucket) >= 0
-            or self._gcs_at(bucket) >= 0
-        ):
+        if self.serves(scheme, bucket):
             raise Error(
                 String(STORE_FS_DUPLICATE)
                 + ": "

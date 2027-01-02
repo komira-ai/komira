@@ -17,9 +17,10 @@
 # test_run_plan_remote, which compiles none of the engine. GCS stays here:
 # libkomira reads GCS over gRPC on TLS only (src/so/gcs_access.mojo), so no
 # fake on loopback serves it, and its fake is a backend handed to the opener
-# in this process. Which opener refuses which scheme is each opener's own test
-# (objectstore_s3's test_s3_scan_fs, azure_blob's test_azure_scan_fs); here
-# the refusal is held to reach the run's step execute.
+# in this process. That the S3 and Azure openers refuse a scan of another
+# scheme is held by their own tests (test_another_scheme_is_refused in
+# objectstore_s3's test_s3_scan_fs and in azure_blob's test_azure_scan_fs);
+# here the GCS opener's refusal is held to reach the run's step execute.
 #
 # Each test writes Parquet files under `test_tmpdir()` and seeds the same bytes
 # in the fake (objects in memory, no socket). The plan is bound by
