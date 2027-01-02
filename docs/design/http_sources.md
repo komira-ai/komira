@@ -4,9 +4,9 @@ Status: design; slice 1 is built, the others are not. **EXISTS** names code on `
 is new. Statements the author deduced rather than read are marked *(inferred)*. One question is the
 owner's to decide, and it is marked **OWNER**.
 
-ABI 2.0 removed `komira_add_sql_binding` (`komira_bind_source` is the call that binds a source to a name),
-`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream`, `komira_sql_stream` and
-`komira_sql_stream_run`, and the SDKs have no `sql`; where this design names one of them, it is the
+ABI 2.0 (2027-01-01) removed `komira_add_sql_binding` (`komira_bind_source` is the call that binds a source to a name),
+`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream` (removed 2027-01-01), `komira_sql_stream` and
+`komira_sql_stream_run` (removed 2027-01-01), and the SDKs have no `sql`; where this design names one of them, it is the
 design as written, and the SQL shell reads a URL in SQL text its own way ([sql_frontend.md](sql_frontend.md)).
 
 This document expands decision 9 of [credentials_and_writes.md](credentials_and_writes.md)
@@ -30,14 +30,14 @@ import komira
 with komira.Session() as s:
     # A Parquet file on a web server: its footer and the column chunks the query needs are fetched
     # with ranged GETs, never the whole file.
-    s.register_parquet("trips", "https://data.example.com/trips/2026-10.parquet")
+    s.register_parquet("trips", "https://data.example.com/trips/2026-10.parquet")  # design as written; removed from Python 2026-12-29
     print(s.sql("SELECT count(*) AS n FROM trips").to_arrow().to_pylist())
 
     # A CSV file: fetched whole, then read as a local CSV file is read.
-    s.register_csv("zones", "https://data.example.com/zones.csv")
+    s.register_csv("zones", "https://data.example.com/zones.csv")  # design as written; removed from Python 2026-12-29
 
     # The same, as a bound source.
-    s.add_sql_binding("fares", komira.files("https://data.example.com/fares.parquet"))
+    s.add_sql_binding("fares", komira.files("https://data.example.com/fares.parquet"))  # design as written; removed from Python 2026-12-29
 
     # In the SQL text, as DuckDB writes it (a later slice).
     s.sql("SELECT * FROM 'https://data.example.com/trips/2026-10.parquet' LIMIT 5")
@@ -83,7 +83,7 @@ Checked against `main`:
     lowering (`_carried_fs` in `src/lowering/cut_scan.mojo`), `check_source_scheme`, and the
     run's file system: `StoreFs` in `src/so/store_fs.mojo` holds one `S3Fs`, one `AzureFs` or one `GcsFs`, and
     `StoreScanFs.open_scan_fs` refuses every other scheme with `SCAN_FS_UNSERVED`.
-  - `komira_bind_source` (`src/so/bindings.mojo`; `komira_add_sql_binding` until ABI 2.0) refuses an `https://` location with
+  - `komira_bind_source` (`src/so/bindings.mojo`; `komira_add_sql_binding` until ABI 2.0, 2027-01-01) refuses an `https://` location with
     `STORAGE_URL_REFUSED: bind_source name=<n>: no store of this library reads 'https://'
     locations; s3://, gs:// and az:// (abfs://, abfss://) are read`.
 - **CSV reads only local files.**
@@ -95,9 +95,9 @@ Checked against `main`:
     `src/csv/reader.mojo`) and decompresses a compressed file whole.
   - Only the Parquet arm reads through a `FileSystem`, so CSV is not read from S3, GCS or Azure either.
 - **Python resolves every path as local.** `_local_path` (`python/komira/_session.py`) is
-  `os.path.abspath(os.path.expanduser(path))`. `register_parquet`, `register_csv`,
-  `register_json` and the DataFrame readers called it, so `https://data.example.com/x.parquet` became
-  `<cwd>/https:/data.example.com/x.parquet`. `komira_register_parquet` took a local path. (ABI 2.0
+  `os.path.abspath(os.path.expanduser(path))`. `register_parquet`, `register_csv` (removed 2026-12-29),
+  `register_json` (removed 2026-12-29) and the DataFrame readers called it, so `https://data.example.com/x.parquet` became
+  `<cwd>/https:/data.example.com/x.parquet`. `komira_register_parquet` took a local path (until ABI 2.0, 2027-01-01). (ABI 2.0
   removed the `komira_register_*` calls and the SDKs have no `register_*`; the DataFrame readers remain.)
 - **The building blocks exist.**
   - `http_client` (`src/http_client`): HTTP/1.1 and HTTP/2 over TLS, per-host connection pools (by
@@ -396,21 +396,21 @@ What the CSV source needs:
 ### 6. Python and SQL surfaces, and how errors name a URL
 
 **Python**, PROPOSED:
-- `komira.files("https://...")` binds with `add_sql_binding`, like an `s3://` source.
+- `komira.files("https://...")` binds with `add_sql_binding`, like an `s3://` source. (design as written; removed from Python 2026-12-29)
   - The default credential `komira.AMBIENT` means no credential for `https://`, because no provider
     chain serves a plain web server. `komira.ANONYMOUS` is the same.
   - Any named credential is `CREDENTIAL_KIND_MISMATCH`.
   - `endpoint=`, `region=` and `url_style=` are refused with `ValueError`, as for a local path.
   - A location ending in `/` is `BIND_SCOPE_NOT_A_TABLE`, and a glob is `STORAGE_URL_REFUSED`.
   - The library reads the footer at bind, as for S3, so a missing file or a refused certificate
-    raises at `add_sql_binding`.
-- `register_parquet(name, url)` and `register_csv(name, url, ...)` take a URL.
+    raises at `add_sql_binding`. (design as written; removed from Python 2026-12-29)
+- `register_parquet(name, url)` and `register_csv(name, url, ...)` take a URL. (design as written; removed from Python 2026-12-29)
   - `_local_path` keeps a string that starts with a scheme (a letter, then letters, digits, `+`,
     `-` or `.`, then `://`: the pattern `komira.files` already uses) as written.
     `_write.destination` keeps any string that contains `://`, a looser test this slice does not
     copy.
-  - A URL is bound as `add_sql_binding(name, komira.files(url, credential=komira.ANONYMOUS))`, which
-    decision 13 of the credentials design already plans for `register_parquet`.
+  - A URL is bound as `add_sql_binding(name, komira.files(url, credential=komira.ANONYMOUS))` (design as written; removed from Python 2026-12-29), which
+    decision 13 of the credentials design already plans for `register_parquet`. (design as written; removed from Python 2026-12-29)
   - For CSV, `komira.files` needs the format and the CSV options. `WireFileSource` gains an
     optional `format` (unset is Parquet, as every source today is read) and optional CSV options
     (delimiter, header, `all_varchar`). This is additive under rule B8.
@@ -484,7 +484,7 @@ network, and rank 31's example already serves its files from a loopback server i
 - **Option A** (recommended; needs the **OWNER** yes). `example.py` makes a small Parquet file and a
   small CSV file in memory. It serves them from a `ThreadingHTTPServer` on `("127.0.0.1", 0)` that
   answers `HEAD`, `GET` and `Range` as rank 31's stand-in does, with `http://127.0.0.1:<port>` as
-  the base URL. It reads both with `register_parquet` and `register_csv`, and prints sorted rows.
+  the base URL. It reads both with `register_parquet` and `register_csv`, and prints sorted rows. (design as written; removed from Python 2026-12-29)
   - The page says, in its prose and in a comment in the program, that a real server is read the
     same way with its `https://` URL. The program uses `http://` only because the stand-in runs on
     the loopback address.
@@ -494,7 +494,7 @@ network, and rank 31's example already serves its files from a loopback server i
   the directory it runs in, and passed with `ca_file=`. It runs in the check, but the page shows
   about sixty lines of PEM text that teach the reader nothing.
 - **Option C** (if the owner refuses B too). `example.py` runs option A's flow through
-  `register_parquet` on a local file. The page shows the `https://` form in a fence whose info
+  `register_parquet` on a local file (design as written; removed from Python 2026-12-29). The page shows the `https://` form in a fence whose info
   string is `python ignore (reading a real https:// server needs the network, which the example
   runs without)`, and says so in its prose. This needs the owner's yes, because the page's main
   answer would not run.
@@ -640,11 +640,11 @@ for an issue. Each names its tests by behaviour and its effect on the catalogue.
   - `test_ca_file_adds_to_the_system_roots`.
 - Catalogue: none.
 
-**4. libkomira and Python: `register_parquet` and `komira.files` read a Parquet file from an `https://` URL**
-- The `https` arm of `komira_add_sql_binding` and the credential rule of decision 6 of this design. `_local_path`
-  keeps a URL, and `register_parquet` binds it.
+**4. libkomira and Python: `register_parquet` and `komira.files` read a Parquet file from an `https://` URL** (design as written; removed from Python 2026-12-29)
+- The `https` arm of `komira_add_sql_binding` (removed in ABI 2.0, 2027-01-01) and the credential rule of decision 6 of this design. `_local_path`
+  keeps a URL, and `register_parquet` binds it. (design as written; removed from Python 2026-12-29)
 - Python tests over the loopback TLS server with `ca_file`:
-  - `test_register_parquet_https_equals_local`.
+  - `test_register_parquet_https_equals_local`. (design as written; removed from Python 2026-12-29)
   - `test_files_https_binds_and_queries`.
   - `test_https_named_credential_is_kind_mismatch`.
   - `test_https_glob_query_fragment_userinfo_refused`: exact texts.
@@ -659,7 +659,7 @@ for an issue. Each names its tests by behaviour and its effect on the catalogue.
 - Test: `test_readers_refuse_urls_by_name`.
 - Catalogue: none.
 
-**6. CSV through a file system: `register_csv` and `komira.files` read CSV from `https://`, S3, GCS and Azure**
+**6. CSV through a file system: `register_csv` and `komira.files` read CSV from `https://`, S3, GCS and Azure** (design as written; removed from Python 2026-12-29)
 - Adds the `CsvSourceSpec` descriptor, the run's whole-file read through the opener, the budget
   charge, `CSV_SOURCE_OVER_BUDGET`, the bounded bind sample, `WireFileSource.format` and the CSV
   options, and the validator in `CsvSource`'s identity.

@@ -1,6 +1,6 @@
 # How do I run SQL on a CSV or Parquet file (or a DataFrame)?
 
-Name the file in the query: its path in `FROM 'sales.csv'`, or `read_csv('<file>')` and `read_parquet('<file>')`. A CSV file and a Parquet file join in one query, and `WITH` names a table that is no file.
+Name the file in the query: its path in `FROM 'sales.csv'`, or `read_csv('<file>')` and `read_parquet('<file>')`. A CSV file and a Parquet file join in one query, and `WITH` names a table that is no file. SQL text cannot name a DataFrame: a DataFrame is a frame of the Python package, whose verbs are the query ([the frame page of this question](../../tasks/37-run-sql-csv-parquet-file/page.md)).
 
 The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
 
