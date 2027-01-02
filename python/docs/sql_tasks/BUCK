@@ -1,15 +1,123 @@
+load("@komira//src/sql_shell:task_examples.bzl", "sql_task_example", "sql_task_examples")
+load("@komira//tools/build/readme_examples:task_pages.bzl", "task_pages_check")
+
 # The SQL examples of the common tasks (docs/tasks/README.md): one directory
 # per task, `<rank>-<slug>/`, after an entry of docs/tasks/catalogue.json, each
 # holding example.sql, expected_output.txt and page.md, and the probes,
 # `<task>/probe_<name>.sql`, statements that show what komira cannot do yet,
-# each with the message of its `probe_<name>.error.txt`.
-#
-# The Python package takes no SQL text, so no program of this tree runs them
-# now: they are kept as they are for the SQL shell (src/sql_shell), which
-# runs SQL text, to run.
+# each with what the SQL shell writes when it refuses them,
+# `probe_<name>.error.txt`. The SQL shell, `komira-sql` (src/sql_shell), runs
+# each file as a reader runs it, `komira-sql -f example.sql`
+# (docs/design/task_examples_languages.md, section 4).
 
-# Every file of every task directory, at its path below this package.
+# Every file of every task directory, at its path below this package: the
+# tree the pages check reads, and each task's runs read their own part of.
+_FILES = glob(["*/**"])
+
 filegroup(
     name = "tree",
-    srcs = glob(["*/**"]),
+    srcs = _FILES,
+)
+
+# The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
+# each directory is a task whose sql form works or is partial, holds exactly
+# its three files and its probe pairs, and its page links example.sql and
+# expected_output.txt and holds the steps of the sql profile word for word;
+# every such entry has its directory; every gap names its issues and every
+# other entry records each form.
+task_pages_check(
+    name = "pages",
+    profile = "sql",
+    catalogue = "komira//docs/tasks:catalogue.json",
+    catalogue_display = "docs/tasks/catalogue.json",
+    tree = ":tree",
+)
+
+# Each task's example, one target per directory, named as the directory, run
+# by komira-sql from a new empty directory holding a copy of example.sql, what
+# it prints held to expected_output.txt byte for byte; and each probe,
+# `<task>__probe_<name>`: komira-sql must refuse it, writing exactly its
+# .error.txt to stderr. A probe that runs to the end is red: the feature
+# exists, and the page, its catalogue status and the probe change with it
+# (src/sql_shell/task_examples.bzl). Each reads its own task directory alone
+# (`<task>__files`), so a change to one directory reaches its own targets and
+# no other.
+#
+# `:examples` is the aggregate of all of them: the one root of the check set
+# (its file, ci/roots/komira/python/docs/sql_tasks:examples) for them, so a
+# task directory added or removed changes no file outside its own. Building
+# it, on linux-x86_64 in the pull request's check, runs every example and
+# probe, and one that fails is named by its own label.
+sql_task_examples(
+    name = "examples",
+    files = _FILES,
+)
+
+# The refusals of the run, each on rank 75's directory with one file put in
+# place by a fixture (src/sql_shell/tests/fixtures/): each must fail with
+# exactly the line it names.
+_TASK = "75-join-value-falls-two-bounds"
+
+_FIXTURES = "komira//src/sql_shell:tests/fixtures/"
+
+# The expected output with one cell changed.
+filegroup(
+    name = "tree_wrong_expected_output",
+    srcs = {
+        _TASK + "/example.sql": _TASK + "/example.sql",
+        _TASK + "/expected_output.txt": _FIXTURES + "sql_task_wrong_expected_output.txt",
+    },
+)
+
+sql_task_example(
+    name = "refuses_wrong_expected_output",
+    tree = ":tree_wrong_expected_output",
+    task = _TASK,
+    expect_failure = "python/docs/sql_tasks/75-join-value-falls-two-bounds/expected_output.txt:18: expected \"|  3 |      19 | low  |\", printed \"|  3 |      19 | mid  |\"",
+)
+
+# An example whose statement the shell refuses (it reads a table that does not
+# exist).
+filegroup(
+    name = "tree_example_fails",
+    srcs = {
+        _TASK + "/example.sql": _FIXTURES + "sql_task_example_fails.sql",
+        _TASK + "/expected_output.txt": _TASK + "/expected_output.txt",
+    },
+)
+
+sql_task_example(
+    name = "refuses_example_that_fails",
+    tree = ":tree_example_fails",
+    task = _TASK,
+    expect_failure = "python/docs/sql_tasks/75-join-value-falls-two-bounds/example.sql: exited 1: Error: bind: SQL bind error: unknown table 'missing_table'",
+)
+
+# A probe that runs to the end, and a probe the shell refuses with another
+# text than its recorded one.
+filegroup(
+    name = "tree_probes",
+    srcs = {
+        _TASK + "/probe_other.error.txt": _FIXTURES + "sql_task_probe_other_error.txt",
+        _TASK + "/probe_other.sql": _FIXTURES + "sql_task_example_fails.sql",
+        _TASK + "/probe_runs.error.txt": _FIXTURES + "sql_task_probe_other_error.txt",
+        _TASK + "/probe_runs.sql": _FIXTURES + "sql_task_probe_runs.sql",
+    },
+)
+
+sql_task_example(
+    name = "refuses_probe_that_runs",
+    tree = ":tree_probes",
+    probe = _TASK + "/runs",
+    expect_failure = "python/docs/sql_tasks/75-join-value-falls-two-bounds/probe_runs.sql: ran to the end, " +
+                     "but probe_runs.error.txt says it fails with \"Error: bind: another refusal\": " +
+                     "if komira does this now, update the page, its catalogue status and the probe",
+)
+
+sql_task_example(
+    name = "refuses_probe_with_another_error",
+    tree = ":tree_probes",
+    probe = _TASK + "/other",
+    expect_failure = "python/docs/sql_tasks/75-join-value-falls-two-bounds/probe_other.error.txt:1: " +
+                     "expected \"Error: bind: another refusal\", printed \"Error: bind: SQL bind error: unknown table 'missing_table'\"",
 )

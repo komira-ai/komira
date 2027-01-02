@@ -1,10 +1,22 @@
-Count
-4
-id	name	domain	contact
-1	ana	shop.example	ana@shop.example
-2	bo	mail.example	bo@mail.example
-3			no email
-4	cy	shop.example	cy@shop.example
-id	matched
-1	ana@shop
-4	cy@shop
++-------+
+| Count |
++-------+
+|     4 |
++-------+
+(1 row)
++----+------+--------------+------------------+
+| id | name | domain       | contact          |
++----+------+--------------+------------------+
+|  1 | ana  | shop.example | ana@shop.example |
+|  2 | bo   | mail.example | bo@mail.example  |
+|  3 |      |              | no email         |
+|  4 | cy   | shop.example | cy@shop.example  |
++----+------+--------------+------------------+
+(4 rows)
++----+----------+
+| id | matched  |
++----+----------+
+|  1 | ana@shop |
+|  4 | cy@shop  |
++----+----------+
+(2 rows)

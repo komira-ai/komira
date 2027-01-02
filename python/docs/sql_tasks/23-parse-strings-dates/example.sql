@@ -39,8 +39,8 @@ COPY (
   UNION ALL SELECT 3, '2026-12-31'
 ) TO 'mixed_orders.csv' (FORMAT csv, HEADER true);
 
--- TRY_CAST(text AS DATE) gives the date, and NULL for text that is not one;
--- CAST would fail the query on 'unknown'.
+-- TRY_CAST(text AS DATE) gives the date, and NULL for text that is not one,
+-- where CAST would fail the query on 'unknown'.
 SELECT id, year(TRY_CAST(shipped AS DATE)) AS year,
   month(TRY_CAST(shipped AS DATE)) AS month
 FROM read_csv('mixed_orders.csv')

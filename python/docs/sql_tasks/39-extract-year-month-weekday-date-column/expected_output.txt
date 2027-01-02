@@ -1,20 +1,40 @@
-Count
-4
-id	year	month	day	isodow	dayofweek
-1	2026	10	1	4	4
-2	2026	10	3	6	6
-3	2026	11	15	7	0
-4	2026	12	25	5	5
-id	dayname	monthname
-1	Thursday	October
-2	Saturday	October
-3	Sunday	November
-4	Friday	December
-id	kind
-1	weekday
-2	weekend
-3	weekend
-4	weekday
-id
-2
-3
++-------+
+| Count |
++-------+
+|     4 |
++-------+
+(1 row)
++----+------+-------+-----+--------+-----------+
+| id | year | month | day | isodow | dayofweek |
++----+------+-------+-----+--------+-----------+
+|  1 | 2026 |    10 |   1 |      4 |         4 |
+|  2 | 2026 |    10 |   3 |      6 |         6 |
+|  3 | 2026 |    11 |  15 |      7 |         0 |
+|  4 | 2026 |    12 |  25 |      5 |         5 |
++----+------+-------+-----+--------+-----------+
+(4 rows)
++----+----------+-----------+
+| id | dayname  | monthname |
++----+----------+-----------+
+|  1 | Thursday | October   |
+|  2 | Saturday | October   |
+|  3 | Sunday   | November  |
+|  4 | Friday   | December  |
++----+----------+-----------+
+(4 rows)
++----+---------+
+| id | kind    |
++----+---------+
+|  1 | weekday |
+|  2 | weekend |
+|  3 | weekend |
+|  4 | weekday |
++----+---------+
+(4 rows)
++----+
+| id |
++----+
+|  2 |
+|  3 |
++----+
+(2 rows)

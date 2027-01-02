@@ -1,1 +1,2 @@
-parse: SQL syntax error: expected keyword 'select' at line 2, column 1
+Error: parse: SQL syntax error: expected keyword 'select' at line 10, column 1
+  step parse, code SQL_SYNTAX_ERROR, line 10, column 1

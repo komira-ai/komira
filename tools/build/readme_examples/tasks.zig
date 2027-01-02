@@ -31,17 +31,14 @@
 //! `expected_output.txt` and `page.md`, and nothing else but probes. A probe
 //! is the pair `probe_<name><ext>` (`.py`) and `probe_<name>.error.txt`
 //! (`<name>` lowercase letters, digits and `_`): a program that must fail,
-//! and the one line it fails with. Only a partial form has probes. The page
+//! and the one line it fails with (with `probe_error_lines`, sql: its whole
+//! error output, lines each ended by a line feed, none empty). Only a
+//! partial form has probes. The page
 //! follows task_page.zig. A profile with `statements` (sql) also holds the
 //! example and each probe program to the rules of sql_statements.zig. What a
 //! program prints, or fails with, is held by
 //! the run of the directory (python/docs/tasks/BUCK,
 //! node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK), not here.
-//!
-//! A profile's shared files (profiles.zig: `run_sql.py` of
-//! sql) are given to `check` by name and bytes. They live outside the task
-//! directories, and are listed beside each directory's files for its page,
-//! which must link them.
 //!
 //! The report, when nothing is refused: a line `<directory> <form status>`
 //! per task directory, a line `rank <n> <slug>: sql <status>, ...` per entry
@@ -137,6 +134,13 @@ fn probeOf(file: []const u8, suffix: []const u8) ?[]const u8 {
     return if (probeNameOk(n)) n else null;
 }
 
+/// Whether `d` is one or more lines, each ended by a line feed, none empty
+/// and none holding a carriage return.
+fn wholeLines(d: []const u8) bool {
+    if (d.len == 0 or d[0] == '\n' or d[d.len - 1] != '\n') return false;
+    return std.mem.indexOf(u8, d, "\n\n") == null and std.mem.indexOfScalar(u8, d, '\r') == null;
+}
+
 fn findFile(files: []const File, name: []const u8) ?File {
     for (files) |f| {
         if (std.mem.eql(u8, f.name, name)) return f;
@@ -157,9 +161,6 @@ const Check = struct {
     /// The directory the task files are named under, and the catalogue's name.
     display: []const u8,
     catalogue: []const u8,
-    /// The profile's shared files, which each page links beside the
-    /// directory's own.
-    shared: []const File,
     refusals: std.ArrayList([]const u8) = .empty,
 
     fn refuse(self: *Check, comptime f: []const u8, args: anytype) Allocator.Error!void {
@@ -493,8 +494,12 @@ fn checkTask(c: *Check, task: Task, cat: Catalogue) Allocator.Error!?FormStatus 
             const program = try std.mem.concat(c.alloc, u8, &.{ profiles.PROBE, n, c.profile.ext });
             if (findFile(task.files, program) == null) try c.refuse("{s}/{s}: no {s}, the probe it is the failure of", .{ dir, f.name, program });
             const d = f.data.?;
-            const one_line = d.len > 1 and d[d.len - 1] == '\n' and std.mem.indexOfScalar(u8, d[0 .. d.len - 1], '\n') == null and std.mem.indexOfScalar(u8, d, '\r') == null;
-            if (!one_line) try c.refuse("{s}/{s}: not one line ended by a line feed", .{ dir, f.name });
+            if (c.profile.probe_error_lines) {
+                if (!wholeLines(d)) try c.refuse("{s}/{s}: not lines each ended by a line feed, none empty", .{ dir, f.name });
+            } else {
+                const one_line = d.len > 1 and d[d.len - 1] == '\n' and std.mem.indexOfScalar(u8, d[0 .. d.len - 1], '\n') == null and std.mem.indexOfScalar(u8, d, '\r') == null;
+                if (!one_line) try c.refuse("{s}/{s}: not one line ended by a line feed", .{ dir, f.name });
+            }
             continue;
         }
         if (probeOf(f.name, c.profile.ext)) |n| {
@@ -515,8 +520,7 @@ fn checkTask(c: *Check, task: Task, cat: Catalogue) Allocator.Error!?FormStatus 
     if (findFile(task.files, profiles.PAGE)) |p| {
         if (p.data) |text| {
             const name = try std.fmt.allocPrint(c.alloc, "{s}/{s}/{s}", .{ c.display, task.name, profiles.PAGE });
-            const linked = try std.mem.concat(c.alloc, File, &.{ task.files, c.shared });
-            try page_rules.check(c.alloc, c.profile, &c.refusals, name, entry.question, text, linked);
+            try page_rules.check(c.alloc, c.profile, &c.refusals, name, entry.question, text, task.files);
         }
     }
     return form;
@@ -553,11 +557,9 @@ fn report(alloc: Allocator, cat: Catalogue, directories: []const u8) Allocator.E
 
 /// Checks the catalogue text against the task directories of the tree of
 /// `profile`. `display` is the directory the refusals name the task files
-/// under, and `catalogue_display` the name they give the catalogue. `shared`
-/// holds the profile's shared files (its `shared`, in any order), which every
-/// page is checked with beside its directory's files.
-pub fn check(alloc: Allocator, profile: *const Profile, display: []const u8, catalogue_display: []const u8, catalogue: []const u8, tasks: []const Task, shared: []const File) Allocator.Error!Result {
-    var c = Check{ .alloc = alloc, .profile = profile, .index = profiles.indexOf(profile), .display = display, .catalogue = catalogue_display, .shared = shared };
+/// under, and `catalogue_display` the name they give the catalogue.
+pub fn check(alloc: Allocator, profile: *const Profile, display: []const u8, catalogue_display: []const u8, catalogue: []const u8, tasks: []const Task) Allocator.Error!Result {
+    var c = Check{ .alloc = alloc, .profile = profile, .index = profiles.indexOf(profile), .display = display, .catalogue = catalogue_display };
     const cat = try readCatalogue(&c, catalogue);
     var directories = std.ArrayList(u8).empty;
     for (tasks) |task| {

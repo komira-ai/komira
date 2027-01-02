@@ -7,9 +7,7 @@
 //!   - The first line is `# ` and the task's question.
 //!   - Every file every page of the tree shows is the target of an inline
 //!     link outside code and code spans: the profile's example and
-//!     `expected_output.txt` by their names (`[example.py](example.py)`), and
-//!     each shared file of the profile by its link from a page
-//!     (profiles.zig, `Shared.link`: `[run_sql.py](../run_sql.py)`).
+//!     `expected_output.txt` by their names (`[example.py](example.py)`).
 //!   - A fence whose first word is the code word of any profile (`sql`,
 //!     `python`, `typescript`, `mojo`; profiles.zig) runs nowhere, so it says
 //!     why with `ignore (<reason>)` after its word, the word docblocks reads.
@@ -47,9 +45,9 @@ fn byLine(_: void, a: Refusal, b: Refusal) bool {
 
 /// Appends to `refusals` each refusal of the page text `page`, named
 /// `page_name`, of a tree of the profile `profile`, for the task whose
-/// question is `question`. `files` are the files of the task directory and
-/// the profile's shared files; a required one that is not among them is the
-/// directory's refusal (tasks.zig), not the page's.
+/// question is `question`. `files` are the files of the task directory; a
+/// required one that is not among them is the directory's refusal
+/// (tasks.zig), not the page's.
 pub fn check(alloc: Allocator, profile: *const profiles.Profile, refusals: *std.ArrayList([]const u8), page_name: []const u8, question: []const u8, page: []const u8, files: []const File) Allocator.Error!void {
     const lines = try md.splitLines(alloc, page);
     var found = std.ArrayList(Refusal).empty;
@@ -79,13 +77,10 @@ pub fn check(alloc: Allocator, profile: *const profiles.Profile, refusals: *std.
 
 /// The link target that names the file `name` from a page of `profile`
 /// when every page of the tree must link it: the example and the expected
-/// output by their names, a shared file by its `link`; null for any other
-/// file of the directory (a probe, the page itself).
+/// output, each by its name; null for any other file of the directory (a
+/// probe, the page itself).
 pub fn linkOf(profile: *const profiles.Profile, name: []const u8) ?[]const u8 {
     if (std.mem.eql(u8, name, profile.example) or std.mem.eql(u8, name, profiles.EXPECTED)) return name;
-    for (profile.shared) |sh| {
-        if (std.mem.eql(u8, sh.name, name)) return sh.link;
-    }
     return null;
 }
 

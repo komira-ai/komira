@@ -386,6 +386,7 @@ mojo_shared_lib(
         "tests//negative/adopt_deps:",
         "//node:",
         "//python:",
+        "//python/docs/sql_tasks:",
         "//python/tests:",
         "//src/komira:",
         "//src/sql_shell:",

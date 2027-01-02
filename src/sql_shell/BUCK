@@ -2573,3 +2573,21 @@ mojo_library(
     ],
     visibility = ["PUBLIC"],
 )
+
+# The fixtures of the refusals of the SQL task examples' run
+# (python/docs/sql_tasks/BUCK, task_examples.bzl): a statement the shell
+# refuses, one it answers, an error text no statement gives, and rank 75's
+# expected output with one cell changed.
+[
+    export_file(
+        name = "tests/fixtures/" + f,
+        src = "tests/fixtures/" + f,
+        visibility = ["//python/docs/sql_tasks:"],
+    )
+    for f in [
+        "sql_task_example_fails.sql",
+        "sql_task_probe_other_error.txt",
+        "sql_task_probe_runs.sql",
+        "sql_task_wrong_expected_output.txt",
+    ]
+]

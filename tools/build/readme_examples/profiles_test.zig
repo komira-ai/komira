@@ -59,24 +59,22 @@ test "the names are listed as a sentence says them" {
     try t.expectEqualStrings("sql, python, typescript or mojo", try profiles.list(arena.allocator()));
 }
 
-test "only the sql profile has shared files, steps and statement rules, and its steps are four whole lines" {
+test "only the sql profile has steps and statement rules, and its steps are four whole lines" {
     for (profiles.PROFILES) |p| {
         const is_sql = std.mem.eql(u8, p.name, "sql");
-        try t.expectEqual(is_sql, p.shared.len == 1);
         try t.expectEqual(is_sql, p.steps != null);
         try t.expectEqual(is_sql, p.statements);
     }
-    const sql = profiles.named("sql").?;
-    try t.expectEqualStrings("run_sql.py", sql.shared[0].name);
-    try t.expectEqualStrings("../run_sql.py", sql.shared[0].link);
-    const steps = sql.steps.?;
+    const steps = profiles.named("sql").?.steps.?;
     try t.expectEqual(@as(usize, 4), std.mem.count(u8, steps, "\n"));
     try t.expect(steps[steps.len - 1] == '\n');
     try t.expect(std.mem.indexOf(u8, steps, "\r") == null);
-    // Each shared file's link ends in its name after a `/`, and no shared name has a `/`.
-    for (sql.shared) |sh| {
-        try t.expect(std.mem.endsWith(u8, sh.link, sh.name));
-        try t.expectEqual(@as(u8, '/'), sh.link[sh.link.len - sh.name.len - 1]);
-        try t.expect(std.mem.indexOfScalar(u8, sh.name, '/') == null);
-    }
+}
+
+test "the sql steps tell a reader to run the example with komira-sql, word for word" {
+    const steps = profiles.SQL_STEPS;
+    try t.expectEqualStrings("To run the statements:\n\n1. Save [example.sql](example.sql) in an empty folder.\n2. In that folder, run `komira-sql -f example.sql`.\n", steps);
+    try t.expect(std.mem.startsWith(u8, steps, "To run the statements:"));
+    try t.expect(std.mem.indexOf(u8, steps, "run `komira-sql -f example.sql`") != null);
+    try t.expect(std.mem.indexOf(u8, steps, "run_sql") == null);
 }

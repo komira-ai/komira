@@ -72,6 +72,9 @@ The program is released on its own, as an archive for the platform and as the co
 runtime it loads (`:komira_sql_archive`, `:komira_sql_conda`). How to install and use it is
 [the shell's page](../../docs/sql_shell.md).
 
+The SQL task examples of `python/docs/sql_tasks` run with this program, each example's output held
+to its page's `expected_output.txt` (`task_examples.bzl`).
+
 ## Examples
 
 Every example below runs as a test when the package is built, against libkomira.

@@ -1,1 +1,2 @@
-parse: SQL not supported: read_csv option 'nullstr' is not implemented. It is REJECTED rather than ignored — an ignored option can change the result silently. at line 1, column 50
+Error: parse: SQL not supported: read_csv option 'nullstr' is not implemented. It is REJECTED rather than ignored — an ignored option can change the result silently. at line 1, column 50
+  step parse, code SQL_NOT_SUPPORTED, line 1, column 50

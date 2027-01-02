@@ -15,7 +15,7 @@ changed), and each count names how it was taken. *[est]* marks an estimate.
 SQL left the SDKs and the C API in ABI 2.0: the Python and TypeScript packages and the Mojo package run
 frames only, and SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../src/sql_shell/README.md)).
 Where the text below says that the Python package's `sql()` or `register_*` ran SQL, read it as the design
-when it was written; the SQL tree is kept for the SQL shell to run.
+when it was written; the SQL tree is run by the SQL shell (section 4).
 
 It is a separate document, not a section of `documentation_tests.md`. That document's decisions
 are already taken, and a separate page leaves the accepted text alone. `documentation_tests.md`
@@ -79,7 +79,7 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
    examples: Python in `python/docs/tasks/` (exists), TypeScript in `node/docs/tasks/`, Mojo in
    `src/komira/docs/tasks/` (the package the Mojo SDK design, komira-ai/komira#2496, proposes),
    Mojo direct in `src/komira_direct/docs/tasks/`, and SQL in
-   `python/docs/sql_tasks/`, beside the Python lines that run it. Each task folder keeps exactly `example.<ext>`,
+   `python/docs/sql_tasks/`, run by the SQL shell program. Each task folder keeps exactly `example.<ext>`,
    `expected_output.txt` and `page.md`, as today. The site design,
    [komira_dev.md](komira_dev.md), uses these names.
 2. **One page per form.** Each page links its form's program and output, the files its test runs
@@ -92,9 +92,10 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
    is. TypeScript gets a new verb of the Node tool: it installs the packed package the way the
    install test does, type-checks `example.ts`, runs it from an empty folder and compares what it
    prints with `expected_output.txt`. Mojo gets a rule that builds `example.mojo`, runs it and
-   compares the output the same way. A `.sql` file has no program of its own: a few lines of the Python
-   SDK run its statements through `sql()`, the page shows those lines, and the run compares what it
-   prints with the one `expected_output.txt`. The TypeScript package has no `sql()`.
+   compares the output the same way. A `.sql` file is run by the SQL shell, `komira-sql`
+   ([sql_frontend.md](sql_frontend.md)): the run copies the file into an empty folder, runs
+   `komira-sql -f example.sql` there and compares what it prints with the one
+   `expected_output.txt`. No SDK runs SQL text.
 5. **The catalogue records each form.** A non-gap entry gains `forms`, with one status per form:
    `works`, `partial`, `not-shown` (not yet) with a reason, or `no-tab` (the form cannot express
    the task) with a reason. A new form is a new key.
@@ -110,10 +111,12 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
 | Fact (main) | Count, and how it was taken |
 |---|---|
 | Catalogue entries: `works` / `partial` / `gap` | 47 / 33 / 20, counted from `docs/tasks/catalogue.json` |
-| Python task folders | 80, `ls -d python/docs/tasks/*/`: one per non-gap entry |
-| Python examples that hold SQL text | 79 of the 80, `grep -l "sql(" python/docs/tasks/*/example.py`; rank 60's holds none |
+| Python task folders | one per non-gap entry, `ls -d python/docs/tasks/*/`; no count is written here |
+| Python examples that hold SQL text | `grep -l "sql(" python/docs/tasks/*/example.py`; no count is written here |
 | Python examples that call no frame API | 16, by a text search of `example.py` for `komira.read_`, `.pl.`, `df.`, pandas and polars (a search, not a run) |
-| SQL, TypeScript or Mojo task folders | 0 |
+| SQL task folders | one per SQL example, `ls -d python/docs/sql_tasks/*/`; no count is written here |
+| TypeScript task folders | one per TypeScript example, `ls -d node/docs/tasks/*/`; no count is written here |
+| Mojo task folders | one per Mojo example, `ls -d src/komira/docs/tasks/*/`; no count is written here |
 
 - **The Python tree** is built ([docs/tasks/README.md](../tasks/README.md)).
   - `tasks-check` of `//tools/build/readme_examples:tool` holds the catalogue against the tree.
@@ -142,14 +145,16 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
   - A new `.py` file outside the surface is refused.
   - So is a new target outside it whose closure holds a `.py` source or a Python rule. A test that
     installs the wheel is such a target.
-- **No command runs a `.sql` file.**
-  - The Python package declares no command; `python/` has no `[project.scripts]` or entry point by
-    a text search.
-  - The Node package's `package.json` has no `bin`.
-  - The only Mojo programs a package declares (`bins` in a `src/*/mopm.toml`) are a benchmark's.
-  - A reader ran SQL only through the Python SDK's `sql()` (removed in ABI 2.0), and the owner has ruled that no new
-    program runs a `.sql` file; SQL leaves the TypeScript package ([sql_frontend.md](sql_frontend.md)). The engine parses `COPY ... TO`
-    (`src/sql/sql_parser.mojo`), and three Python examples use it to write files.
+- **The SQL shell, `komira-sql`, runs a `.sql` file.**
+  - It is the program of `src/sql_shell` (`//src/sql_shell:komira-sql`; its README, "The program",
+    gives the command line). `komira-sql -f example.sql` runs each statement of the file in order
+    and stops at the first refusal.
+  - No SDK runs SQL text. The Python package declares no command and has no `sql()`, the Node
+    package has no `bin` and no SQL entry, and the Mojo SDK has none ([sql_frontend.md](sql_frontend.md)).
+    The run that this design first gave the SQL tree, the Python package's `sql()` called from
+    `run_sql.py`, and the Node run that read the same files, left with SQL in the SDKs.
+  - The engine parses `COPY ... TO` (`src/sql/sql_parser.mojo`), and the shell runs it: a SQL
+    example writes its own input files with it, as Python examples do.
 - **The one `files` source.** Python has `komira.files(location, ...)` (`python/komira/_sources.py`),
   which the session binds to a name with `komira_bind_source` (`Session.add_sql_binding` did, until SQL left the SDKs; removed from the Python package 2026-12-29). It reads Parquet today. The Mojo SDK
   design proposes `files` for Mojo only as far as the shared library's binding call goes, so
@@ -298,11 +303,9 @@ Where each tree sits:
   slice that adds the tree adds its row to [docs/architecture.md](../architecture.md).
 - **The `mojo_plan` tree** (Mojo direct, section 7) is `src/komira_direct/docs/tasks/`, in
   the package `komira_direct` that owns that surface (the Mojo SDK design), with its own tab.
-- **The SQL tree** is `python/docs/sql_tasks/`, beside `run_sql.py`, the Python lines that ran it (the file no longer exists).
-  Its per-task runs install the wheel, which `//:python_closure` allows only under `python/`, and
-  they are declared from a glob of the tree's own folders, which only the tree's own BUCK file can
-  read. The Node run reads the same files from another package through a filegroup that holds no
-  Python.
+- **The SQL tree** is `python/docs/sql_tasks/`, where the Python task examples of SQL always were.
+  Its runs are declared from a glob of the tree's own folders, which only the tree's own BUCK file
+  can read, and each run is `komira-sql` over one folder's file (section 4).
 
 **What the site design takes from this layout**, against the names of the earlier site design
 (komira-ai/komira#2352), so the two documents agree. [komira_dev.md](komira_dev.md) follows each
@@ -352,7 +355,8 @@ The program is [example.ts](example.ts), held to [expected_output.txt](expected_
 - A code fence on a page says `ignore (<reason>)` after its word, because no run backs it. Under
   this design, every code word of every profile needs it, so a TypeScript page cannot slip in an
   unchecked Python or SQL fence. A `text` fence after code is refused.
-- The SQL page links the statements and their output, then the two run files, as section 4 says.
+- The SQL page links the statements and their output, then gives the steps that run them with
+  `komira-sql`, as section 4 says.
 - The TypeScript page says it needs Node 22.18 or later, where Node runs a `.ts` file as written.
 - The answer line, the notes and the related links are the page's own. They differ by form (`None`
   in Python, `null` in TypeScript). Related links point to the same tree (`../<folder>/page.md`).
@@ -363,8 +367,7 @@ The program is [example.ts](example.ts), held to [expected_output.txt](expected_
   non-gap entry with no record for a form. A page in one tree says nothing about the other forms;
   the catalogue and the site, which joins the pages, hold that, and the site generator's refusal
   (section 1) keeps the two the same.
-- **Tab order.** The order is the site's to set. This design proposed SQL first, since SQL is the
-  one form every SDK runs as written. The site launches with Python alone
+- **Tab order.** The order is the site's to set. This design proposed SQL first. The site launches with Python alone
   ([komira_dev.md](komira_dev.md)), and each form's tab is added as the form joins.
 
 The reason lives in the catalogue, not in a stub page. A stub folder in each tree for every task
@@ -379,7 +382,7 @@ language would:
 
 | Form | What it prints |
 |---|---|
-| SQL | what `run_sql.py` printed: per statement, a line of column names, then a line per row, tab-separated, a null as `NULL` (section 4) |
+| SQL | what `komira-sql` prints in its default table format: per statement, the column names between `+---+` rules, a line per row (numbers right-aligned, other values left-aligned, a null as `NULL`), then `(<n> rows)`, or `(1 row)` (section 4) |
 | Python | as today: `to_pylist()` dict reprs (`{'id': 1, 'name': 'Ana'}`), `None`, `7.0`, dtype names (`int64 float64`). Each of the 7 lines of rank 1's `expected_output.txt` (read by hand) is Python `print` output of a dict, a list or dtype names |
 | TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. Slice 1 fixed the form by running rank 75: a line of column names, then a line per row, tab-separated, each value written with `String(v)` and a null as `NULL` (an Int64 value is a `bigint`, which `String` writes without its `n`), the same lines the SQL form prints; [docs/tasks/README.md](../tasks/README.md#writing-an-example-whose-output-is-stable) holds it |
 | Mojo, and Mojo direct | `print(result)`, as the Mojo SDK design (komira-ai/komira#2496) proposes: how each form's result prints is that design's (its section on `Result` for `komira`, its section 5 for `komira_direct`) |
@@ -408,13 +411,13 @@ every form:
 
 | | Python (exists) | TypeScript | Mojo | SQL |
 |---|---|---|---|---|
-| Rule | `task_examples` in `python/task_examples.bzl` | `npm_task_examples` in `node/task_examples.bzl` | `mojo_task_examples` in `tools/build/mojo/task_examples.bzl` | `task_examples` in `python/task_examples.bzl`, running `run_sql.py`; and one Node target |
+| Rule | `task_examples` in `python/task_examples.bzl` | `npm_task_examples` in `node/task_examples.bzl` | `mojo_task_examples` in `tools/build/mojo/task_examples.bzl` | `sql_task_examples` in `src/sql_shell/task_examples.bzl` |
 | One target per folder / per probe | `//python/docs/tasks:<rank>-<slug>` / `<rank>-<slug>__probe_<name>` | `//node/docs/tasks:<rank>-<slug>` / `__probe_<name>` | `//src/komira/docs/tasks:<rank>-<slug>` / `__probe_<name>` | `//python/docs/sql_tasks:<rank>-<slug>` / `__probe_<name>` |
 | The one target in the check's root files | `:examples` | `:examples` | `:examples` | `:examples` |
-| What the user gets | the built wheel in an empty environment of the hermetic CPython 3.13 | the packed npm package and the pinned `apache-arrow` closure, installed offline into an empty project | pull request: the `komira` package and the shared library, both as the same pull request builds them; release: the installed `.conda` | the built wheel, and the packed npm package, each as for its own form |
+| What the user gets | the built wheel in an empty environment of the hermetic CPython 3.13 | the packed npm package and the pinned `apache-arrow` closure, installed offline into an empty project | pull request: the `komira` package and the shared library, both as the same pull request builds them; release: the installed `.conda` | the built `komira-sql` program and the libkomira the same build made, run from an empty folder |
 | Before the run | none | `tsc --noEmit`, strict, over `example.ts` against the installed package's `.d.ts` | the compile, with the pinned Mojo | none |
 | Platforms in the pull request's check | linux-x86_64 (the macOS twins, `:<rank>-<slug>_macos_arm64`, are built by `release-macos.yml` after the merge) | linux-x86_64, the pinned Node 24 | linux-x86_64 | linux-x86_64 |
-| After merge | `:examples_macos_arm64`, the aggregate of the twins, reporting | built: `:install_from_registry_macos_arm64`, every example against the packages installed by name from a loopback registry, in npm.yml's macOS job beside `//node:install_test_macos_arm64`; the set with the macOS package is kept only when it passes | the release's README e2e machinery, against the staged set | with its package's other macOS tests |
+| After merge | `:examples_macos_arm64`, the aggregate of the twins, reporting | built: `:install_from_registry_macos_arm64`, every example against the packages installed by name from a loopback registry, in npm.yml's macOS job beside `//node:install_test_macos_arm64`; the set with the macOS package is kept only when it passes | the release's README e2e machinery, against the staged set | no macOS run of the SQL examples yet |
 
 **TypeScript.** `node_act` gets a verb `run-task-example`, written in Zig like the rest of the tool.
 It does the install step of `install-test`: an empty project, the package tarball, the pinned
@@ -457,76 +460,68 @@ pages need the printed table compared too. The compare is part of slice 5. So:
   `expected_output.txt` holds only what a successful print writes. An example also makes its own
   input with `COPY ... TO`, as that design's README example does.
 
-**SQL.** No program of its own ran a `.sql` file: the Python package's `sql()` ran it (removed in ABI 2.0). So the SQL
-form was run by a few lines of the Python SDK, and the page showed those same lines. The file was kept
-once for the whole SQL tree, `python/docs/sql_tasks/run_sql.py`, which the Python run executed
-exactly as written:
+**SQL.** The SQL shell, `komira-sql` (`//src/sql_shell:komira-sql`, built from `src/sql_shell`; its
+README, "The program", is the reference for the command line), runs a `.sql` file. Nothing else
+runs the SQL tree: no SDK takes SQL text. What the program does with a file is fixed there, and what
+this design relies on is:
 
-```python
-import komira
+- **One statement at a time, in order.** `komira-sql -f example.sql` runs each statement of the
+  file in the order the file has them, writes each answer, and stops at the first refusal with exit
+  1, so nothing after a refusal runs. It splits the file at each `;` outside quotes and comments
+  (`src/sql_shell/script.mojo`).
+- **What is printed.** The default `--format table`. For each statement, in order: the column names
+  between `+---+` rules, a line per row, with numbers right-aligned and other values left-aligned and
+  a null written `NULL`, then `(<n> rows)`, or `(1 row)` for one row. A `COPY ... TO` prints its
+  answer, one column `Count`, the same way.
+- **Errors.** A refusal is written to stderr: the line `Error: <step>: <reason>`, then the line
+  `  step <s>, code <c>, line <l>, column <n>` with the parts it has. That text, the whole of it, is
+  what a probe's `.error.txt` holds.
+- **One expected file.** The run copies the task's `example.sql` into a new empty folder, runs
+  `komira-sql --libkomira <libkomira> -f example.sql` there, and holds what it prints to the task's
+  `expected_output.txt`, byte for byte. The example must exit 0.
+- **The run.** `run-sql-task`, a verb of the README examples tool
+  (`tools/build/readme_examples/sql_task.zig`, dispatched from `cli.zig`), does it for one task or
+  one probe. It runs the program with an environment of only `TMPDIR` (a folder of its own),
+  `LC_ALL=C` and `TZ=UTC0`, so a result does not depend on the host. A difference is named
+  `<tree>/<folder>/expected_output.txt:<line>`, as for the other forms. The rule is
+  `sql_task_examples(name, files)` in `src/sql_shell/task_examples.bzl`: it
+  makes `//python/docs/sql_tasks:<rank>-<slug>` for each folder, `__probe_<name>` for each probe,
+  and `:examples`, the aggregate of them all, the shape and the names of `task_examples` in
+  `python/task_examples.bzl` and `npm_task_examples` in `node/task_examples.bzl`. The program and
+  the library are attributes of the private rule behind each target, `_sql_task_example_rule`:
+  `program` defaults to `komira//src/sql_shell:komira-sql[runnable]` and `libkomira` to
+  `komira//src/so:libkomira[mojo_host_dist]`.
+- **Why `--libkomira`.** The built program is not installed where the loader finds libkomira, so the
+  run names the library the same build made. A reader's `komira-sql` finds it by name from the
+  loader's search path, so the page's step does not give the flag.
+- **What the page tells a reader.** The page opens by linking `example.sql` and
+  `expected_output.txt` and saying that `expected_output.txt` is what the SQL shell, `komira-sql`,
+  prints for the statements, and that komira's tests run them with it and hold its output to that
+  file, byte for byte. Then the same steps on every SQL page, spelled once in the `sql` profile
+  (`SQL_STEPS` in `profiles.zig`) and held to every page word for word:
 
-with komira.Session() as s:
-    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-        table = s.sql(statement).to_arrow()
-        print("\t".join(table.column_names))
-        for row in table.to_pylist():
-            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-```
+  ```text
+  To run the statements:
 
-The TypeScript package has no `sql()`, so no TypeScript run of the SQL tree exists: SQL text runs in
-the SQL shell (`komira-sql`, [sql_frontend.md](sql_frontend.md)), and the TypeScript form of a task is
-a frame program in `node/docs/tasks`.
+  1. Save [example.sql](example.sql) in an empty folder.
+  2. In that folder, run `komira-sql -f example.sql`.
+  ```
 
-This is not a program komira ships: it is the SDK's own `sql()` called from the few lines the page
-shows. What it does is fixed here:
-
-- **One statement at a time.** `sql()` takes one statement (Python's `Session.sql`, removed 2026-12-29). The file is
-  split at each `;` that ends a line, and each statement is passed without its `;`. So a SQL
-  example ends each statement with `;` at the end of a line, never ends a line inside a statement
-  with `;`, and ends with a line feed. The `sql` profile of the checker refuses an `example.sql`
-  whose last line is not a `;`-ended line followed by a line feed. It also refuses, by name and
-  line, a string literal that spans lines and a `/* ... */` comment (a SQL example has neither),
-  and a `--` comment that ends a line with `;`, whether alone on its line or after code (`... -- note;`); those are the places a `;` at a line's end
-  would not end a statement. And it refuses a `;` with anything after it on its line (a space, a
-  comment, a second statement, a carriage return), which would leave a statement uncut. A `;` that ends a line in the middle of a statement's code cannot be
-  told from a statement's end. Such a file splits a statement in two, and the run fails with the
-  engine's parse error, naming the file; it is the author's to avoid.
-- **Column names are unique** in each result. Python's `to_pylist()` keeps one of two columns of
-  the same name, so a result with a repeated name would print fewer columns than it has.
-- **Errors.** The file catches no error. The run that executes it catches the error and takes its
-  message: Python's exception text, the engine's `<step>: <reason>`. That line is what a probe's
-  `.error.txt` holds.
-- **What is printed.** For each statement, a line of column names, then a line per row, values
-  separated by a tab and a null written `NULL`. A `COPY ... TO` prints its answer the same way.
-- **One expected file.** The Python run copies the task's `example.sql` into a fresh empty folder,
-  runs its file there, and compares what it prints with the task's `expected_output.txt`, byte for
-  byte. A SQL example selects only integers and strings, and casts any other value to text in the
-  query (`CAST(x AS VARCHAR)`), so the engine writes it as the example expects.
-- **The run.** `//python/docs/sql_tasks:<rank>-<slug>`, one per folder, from `task_examples` with
-  `python/tests/run_task_example.py` in a SQL mode: it installs the wheel as for `example.py`,
-  copies `example.sql`, and runs `run_sql.py`.
-- **What the page tells a reader.** The SQL page shows `example.sql` and its output, then these
-  steps, the same on every SQL page:
-  1. Save the statements above as `example.sql` in an empty folder.
-  2. Python: `pip install komira`; save the lines below as `run_sql.py` in that folder; run
-     `python run_sql.py` there.
-
-  The lines are linked, not copied: `../run_sql.py`. The steps' text is spelled once, in the `sql`
-  profile, and the checker holds every SQL page to it. The run does the same: it runs
-  `python run_sql.py` in the folder, from the installed wheel. The `sql` profile names the shared
-  file: its `:pages` target is given it as an input, and an include of its name on a SQL page is
-  held to that file byte for byte, as an include of a task's own file is. A file name still has no
-  `/`, so no new marker or path form is needed, and every SQL page must show it. The reader copies
-  what the test ran.
-- **Where the file lives.** `run_sql.py` sits at the top of the SQL tree, beside the folders it
-  runs, in the one place a file the wheel's test runs may be.
+  The reader runs what the test ran, less the flag.
+- **The statement rules stay.** The `sql` profile still refuses an `example.sql` whose last line is
+  not a `;`-ended line followed by a line feed, and, by name and line, a string literal that spans
+  lines, a `/* ... */` comment, a `--` comment that ends a line with `;` (alone on its line or after
+  code), and a `;` with anything after it on its line. The shell does not need them, since it splits
+  at each `;` outside quotes and comments. They keep every example in the one shape its page shows.
+- **No shared file.** The tree has no file shared by its pages. The `sql` profile has none, and
+  `tasks-check` has no `--shared` flag: that flag existed only for `run_sql.py` and its Node twin.
 - A SQL example makes its own input files with `COPY ... TO` over a query of literal rows. Where
   the engine cannot yet write the input a task needs, the SQL form is `not-shown` for that task,
   with that reason; it is `no-tab` only when SQL can never express the task. A task folder never holds a hidden input file.
-- No libkomira call changes, and no SDK gains a method: the lines use `sql()` and the Arrow table
-  the Python SDK already returns.
+- No libkomira call changes, and no SDK gains a method: the shell binds and encodes each statement
+  and runs the plan through the plan door, `komira_plan_stream`.
 
-**Probes.** A probe is `probe_<name>.<ext>` with `probe_<name>.error.txt`, one line, in each form:
+**Probes.** A probe is `probe_<name>.<ext>` with `probe_<name>.error.txt`, one line in each form but SQL:
 
 - **Python:** `<Type>: <message>` of the exception, as today.
 - **TypeScript:** `<name>: <message>` of the error the import of the file rejects with. The runner
@@ -539,18 +534,22 @@ shows. What it does is fixed here:
 - **Mojo:** a probe must compile. Its line is the message of the error `main` raises. A probe that
   does not compile is refused, naming its first `error:` line, so a Mojo probe too fails only at run
   time, for the reason it was written for.
-- **SQL:** the engine's error message, `<step>: <reason>`, without the SDK's error type name, so the
-  Python run and the Node run hold the probe to one line.
+- **SQL:** what `komira-sql` writes to stderr when it refuses the probe's statement, the whole of
+  it: the line `Error: <step>: <reason>`, then the line `  step <s>, code <c>, line <l>, column <n>`
+  with the parts it has. The run copies the probe as `example.sql` into an empty folder and holds
+  the program's stderr to `probe_<name>.error.txt` byte for byte. The probe must be refused with
+  exit 1: one that runs to the end, or exits another way, fails its target.
 
 **Targets that must fail.** Each passes only when its run fails with the exact line. Each takes
-fixture files from its package's `tests/fixtures/`, as Python's do:
+fixture files from a `tests/fixtures/` folder, as Python's do (SQL's are in
+`src/sql_shell/tests/fixtures/`):
 
 | Form | Targets |
 |---|---|
 | Python (exist) | `refuses_wrong_expected_output`, `refuses_example_that_raises`, `refuses_probe_that_runs`, `refuses_probe_with_another_error` |
 | TypeScript | `refuses_wrong_expected_output`, `refuses_example_that_throws`, `refuses_example_that_does_not_typecheck`, `refuses_probe_that_runs`, `refuses_probe_with_another_error`, `refuses_probe_with_syntax_error` |
 | Mojo (each form) | `refuses_wrong_expected_output`, `refuses_example_that_raises`, `refuses_example_that_does_not_compile`, `refuses_probe_that_runs`, `refuses_probe_with_another_error`, `refuses_probe_that_does_not_compile` |
-| SQL | `refuses_wrong_expected_output`, `refuses_example_that_fails`, `refuses_probe_that_runs`, `refuses_probe_with_another_error`, in `python/docs/sql_tasks`; `refuses_sql_output_that_differs` (a statement selecting a boolean, which Python and JavaScript print differently) and `refuses_sql_wrong_expected_output`, in `node/docs` |
+| SQL | `refuses_wrong_expected_output`, `refuses_example_that_fails`, `refuses_probe_that_runs`, `refuses_probe_with_another_error`, in `python/docs/sql_tasks`; each passes only when `run-sql-task` fails with exactly the line it names |
 
 The `komira` Mojo tree also has `refuses_example_whose_store_does_not_start`: a run whose object
 store stand-in exits before it prints its endpoints.
@@ -634,13 +633,13 @@ has no `files` yet; its examples read files in the SQL text until it does.
 
 | Profile | Tree | Example | Probe | Code fence word | Near misses refused |
 |---|---|---|---|---|---|
-| `sql` | `python/docs/sql_tasks` (from slice 2) | `example.sql` | `probe_<name>.sql` | `sql` | `SQL` |
+| `sql` | `python/docs/sql_tasks` | `example.sql` | `probe_<name>.sql` | `sql` | `SQL` |
 | `python` | `python/docs/tasks` | `example.py` | `probe_<name>.py` | `python` | `py` |
 | `typescript` | `node/docs/tasks` | `example.ts` | `probe_<name>.ts` | `typescript` | `ts` |
 | `mojo` | none until the Mojo SDK design's slice 2a is done: `komira_error`, `arrow`, `arrow_ipc` and `komira` published, `komira` carrying the shared library, and the install test finding it (then `src/komira/docs/tasks`) | `example.mojo` | `probe_<name>.mojo` | `mojo` | `Mojo` |
 | `mojo_plan` | added with Mojo direct (then `src/komira_direct/docs/tasks`) | `example.mojo` | `probe_<name>.mojo` | `mojo` | `Mojo` |
 
-Every profile has `expected_output.txt` (`text`), `page.md` and `probe_<name>.error.txt`. The
+Every profile has `expected_output.txt` (`text`), `page.md` and `probe_<name>.error.txt`; the `sql` profile has no file shared by its pages. The
 `mojo_plan` row (Mojo direct) is the fifth row, with its own tree, the same file names and the same fence word. Two rows
 may share a fence word; no two rows share a tree.
 
@@ -653,7 +652,8 @@ may share a fence word; no two rows share a tree.
   - A gap has no folder.
   - A folder holds exactly the three files and probe pairs, and nothing else. A `.py` in the Node
     tree is refused as an extra file, and so is an `example.ts` in the Python tree.
-  - A probe's error file is one line ended by a line feed.
+  - A probe's error file is one line ended by a line feed, except in the `sql` profile, where it
+    is what `komira-sql` writes to stderr, up to two lines (section 4).
   - The page's title is the question.
   - The page links the profile's example and `expected_output.txt`.
   - A shown file has no carriage return.
@@ -691,8 +691,9 @@ may share a fence word; no two rows share a tree.
 
 ## 7. Decided elsewhere
 
-- **Which API the TypeScript and Mojo examples use.** The TypeScript package today runs SQL; a
-  DataFrame builder is "explicitly later" in [typescript_package.md](typescript_package.md). The
+- **Which API the TypeScript and Mojo examples use.** The TypeScript package is a frame API and
+  takes no SQL text ([typescript_package.md](typescript_package.md)), so its examples are frame
+  programs; SQL text runs in the SQL shell. The
   untyped Mojo SDK hands the shared library a logical plan only; it makes no SQL call.
 - **The Mojo surfaces.** The Mojo SDK design (komira-ai/komira#2496) works them out from the owner's
   model. Task pages show two, each with its own tab:
@@ -748,10 +749,10 @@ would pass the pull request's check and fail for every reader.
    If review asks for the checker change to land on its own first (rule P7 of AGENTS.md: one
    subject per pull request, refactors apart from behaviour changes), this is two pull requests: the profile and catalogue rules, then the
    runner and the task.
-2. **The SQL tree and rank 75's SQL example**, paused until the separate SQL process exists, whose
-   design then sets SQL's surface: the `sql` profile's tree `python/docs/sql_tasks/`,
-   `run_sql.py`, the SQL mode of the Python runner, its
-   `refuses_*` targets, rank 75's `example.sql`, and rank 75's `sql` record set to `works`.
+2. **The SQL tree and rank 75's SQL example**, run by the SQL shell, `komira-sql`: the `sql`
+   profile's tree `python/docs/sql_tasks/`, the verb `run-sql-task` of the README examples tool,
+   `sql_task_examples` in `src/sql_shell/task_examples.bzl`, its four `refuses_*` targets, rank
+   75's `example.sql`, and rank 75's `sql` record set to `works`.
 3. **The site design follows main.** [komira_dev.md](komira_dev.md) takes the names of section 1
    and the owner's launch rule (Python first), in place of komira-ai/komira#2352 and
    komira-ai/komira#2285. The design is a document only and can land beside slices 1 and 2; the
@@ -787,7 +788,7 @@ Every row has a negative case that must go red and name the line or the entry.
 | Profile: files | an example of another form, or a stray file, in a tree | a `.py` in the Node tree; an `example.ts` with no `expected_output.txt` |
 | Profile: fences | an unchecked program on a page | an unmarked `typescript` fence; an unmarked `python` fence on a TypeScript page; an unmarked `sql` fence on a Python page; a `ts` or `SQL` fence |
 | Profile: include | a page that shows another program than the one that ran | one changed byte of `example.ts` in the page |
-| SQL page's run lines | a page that shows other run lines or steps than the ones the tests ran | one changed byte of the `run_sql.py` fence on a SQL page; one changed byte of the steps on one SQL page; a SQL page without the `run_sql.py` include; an `example.sql` that does not end with a `;` line and a line feed; an `example.sql` with a string literal over two lines, a `/* */` comment, or a `--` comment line ending in `;` |
+| SQL page's steps | a page that shows other steps than the ones the tests ran | one changed byte of the steps on one SQL page; a SQL page without the steps; an `example.sql` that does not end with a `;` line and a line feed; an `example.sql` with a string literal over two lines, a `/* */` comment, or a `--` comment line ending in `;` |
 | Catalogue: `forms` | a form left out without a word | a non-gap entry with no `mojo`; a `not-shown` with no reason; a key no profile names |
 | Catalogue: status | an entry whose word disagrees with its forms | `status` `works` with every form `partial`; every form `not-shown` or `no-tab` on a non-gap entry |
 | Tree against catalogue | a tab with no tested example, or a tested example the catalogue hides | `typescript` `works` with no folder, the catalogue the only file changed; a folder with `typescript` `not-shown`, or with `sql` `no-tab`; a `no-tab` with no reason; `mojo` `works` with no folder under `src/komira/docs/tasks` |
@@ -796,7 +797,6 @@ Every row has a negative case that must go red and name the line or the entry.
 | TypeScript run | changed output, a throw, a type error, a probe that passes, fails another way or fails on a syntax error | the six `refuses_*` targets |
 | Mojo run | changed output, a raise, a compile error, a probe that passes, fails another way or does not compile, a store that does not start | the `refuses_*` targets, for each Mojo form |
 | SQL run | changed output, a failing statement, a probe that passes or fails another way | the four `refuses_*` targets |
-| SQL in two SDKs | a SQL example whose output depends on the SDK that ran it | `refuses_sql_output_that_differs` |
 
 ## The gate
 
@@ -832,7 +832,7 @@ each form's tab joins the site in the first deploy after its tree lands.
 
 ## Questions for the owner
 
-None. The owner has answered every question this document put to him: what runs a `.sql` file (no
-program; the SDKs' `sql()`), what the gate means for a task a language cannot express (no tab, not
-a gap), and whether the site waits for the other languages (it does not: the site launches with
+None. The owner has answered every question this document put to him: what runs a `.sql` file (the SQL
+shell, `komira-sql`; no SDK takes SQL text), what the gate means for a task a language cannot
+express (no tab, not a gap), and whether the site waits for the other languages (it does not: the site launches with
 the Python SDK, and TypeScript, the untyped Mojo SDK and Mojo direct join later as tabs).

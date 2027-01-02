@@ -1,16 +1,32 @@
-Count
-6
-order_id	yr	region
-4	2029	east
-5	2029	east
-6	2029	west
-region	n
-east	2
-west	1
-order_id	region
-1	east
-2	east
-3	west
-4	east
-5	east
-6	west
++-------+
+| Count |
++-------+
+|     6 |
++-------+
+(1 row)
++----------+------+--------+
+| order_id | yr   | region |
++----------+------+--------+
+|        4 | 2029 | east   |
+|        5 | 2029 | east   |
+|        6 | 2029 | west   |
++----------+------+--------+
+(3 rows)
++--------+---+
+| region | n |
++--------+---+
+| east   | 2 |
+| west   | 1 |
++--------+---+
+(2 rows)
++----------+--------+
+| order_id | region |
++----------+--------+
+|        1 | east   |
+|        2 | east   |
+|        3 | west   |
+|        4 | east   |
+|        5 | east   |
+|        6 | west   |
++----------+--------+
+(6 rows)

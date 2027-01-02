@@ -2,7 +2,12 @@
 
 Count the rows with `count(*)`, take the first rows with `ORDER BY ... LIMIT n`, and read the column names from a `LIMIT 0` query over the file.
 
-The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), prints for them: komira's tests run them with it and hold its output to that file, byte for byte.
+
+To run the statements:
+
+1. Save [example.sql](example.sql) in an empty folder.
+2. In that folder, run `komira-sql -f example.sql`.
 
 ## Notes
 
@@ -11,7 +16,7 @@ The statements are [example.sql](example.sql), and [expected_output.txt](expecte
 - The CSV file is read in the query, with `read_csv('<file>')`.
 - `count(*)` counts the rows. `count(fare)` counts the values that are not NULL, so it shows the missing fare: 4 values in 5 rows.
 - `LIMIT` with no `ORDER BY` returns some rows, not the first ones. Sort first, with keys that leave no ties among the rows you keep.
-- `SELECT * FROM read_csv('trips.csv') LIMIT 0` returns no rows, so the output is the line of column names alone.
+- `SELECT * FROM read_csv('trips.csv') LIMIT 0` returns no rows, so the output is the column names and `(0 rows)`.
 - Every value the example prints is an integer or a string. A float would print as `7.0`, and `CAST(<float> AS VARCHAR)` is refused by name today, so the example's numbers are whole.
 - `DESCRIBE` fails with a syntax error today; the `LIMIT 0` query gives the column names. A column's type is not printed: `typeof` is refused by name today.
 

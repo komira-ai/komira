@@ -1,6 +1,6 @@
 """The check of the common-task pages of every language's tree (python/docs/tasks/BUCK, node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK, src/komira/docs/tasks/BUCK: `:pages`).
 
-`task_pages_check(name, profile, catalogue, catalogue_display, tree, shared)`
+`task_pages_check(name, profile, catalogue, catalogue_display, tree)`
 runs `tasks-check --profile <profile>` of the README examples tool
 (//tools/build/readme_examples:tool, tools/build/readme_examples/tasks.zig and
 profiles.zig) over the catalogue `catalogue` (docs/tasks/catalogue.json) and
@@ -15,17 +15,11 @@ issues, and every non-gap entry records each form
 (docs/design/task_examples_languages.md, section 5). A refusal names the
 catalogue `catalogue_display` and the task files under the profile's tree, and
 fails the build.
-`shared` (optional, none by default) maps a file name to a file that every page
-of the tree links and that lives outside the task directories: the SQL tree's
-`run_sql.py` (docs/design/task_examples_languages.md, section
-4). Each pair is given to `tasks-check` as `--shared <name>=<file>`; the names
-are exactly the profile's `shared` (tools/build/readme_examples/profiles.zig),
-or the tool refuses with a usage error.
 The output, `<name>.txt`, is the tool's report: `<directory> <form status>`
 per task directory, a line per catalogue entry with its status in each form,
 and a line per form counting them. What each example prints, or each probe
 fails with, is held by its own run (python/task_examples.bzl,
-node/task_examples.bzl), not here.
+node/task_examples.bzl, src/sql_shell/task_examples.bzl), not here.
 
 `task_dirs(files)` and `task_probes(files, ext)` are the two lists a tree's
 runs are declared from: the task directories of `files` (the package's
@@ -54,7 +48,6 @@ def _task_pages_check_impl(ctx):
             tree,
             "--out",
             out.as_output(),
-            [cmd_args("--shared", cmd_args(name, ctx.attrs.shared[name], delimiter = "=")) for name in sorted(ctx.attrs.shared.keys())],
         ),
         category = "task_pages_check",
     )
@@ -67,7 +60,6 @@ _task_pages_check = rule(
         "catalogue": attrs.source(),
         "catalogue_display": attrs.string(),
         "profile": attrs.string(),
-        "shared": attrs.dict(attrs.string(), attrs.source(), default = {}),
         "tree": attrs.dep(),
         "_tool": attrs.exec_dep(default = "komira//tools/build/readme_examples:tool", providers = [RunInfo]),
     },

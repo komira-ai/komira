@@ -1,7 +1,7 @@
 //! The common-tasks check of the sql profile (tasks.zig, task_page.zig,
-//! sql_statements.zig): a tree whose pages link the example, its expected
-//! output and the shared file, and hold the steps; each refusal of a
-//! missing link, of the steps and of the statement rules, word for word.
+//! sql_statements.zig): a tree whose pages link the example and its expected
+//! output, and hold the steps; each refusal of a missing link, of the steps
+//! and of the statement rules, word for word.
 
 const std = @import("std");
 const tasks = @import("tasks.zig");
@@ -38,12 +38,6 @@ fn catalogue(comptime r1: []const u8) []const u8 {
 const CAT_WORKS = catalogue(row("1", "read-csv-file", Q1, "works", forms(W, W)));
 const CAT_PARTIAL = catalogue(row("1", "read-csv-file", Q1, "partial", forms(P, NS_PY)));
 
-const RUN_PY = "import komira\nprint(1)\n";
-
-const SHARED = [_]tasks.File{
-    .{ .name = "run_sql.py", .data = RUN_PY },
-};
-
 // Line 5 is the first line after HEAD.
 const HEAD = "# How do I read a CSV file?\n\nThe statements are [example.sql](example.sql), and what they print is held to [expected_output.txt](expected_output.txt).\n\n";
 const GOOD = HEAD ++ profiles.SQL_STEPS;
@@ -64,8 +58,8 @@ fn directory(a: std.mem.Allocator, example: []const u8, page: []const u8, extra:
     return .{ .name = "1-read-csv-file", .files = try std.mem.concat(a, tasks.File, &.{ &base, extra }) };
 }
 
-fn refusalsOf(a: std.mem.Allocator, cat: []const u8, task: tasks.Task, shared: []const tasks.File) ![]const []const u8 {
-    const r = try tasks.check(a, sql(), "d", "c.json", cat, &.{task}, shared);
+fn refusalsOf(a: std.mem.Allocator, cat: []const u8, task: tasks.Task) ![]const []const u8 {
+    const r = try tasks.check(a, sql(), "d", "c.json", cat, &.{task});
     return r.refusals;
 }
 
@@ -73,7 +67,7 @@ fn expectPageRefused(page: []const u8, want: []const []const u8) !void {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const got = try refusalsOf(a, CAT_WORKS, try directory(a, "SELECT 1;\n", page, &.{}), &SHARED);
+    const got = try refusalsOf(a, CAT_WORKS, try directory(a, "SELECT 1;\n", page, &.{}));
     if (got.len != want.len) {
         for (got) |g| std.debug.print("refusal: {s}\n", .{g});
     }
@@ -81,11 +75,11 @@ fn expectPageRefused(page: []const u8, want: []const []const u8) !void {
     for (want, got) |w, g| try t.expectEqualStrings(w, g);
 }
 
-test "a sql tree whose page links the example, its output and the shared file and holds the steps passes, and the report names the sql form" {
+test "a sql tree whose page links the example and its output and holds the steps passes, and the report names the sql form" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const r = try tasks.check(a, sql(), "d", "c.json", CAT_WORKS, &.{try directory(a, "SELECT 1;\n", GOOD, &.{})}, &SHARED);
+    const r = try tasks.check(a, sql(), "d", "c.json", CAT_WORKS, &.{try directory(a, "SELECT 1;\n", GOOD, &.{})});
     try t.expectEqual(@as(usize, 0), r.refusals.len);
     try t.expectEqualStrings("1-read-csv-file works\n" ++
         "rank 1 read-csv-file: sql works, python works, typescript not-shown, mojo not-shown\n" ++
@@ -96,29 +90,17 @@ test "a sql tree whose page links the example, its output and the shared file an
         "mojo: works 0, partial 0, not-shown 2, no-tab 0\n", r.report);
 }
 
-test "the sql tree is python/docs/sql_tasks, and the shared files and steps are the design's" {
+test "the sql tree is python/docs/sql_tasks, and its steps run the example with komira-sql" {
     try t.expectEqualStrings("python/docs/sql_tasks", sql().tree);
-    try t.expectEqual(@as(usize, 1), sql().shared.len);
-    try t.expectEqualStrings("run_sql.py", sql().shared[0].name);
-    try t.expectEqualStrings("../run_sql.py", sql().shared[0].link);
     try t.expect(sql().statements);
     const steps = sql().steps.?;
-    try t.expect(std.mem.startsWith(u8, steps, "To run the statements:\n\n1. Save [example.sql](example.sql) in an empty folder.\n2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) "));
-    try t.expect(std.mem.endsWith(u8, steps, "and run `python run_sql.py` there.\n"));
+    try t.expectEqualStrings("To run the statements:\n\n1. Save [example.sql](example.sql) in an empty folder.\n2. In that folder, run `komira-sql -f example.sql`.\n", steps);
+    try t.expect(std.mem.startsWith(u8, steps, "To run the statements:"));
+    try t.expect(std.mem.indexOf(u8, steps, "run `komira-sql -f example.sql`") != null);
     try t.expectEqual(@as(usize, 4), std.mem.count(u8, steps, "\n"));
 }
 
-const LINK_PY = PAGE ++ ": run_sql.py is a file every task page shows and no link [run_sql.py](../run_sql.py) names it";
 const LINK_OUT = PAGE ++ ": expected_output.txt is a file every task page shows and no link [expected_output.txt](expected_output.txt) names it";
-
-test "a page whose steps do not link run_sql.py is refused, naming the file and the steps" {
-    var arena = Arena.init(t.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const steps = profiles.SQL_STEPS;
-    const no_py = try std.mem.replaceOwned(u8, a, steps, "[run_sql.py](../run_sql.py)", "run_sql.py");
-    try expectPageRefused(try std.mem.concat(a, u8, &.{ HEAD, no_py }), &.{ LINK_PY, NOT_HELD });
-}
 
 test "a page that does not link expected_output.txt is refused, naming the file" {
     const page = "# How do I read a CSV file?\n\nThe statements are [example.sql](example.sql).\n\n" ++ profiles.SQL_STEPS;
@@ -131,18 +113,6 @@ test "a sql fence on a sql page is refused unless it says ignore with a reason" 
         PAGE ++ ":5: a ```sql fence on a task page: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word",
     });
     try expectPageRefused(HEAD ++ "```sql ignore (the query alone, without its setup)\nSELECT 1;\n```\n\n" ++ profiles.SQL_STEPS, &.{});
-}
-
-test "a tree checked without its shared files passes: only the files the page can name are held to a link" {
-    var arena = Arena.init(t.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const got = try refusalsOf(a, CAT_WORKS, try directory(a, "SELECT 1;\n", GOOD, &.{}), &.{});
-    try t.expectEqual(@as(usize, 0), got.len);
-    // The steps are still held word for word, with no shared file given.
-    const bad = try refusalsOf(a, CAT_WORKS, try directory(a, "SELECT 1;\n", HEAD, &.{}), &.{});
-    try t.expectEqual(@as(usize, 1), bad.len);
-    try t.expectEqualStrings(NOT_HELD, bad[0]);
 }
 
 const NOT_HELD = PAGE ++ ": the page does not hold the steps every sql page shows, word for word (profiles.zig)";
@@ -161,11 +131,13 @@ test "a page that changes one byte of the steps, drops them or breaks them with 
     // One word of step 1.
     try expectPageRefused(try withSteps(a, try std.mem.replaceOwned(u8, a, steps, "in an empty folder", "in an empty directory")), &.{NOT_HELD});
     // One byte: the last full stop.
-    try expectPageRefused(try withSteps(a, try std.mem.replaceOwned(u8, a, steps, "run_sql.py` there.", "run_sql.py` there")), &.{NOT_HELD});
-    // No steps at all: the shared files are no longer linked either.
-    try expectPageRefused(try withSteps(a, ""), &.{ LINK_PY, NOT_HELD });
+    try expectPageRefused(try withSteps(a, try std.mem.replaceOwned(u8, a, steps, "-f example.sql`.", "-f example.sql`")), &.{NOT_HELD});
+    // Another command in step 2.
+    try expectPageRefused(try withSteps(a, try std.mem.replaceOwned(u8, a, steps, "`komira-sql -f example.sql`", "`sqlite3 < example.sql`")), &.{NOT_HELD});
+    // No steps at all.
+    try expectPageRefused(try withSteps(a, ""), &.{NOT_HELD});
     // A line between two of its lines.
-    const first = std.mem.indexOf(u8, steps, "2. Python").?;
+    const first = std.mem.indexOf(u8, steps, "2. In that folder").?;
     try expectPageRefused(try withSteps(a, try std.mem.concat(a, u8, &.{ steps[0..first], "\n", steps[first..] })), &.{NOT_HELD});
     // Part of a line: the steps are whole lines.
     try expectPageRefused(try withSteps(a, try std.mem.concat(a, u8, &.{ " ", steps })), &.{NOT_HELD});
@@ -194,7 +166,7 @@ test "an example.sql that breaks a statement rule is refused, naming the file an
         var arena = Arena.init(t.allocator);
         defer arena.deinit();
         const a = arena.allocator();
-        const got = try refusalsOf(a, CAT_WORKS, try directory(a, c.example, GOOD, &.{}), &SHARED);
+        const got = try refusalsOf(a, CAT_WORKS, try directory(a, c.example, GOOD, &.{}));
         if (got.len != 1) {
             for (got) |g| std.debug.print("refusal: {s}\n", .{g});
         }
@@ -208,7 +180,7 @@ test "a statement that has a semicolon or comment marker inside a string or a qu
     defer arena.deinit();
     const a = arena.allocator();
     const example = "SELECT 'a;' AS \"-- x;\", '/* y */' AS z;\n-- done\nSELECT 2;\n";
-    const got = try refusalsOf(a, CAT_WORKS, try directory(a, example, GOOD, &.{}), &SHARED);
+    const got = try refusalsOf(a, CAT_WORKS, try directory(a, example, GOOD, &.{}));
     try t.expectEqual(@as(usize, 0), got.len);
 }
 
@@ -220,7 +192,7 @@ test "a probe_<name>.sql is held to the statement rules as example.sql is" {
         .{ .name = "probe_native.error.txt", .data = "Parse: no\n" },
         .{ .name = "probe_native.sql", .data = "/* c */\nSELECT 1;\n" },
     };
-    const got = try refusalsOf(a, CAT_PARTIAL, try directory(a, "SELECT 1;\n", GOOD, &extra), &SHARED);
+    const got = try refusalsOf(a, CAT_PARTIAL, try directory(a, "SELECT 1;\n", GOOD, &extra));
     try t.expectEqual(@as(usize, 1), got.len);
     try t.expectEqualStrings("d/1-read-csv-file/probe_native.sql:1: a /* */ comment: a SQL example uses -- comments", got[0]);
     // The same probe in a statement-clean file passes.
@@ -228,15 +200,40 @@ test "a probe_<name>.sql is held to the statement rules as example.sql is" {
         .{ .name = "probe_native.error.txt", .data = "Parse: no\n" },
         .{ .name = "probe_native.sql", .data = "-- c\nSELECT 1;\n" },
     };
-    const ok = try refusalsOf(a, CAT_PARTIAL, try directory(a, "SELECT 1;\n", GOOD, &clean), &SHARED);
+    const ok = try refusalsOf(a, CAT_PARTIAL, try directory(a, "SELECT 1;\n", GOOD, &clean));
     try t.expectEqual(@as(usize, 0), ok.len);
 }
 
-test "a profile other than sql has no shared file, steps or statement rules" {
+test "a sql probe's error file is the shell's whole stderr: lines each ended by a line feed, none empty" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const good = [_][]const u8{ "Error: parse: no\n", "Error: parse: no\n  step parse, code SQL_SYNTAX_ERROR, line 1, column 1\n" };
+    inline for (good) |d| {
+        const extra = [_]tasks.File{
+            .{ .name = "probe_native.error.txt", .data = d },
+            .{ .name = "probe_native.sql", .data = "SELECT 1;\n" },
+        };
+        const got = try refusalsOf(a, CAT_PARTIAL, try directory(a, "SELECT 1;\n", GOOD, &extra));
+        try t.expectEqual(@as(usize, 0), got.len);
+    }
+    const bad = [_][]const u8{ "", "\n", "E: x", "E: x\ny", "E: x\n\n", "E: x\n\ny\n", "\nE: x\n", "E: x\r\n" };
+    inline for (bad) |d| {
+        const extra = [_]tasks.File{
+            .{ .name = "probe_native.error.txt", .data = d },
+            .{ .name = "probe_native.sql", .data = "SELECT 1;\n" },
+        };
+        const got = try refusalsOf(a, CAT_PARTIAL, try directory(a, "SELECT 1;\n", GOOD, &extra));
+        try t.expectEqual(@as(usize, 1), got.len);
+        try t.expectEqualStrings("d/1-read-csv-file/probe_native.error.txt: not lines each ended by a line feed, none empty", got[0]);
+    }
+}
+
+test "a profile other than sql has no steps, statement rules or many-line probe errors" {
     for (profiles.PROFILES) |p| {
         if (std.mem.eql(u8, p.name, "sql")) continue;
-        try t.expectEqual(@as(usize, 0), p.shared.len);
         try t.expectEqual(@as(?[]const u8, null), p.steps);
         try t.expect(!p.statements);
+        try t.expect(!p.probe_error_lines);
     }
 }

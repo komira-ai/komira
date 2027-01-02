@@ -2,7 +2,12 @@
 
 `read_csv` reads ISO text (`2026-09-15`) as a date; for any other format, `strptime(text, format)` parses the text in the query, and `CAST(text AS DATE)` and `TRY_CAST` parse ISO text held as text.
 
-The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they print, in the layout the Python package printed when it still ran SQL text (a `Count` line for each `COPY`); its rows are DuckDB 1.5.5's for the same statements. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), prints for them: komira's tests run them with it and hold its output to that file, byte for byte.
+
+To run the statements:
+
+1. Save [example.sql](example.sql) in an empty folder.
+2. In that folder, run `komira-sql -f example.sql`.
 
 ## Notes
 

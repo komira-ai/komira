@@ -64,8 +64,10 @@ In each tree (`<ext>` is the form's extension, `.sql`, `.py`, `.ts` or `.mojo`):
 - `probe_<name><ext>` with `probe_<name>.error.txt` (optional, for a form that is `partial` only)
   is a probe: a program written the way the task would be done if komira could, and the one line it
   fails with today: `<Type>: <message>` of the exception in Python, `<name>: <message>` of the
-  error in TypeScript, the message of the error `main` raises in Mojo, and the engine's message
-  alone in SQL (no error type). A probe must fail with exactly that line. The day it runs to the end, its
+  error in TypeScript, the message of the error `main` raises in Mojo, and in SQL what
+  `komira-sql` writes to stderr when it refuses the statement (the line `Error: <step>: <reason>`,
+  then the line `  step <s>, code <c>, line <l>, column <n>` with the parts it has). A probe must
+  fail with exactly that text. The day it runs to the end, its
   target goes red, and the page, the catalogue record and the probe change together. A page need
   not show a probe.
 - `page.md` is the task's page in that form: its first line is `# ` and the question, then a
@@ -81,16 +83,15 @@ The program is [example.py](example.py). komira's tests run it against the built
 what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 ```
 
-Every page of the four trees has this form. The pages check (`tasks-check` of the README examples
+Every page of the four trees has this form, a SQL page's opening paragraph in its own words
+(the SQL tree, below). The pages check (`tasks-check` of the README examples
 tool, `tools/build/readme_examples/task_page.zig`) holds it to these rules, each refusal named as
 `page.md:<line>`, or `page.md` alone when it has no line:
 
 - the first line is `# ` and the task's question;
 - every file every page of its tree shows is the target of a link outside code and code spans: the
-  example and `expected_output.txt` by their names, and a shared file of the tree (the `sql`
-  profile names `run_sql.py`, which the repository no longer has, with the link `../run_sql.py`; no
-  check runs that profile on the tree now) as the link its profile gives. A page that leaves out the
-  link to such a file is refused;
+  example and `expected_output.txt` by their names. A page that leaves out one of the links is
+  refused;
 - a fence of any form's code word (`sql`, `python`, `typescript` or `mojo`) says
   `ignore (<reason>)` after its word, as ```` ```python ignore (needs a Postgres server, which the
   check does not have) ````: no run backs a block of code on a page. docblocks reads the reason,
@@ -109,42 +110,53 @@ written by hand and its examples are run by the inline README gate
 
 ## The SQL tree
 
-The Python package takes no SQL text, so no program of this repository runs a `.sql` file of the
-tree now, and its BUCK file declares no run and no `:pages` check: the tree is kept as it is for the
-SQL shell (`komira-sql`, [src/sql_shell](../../src/sql_shell/)), which runs SQL text, to run. Each
-page says so in place of the steps that ran its example through `run_sql.py`, the few lines that
-handed each statement to the Python package's `sql()`, which the package no longer has. Until the
-SQL shell runs the tree, what follows is how the tree was written and run.
+The SQL tree is run by the SQL shell, `komira-sql` ([src/sql_shell](../../src/sql_shell/README.md#the-program)),
+the program that runs SQL text: no SDK takes SQL text. Each example is the file that program
+runs, `komira-sql -f example.sql`, which runs each statement in order and stops at the first
+refusal with exit 1.
 
-- **One statement at a time.** `run_sql.py` split `example.sql` at every `;` that ended a line and
-  handed each statement, without its `;`, to `sql()`. So an example ends every statement with `;` at
-  the end of a line, and ends with a line feed. The `sql` profile refuses, by file and line, an
+- **Statements.** `komira-sql` splits a file at each `;` outside quotes and comments. The `sql`
+  profile keeps every example in the one shape its page shows: it refuses, by file and line, an
   `example.sql` (or a probe's `.sql`) whose last line is not a `;`-ended line followed by a line
-  feed, a string literal or quoted name that runs over two lines, a `/* */` comment, a `--`
-  comment that ends its line with `;`, and a `;` with anything after it on its line (a space, a
-  comment, a second statement, a carriage return).
-- **What is printed.** For each statement, a line of its column names, then a line per row, the
-  values separated by a tab and a null written `NULL`. A `COPY ... TO` answers its `Count` the same
-  way.
-- **One expected output.** The Python run copied the task's `example.sql` into a new empty
-  directory, ran `run_sql.py` there, and compared what it printed with `expected_output.txt`. A SQL
-  example selects only integers and strings, and casts any other value to text in the query
-  (`CAST(x AS VARCHAR)`).
+  feed, a string literal or quoted name that runs over two lines, a `/* */` comment, a `--` comment
+  that ends its line with `;`, and a `;` with anything after it on its line (a space, a comment, a
+  second statement, a carriage return).
+- **What is printed.** The program's default `--format table`: for each statement, the column names
+  between `+---+` rules, a line per row (numbers right-aligned, other values left-aligned, a null
+  written `NULL`), then `(<n> rows)`, or `(1 row)`. A `COPY ... TO` prints its answer, one column
+  `Count`, the same way.
+- **One expected output.** The run copies the task's `example.sql` into a new empty directory, runs
+  `komira-sql --libkomira <libkomira> -f example.sql` there with an environment of only `TMPDIR`
+  (a directory of its own), `LC_ALL=C` and `TZ=UTC0`, and holds what it prints to
+  `expected_output.txt` byte for byte. The example must exit 0.
 - **Inputs.** An example makes its input files itself, with `COPY (<query of literal rows>) TO
   '<file>'`, and reads them in the query (`read_csv('<file>')`). A task directory holds no input
   file.
-- **The page** links `example.sql` and `expected_output.txt`. The `sql` profile of
-  `profiles.zig` still spells the steps and the `run_sql.py` link the pages held while the Python
-  package ran SQL text; no check reads this tree now (the SQL tree, below), and each page holds the
-  paragraph that says where SQL text runs instead.
-- **A probe** is `probe_<name>.sql` with `probe_<name>.error.txt`, and the line is the engine's
-  message alone, with no error type.
+- **The page** links `example.sql` and `expected_output.txt`, and says that `expected_output.txt`
+  is what the SQL shell prints for the statements, and that komira's tests run them with it and hold
+  its output to that file, byte for byte. Then it shows the steps every SQL page shows, word for
+  word (`SQL_STEPS` in `profiles.zig`; the `sql` profile has no file shared by its pages):
+
+  ```text
+  To run the statements:
+
+  1. Save [example.sql](example.sql) in an empty folder.
+  2. In that folder, run `komira-sql -f example.sql`.
+  ```
+
+  The reader's command has no `--libkomira`: the test's built program is not installed where the
+  loader finds libkomira, so the run names the library, and an installed `komira-sql` finds it by
+  name.
+- **A probe** is `probe_<name>.sql` with `probe_<name>.error.txt`: the text `komira-sql` writes to
+  stderr when it refuses the statement, the whole of it (the line `Error: <step>: <reason>`, then
+  the line `  step <s>, code <c>, line <l>, column <n>` with the parts it has). The program must
+  exit 1.
 
 ## What the pull request's check holds
 
 Each tree's BUCK file declares the same kinds of targets, all in the pull request's check:
-`python/docs/tasks/BUCK`, `node/docs/tasks/BUCK` and `src/komira/docs/tasks/BUCK` (the SQL tree
-has none, above).
+`python/docs/tasks/BUCK`, `node/docs/tasks/BUCK`, `src/komira/docs/tasks/BUCK` and
+`python/docs/sql_tasks/BUCK`.
 
 - `:pages` holds the catalogue to the tree:
   - every entry has the keys above with their forms, every `gap` names its issues, every entry's
@@ -153,7 +165,8 @@ has none, above).
     is the entry's, and the entry's record for the tree's form is `works` or `partial`;
   - every entry whose record for the tree's form is `works` or `partial` has a directory;
   - every directory holds the three files and nothing but probe pairs, a probe's error file is one
-    line, and only a `partial` form has probes;
+    line (a SQL probe's is what `komira-sql` writes, up to two lines), and only a `partial` form has
+    probes;
   - every page follows the rules above: it links its files and shows no copy of them.
 
   It is `tasks-check --profile <form>` of the Zig tool `//tools/build/readme_examples:tool`
@@ -198,11 +211,18 @@ has none, above).
     program its two endpoints, S3's then Azure's, as its arguments, and stops it after; a store that
     prints no endpoints is named as `example.mojo: the object store stand-in did not start:
     <reason>`. On macOS such a run is placed on a farm job that may bind sockets.
+  - SQL (`sql_task_examples`, `src/sql_shell/task_examples.bzl`; `run-sql-task` of the README
+    examples tool, `tools/build/readme_examples/sql_task.zig`): the built `komira-sql` and the
+    libkomira the same build made, run as the SQL tree above says. A refusal is named as
+    `expected_output.txt:<line>` for a difference of output, and as `example.sql: exited <code>:
+    <the first line of its stderr>` for an example that fails.
 - `:<rank>-<slug>__probe_<name>`, one per probe, runs the probe the same way. It is red when the
   probe runs to the end, or fails with another line than its `.error.txt`. A TypeScript probe is
   type-checked first, and one that throws a `SyntaxError`, or imports a module that cannot be
   found, is refused whatever its `.error.txt` says: a probe fails for what komira cannot do yet. A
   Mojo probe that does not compile is refused the same way.
+  A SQL probe is run as `komira-sql` runs an example, and is red when the program exits 0, or exits
+  another way than 1, or writes another text to stderr than its `.error.txt`.
 - `:examples` builds every one of those runs. It is the package's one row for them in the check
   set's committed roots (its one file, `ci/roots/komira/<package>:examples`): each run is its
   dependency, declared from the directories, so a pull request that adds or removes a task
@@ -248,7 +268,10 @@ has none, above).
     `refuses_example_that_raises`, `refuses_example_that_does_not_compile`,
     `refuses_example_whose_store_does_not_start` (the same program with a store that exits before
     it prints its endpoints), `refuses_probe_that_runs`, `refuses_probe_with_another_error` and
-    `refuses_probe_that_does_not_compile`.
+    `refuses_probe_that_does_not_compile`;
+  - SQL, with fixtures from `src/sql_shell/tests/fixtures/`: `refuses_wrong_expected_output`
+    (rank 75's example against an expected output that differs in one line),
+    `refuses_example_that_fails`, `refuses_probe_that_runs` and `refuses_probe_with_another_error`.
 
 **Platforms.** The pull request's check runs every example on linux-x86_64, the TypeScript ones on
 the pinned Node.js 24. Each Python
@@ -263,7 +286,7 @@ example and probe has a macOS twin the same way, `//src/komira/docs/tasks:<rank>
 the example compiled against the komira package built for macOS arm64 and run on a farm Mac.
 `release-macos.yml` builds them, as `//src/komira/docs/tasks:examples_macos_arm64`, with the twin of
 `passes_example_that_prints_its_expected_output`, in the same step after merge. The
-TypeScript examples have no macOS run yet.
+TypeScript and SQL examples have no macOS run yet.
 
 The TypeScript examples also run against the package as anyone installs it:
 `//node/docs/tasks:install_from_registry` serves the npm tarballs from a loopback registry, runs

@@ -4,10 +4,9 @@
 //! form's task directories (a form gets its row with its tree), the file its
 //! example is, the extension of its probes, the fence word that shows it and
 //! the near-miss word of that fence that a task page refuses by name. A
-//! profile may also name shared files, which every page of its tree shows
-//! though they live outside the task directories (the `sql` profile's two
-//! files that run its statements), a steps text every page holds word for
-//! word, and the statement rules of its example (sql_statements.zig).
+//! profile may also name a steps text every page holds word for word (the
+//! `sql` profile's lines that say how to run the statements with `komira-sql`),
+//! and the statement rules of its example (sql_statements.zig).
 //!
 //! Every profile has the same other files: `expected_output.txt` (shown in a
 //! ```text fence), `page.md`, and `probe_<name>.error.txt` beside each probe.
@@ -16,15 +15,6 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-
-/// A file every page of a profile links, kept once outside the task
-/// directories (`run_sql.py` beside them), and not in any of them.
-pub const Shared = struct {
-    /// The file's name, as `tasks-check --shared` names it (no `/`).
-    name: []const u8,
-    /// The link that names it from a page, relative to the page.
-    link: []const u8,
-};
 
 pub const Profile = struct {
     /// The form's name: its key in a catalogue entry's `forms`, and the
@@ -41,15 +31,15 @@ pub const Profile = struct {
     word: []const u8,
     /// A spelling of that word a task page refuses, naming `word` instead.
     near_miss: []const u8,
-    /// The files every page of the tree links beside its example and its
-    /// expected output; none for most.
-    shared: []const Shared = &.{},
     /// The text, whole lines each ended by a line feed, that every page of
     /// the tree holds word for word as consecutive lines, once; null for none.
     steps: ?[]const u8 = null,
     /// Whether the example and every probe program are held to the statement
     /// rules of sql_statements.zig (one statement a line-ending `;` ends).
     statements: bool = false,
+    /// Whether a probe's `.error.txt` is the program's whole error output,
+    /// one or more lines each ended by a line feed, rather than one line.
+    probe_error_lines: bool = false,
 };
 
 /// The file every task directory holds beside its program, and the page.
@@ -60,13 +50,12 @@ pub const PROBE = "probe_";
 pub const PROBE_ERROR = ".error.txt";
 
 /// The steps every SQL page holds (docs/design/task_examples_languages.md,
-/// section 4): how a reader runs the statements with the shared file,
-/// each named by its link.
+/// section 4): how a reader runs the statements with the SQL shell.
 pub const SQL_STEPS =
     \\To run the statements:
     \\
     \\1. Save [example.sql](example.sql) in an empty folder.
-    \\2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+    \\2. In that folder, run `komira-sql -f example.sql`.
 ++ "\n";
 
 /// Every profile, in the order of the site's tabs.
@@ -78,10 +67,8 @@ pub const PROFILES = [_]Profile{
         .ext = ".sql",
         .word = "sql",
         .near_miss = "SQL",
-        .shared = &.{
-            .{ .name = "run_sql.py", .link = "../run_sql.py" },
-        },
         .steps = SQL_STEPS,
+        .probe_error_lines = true,
         .statements = true,
     },
     .{ .name = "python", .tree = "python/docs/tasks", .example = "example.py", .ext = ".py", .word = "python", .near_miss = "py" },

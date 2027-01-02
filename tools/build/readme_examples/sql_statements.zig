@@ -2,22 +2,24 @@
 //! section 4, "One statement at a time"; tasks.zig applies them to the
 //! `example.sql` and each `probe_<name>.sql` of a profile with `statements`).
 //!
-//! The run of a SQL example (run_sql.py) splits the file at
-//! each `;` that ends a line and pass each statement without it, so a file is
-//! held to the places where that cut would be wrong and can be told:
+//! The SQL shell, `komira-sql` (src/sql_shell/script.mojo), splits a file at
+//! each `;` outside quotes and comments, so it needs none of these rules to
+//! cut a statement. They keep every example in the one shape its page shows:
+//! each statement ends with `;` at the end of a line, so a reader sees where
+//! each statement and its answer begin. A file is held to:
 //!
 //!   - the last line is a line ended by `;` and a line feed, so the last
-//!     statement is cut as well (an empty file is refused too);
+//!     statement ends like the others (an empty file is refused too);
 //!   - no single-quoted string literal (`''` is a quote inside one) and no
 //!     double-quoted name spans lines, for a `;` that ends a line inside one
-//!     would not end a statement;
+//!     would look like the end of a statement and is not;
 //!   - no `/* ... */` comment: a SQL example uses `--` comments;
 //!   - no `--` comment ends its line with `;`, alone on its line or after
-//!     code, which would cut a statement where it does not end;
+//!     code, which would look like the end of a statement and is not;
 //!   - no `;` outside a string, a quoted name or a comment has anything after
 //!     it on its line (a space, a comment, a second statement), which would
-//!     leave that statement uncut (a carriage return before the line feed
-//!     is one).
+//!     leave two statements on one line (a carriage return before the line
+//!     feed is one).
 //!
 //! A `;`, `--` or `/*` inside a string literal or a quoted name is none of
 //! these. A `;` that ends a line in the middle of a statement's code cannot be

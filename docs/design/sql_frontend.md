@@ -209,6 +209,12 @@ Other SQL-driven suites move with their subject:
   its `shell_gaps.tsv`, which the shell door holds to the shell's refusal, and only those run through
   the run_sql door. Both doors read the same DuckDB answer files, so no target holds libkomira's directory and the engine. Its case
   list and DuckDB answers are unchanged.
+- The SQL task tree (`python/docs/sql_tasks`, the SQL form of the pages of
+  [task_examples_languages.md](task_examples_languages.md)) is run by the SQL process: each
+  folder's `example.sql` and each probe is a target of `sql_task_examples`
+  (`src/sql_shell/task_examples.bzl`), which runs `komira-sql -f example.sql` over a copy of the
+  file in an empty folder and holds its output to `expected_output.txt`, or, for a probe, its
+  refusal to `probe_<name>.error.txt`, byte for byte.
 - Benchmarks: the TPC-H and h2o query text (`src/bench_corpus`) stays as data. `bench_plans`
   feeds each query to the SQL library at build time and stores its plan; the komira arm of
   `src/sql_shell/bench_runner` (`StoredPlanArm`, `--plans`) runs the stored plan of each

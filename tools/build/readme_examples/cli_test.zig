@@ -121,7 +121,8 @@ test "usage: every flag required, none unknown or twice, a value for each; exit 
         try t.expectEqual(@as(u8, 2), o.code);
         try t.expect(std.mem.startsWith(u8, o.stdout, c.first));
         try t.expect(std.mem.indexOf(u8, o.stdout, "       tool release-check --out F [--expect-refusal TEXT] (--member NAME DISPLAY F | --no-readme NAME DISPLAY)...\n") != null);
-        try t.expect(std.mem.endsWith(u8, o.stdout, "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F [--shared NAME=F]...\n"));
+        try t.expect(std.mem.indexOf(u8, o.stdout, "       tool run-sql-task --program F --libkomira F --tree D --display NAME --scratch D --out F (--task NAME | --probe NAME/NAME) [--expect-failure LINE]\n") != null);
+        try t.expect(std.mem.endsWith(u8, o.stdout, "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F\n"));
     }
     // A README it cannot read.
     const args = generateArgs("missing.md", "allow");
@@ -434,7 +435,8 @@ test "tasks-check without a flag is the usage, exit 2; the display flag is gone,
         const o = cli.run(a, tmp.dir, c.argv);
         try t.expectEqual(@as(u8, 2), o.code);
         try t.expect(std.mem.startsWith(u8, o.stdout, c.first));
-        try t.expect(std.mem.endsWith(u8, o.stdout, "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F [--shared NAME=F]...\n"));
+        try t.expect(std.mem.indexOf(u8, o.stdout, "       tool run-sql-task --program F --libkomira F --tree D --display NAME --scratch D --out F (--task NAME | --probe NAME/NAME) [--expect-failure LINE]\n") != null);
+        try t.expect(std.mem.endsWith(u8, o.stdout, "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F\n"));
     }
 }
 
@@ -499,20 +501,20 @@ const SQL_CATALOGUE =
     \\]
 ;
 
-/// The sql task directory `name` of `dir`, whose page shows the shared files and the steps.
+/// The sql task directory `name` of `dir`, whose page shows the steps.
 fn writeSqlTask(dir: std.fs.Dir, a: std.mem.Allocator, name: []const u8, question: []const u8) !void {
     try dir.makePath(name);
     var sub = try dir.openDir(name, .{});
     defer sub.close();
     try sub.writeFile(.{ .sub_path = "example.sql", .data = "SELECT 1;\n" });
     try sub.writeFile(.{ .sub_path = "expected_output.txt", .data = "?column?\n1\n" });
-    const page = try std.fmt.allocPrint(a, "# {s}\n\nThe statements are [example.sql](example.sql), held to [expected_output.txt](expected_output.txt).\n\n{s}\nThe runner is [run_sql.py](../run_sql.py).\n", .{ question, profiles.SQL_STEPS });
+    const page = try std.fmt.allocPrint(a, "# {s}\n\nThe statements are [example.sql](example.sql), held to [expected_output.txt](expected_output.txt).\n\n{s}", .{ question, profiles.SQL_STEPS });
     try sub.writeFile(.{ .sub_path = "page.md", .data = page });
 }
 
-const SQL_ARGS = [_][]const u8{ "tool", "tasks-check", "--profile", "sql", "--catalogue", "tasks/catalogue.json", "--catalogue-display", "docs/tasks/catalogue.json", "--root", "tasks", "--out", "report.txt", "--shared", "run_sql.py=run_sql.py" };
+const SQL_ARGS = [_][]const u8{ "tool", "tasks-check", "--profile", "sql", "--catalogue", "tasks/catalogue.json", "--catalogue-display", "docs/tasks/catalogue.json", "--root", "tasks", "--out", "report.txt" };
 
-test "tasks-check --profile sql reads the shared files, holds each page to their links and to the steps, and names the files under python/docs/sql_tasks" {
+test "tasks-check --profile sql holds each page to the links of its files and to the steps, and names the files under python/docs/sql_tasks" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -520,7 +522,6 @@ test "tasks-check --profile sql reads the shared files, holds each page to their
     defer tmp.done();
     try tmp.dir.makePath("tasks");
     try tmp.dir.writeFile(.{ .sub_path = "tasks/catalogue.json", .data = SQL_CATALOGUE });
-    try tmp.dir.writeFile(.{ .sub_path = "run_sql.py", .data = "import komira\n" });
     var root = try tmp.dir.openDir("tasks", .{});
     defer root.close();
     try writeSqlTask(root, a, "1-a", "How do I a?");
@@ -533,14 +534,14 @@ test "tasks-check --profile sql reads the shared files, holds each page to their
         "python: works 0, partial 0, not-shown 1, no-tab 0\n" ++
         "typescript: works 0, partial 0, not-shown 1, no-tab 0\n" ++
         "mojo: works 0, partial 0, not-shown 1, no-tab 0\n", try tmp.dir.readFileAlloc(a, "report.txt", 1 << 20));
-    // A page that links no run_sql.py is refused, naming the link every page writes; without the steps it is refused for them too, after.
-    try root.writeFile(.{ .sub_path = "1-a/page.md", .data = "# How do I a?\n\n[example.sql](example.sql), [expected_output.txt](expected_output.txt).\n" });
+    // A page that links no expected_output.txt is refused, naming the link every page writes; without the steps it is refused for them too, after.
+    try root.writeFile(.{ .sub_path = "1-a/page.md", .data = "# How do I a?\n\n[example.sql](example.sql).\n" });
     const unlinked = cli.run(a, tmp.dir, &SQL_ARGS);
     try t.expectEqual(@as(u8, 1), unlinked.code);
-    try t.expectEqualStrings("python/docs/sql_tasks/1-a/page.md: run_sql.py is a file every task page shows and no link [run_sql.py](../run_sql.py) names it\n" ++
+    try t.expectEqualStrings("python/docs/sql_tasks/1-a/page.md: expected_output.txt is a file every task page shows and no link [expected_output.txt](expected_output.txt) names it\n" ++
         "python/docs/sql_tasks/1-a/page.md: the page does not hold the steps every sql page shows, word for word (profiles.zig)\n", unlinked.stdout);
     // A page that links every file but holds no steps is refused for the steps alone.
-    try root.writeFile(.{ .sub_path = "1-a/page.md", .data = "# How do I a?\n\n[example.sql](example.sql), [expected_output.txt](expected_output.txt), [run_sql.py](../run_sql.py).\n" });
+    try root.writeFile(.{ .sub_path = "1-a/page.md", .data = "# How do I a?\n\n[example.sql](example.sql), [expected_output.txt](expected_output.txt).\n" });
     const nosteps = cli.run(a, tmp.dir, &SQL_ARGS);
     try t.expectEqual(@as(u8, 1), nosteps.code);
     try t.expectEqualStrings("python/docs/sql_tasks/1-a/page.md: the page does not hold the steps every sql page shows, word for word (profiles.zig)\n", nosteps.stdout);
@@ -552,7 +553,7 @@ test "tasks-check --profile sql reads the shared files, holds each page to their
     try t.expectEqualStrings("python/docs/sql_tasks/1-a/example.sql:1: the last line is not a line ended by ; and a line feed: a SQL example ends each statement with ; at the end of a line, and the file with a line feed\n", rule.stdout);
 }
 
-test "tasks-check --shared is usage, exit 2, for a missing, unknown, repeated or malformed one, and a profile with no shared file takes none" {
+test "tasks-check --shared is an unknown flag, usage exit 2, for every profile and in both spellings" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -560,36 +561,18 @@ test "tasks-check --shared is usage, exit 2, for a missing, unknown, repeated or
     defer tmp.done();
     const base = [_][]const u8{ "tool", "tasks-check", "--profile", "sql", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r", "--out", "o" };
     const python = [_][]const u8{ "tool", "tasks-check", "--profile", "python", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r", "--out", "o" };
-    const cases = [_]struct { argv: []const []const u8, first: []const u8 }{
-        .{ .argv = &base, .first = "readme-examples: the sql profile needs --shared run_sql.py=FILE\n" },
-        .{ .argv = &(base ++ [_][]const u8{ "--shared", "run_sql.py=a.py", "--shared", "run_sql.ts=a.ts" }), .first = "readme-examples: --shared run_sql.ts: the sql profile has no shared file of that name\n" },
-        .{ .argv = &(base ++ [_][]const u8{ "--shared", "run_sql.py=a.py", "--shared", "run_sql.go=a.go" }), .first = "readme-examples: --shared run_sql.go: the sql profile has no shared file of that name\n" },
-        .{ .argv = &(base ++ [_][]const u8{ "--shared", "run_sql.py=a.py", "--shared=run_sql.py=b.py" }), .first = "readme-examples: --shared run_sql.py given twice\n" },
-        .{ .argv = &(base ++ [_][]const u8{ "--shared", "run_sql.py" }), .first = "readme-examples: --shared run_sql.py is not NAME=FILE\n" },
-        .{ .argv = &(base ++ [_][]const u8{ "--shared", "=a.py" }), .first = "readme-examples: --shared =a.py is not NAME=FILE\n" },
-        .{ .argv = &(base ++ [_][]const u8{ "--shared", "run_sql.py=" }), .first = "readme-examples: --shared run_sql.py= is not NAME=FILE\n" },
-        .{ .argv = &(base ++ [_][]const u8{"--shared"}), .first = "readme-examples: --shared needs a value\n" },
-        .{ .argv = &(python ++ [_][]const u8{ "--shared", "run_sql.py=a.py" }), .first = "readme-examples: --shared run_sql.py: the python profile has no shared file of that name\n" },
+    const cases = [_][]const []const u8{
+        &(base ++ [_][]const u8{ "--shared", "run_sql.py=a.py" }),
+        &(base ++ [_][]const u8{"--shared=run_sql.py=a.py"}),
+        &(python ++ [_][]const u8{ "--shared", "run_sql.py=a.py" }),
     };
-    for (cases) |c| {
-        const o = cli.run(a, tmp.dir, c.argv);
+    for (cases) |argv| {
+        const o = cli.run(a, tmp.dir, argv);
         try t.expectEqual(@as(u8, 2), o.code);
-        try t.expect(std.mem.startsWith(u8, o.stdout, c.first));
-        try t.expect(std.mem.endsWith(u8, o.stdout, "[--shared NAME=F]...\n"));
+        try t.expect(std.mem.startsWith(u8, o.stdout, "readme-examples: unknown flag --shared\n"));
+        try t.expect(std.mem.indexOf(u8, o.stdout, "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F\n") != null);
+        try t.expect(std.mem.indexOf(u8, o.stdout, "--shared NAME=F") == null);
     }
-}
-
-test "tasks-check names a shared file it cannot read, exit 2" {
-    var arena = Arena.init(t.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var tmp = try Scratch.init(a, "tasks_shared_io");
-    defer tmp.done();
-    try tmp.dir.makePath("tasks");
-    try tmp.dir.writeFile(.{ .sub_path = "tasks/catalogue.json", .data = SQL_CATALOGUE });
-    const o = cli.run(a, tmp.dir, &SQL_ARGS);
-    try t.expectEqual(@as(u8, 2), o.code);
-    try t.expectEqualStrings("readme-examples: cannot read run_sql.py: FileNotFound\n", o.stdout);
 }
 
 // ---- the verbs that are gone --------------------------------------------------

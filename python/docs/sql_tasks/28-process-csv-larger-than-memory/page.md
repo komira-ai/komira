@@ -2,7 +2,12 @@
 
 Read the file in the query and put the filter and the aggregate there too: `SELECT city, count(*) AS n, sum(amount) AS total FROM read_csv('sales.csv') WHERE amount >= 10 GROUP BY city` runs in the engine, and only the small answer comes back. Memory use on a file larger than memory was not measured here.
 
-The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what they printed when the Python package still ran SQL text. The package runs frames only now: SQL text runs in the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), which does not run these pages yet.
+The statements are [example.sql](example.sql), and [expected_output.txt](expected_output.txt) is what the SQL shell, `komira-sql` ([src/sql_shell](../../../../src/sql_shell/README.md#the-program)), prints for them: komira's tests run them with it and hold its output to that file, byte for byte.
+
+To run the statements:
+
+1. Save [example.sql](example.sql) in an empty folder.
+2. In that folder, run `komira-sql -f example.sql`.
 
 ## Notes
 
@@ -10,7 +15,7 @@ The statements are [example.sql](example.sql), and [expected_output.txt](expecte
 - The digits go through a file before the arithmetic: the integer literals of a query of literal rows are 32-bit, and an arithmetic operator over two 32-bit columns fails at the execute step today (`unsupported column types for binary op: int32 and int32`). `read_csv` reads them back as 64-bit integers.
 - `read_csv('sales.csv')` does not load the file: every query reads it again. Put the filter and the aggregate in the query, so that only the answer leaves the engine; the second query counts and sums the rows instead of bringing them back.
 - `sum(amount)` of an integer column prints as its digits.
-- The cap on the memory a query may use is an option of the session in each SDK (`komira.Session(memory_limit=<bytes>)` in Python, `new Session({ memoryLimit })` in TypeScript); a query that needs more is refused instead of exhausting the machine. SQL text cannot set it: DuckDB's `SET memory_limit = '1GB'` is a syntax error in komira today (komira-ai/komira#2592). `probe_memory_limit.sql` beside this page tries it and must fail with the line in `probe_memory_limit.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
+- The cap on the memory a query may use is an option of the session in each SDK (`komira.Session(memory_limit=<bytes>)` in Python, `new Session({ memoryLimit })` in TypeScript); a query that needs more is refused instead of exhausting the machine. SQL text cannot set it: DuckDB's `SET memory_limit = '1GB'` is a syntax error in komira today (komira-ai/komira#2592). `probe_memory_limit.sql` beside this page tries it and must fail with the refusal in `probe_memory_limit.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 - Reading a big answer batch by batch is a call of the SDK that runs the statements, not of the SQL.
 - Every value the example prints is an integer or a string.
 - The example writes a 5000-row file so that it runs in the check; the same statements are what you would write for a larger file.
