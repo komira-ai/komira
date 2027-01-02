@@ -276,6 +276,79 @@ test "a packed file that starts like an ELF file and is not one is refused by na
     try expectRefused("lib/komira-sql/libbad.so: not a 64-bit little-endian ELF file", program.check(alloc, s));
 }
 
+/// `b` with byte `at` set to `v`.
+fn flipped(alloc: Alloc, b: []const u8, at: usize, v: u8) ![]u8 {
+    const out = try alloc.dupe(u8, b);
+    out[at] = v;
+    return out;
+}
+
+test "a 32-bit or big-endian ELF file is refused, as the executable, as a library and by the version reader" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const good = try goodSpec(alloc);
+    const want = "not a 64-bit little-endian ELF file";
+    // e_ident[4] (EI_CLASS) 1 is ELFCLASS32; e_ident[5] (EI_DATA) 2 is ELFDATA2MSB.
+    for ([_][2]u8{ .{ 4, 1 }, .{ 5, 2 } }) |flip| {
+        var s = good;
+        s.exe = try flipped(alloc, good.exe, flip[0], flip[1]);
+        try expectRefused("bin/komira-sql: " ++ want, program.check(alloc, s));
+        const lib = try flipped(alloc, try komiraBytes(alloc), flip[0], flip[1]);
+        try expectRefused("lib/komira-sql/libkomira.so: " ++ want, program.check(alloc, try withFile(alloc, good, "libkomira.so", lib)));
+        try expectRefused(want, program.versionNeeds(alloc, lib));
+    }
+    // Shorter than e_ident's class and byte-order bytes.
+    try expectRefused(want, program.versionNeeds(alloc, "\x7fELF\x02"));
+}
+
+test "a glibc floor or a needed glibc version with a part above the largest u32 is refused by name" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const good = try goodSpec(alloc);
+    var s = good;
+    s.glibc_floor = "2.99999999999";
+    try expectRefused("glibc floor `2.99999999999`: 99999999999 is above 4294967295, the largest version part", program.check(alloc, s));
+    s.glibc_floor = "4294967296.0";
+    try expectRefused("glibc floor `4294967296.0`: 4294967296 is above 4294967295, the largest version part", program.check(alloc, s));
+    // The largest u32 itself is a version part.
+    s.glibc_floor = "4294967295.0";
+    try t.expectEqualStrings("__glibc >=4294967295.0", try program.check(alloc, s));
+    s = good;
+    s.exe = try elf(alloc, .{ .needed = &.{"libc.so.6"}, .runpath = runpath, .versions = &.{ "GLIBC_2.17", "GLIBC_2.4294967296" } });
+    try expectRefused("bin/komira-sql: needs GLIBC_2.4294967296, whose part 4294967296 is above 4294967295, the largest version part", program.check(alloc, s));
+    const rt = try elf(alloc, .{ .needed = &.{"libc.so.6"}, .versions = &.{"GLIBC_99999999999.1"} });
+    try expectRefused("lib/komira-sql/libstdc++.so.6: needs GLIBC_99999999999.1, whose part 99999999999 is above 4294967295, the largest version part", program.check(alloc, try withFile(alloc, good, "libstdc++.so.6", rt)));
+}
+
+test "a section table, dynamic section or version needs past the largest 64-bit offset is refused, not overflowed" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const good = try goodSpec(alloc);
+    const max = std.math.maxInt(u64);
+    // e_shoff three bytes below the top: the first section header's fields
+    // are past it.
+    var b = try alloc.dupe(u8, good.exe);
+    put(u64, b, 0x28, max - 2);
+    const shoff_want = "ELF: section header at 18446744073709551613 + 64 is past 18446744073709551615, the largest 64-bit offset";
+    try expectRefused(shoff_want, program.versionNeeds(alloc, b));
+    var s = good;
+    s.exe = b;
+    try expectRefused("bin/komira-sql: " ++ shoff_want, program.check(alloc, s));
+    // The version needs section starting one byte below the top.
+    const base = try elf(alloc, .{ .needed = &.{"libc.so.6"}, .versions = &.{"GLIBC_2.17"} });
+    b = try alloc.dupe(u8, base);
+    put(u64, b, sectionAt(b, 3) + 0x18, max - 1);
+    try expectRefused("ELF: version need at 18446744073709551614 + 16 is past 18446744073709551615, the largest 64-bit offset", program.versionNeeds(alloc, b));
+    // The dynamic section starting three bytes below the top.
+    b = try alloc.dupe(u8, good.exe);
+    put(u64, b, sectionAt(b, 1) + 0x18, max - 2);
+    s.exe = b;
+    try expectRefused("bin/komira-sql: ELF: dynamic entry at 18446744073709551613 + 16 is past 18446744073709551615, the largest 64-bit offset", program.check(alloc, s));
+}
+
 test "a glibc symbol version above the floor is refused, in the executable and in a library of komira's own" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
@@ -286,7 +359,8 @@ test "a glibc symbol version above the floor is refused, in the executable and i
     try expectRefused("bin/komira-sql: needs GLIBC_2.38, above the glibc floor 2.34", program.check(alloc, s));
     s = try withFile(alloc, good, "libkomira.so", try elf(alloc, .{ .needed = &.{"libc.so.6"}, .versions = &.{ "GLIBC_2.34", "GLIBC_2.35.1" } }));
     try expectRefused("lib/komira-sql/libkomira.so: needs GLIBC_2.35.1, above the glibc floor 2.34", program.check(alloc, s));
-    // The floor itself is accepted, and a patch level below it.
+    // A floor above every version the files need is accepted, and is the
+    // requirement.
     s = good;
     s.glibc_floor = "2.35";
     try t.expectEqualStrings("__glibc >=2.35", try program.check(alloc, s));
@@ -349,6 +423,10 @@ test "the PAX path of an extended header is found among its records" {
     try t.expectEqual(@as(?[]const u8, null), program.paxPath("x path=a\n"));
     try t.expectEqual(@as(?[]const u8, null), program.paxPath("0 path=a\n"));
     try t.expectEqual(@as(?[]const u8, null), program.paxPath("99 path=a\n"));
+    // A length that ends before its own space and newline, or past the largest usize.
+    try t.expectEqual(@as(?[]const u8, null), program.paxPath("1 x\n"));
+    try t.expectEqual(@as(?[]const u8, null), program.paxPath("2 x\n"));
+    try t.expectEqual(@as(?[]const u8, null), program.paxPath("9 mtime=\n18446744073709551615 path=a\n"));
 }
 
 // ---- the runtime directory -----------------------------------------------
@@ -610,7 +688,7 @@ test "program-archive writes the tarball, its manifest and its metadata, and arc
     const want_manifest = try std.fmt.allocPrint(alloc, "{{\"format\":\"kci.artifact_manifest\",\"schema_version\":1,\"artifact_type\":\"ARCHIVE\",\"name\":\"komira-sql\",\"version\":\"26.1.0\",\"platform\":\"linux-x86_64\",\"subdir\":\"linux-64\",\"file\":\"{s}\",\"sha256\":\"{s}\",\"metadata\":\"metadata.json\"}}\n", .{ file_name, try sha(alloc, gz) });
     try t.expectEqualStrings(want_manifest, try out.readFileAlloc(alloc, "manifest.json", 1 << 20));
 
-    const members = try program.readMembers(alloc, try program.gunzip(alloc, gz, file_name));
+    const members = try program.readMembers(alloc, try program.gunzip(alloc, gz, file_name, std.math.maxInt(u64)));
     const long_path = "komira-sql/share/doc/komira-sql/" ++ long_doc;
     try t.expect(long_path.len > 100);
     const wanted = [_]Wanted{
@@ -720,8 +798,8 @@ const Tampering = struct {
 };
 
 /// A program-archive directory holding `tar` as its archive of the program `p`,
-/// its manifest and metadata.json (`files` rows for `rows`, as written unless
-/// `t.metadata` is given).
+/// its manifest and metadata.json (`files` rows for `rows`, each a path and
+/// the bytes it holds, as written unless `t.metadata` is given).
 fn archiveDir(alloc: Alloc, tmp: *std.testing.TmpDir, tar: []const u8, rows: []const [2][]const u8, tamper: Tampering) !std.fs.Dir {
     const gz = try pack_common.gzip(alloc, tar);
     return archiveDirOf(alloc, tmp, gz, rows, tamper);
@@ -740,6 +818,7 @@ fn archiveDirOf(alloc: Alloc, tmp: *std.testing.TmpDir, gz: []const u8, rows: []
         var row = pack_common.newObject(alloc);
         try row.object.put("path", pack_common.str(r[0]));
         try row.object.put("sha256", pack_common.str(try sha(alloc, r[1])));
+        try row.object.put("size", .{ .integer = @intCast(r[1].len) });
         try files.array.append(row);
     }
     var m = pack_common.newObject(alloc);
@@ -862,7 +941,8 @@ test "archive-install refuses members outside the top directory, with an absolut
         var tmp = t.tmpDir(.{});
         defer tmp.cleanup();
         const tar = try tarOf(alloc, &.{.{ .path = c[0], .mode = 0o644, .data = "x" }});
-        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, tar, &.{}, .{}), c[1]);
+        // A row for the member's one byte, so the archive is within the size its rows give.
+        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, tar, &.{.{ "x", "x" }}, .{}), c[1]);
     }
 }
 
@@ -897,15 +977,18 @@ test "archive-install refuses a path written twice, a header that is not octal a
     const bad_size = try alloc.dupe(u8, one_file);
     bad_size[124] = 'z';
     const big = try tarOf(alloc, &.{.{ .path = "p/x", .mode = 0o644, .data = "y" ** 1000 }});
-    const cases = [_]struct { []const u8, []const u8 }{
-        .{ twice, "archive member p/x is written twice" },
-        .{ bad_size, "p/x: a tar header field is not octal" },
-        .{ big[0..600], "p/x: the archive is cut short" },
+    // Rows for the members' bytes, so each archive is within the size its rows give.
+    const one_row = [_][2][]const u8{.{ "x", "x" }};
+    const two_rows = [_][2][]const u8{ .{ "x", "x" }, .{ "x", "x" } };
+    const cases = [_]struct { []const u8, []const [2][]const u8, []const u8 }{
+        .{ twice, &two_rows, "archive member p/x is written twice" },
+        .{ bad_size, &one_row, "p/x: a tar header field is not octal" },
+        .{ big[0..600], &one_row, "p/x: the archive is cut short" },
     };
     for (cases) |c| {
         var tmp = t.tmpDir(.{});
         defer tmp.cleanup();
-        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, c[0], &.{}, .{}), c[1]);
+        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, c[0], c[1], .{}), c[2]);
     }
 }
 
@@ -957,4 +1040,343 @@ test "archive-install refuses metadata that is not a files list" {
         defer tmp.cleanup();
         try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, tar, &.{}, .{ .metadata = c[0] }), c[1]);
     }
+}
+
+test "archive-install refuses a manifest whose metadata is not a plain name, or whose sha256 is missing or not a string" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const tar = try tarOf(alloc, &good_tar_entries);
+    const rows = [_][2][]const u8{.{ "bin/x", "program" }};
+    const cases = [_]struct { Tampering, []const u8 }{
+        .{ .{ .manifest_edit = .{ "\"metadata\":\"metadata.json\"", "\"metadata\":\"../metadata.json\"" } }, "manifest.json names `../metadata.json`, which is not a plain file name" },
+        .{ .{ .manifest_edit = .{ "\"metadata\":\"metadata.json\"", "\"metadata\":\".metadata.json\"" } }, "manifest.json names `.metadata.json`, which is not a plain file name" },
+        .{ .{ .sha_of = "abc", .manifest_edit = .{ "\"sha256\":\"abc\",", "" } }, "manifest.json has no `sha256`" },
+        .{ .{ .sha_of = "abc", .manifest_edit = .{ "\"sha256\":\"abc\"", "\"sha256\":7" } }, "manifest.json: `sha256` is not a string" },
+        .{ .{ .manifest_edit = .{ "\"metadata\":\"metadata.json\"", "\"metadata\":[]" } }, "manifest.json: `metadata` is not a string" },
+    };
+    for (cases) |c| {
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, tar, &rows, c[0]), c[1]);
+    }
+}
+
+/// The checksum field of the ustar header `h`, and the sum of its bytes with
+/// that field counted as spaces.
+fn headerSums(h: []const u8) ![2]u64 {
+    var sum: u64 = 0;
+    for (h, 0..) |b, i| sum += if (i >= 148 and i < 156) ' ' else b;
+    return .{ try std.fmt.parseInt(u64, std.mem.sliceTo(h[148..155], 0), 8), sum };
+}
+
+test "archive-install refuses a member or PAX header whose checksum is not its bytes' sum" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const one_file = try tarOf(alloc, &.{.{ .path = "p/x", .mode = 0o644, .data = "x" }});
+    // The first byte of the uid field, `0`, made `1` with the checksum left as it was.
+    const member = try flipped(alloc, one_file, 108, '1');
+    const member_sums = try headerSums(member[0..512]);
+    try t.expectEqual(member_sums[0] + 1, member_sums[1]);
+    const long = "p/" ++ "d" ** 120;
+    const pax = try flipped(alloc, try tarOf(alloc, &.{.{ .path = long, .mode = 0o644, .data = "x" }}), 108, '1');
+    const pax_sums = try headerSums(pax[0..512]);
+    const not_octal = try flipped(alloc, one_file, 148, '9');
+    const cases = [_]struct { []const u8, []const u8, []const u8 }{
+        .{ member, "x", try std.fmt.allocPrint(alloc, "p/x: the tar header's checksum is {o}, the sum of its bytes {o}", .{ member_sums[0], member_sums[1] }) },
+        .{ pax, "d" ** 120, try std.fmt.allocPrint(alloc, "././@PaxHeader: the tar header's checksum is {o}, the sum of its bytes {o}", .{ pax_sums[0], pax_sums[1] }) },
+        .{ not_octal, "x", "p/x: a tar header field is not octal" },
+    };
+    for (cases) |c| {
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, c[0], &.{.{ c[1], "x" }}, .{}), c[2]);
+    }
+}
+
+test "archive-install refuses an archive that unpacks to more than the ustar size of its rows, and accepts one at that size" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const rows = [_][2][]const u8{.{ "bin/x", "program" }};
+    // p/, p/bin/ and p/bin/x (7 bytes) are three headers and one data block,
+    // then the end marker: 6 blocks of 512 bytes.
+    const too_large = "p.tar.gz: unpacks to more than 3072 bytes, the ustar size of the files its metadata lists";
+    const good = try tarOf(alloc, &good_tar_entries);
+    try t.expectEqual(@as(usize, 3072), good.len);
+    {
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        var src = try archiveDir(alloc, &tmp, good, &rows, .{});
+        defer src.close();
+        try tmp.dir.makePath("dest");
+        var root = try tmp.dir.openDir("dest", .{});
+        defer root.close();
+        try program.installArchive(alloc, src, root);
+        try t.expectEqualStrings("program", try root.readFileAlloc(alloc, "bin/x", 100));
+    }
+    {
+        // One byte past it.
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        const longer = try std.mem.concat(alloc, u8, &.{ good, "\x00" });
+        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, longer, &rows, .{}), too_large);
+    }
+    {
+        // A megabyte of zeros, a small gzip stream, where the rows give 7 bytes.
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        const zeros = try alloc.alloc(u8, 1 << 20);
+        @memset(zeros, 0);
+        const bomb = try tarOf(alloc, &.{
+            .{ .path = "p/", .mode = 0o755, .data = "" },
+            .{ .path = "p/bin/", .mode = 0o755, .data = "" },
+            .{ .path = "p/bin/x", .mode = 0o755, .data = zeros },
+        });
+        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, bomb, &rows, .{}), too_large);
+    }
+}
+
+test "archive-install refuses a files row without a sha256, or whose size is not a count, not the file's, or past the largest u64 in sum" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const tar = try tarOf(alloc, &good_tar_entries);
+    const program_sha = try sha(alloc, "program");
+    const row = "{{\"path\":\"bin/x\",\"sha256\":\"{s}\"{s}}}";
+    const cases = [_]struct { []const u8, []const u8 }{
+        .{ "{\"files\":[{\"path\":\"bin/x\",\"size\":7}]}\n", "a files row has no `sha256`" },
+        .{ "{\"files\":[{\"path\":\"bin/x\",\"sha256\":7,\"size\":7}]}\n", "a files row: `sha256` is not a string" },
+        .{ try std.fmt.allocPrint(alloc, "{{\"files\":[" ++ row ++ "]}}\n", .{ program_sha, ",\"size\":-1" }), "a files row: `size` of bin/x is not a non-negative integer" },
+        .{ try std.fmt.allocPrint(alloc, "{{\"files\":[" ++ row ++ "]}}\n", .{ program_sha, ",\"size\":\"7\"" }), "a files row: `size` of bin/x is not a non-negative integer" },
+        .{ try std.fmt.allocPrint(alloc, "{{\"files\":[" ++ row ++ "]}}\n", .{ program_sha, ",\"size\":9" }), "bin/x: size is 7, metadata.json says 9" },
+        .{ try std.fmt.allocPrint(alloc, "{{\"files\":[" ++ row ++ "," ++ row ++ "]}}\n", .{ program_sha, ",\"size\":9223372036854775807", program_sha, ",\"size\":9223372036854775807" }), "metadata.json: the sizes of its files rows add up past 18446744073709551615" },
+    };
+    for (cases) |c| {
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, tar, &.{}, .{ .metadata = c[0] }), c[1]);
+    }
+}
+
+test "program-archive gives each file's size in its rows, and archive-install takes its archive at exactly their ustar size" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const good = try goodSpec(alloc);
+    const st = program.Stamp{ .version = "26.1.0", .build = "h00000000_0", .number = 0, .timestamp = 1, .commit = "", .label = "main", .pin = "26.1.0" };
+    const a = try program.buildArchive(alloc, good, "licence", st, "linux-x86_64");
+    const rows = (try parse(alloc, a.metadata)).object.get("files").?;
+    const wanted = [_]struct { []const u8, usize }{
+        .{ "bin/komira-sql", good.exe.len },
+        .{ "lib/komira-sql/libKGENCompilerRTShared.so", good.files[0].data.len },
+        .{ "lib/komira-sql/libkomira.so", good.files[1].data.len },
+        .{ "lib/komira-sql/libstdc++.so.6", good.files[2].data.len },
+        .{ "lib/komira-sql/notes.txt", good.files[3].data.len },
+        .{ "share/doc/komira-sql/LICENSE", "licence".len },
+        .{ readme_path, "readme".len },
+    };
+    try t.expectEqual(wanted.len, rows.array.items.len);
+    for (wanted, rows.array.items) |w, r| {
+        try t.expectEqualStrings(w[0], r.object.get("path").?.string);
+        const size = r.object.get("size") orelse return error.TestExpectedSize;
+        try t.expectEqual(@as(i64, @intCast(w[1])), size.integer);
+    }
+    try tmp.dir.makePath("out");
+    var out = try tmp.dir.openDir("out", .{});
+    defer out.close();
+    try pack_common.writeFile(out, a.file_name, a.tar_gz);
+    try pack_common.writeFile(out, "manifest.json", a.manifest);
+    try pack_common.writeFile(out, "metadata.json", a.metadata);
+    try tmp.dir.makePath("dest");
+    var root = try tmp.dir.openDir("dest", .{});
+    defer root.close();
+    try program.installArchive(alloc, out, root);
+    try t.expectEqualStrings("licence", try root.readFileAlloc(alloc, "share/doc/komira-sql/LICENSE", 100));
+}
+
+/// The names in `sub` of `tmp`, sorted.
+fn namesIn(alloc: Alloc, tmp: *std.testing.TmpDir, sub: []const u8) ![]const []const u8 {
+    var d = try tmp.dir.openDir(sub, .{ .iterate = true });
+    defer d.close();
+    return listDir(alloc, d);
+}
+
+test "archive-install writes nothing when the archive fails a check against its rows" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const tar = try tarOf(alloc, &.{
+        .{ .path = "p/bin/x", .mode = 0o755, .data = "program" },
+        .{ .path = "p/extra", .mode = 0o644, .data = "e" },
+    });
+    const cases = [_]struct { []const [2][]const u8, []const u8 }{
+        .{ &.{.{ "bin/x", "program" }}, "extra is in the archive, and no row of metadata.json names it" },
+        .{ &.{ .{ "bin/x", "program" }, .{ "extra", "e" }, .{ "bin/missing", "m" } }, "metadata.json names bin/missing, which the archive does not hold" },
+        .{ &.{ .{ "bin/x", "program" }, .{ "extra", "f" } }, try std.fmt.allocPrint(alloc, "extra: sha256 is {s}, metadata.json says {s}", .{ &pack_common.sha256Hex("e"), &pack_common.sha256Hex("f") }) },
+    };
+    for (cases) |c| {
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, tar, c[0], .{}), c[1]);
+        try expectStrings(&.{}, try namesIn(alloc, &tmp, "dest"));
+    }
+}
+
+fn installWords(alloc: Alloc, tmp: *std.testing.TmpDir, prefix: []const u8) !pack_common.Args {
+    return argsOf(alloc, &.{ "komira_pack", "archive-install", "--dir", try tmpPath(alloc, tmp, "src"), "--prefix", try tmpPath(alloc, tmp, prefix) });
+}
+
+fn absent(tmp: *std.testing.TmpDir, sub: []const u8) !void {
+    try t.expectError(error.FileNotFound, tmp.dir.access(sub, .{}));
+}
+
+test "archive-install leaves no prefix and no staging directory when it refuses an archive or fails part way" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    {
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        var src = try archiveDir(alloc, &tmp, try tarOf(alloc, &good_tar_entries), &.{.{ "bin/x", "other" }}, .{});
+        src.close();
+        const want = try std.fmt.allocPrint(alloc, "bin/x: sha256 is {s}, metadata.json says {s}", .{ &pack_common.sha256Hex("program"), &pack_common.sha256Hex("other") });
+        try expectRefused(want, program.archiveInstall(alloc, try installWords(alloc, &tmp, "prefix")));
+        try absent(&tmp, "prefix");
+        try absent(&tmp, "prefix.partial");
+    }
+    {
+        // Every check passes; the second file's name is longer than a file
+        // name may be, so its write fails after the first file is written.
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        const name = "n" ** 300;
+        var src = try archiveDir(alloc, &tmp, try tarOf(alloc, &.{
+            .{ .path = "p/a", .mode = 0o644, .data = "a" },
+            .{ .path = "p/" ++ name, .mode = 0o644, .data = "n" },
+        }), &.{ .{ "a", "a" }, .{ name, "n" } }, .{});
+        src.close();
+        try expectRefused("cannot create " ++ name ++ ": NameTooLong", program.archiveInstall(alloc, try installWords(alloc, &tmp, "prefix")));
+        try absent(&tmp, "prefix");
+        try absent(&tmp, "prefix.partial");
+    }
+}
+
+test "archive-install installs into a prefix that is absent or empty, and refuses one that is not or a staging directory left behind" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var src = try archiveDir(alloc, &tmp, try tarOf(alloc, &good_tar_entries), &.{.{ "bin/x", "program" }}, .{});
+    src.close();
+    try t.expectEqualStrings(try tmpPath(alloc, &tmp, "absent/nested"), try program.archiveInstall(alloc, try installWords(alloc, &tmp, "absent/nested/")));
+    try t.expectEqualStrings("program", try tmp.dir.readFileAlloc(alloc, "absent/nested/bin/x", 100));
+    try absent(&tmp, "absent/nested.partial");
+
+    try tmp.dir.makePath("empty");
+    _ = try program.archiveInstall(alloc, try installWords(alloc, &tmp, "empty"));
+    try t.expectEqualStrings("program", try tmp.dir.readFileAlloc(alloc, "empty/bin/x", 100));
+    try absent(&tmp, "empty.partial");
+
+    try tmp.dir.makePath("full");
+    try tmp.dir.writeFile(.{ .sub_path = "full/keep", .data = "kept" });
+    try expectRefused(try std.fmt.allocPrint(alloc, "--prefix {s} exists and is not an empty directory", .{try tmpPath(alloc, &tmp, "full")}), program.archiveInstall(alloc, try installWords(alloc, &tmp, "full")));
+    try expectStrings(&.{"keep"}, try namesIn(alloc, &tmp, "full"));
+    try absent(&tmp, "full.partial");
+
+    try tmp.dir.makePath("left.partial");
+    try tmp.dir.writeFile(.{ .sub_path = "left.partial/junk", .data = "j" });
+    try expectRefused(try std.fmt.allocPrint(alloc, "cannot create the staging directory {s}: PathAlreadyExists", .{try tmpPath(alloc, &tmp, "left.partial")}), program.archiveInstall(alloc, try installWords(alloc, &tmp, "left")));
+    try expectStrings(&.{"junk"}, try namesIn(alloc, &tmp, "left.partial"));
+    try absent(&tmp, "left");
+}
+
+/// `words` with the value after `flag` replaced by `value`.
+fn withFlag(alloc: Alloc, words: []const []const u8, flag: []const u8, value: []const u8) ![]const []const u8 {
+    const out = try alloc.dupe([]const u8, words);
+    for (out[0 .. out.len - 1], 0..) |w, i| {
+        if (!std.mem.eql(u8, w, flag)) continue;
+        out[i + 1] = value;
+        return out;
+    }
+    return error.TestUnexpectedResult;
+}
+
+test "program-conda and program-archive refuse a flag value of the wrong shape by name" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try writeInputs(alloc, &tmp);
+    const root = try tmpPath(alloc, &tmp, "");
+    const f = Flags{ .root = root[0 .. root.len - 1] };
+    const out = try tmpPath(alloc, &tmp, "out");
+    const missing = try tmpPath(alloc, &tmp, "missing");
+    const shared = [_]struct { []const u8, []const u8, []const u8 }{
+        .{ "--program", "komira-sql", "--program `komira-sql` is not <name>=<file>" },
+        .{ "--lib", "libkomira.so", "--lib `libkomira.so` is not <file name>=<file>" },
+        .{ "--mojo-pin", "v26.1.0", "mojo pin `v26.1.0` is not an exact version" },
+        .{ "--stamp", "07", "--stamp `07` is not a decimal number without leading zeros" },
+        .{ "--timestamp-ms", "soon", "--timestamp-ms `soon` is not an integer" },
+        .{ "--runtime-dir", missing, try std.fmt.allocPrint(alloc, "cannot open runtime directory {s}: FileNotFound", .{missing}) },
+    };
+    const conda = try condaWords(alloc, f, out);
+    const archive = try archiveWords(alloc, f, out);
+    for (shared) |c| {
+        try expectRefused(c[2], program.programConda(alloc, try argsOf(alloc, try withFlag(alloc, conda, c[0], c[1]))));
+        try expectRefused(c[2], program.programArchive(alloc, try argsOf(alloc, try withFlag(alloc, archive, c[0], c[1]))));
+    }
+    try expectRefused("name `Komira` is not lowercase letters, digits and _, starting with a letter", program.programConda(alloc, try argsOf(alloc, try withFlag(alloc, conda, "--name", "Komira"))));
+    try expectRefused("glibc floor `2.99999999999`: 99999999999 is above 4294967295, the largest version part", program.programConda(alloc, try argsOf(alloc, try withFlag(alloc, conda, "--glibc-floor", "2.99999999999"))));
+    try expectRefused("platform `linux-arm64`: this tool writes linux-x86_64 only", program.programArchive(alloc, try argsOf(alloc, try withFlag(alloc, archive, "--platform", "linux-arm64"))));
+    // Nothing was written.
+    try absent(&tmp, "out");
+}
+
+test "archive-install installs an archive whose rows carry no size, the rows of an earlier packer, held to their sha256" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const tar = try tarOf(alloc, &good_tar_entries);
+    const rows = "{{\"files\":[{{\"path\":\"bin/x\",\"sha256\":\"{s}\"}}]}}\n";
+    {
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        var src = try archiveDir(alloc, &tmp, tar, &.{}, .{ .metadata = try std.fmt.allocPrint(alloc, rows, .{try sha(alloc, "program")}) });
+        defer src.close();
+        try tmp.dir.makePath("dest");
+        var root = try tmp.dir.openDir("dest", .{});
+        defer root.close();
+        try program.installArchive(alloc, src, root);
+        try t.expectEqualStrings("program", try root.readFileAlloc(alloc, "bin/x", 100));
+    }
+    {
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        const want = try std.fmt.allocPrint(alloc, "bin/x: sha256 is {s}, metadata.json says {s}", .{ &pack_common.sha256Hex("program"), &pack_common.sha256Hex("other") });
+        try installRefused(alloc, &tmp, try archiveDir(alloc, &tmp, tar, &.{}, .{ .metadata = try std.fmt.allocPrint(alloc, rows, .{try sha(alloc, "other")}) }), want);
+    }
+}
+
+test "archive-install refuses a prefix that names no directory, cannot be made or is a file, and a --dir it cannot open" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var src = try archiveDir(alloc, &tmp, try tarOf(alloc, &good_tar_entries), &.{.{ "bin/x", "program" }}, .{});
+    src.close();
+    try tmp.dir.writeFile(.{ .sub_path = "file", .data = "f" });
+    try expectRefused("--prefix `/` names no directory to create", program.archiveInstall(alloc, try argsOf(alloc, &.{ "komira_pack", "archive-install", "--dir", try tmpPath(alloc, &tmp, "src"), "--prefix", "/" })));
+    try expectRefused(try std.fmt.allocPrint(alloc, "cannot create {s}: NotDir", .{try tmpPath(alloc, &tmp, "file")}), program.archiveInstall(alloc, try installWords(alloc, &tmp, "file/prefix")));
+    try expectRefused(try std.fmt.allocPrint(alloc, "cannot rename {s}.partial to {s}: NotDir", .{ try tmpPath(alloc, &tmp, "file"), try tmpPath(alloc, &tmp, "file") }), program.archiveInstall(alloc, try installWords(alloc, &tmp, "file")));
+    try t.expectEqualStrings("f", try tmp.dir.readFileAlloc(alloc, "file", 10));
+    try absent(&tmp, "file.partial");
+    try expectRefused("cannot open --dir: FileNotFound", program.archiveInstall(alloc, try argsOf(alloc, &.{ "komira_pack", "archive-install", "--dir", try tmpPath(alloc, &tmp, "missing"), "--prefix", try tmpPath(alloc, &tmp, "prefix") })));
+    try absent(&tmp, "prefix");
 }

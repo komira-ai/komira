@@ -71,6 +71,36 @@ fn pad(alloc: Alloc, out: *std.ArrayList(u8), size: usize) !void {
     if (rem != 0) try out.appendNTimes(alloc, 0, 512 - rem);
 }
 
+/// The length of the PAX record `<len> path=<path>\n`, `<len>` counting its
+/// own digits.
+fn paxRecordLen(path: []const u8) usize {
+    const rec_len: usize = " path=\n".len + path.len;
+    var digits: usize = 1;
+    while (true) {
+        const n = std.fmt.count("{d}", .{rec_len + digits});
+        if (n == digits) break;
+        digits = @intCast(n);
+    }
+    return rec_len + digits;
+}
+
+fn blocks(n: u64) ?u64 {
+    const padded = std.math.add(u64, n, 511) catch return null;
+    return padded / 512 * 512;
+}
+
+/// The bytes `writeTar` writes for an entry at `path` holding `size` bytes:
+/// its header, the PAX header and record of a path past 100 bytes, and its
+/// data padded to 512-byte blocks. Null when that passes the largest u64.
+pub fn tarEntryBytes(path: []const u8, size: u64) ?u64 {
+    var n = std.math.add(u64, 512, blocks(size) orelse return null) catch return null;
+    if (path.len > 100) n = std.math.add(u64, n, 512 + (blocks(paxRecordLen(path)) orelse return null)) catch return null;
+    return n;
+}
+
+/// The end-of-archive marker `writeTar` closes with: two zero blocks.
+pub const tar_end_bytes = 1024;
+
 pub fn writeTar(alloc: Alloc, entries: []Entry) ![]u8 {
     std.mem.sort(Entry, entries, {}, lessEntry);
     var out = std.ArrayList(u8).empty;
@@ -81,15 +111,7 @@ pub fn writeTar(alloc: Alloc, entries: []Entry) ![]u8 {
         if (e.link.len != 0 and (is_dir or e.data.len != 0)) fail("{s}: a link holds no data", .{e.path});
         if (e.path.len > 100) {
             // A PAX extended header carries the full path.
-            var rec_len: usize = " path=\n".len + e.path.len;
-            var digits: usize = 1;
-            while (true) {
-                const n = std.fmt.count("{d}", .{rec_len + digits});
-                if (n == digits) break;
-                digits = @intCast(n);
-            }
-            rec_len += digits;
-            const rec = try std.fmt.allocPrint(alloc, "{d} path={s}\n", .{ rec_len, e.path });
+            const rec = try std.fmt.allocPrint(alloc, "{d} path={s}\n", .{ paxRecordLen(e.path), e.path });
             try header(alloc, &out, "././@PaxHeader", 'x', 0o644, rec.len, "");
             try out.appendSlice(alloc, rec);
             try pad(alloc, &out, rec.len);
@@ -100,7 +122,7 @@ pub fn writeTar(alloc: Alloc, entries: []Entry) ![]u8 {
         try out.appendSlice(alloc, e.data);
         try pad(alloc, &out, e.data.len);
     }
-    try out.appendNTimes(alloc, 0, 1024);
+    try out.appendNTimes(alloc, 0, tar_end_bytes);
     return out.toOwnedSlice(alloc);
 }
 
