@@ -1055,7 +1055,7 @@
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -1078,7 +1078,7 @@
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -1091,7 +1091,7 @@
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -1104,7 +1104,7 @@
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -1281,7 +1281,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -1294,7 +1294,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -1307,7 +1307,7 @@
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2385"]},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "works"}
     }
   },
   {
@@ -1320,7 +1320,7 @@
       "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "partial"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}
+      "mojo": {"status": "partial", "issues": ["komira-ai/komira#3114"]}
     }
   }
 ]

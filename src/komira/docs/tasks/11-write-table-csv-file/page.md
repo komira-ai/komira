@@ -17,4 +17,4 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 - How do I read a CSV file? (rank 1, no Mojo page yet)
 - [How do I write a table to Parquet?](../27-write-table-parquet/page.md) (rank 27)
 - [How do I turn a query result into pandas, polars or Arrow?](../33-turn-query-result-pandas-polars-arrow/page.md) (rank 33)
-- How do I write a dataset partitioned by a column? (rank 97, no Mojo page yet)
+- [How do I write a dataset partitioned by a column?](../97-write-dataset-partitioned-column/page.md) (rank 97)
