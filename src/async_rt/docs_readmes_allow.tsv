@@ -1,4 +1,4 @@
 164	The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.
 209	The block opens TCP sockets on ::1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.
 312	The block opens a UDP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.
-947	The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.
+946	The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.

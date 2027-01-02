@@ -19,7 +19,8 @@
 #                             that reads a scan of a registered kind, and the
 #                             caller that makes a database sink builds one for
 #                             the sink to own. A thread that already drives a
-#                             runtime (a worker of `WorkStealingRuntime`) is
+#                             runtime (a worker of `WorkStealingRuntime` or
+#                             of `PerCoreAsyncRuntime`) is
 #                             refused with `NestedRuntimeError`, as building a
 #                             `BlockingRuntime` there is.
 # =============================================================================

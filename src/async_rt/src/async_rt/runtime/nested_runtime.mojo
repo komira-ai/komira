@@ -11,10 +11,11 @@
 #
 # A thread that drives a runtime marks itself with
 # `mark_thread_drives_runtime()`. The worker threads of
-# `WorkStealingRuntime` call it at their start. `PerCoreAsyncRuntime`'s do
-# not yet, because an engine scan of S3 objects builds
-# each worker's store, and with it a private `BlockingRuntime` (aws_core), on
-# the worker (docs/design/work_stealing_runtime.md says when they start).
+# `WorkStealingRuntime` (`_worker_entry`, work_stealing/worker.mojo) and of
+# `PerCoreAsyncRuntime` (`_worker_pthread_entry`, runtime/pthread_worker.mojo)
+# call it at their start, before they run a task. The thread that builds,
+# starts, dispatches to and shuts down a runtime is not one of them and stays
+# unmarked.
 # `BlockingRuntime` (its construction and `block_on`) calls
 # `refuse_nested_runtime(...)` first, which raises `NestedRuntimeError` on a
 # marked thread. A private `BlockingRuntime` on
