@@ -4,20 +4,24 @@
 #
 # Every call of `at_calls`, `file_calls`, `process_calls`, `namespaces`,
 # `mount_calls` and `xfs_quota`, and `fd_calls.close_on_exec`, raises a
-# `SysError`: `call`
+# `SysError`, and so do the writes of `fd_write_all` (`write_all_fd`) and
+# `posix_io` (`RawWriteFd`'s `write_bytes`, `pwrite_at` and
+# `writev_addr_len`): `call`
 # names the call and its arguments, `code` is the platform's errno and
 # `errno` its `Errno`, the same on every platform, which a caller compares
 # to tell the answers it acts on apart (a missing name, a link refused, a
-# path that leads out of its directory). It writes as the errors of
-# `path_calls` do: "openat(fd 5, 'link'): ELOOP (errno 40)".
+# path that leads out of its directory, a full disk or quota). It writes as
+# the errors of `path_calls` do: "openat(fd 5, 'link'): ELOOP (errno 40)".
 #
 # An argument that cannot reach the kernel intact (a path or a name that
 # holds a NUL byte, which C would read as its end) is refused before any
-# call, with EINVAL.
+# call, with EINVAL; a descriptor the caller knows is closed, with EBADF. A
+# write that makes no progress and sets no errno is reported with EIO.
 #
-# FFI-BOUNDARY: `komira_libc_errno_kind(int) -> int` and
-# `komira_libc_einval(void) -> int` (native/komira_libc_at.c) take and
-# return integers only.
+# FFI-BOUNDARY: `komira_libc_errno_kind(int) -> int`,
+# `komira_libc_einval(void) -> int`, `komira_libc_ebadf(void) -> int` and
+# `komira_libc_eio(void) -> int` (native/komira_libc_at.c) take and return
+# integers only.
 # =============================================================================
 
 from std.ffi import external_call
@@ -51,6 +55,8 @@ struct Errno(Equatable, ImplicitlyCopyable):
     comptime ESRCH = Errno(15)
     comptime ESTALE = Errno(16)
     comptime EXDEV = Errno(17)
+    comptime ENOSPC = Errno(18)
+    comptime EDQUOT = Errno(19)
 
     def __eq__(self, other: Self) -> Bool:
         return self._kind == other._kind
@@ -76,6 +82,14 @@ struct SysError(Copyable, Movable, Writable):
 
 def _einval() -> Int32:
     return external_call["komira_libc_einval", Int32]()
+
+
+def _ebadf() -> Int32:
+    return external_call["komira_libc_ebadf", Int32]()
+
+
+def _eio() -> Int32:
+    return external_call["komira_libc_eio", Int32]()
 
 
 def _quoted(text: String) -> String:

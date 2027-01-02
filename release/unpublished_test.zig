@@ -34,6 +34,7 @@ const REASONS = [_][]const u8{
     "test-only",
     "internal",
     "native dependency pending",
+    "build option pending",
     "renamed or superseded",
     "depends on an unpublished library",
     "none",
