@@ -32,22 +32,6 @@ comptime _AF_INET: Int32 = Int32(2)
 comptime _SOCK_STREAM: Int32 = Int32(1)
 comptime _SIGPIPE: Int32 = Int32(13)
 comptime _SIG_DFL: Int64 = Int64(0)
-comptime _SOL_SOCKET_LINUX: Int32 = Int32(1)
-comptime _SOL_SOCKET_MACOS: Int32 = Int32(0xFFFF)
-comptime _SO_LINGER_LINUX: Int32 = Int32(13)
-comptime _SO_LINGER_MACOS: Int32 = Int32(0x80)
-
-
-def _sol_socket() -> Int32:
-    comptime if CompilationTarget.is_linux():
-        return _SOL_SOCKET_LINUX
-    return _SOL_SOCKET_MACOS
-
-
-def _so_linger() -> Int32:
-    comptime if CompilationTarget.is_linux():
-        return _SO_LINGER_LINUX
-    return _SO_LINGER_MACOS
 
 
 def _epipe() -> Int64:
@@ -147,17 +131,15 @@ struct _TcpPair(Movable):
             raise Error("accept() failed")
 
 
-def _abort_on_close(fd: Int32) raises:
-    """SO_LINGER {on, 0 seconds} on `fd`: its close sends RST, not FIN."""
-    var linger = Array[Int32, 2](fill=Int32(0))
-    linger[0] = Int32(1)
-    # SAFETY: `linger` is a stack local that outlives the call; setsockopt(2)
-    # reads its 8 bytes (struct linger: int l_onoff, int l_linger, on both
-    # platforms) and keeps no pointer.
-    if external_call["setsockopt", Int32](
-        fd, _sol_socket(), _so_linger(), linger.unsafe_ptr(), UInt32(8)
-    ) < Int32(0):
-        raise Error("setsockopt(SO_LINGER) failed")
+def _close_with_reset(fd: Int32) raises:
+    """Closes `fd` with SO_LINGER {on, 0 seconds}, so the close sends RST and
+    no FIN: the C shim's test hook `komira_close_with_reset`, which takes the
+    option and its struct from the platform's headers."""
+    # FFI-BOUNDARY: komira_close_with_reset takes an int and returns an int
+    # (0, or -errno). No pointer crosses.
+    var rc = external_call["komira_close_with_reset", Int32](fd)
+    if rc != Int32(0):
+        raise Error("komira_close_with_reset: errno " + String(-Int(rc)))
 
 
 def _wait_for_reset(fd: Int32) raises:
@@ -185,8 +167,7 @@ def test_a_tcp_stream_over_an_accepted_socket_survives_a_departed_peer() raises:
     # Wrapped while the connection is up, as a caller wraps an accepted fd:
     # the wrap is what sets SO_NOSIGPIPE on macOS.
     var stream = TcpStream(tcp.server)
-    _abort_on_close(tcp.client)
-    _close(tcp.client)
+    _close_with_reset(tcp.client)
     _wait_for_reset(stream.fd())
     _ = external_call["komira_fcntl_set_nonblock", Int32](stream.fd())
     var payload = Array[UInt8, 64](fill=UInt8(0x5A))
@@ -194,6 +175,15 @@ def test_a_tcp_stream_over_an_accepted_socket_survives_a_departed_peer() raises:
     assert_equal(Int(r.state()), Int(TRY_IO_ERROR))
     assert_equal(r.value(), _epipe())
     _ = stream^
+
+
+def test_close_with_reset_refuses_a_descriptor_not_open() raises:
+    """The shim's reset close on fd -1: setsockopt refuses it and the hook
+    answers -EBADF, closing nothing."""
+    assert_equal(
+        external_call["komira_close_with_reset", Int32](Int32(-1)),
+        Int32(-Int(ErrNo.EBADF.value)),
+    )
 
 
 def test_a_tcp_stream_over_a_socketpair_end_fails_with_epipe() raises:

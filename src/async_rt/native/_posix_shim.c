@@ -533,6 +533,24 @@ int komira_set_nosigpipe(int fd) {
 }
 
 // ---------------------------------------------------------------------------
+// komira_close_with_reset -- a test hook: set SO_LINGER {on, 0 seconds} on the
+// socket `fd` and close it, so the close sends RST and no FIN (a peer that
+// departs with a reset). struct linger, SOL_SOCKET and SO_LINGER are the
+// platform's, from <sys/socket.h>. -errno when setsockopt refuses (then `fd`
+// is left open; a descriptor that is not open is -EBADF); otherwise what close
+// returns (0, or -1 with errno set).
+// ---------------------------------------------------------------------------
+#include <unistd.h>  // close
+
+int komira_close_with_reset(int fd) {
+    struct linger l;
+    l.l_onoff = 1;
+    l.l_linger = 0;
+    if (setsockopt(fd, SOL_SOCKET, SO_LINGER, &l, sizeof(l)) != 0) return -errno;
+    return close(fd);
+}
+
+// ---------------------------------------------------------------------------
 // komira_sock_cloexec -- the type flag that makes socket(2) and accept4(2)
 // open their descriptor close-on-exec, so a program the process starts with
 // exec does not inherit it: SOCK_CLOEXEC from <sys/socket.h> on Linux. macOS
