@@ -6,12 +6,34 @@
 #
 #
 # Writer-preference; multiple-readers / single-writer. This is
-# the synchronous-park form (mirrors AsyncMutex). Multi-
-# thread contended-acquire tests deferred.
+# the synchronous-park form (mirrors AsyncMutex).
+#
+# Queued writers: `write()` is step 1 (`_write_enqueue`, set PENDING) then
+# passes of step 2 (`_write_attempt`) with a park between them. The queued-
+# writer cases drive those two steps by hand, one pass at a time, so the
+# interleaving of two writers is fixed and no case reads the time:
+#   * two writers queue, the first takes the lock, and once it releases the
+#     second takes it on its next pass;
+#   * the same, with a reader arriving after the first writer releases: the
+#     reader is refused while the second writer is queued and holds, and
+#     gets in once it released;
+#   * a queued writer that made no pass while the first writer held finds a
+#     reader in: its pass re-asserts PENDING, new readers are refused, the
+#     reader's release wakes the writer, and the writer's next pass takes
+#     the lock;
+#   * a pass behind readers with PENDING already set leaves the state as it
+#     was;
+#   * try_write does not take the lock from a queued writer.
+# One case runs a real second thread through `write()`: it parks behind a
+# writer the test holds and takes the lock once the test releases it. Its
+# wait for the thread is a bounded loop that raises, naming what it waited
+# for, instead of hanging.
 # =============================================================================
 
-from std.testing import assert_equal, assert_false, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from async_rt.runtime.named_thread import NamedThread, ThreadBody
+from async_rt.runtime.wake_primitives import cpu_pause
 from async_rt.sync.async_rwlock import AsyncRwLock, ReadGuard, WriteGuard
 
 
@@ -235,22 +257,196 @@ def test_regression_rwlock_interleaved_read_write_3x() raises:
 
 
 # -----------------------------------------------------------------------------
+# Queued writers
+# -----------------------------------------------------------------------------
+
+
+def test_rwlock_second_queued_writer_acquires_after_first_releases() raises:
+    """Writers A and B both queue (PENDING is one bit for both). A's pass
+    takes the lock; B's pass is refused while A holds. Once A releases, B's
+    next pass takes the lock."""
+    var l = AsyncRwLock[Int].new(0)
+    l._write_enqueue()  # writer A
+    l._write_enqueue()  # writer B
+    var maybe_a = l._write_attempt()
+    assert_true(maybe_a.__bool__())
+    var a = maybe_a.take()
+    assert_true(l.has_writer())
+    assert_false(l._write_attempt().__bool__())
+    a.set_data(1)
+    _ = a^
+    assert_false(l.has_writer())
+    var maybe_b = l._write_attempt()
+    assert_true(maybe_b.__bool__())
+    var b = maybe_b.take()
+    assert_true(l.has_writer())
+    assert_false(l.writer_pending())
+    assert_equal(b.data(), 1)
+    _ = b^
+    assert_false(l.has_writer())
+    assert_false(l.writer_pending())
+    assert_equal(Int(l.reader_count()), 0)
+    _ = maybe_a^
+    _ = maybe_b^
+    _ = l^
+
+
+def test_rwlock_reader_waits_for_queued_writer_after_first_writer_releases() raises:
+    """A and B queue, A takes the lock, B's pass is refused. After A
+    releases, B is still queued: a reader arriving then is refused, B's
+    next pass takes the lock, the reader is refused while B holds, and
+    gets in once B released."""
+    var l = AsyncRwLock[Int].new(0)
+    l._write_enqueue()  # writer A
+    l._write_enqueue()  # writer B
+    var maybe_a = l._write_attempt()
+    assert_true(maybe_a.__bool__())
+    var a = maybe_a.take()
+    assert_false(l._write_attempt().__bool__())
+    _ = a^
+    assert_true(l.writer_pending())
+    assert_false(l.try_read().__bool__())
+    assert_equal(Int(l.reader_count()), 0)
+    var maybe_b = l._write_attempt()
+    assert_true(maybe_b.__bool__())
+    var b = maybe_b.take()
+    assert_false(l.try_read().__bool__())
+    b.set_data(2)
+    _ = b^
+    var maybe_r = l.try_read()
+    assert_true(maybe_r.__bool__())
+    var r = maybe_r.take()
+    assert_equal(r.data(), 2)
+    assert_equal(Int(l.reader_count()), 1)
+    _ = r^
+    _ = maybe_a^
+    _ = maybe_b^
+    _ = maybe_r^
+    _ = l^
+
+
+def test_rwlock_queued_writer_reasserts_pending_behind_reader() raises:
+    """A and B queue and A takes the lock; B makes no pass while A holds.
+    A releases, and a reader gets in before B's next pass. That pass is
+    refused, and it sets PENDING again: a new reader is refused, the
+    reader's release wakes the writers (the wake generation moves), and
+    B's next pass takes the lock."""
+    var l = AsyncRwLock[Int].new(0)
+    l._write_enqueue()  # writer A
+    l._write_enqueue()  # writer B
+    var maybe_a = l._write_attempt()
+    assert_true(maybe_a.__bool__())
+    var a = maybe_a.take()
+    _ = a^
+    var maybe_r = l.try_read()
+    assert_true(maybe_r.__bool__())
+    var r = maybe_r.take()
+    assert_false(l._write_attempt().__bool__())
+    assert_true(l.writer_pending())
+    assert_equal(Int(l.reader_count()), 1)
+    assert_false(l.try_read().__bool__())
+    var gen_before = l._shared[]._wake_gen[].load()
+    _ = r^
+    assert_equal(l._shared[]._wake_gen[].load(), gen_before + Int32(1))
+    var maybe_b = l._write_attempt()
+    assert_true(maybe_b.__bool__())
+    var b = maybe_b.take()
+    assert_true(l.has_writer())
+    _ = b^
+    _ = maybe_a^
+    _ = maybe_r^
+    _ = maybe_b^
+    _ = l^
+
+
+def test_rwlock_write_attempt_behind_reader_with_pending_keeps_state() raises:
+    """A queued writer's pass behind a reader, with PENDING already set,
+    is refused and changes nothing: one reader, PENDING set, no writer."""
+    var l = AsyncRwLock[Int].new(0)
+    var maybe_r = l.try_read()
+    assert_true(maybe_r.__bool__())
+    var r = maybe_r.take()
+    l._write_enqueue()
+    assert_false(l._write_attempt().__bool__())
+    assert_equal(Int(l.reader_count()), 1)
+    assert_true(l.writer_pending())
+    assert_false(l.has_writer())
+    _ = r^
+    var maybe_w = l._write_attempt()
+    assert_true(maybe_w.__bool__())
+    _ = maybe_w^
+    _ = maybe_r^
+    _ = l^
+
+
+def test_rwlock_try_write_refused_while_writer_queued() raises:
+    """With no holder but a writer queued (PENDING only), try_write is
+    refused and leaves PENDING for the queued writer, whose pass then takes
+    the lock."""
+    var l = AsyncRwLock[Int].new(0)
+    l._write_enqueue()
+    assert_false(l.try_write().__bool__())
+    assert_true(l.writer_pending())
+    assert_false(l.has_writer())
+    var maybe_w = l._write_attempt()
+    assert_true(maybe_w.__bool__())
+    _ = maybe_w^
+    _ = l^
+
+
+comptime _SPIN_LIMIT = 100_000_000
+
+
+struct _WriterBody(ThreadBody):
+    """Calls `write()` on its own wrapper of the test's lock, records the
+    value it found and stores 2."""
+
+    var lock: AsyncRwLock[Int]
+    var seen: Int
+
+    def __init__(out self, lock: AsyncRwLock[Int]):
+        self.lock = AsyncRwLock[Int](_shared=lock._shared)
+        self.seen = -1
+
+    def run(mut self) raises:
+        var g = self.lock.write()
+        self.seen = g.data()
+        g.set_data(2)
+        _ = g^
+
+
+def test_rwlock_writer_thread_parked_behind_writer_acquires() raises:
+    """The test holds the write lock; a second thread's `write()` queues
+    behind it. Once the test releases, the thread takes the lock, sees the
+    test's value and stores its own."""
+    var l = AsyncRwLock[Int].new(0)
+    var a = l.write()
+    var thread = NamedThread[_WriterBody]("js-rwlock-w", _WriterBody(l))
+    var queued = False
+    for _ in range(_SPIN_LIMIT):
+        if l.writer_pending():
+            queued = True
+            break
+        cpu_pause()
+    if not queued:
+        raise Error("hang guard: the thread's write() never queued")
+    a.set_data(1)
+    _ = a^
+    var body = thread.join()
+    assert_equal(body.seen, 1)
+    assert_false(l.has_writer())
+    var maybe_r = l.try_read()
+    assert_true(maybe_r.__bool__())
+    assert_equal(maybe_r.take().data(), 2)
+    _ = maybe_r^
+    _ = body^
+    _ = l^
+
+
+# -----------------------------------------------------------------------------
 # Top-level driver
 # -----------------------------------------------------------------------------
 
 
 def main() raises:
-    test_rwlock_construct()
-    test_rwlock_try_read_uncontested()
-    test_rwlock_read_uncontested()
-    test_rwlock_multiple_readers()
-    test_rwlock_try_write_uncontested()
-    test_rwlock_write_uncontested()
-    test_rwlock_try_write_when_readers_hold()
-    test_rwlock_try_read_when_writer_holds()
-    test_rwlock_write_then_read_observes_mutation()
-    test_regression_rwlock_read_destructor_order_3x()
-    test_regression_rwlock_write_destructor_order_3x()
-    test_regression_rwlock_read_optional_drop_only_3x()
-    test_regression_rwlock_interleaved_read_write_3x()
-    print("PASS async_rt.sync.async_rwlock 13 tests")
+    TestSuite.discover_tests[__functions_in_module()]().run()

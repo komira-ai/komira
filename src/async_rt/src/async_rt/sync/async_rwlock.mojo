@@ -19,16 +19,24 @@
 # bump reader_count. If either bit is set, park (writer-preference).
 #
 # Write-acquire: set WRITER_PENDING_BIT (atomic OR via load + CAS loop).
-# Wait until reader_count == 0 AND WRITER_BIT == 0; CAS to set WRITER_BIT
-# (clear PENDING). Loop on CAS failure (other writer raced).
+# Then, each pass: when reader_count == 0 AND WRITER_BIT == 0, CAS from the
+# state seen (PENDING set or not) to WRITER_BIT, which clears PENDING; loop
+# on CAS failure (another writer or a reader raced). When the lock is held
+# and PENDING is clear, set PENDING again: PENDING is a flag, not a count, so
+# the writer that took the lock cleared it for every other queued writer,
+# and each of them re-sets it on its next pass. Park only while the lock is
+# held and PENDING is set.
 #
 # Read-release (ReadGuard.__del__): fetch_sub(1) on reader_count. If we
 # were the last reader AND WRITER_PENDING_BIT was set, wake_all (writer
 # wakes; readers re-park because PENDING is set).
 #
 # Write-release (WriteGuard.__del__): clear WRITER_BIT (preserves
-# PENDING if another writer is queued). wake_all — readers and the next
-# writer race; writer-preference means the writer wins.
+# PENDING if another writer re-set it). wake_all. With PENDING set,
+# readers re-park and the next writer takes the lock. With PENDING clear
+# (no queued writer has made a pass since the last writer took the lock),
+# a reader can get in first; the queued writer's next pass sets PENDING
+# again, and the last reader's release wakes it.
 #
 # Pointer discipline:
 #   - ZERO Pointer in any public method signature.
@@ -215,53 +223,71 @@ struct AsyncRwLock[
     def write(mut self) raises -> WriteGuard[Self.T]:
         """Blocking exclusive write.
 
-        Step 1: set WRITER_PENDING_BIT via load + CAS loop. This blocks
+        Step 1 (`_write_enqueue`): set WRITER_PENDING_BIT. This blocks
         new readers from joining (writer-preference).
 
-        Step 2: wait until reader_count == 0 AND WRITER_BIT == 0; CAS
-        from PENDING-only to WRITER_BIT (clearing PENDING). Loop on
-        CAS failure (other writer raced).
+        Step 2: pass `_write_attempt` until it returns the guard, parking
+        on `_wake_gen` while a writer or readers hold the lock and PENDING
+        is set.
         """
-        # Step 1: set PENDING bit.
+        self._write_enqueue()
         while True:
-            var s = self._shared[]._state[].load()
-            var expected = s
-            if self._shared[]._state[].compare_exchange(
-                expected, s | _WRITER_PENDING_BIT,
-            ):
-                break
-            # CAS failed; retry with fresh load.
-
-        # Step 2: wait for clean state, then CAS to WRITER_BIT.
-        while True:
-            var s = self._shared[]._state[].load()
-            # Check: no writer holds AND no readers.
-            if (s & _WRITER_BIT) == Int64(0) and (s & _READER_MASK) == Int64(0):
-                # We expect the state to be PENDING-only (no holders).
-                # CAS from PENDING-only to WRITER_BIT (without PENDING,
-                # since we're absorbing it).
-                var expected = _WRITER_PENDING_BIT
-                # However, there may be ANOTHER writer also queued; we
-                # observe their PENDING contribution as the same bit
-                # (PENDING is a flag, not a count). After the CAS
-                # success, all PENDING writers see WRITER_BIT and re-
-                # park; they'll re-set PENDING when WRITER_BIT clears.
-                if self._shared[]._state[].compare_exchange(
-                    expected, _WRITER_BIT,
-                ):
-                    return WriteGuard[Self.T](_shared=self._shared)
-                # CAS failed; some reader/writer raced. Loop and retry.
-                continue
-            # State has readers or writer; park.
+            var maybe_g = self._write_attempt()
+            if maybe_g:
+                return maybe_g.take()
+            # State has readers or writer; park, unless it is free now or
+            # PENDING is clear (the next pass sets it before parking).
             var gen_snapshot = self._shared[]._wake_gen[].load()
             var s_recheck = self._shared[]._state[].load()
             if (s_recheck & _WRITER_BIT) == Int64(0) and (s_recheck & _READER_MASK) == Int64(0):
+                continue
+            if (s_recheck & _WRITER_PENDING_BIT) == Int64(0):
                 continue
             _ = wait_on_address(
                 self._shared[]._wake_gen[],
                 expected=gen_snapshot,
                 timeout_ns=Int64(1_000_000),
             )
+
+    def _write_enqueue(mut self):
+        """Step 1 of `write`: set WRITER_PENDING_BIT via load + CAS loop."""
+        while True:
+            var s = self._shared[]._state[].load()
+            var expected = s
+            if self._shared[]._state[].compare_exchange(
+                expected, s | _WRITER_PENDING_BIT,
+            ):
+                return
+            # CAS failed; retry with fresh load.
+
+    def _write_attempt(mut self) -> Optional[WriteGuard[Self.T]]:
+        """One pass of step 2 of `write`, without parking: the guard when
+        the CAS to WRITER_BIT succeeded, None otherwise.
+
+        On a state with no writer and no readers, CAS from the state seen
+        (PENDING set or not) to WRITER_BIT. PENDING is a flag, not a
+        count: the writer that takes the lock clears it for every queued
+        writer. So on a held state with PENDING clear, the pass sets
+        PENDING again, which keeps new readers out and makes the last
+        reader's release wake the writers.
+        """
+        var s = self._shared[]._state[].load()
+        var expected = s
+        if (s & _WRITER_BIT) == Int64(0) and (s & _READER_MASK) == Int64(0):
+            if self._shared[]._state[].compare_exchange(
+                expected, _WRITER_BIT,
+            ):
+                return Optional[WriteGuard[Self.T]](
+                    WriteGuard[Self.T](_shared=self._shared)
+                )
+            # CAS failed; some reader/writer raced.
+            return Optional[WriteGuard[Self.T]]()
+        if (s & _WRITER_PENDING_BIT) == Int64(0):
+            # A failed CAS means the state moved; the next pass looks again.
+            _ = self._shared[]._state[].compare_exchange(
+                expected, s | _WRITER_PENDING_BIT,
+            )
+        return Optional[WriteGuard[Self.T]]()
 
 
 # =============================================================================
@@ -319,8 +345,7 @@ struct WriteGuard[
     T: Copyable & ImplicitlyCopyable & Movable & Deinitable,
 ](Movable, Deinitable):
     """RAII exclusive write access.
-    Drop sets state to 0 (unlocked) and wakes either the next writer
-    (preference) or up to N readers.
+    Drop clears WRITER_BIT and wakes every parked reader and writer.
 
     Owns an ArcPointer clone of the producing AsyncRwLock's `_shared`
     heap state. Guard lifetime is decoupled from the AsyncRwLock wrapper
@@ -339,10 +364,11 @@ struct WriteGuard[
         self._shared[]._data = value^
 
     def __deinit__(deinit self):
-        """Drop clears WRITER_BIT (preserves PENDING for queued writers)
-        + wakes all. wake_all is correct for writer-preference: the next
-        writer (queued behind PENDING) wins the CAS race; readers re-
-        park on their fresh gen snapshot.
+        """Drop clears WRITER_BIT (preserves PENDING, set when a queued
+        writer made a pass while this one held) + wakes all. With PENDING
+        set, readers re-park and the next writer's pass takes the lock;
+        with PENDING clear, see the write-release note in the module
+        docstring.
 
         SAFETY: self._shared is an ArcPointer clone — _RwLockShared[T]
         is alive until the LAST refcount holder drops.
