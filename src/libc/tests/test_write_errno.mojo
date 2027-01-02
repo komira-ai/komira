@@ -339,13 +339,13 @@ def main() raises:
     suite.test[test_write_bytes_to_a_closed_fd_raises_ebadf]()
     suite.test[test_writev_addr_len_makes_an_interrupted_write_again]()
     suite.test[test_writev_addr_len_to_a_closed_fd_raises_ebadf]()
-    # The cases that write to /dev/full.
-    comptime if CompilationTarget.is_linux():
-        suite.test[test_pwrite_at_to_a_full_device_raises_enospc]()
-        suite.test[test_write_all_fd_to_a_full_device_raises_enospc]()
-        suite.test[test_write_bytes_to_a_full_device_raises_enospc]()
-        suite.test[test_writev_addr_len_to_a_full_device_raises_enospc]()
-    else:
+    # The cases that write to /dev/full: registered on every platform, so
+    # that where there is no /dev/full they are skipped through the suite.
+    suite.test[test_pwrite_at_to_a_full_device_raises_enospc]()
+    suite.test[test_write_all_fd_to_a_full_device_raises_enospc]()
+    suite.test[test_write_bytes_to_a_full_device_raises_enospc]()
+    suite.test[test_writev_addr_len_to_a_full_device_raises_enospc]()
+    comptime if not CompilationTarget.is_linux():
         print(
             "SKIP test_pwrite_at_to_a_full_device_raises_enospc: "
             + _FULL_SKIP
