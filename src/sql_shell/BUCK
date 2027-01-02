@@ -1881,16 +1881,11 @@ _E2E_RUN_SQL_CAPABILITIES = [
 # test file's header says what it holds; the data blocks above are theirs.
 # Why each stays here and not in `sql_linked_tests`, in sdk_exec's README
 # ("Which tests need the engine", the table of the SQL tests):
-#   test_run_sql_avro              a refusal of the Avro decoder is asked with
-#                                  `SqlDoor.refusal`, which the engine's own
-#                                  messages cannot say
 #   test_run_sql_codec_refused     plans plan_wire refuses: the cases left by
 #                                  make_date, no_from, set_ops and subquery
 #   test_run_sql_copy_csv_options  a plan's write target carries no CSV options
 #   test_run_sql_copy_failures     a TIME column, a full disk: the cases left
 #                                  by copy_parquet and copy_text
-#   test_run_sql_dayname           its SELECTs have no FROM, which the plan
-#                                  door of libkomira does not run
 #   test_run_sql_engine_internals  the lowered plan, Iceberg registration, a
 #                                  table registered on the SQL catalog, a
 #                                  spill directory: the cases left by cte,
@@ -1944,11 +1939,9 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ]}.keys()),
     test_srcs = [
-        "tests/test_run_sql_avro.mojo",
         "tests/test_run_sql_codec_refused.mojo",
         "tests/test_run_sql_copy_csv_options.mojo",
         "tests/test_run_sql_copy_failures.mojo",
-        "tests/test_run_sql_dayname.mojo",
         "tests/test_run_sql_engine_internals.mojo",
         "tests/test_run_sql_gcs_azure.mojo",
         "tests/test_run_sql_q6.mojo",
@@ -2070,6 +2063,7 @@ mojo_library(
     test_deps = [
         ":sql_shell",
         "//src/arrow:arrow",
+        "//src/avro:avro",
         "//src/bench_corpus:bench_corpus",
         "//src/byte_buffer:byte_buffer",
         "//src/compression:compression",
@@ -2091,6 +2085,7 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
+        "tests/test_run_sql_avro.mojo",
         "tests/test_run_sql_copy_parquet.mojo",
         "tests/test_run_sql_copy_partitioned.mojo",
         "tests/test_run_sql_copy_text.mojo",
@@ -2098,6 +2093,7 @@ mojo_library(
         "tests/test_run_sql_csv.mojo",
         "tests/test_run_sql_cte.mojo",
         "tests/test_run_sql_date_shift.mojo",
+        "tests/test_run_sql_dayname.mojo",
         "tests/test_run_sql_distinct.mojo",
         "tests/test_run_sql_expr_beside_agg.mojo",
         "tests/test_run_sql_float_sum_workers.mojo",

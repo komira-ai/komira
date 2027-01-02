@@ -1,15 +1,17 @@
 # =============================================================================
-# test_run_sql_avro: read_avro over one local Avro file through sql_run's run_sql
+# test_run_sql_avro: read_avro over one local Avro file through libkomira
 # =============================================================================
 #
-# Each query runs through `run_sql` (parse, bind the schema from the file's
-# header, optimize, lower to a SOURCE_AVRO segment, run on the pipeline). The
-# files are written here, in the test's scratch directory: `rows.avro` and
-# `typed.avro` as OCF bytes this test encodes from the Avro specification
-# (null codec), and one copy of the rows per codec written by the library's
-# writer (`avro.write_avro_bytes`). A result is compared cell by cell in the
-# canonical text of komira_plan_harness (`\N` is NULL, a date is its day
-# number, a timestamp its microseconds, a decimal `<unscaled>e-<scale>`).
+# Each query is parsed and bound in this process by komira_sql_door's `SqlDoor`
+# (the schema bound from the file's header) and its plan run by the published
+# libkomira (`komira_plan_stream`: lower to a SOURCE_AVRO segment, run on the
+# pipeline). The files are written here, in the test's scratch directory:
+# `rows.avro` and `typed.avro` as OCF bytes this test encodes from the Avro
+# specification (null codec), and one copy of the rows per codec written by
+# the library's writer (`avro.write_avro_bytes`). A result is compared cell by
+# cell in the canonical text of komira_plan_harness (`\N` is NULL, a date is
+# its day number, a timestamp its microseconds, a decimal
+# `<unscaled>e-<scale>`).
 #
 #   test_the_example_query_returns_the_rows_with_id_above_3
 #       SELECT id, name FROM read_avro(..) WHERE id > 3 returns exactly the
@@ -32,17 +34,19 @@
 #   test_a_file_of_no_block_returns_no_row
 #       a header with no block is no row, and count(*) over it is 0.
 #   test_duration_enum_and_nested_record_are_refused_by_name
-#       each is refused at step execute, naming the decoder's token, the
-#       column and the file: never a value.
+#       each binds here and is refused by libkomira at step execute, naming
+#       the decoder's token, the column and the file: never a value
+#       (`SqlDoor.refusal`, which gives libkomira's step and message).
 #   test_a_glob_a_list_and_a_missing_file_are_refused
 #       a glob is refused at bind by name, a list of files at parse (the
 #       tokenizer refuses the list `[...]` by name), a path with no file at
-#       bind.
+#       bind; each in this process, before libkomira is called.
 # =============================================================================
 
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
+from arrow.table import Table
 from avro import (
     AvroWriterOptions,
     AVRO_CODEC_DEFLATE,
@@ -53,17 +57,10 @@ from avro import (
     read_avro_bytes,
     write_avro_bytes,
 )
-from komira_plan_harness import CanonPolicy, render_batch
+from komira_plan_harness import CanonPolicy, render_table
+from komira_so_door import REFUSED_AT_EXECUTE
+from komira_sql_door import STEP_BIND, STEP_PARSE, SqlDoor
 from runtime_paths import test_tmpdir
-from sdk_exec.engine_options import EngineOptions
-from sql_run.sql_run import (
-    SqlEngine,
-    SqlOutcome,
-    STEP_BIND,
-    STEP_EXECUTE,
-    STEP_PARSE,
-    run_sql,
-)
 
 
 # ---- OCF bytes, from the Avro specification ----------------------------------
@@ -194,38 +191,32 @@ def _typed_ocf() -> List[UInt8]:
 # ---- running and reading -----------------------------------------------------
 
 
-def _new_context() raises -> SqlEngine:
-    return SqlEngine(EngineOptions(worker_count=2))
+def _new_door() raises -> SqlDoor:
+    return SqlDoor.open(workers=2)
 
 
-def _run(mut ctx: SqlEngine, sql: String) raises -> SqlOutcome:
-    var out = run_sql(ctx, sql)
-    if out.refusal:
+def _run(mut door: SqlDoor, sql: String) raises -> Table:
+    var out = door.ask(sql)
+    if out.refused():
         assert_true(
             False,
-            "refused at "
-            + out.refusal.value().step
-            + ": "
-            + out.refusal.value().reason
-            + " -- "
-            + sql,
+            "refused at " + out.step + ": " + out.reason + " -- " + sql,
         )
-    return out^
+    return out.table.take()
 
 
-def _cells(ref out: SqlOutcome) raises -> List[String]:
+def _cells(ref table: Table) raises -> List[String]:
     """Every row of the result as its canonical cells joined by `|`, in the
     order the result holds them."""
     var rows = List[String]()
-    for b in range(len(out.batches)):
-        var canon = render_batch(out.batches[b], CanonPolicy())
-        for r in range(canon.num_rows()):
-            var line = String()
-            for c in range(len(canon.rows[r])):
-                if c > 0:
-                    line += "|"
-                line += canon.rows[r][c]
-            rows.append(line^)
+    var canon = render_table(table, CanonPolicy())
+    for r in range(canon.num_rows()):
+        var line = String()
+        for c in range(len(canon.rows[r])):
+            if c > 0:
+                line += "|"
+            line += canon.rows[r][c]
+        rows.append(line^)
     return rows^
 
 
@@ -246,20 +237,19 @@ def _expect_rows(got: List[String], want: List[String], what: String) raises:
         assert_equal(got[i], want[i], what + ": row " + String(i))
 
 
-def _count(mut ctx: SqlEngine, sql: String) raises -> String:
-    var out = _run(ctx, sql)
+def _count(mut door: SqlDoor, sql: String) raises -> String:
+    var out = _run(door, sql)
     var rows = _cells(out)
     assert_equal(len(rows), 1, sql)
     return rows[0]
 
 
-def _refusal(
-    mut ctx: SqlEngine, sql: String, step: String
-) raises -> String:
-    var out = run_sql(ctx, sql)
-    assert_false(out.ok(), "expected a refusal: " + sql)
-    assert_equal(out.refusal.value().step, step, sql)
-    return out.refusal.value().reason
+def _refusal(mut door: SqlDoor, sql: String, step: String) raises -> String:
+    """The reason the step `step` of this process gives for refusing `sql`."""
+    var out = door.ask(sql)
+    assert_true(out.refused(), "expected a refusal: " + sql)
+    assert_equal(out.step, step, sql)
+    return out.reason
 
 
 # ---- rows --------------------------------------------------------------------
@@ -267,9 +257,9 @@ def _refusal(
 
 def test_the_example_query_returns_the_rows_with_id_above_3() raises:
     var path = _write("rows.avro", _rows_ocf())
-    var ctx = _new_context()
+    var door = _new_door()
     var out = _run(
-        ctx, "SELECT id, name FROM read_avro('" + path + "') WHERE id > 3"
+        door, "SELECT id, name FROM read_avro('" + path + "') WHERE id > 3"
     )
     var want: List[String] = ["4|n4", "5|\\N", "6|n6", "7|n7", "8|n8"]
     _expect_rows(_sorted(_cells(out)), want, "id > 3")
@@ -284,13 +274,13 @@ def test_each_codec_written_by_the_library_reads_the_same_rows() raises:
         AVRO_CODEC_ZSTANDARD,
     ]
     var names: List[String] = ["null", "deflate", "snappy", "zstandard"]
-    var ctx = _new_context()
+    var door = _new_door()
     for i in range(len(codecs)):
         var bytes = write_avro_bytes(source, AvroWriterOptions(codecs[i]))
         assert_equal(decode_ocf_header(Span(bytes)).codec_tag, codecs[i], names[i])
         var path = _write("codec_" + names[i] + ".avro", bytes)
         var out = _run(
-            ctx,
+            door,
             "SELECT id, name, qty FROM read_avro('" + path + "') ORDER BY id",
         )
         _expect_rows(_cells(out), _all_rows(), names[i])
@@ -298,16 +288,16 @@ def test_each_codec_written_by_the_library_reads_the_same_rows() raises:
 
 def test_a_projection_returns_the_columns_in_the_query_order() raises:
     var path = _write("projection.avro", _rows_ocf())
-    var ctx = _new_context()
+    var door = _new_door()
     var out = _run(
-        ctx, "SELECT qty, id FROM read_avro('" + path + "') ORDER BY id"
+        door, "SELECT qty, id FROM read_avro('" + path + "') ORDER BY id"
     )
-    ref batch = out.batches[0]
-    assert_equal(batch.schema.num_columns(), 2)
-    assert_equal(batch.schema.field_name(0), "qty")
-    assert_equal(batch.schema.field_name(1), "id")
-    assert_true(batch.schema.field_arrow_type(0) == ArrowType.INT32)
-    assert_true(batch.schema.field_arrow_type(1) == ArrowType.INT64)
+    ref schema = out.schema()
+    assert_equal(schema.num_columns(), 2)
+    assert_equal(schema.field_name(0), "qty")
+    assert_equal(schema.field_name(1), "id")
+    assert_true(schema.field_arrow_type(0) == ArrowType.INT32)
+    assert_true(schema.field_arrow_type(1) == ArrowType.INT64)
     var want = List[String]()
     for id in range(1, 9):
         want.append(String(id * 10 - 25) + "|" + String(id))
@@ -316,11 +306,11 @@ def test_a_projection_returns_the_columns_in_the_query_order() raises:
 
 def test_count_star_and_a_null_filter_count_the_rows() raises:
     var path = _write("count.avro", _rows_ocf())
-    var ctx = _new_context()
-    assert_equal(_count(ctx, "SELECT count(*) FROM read_avro('" + path + "')"), "8")
+    var door = _new_door()
+    assert_equal(_count(door, "SELECT count(*) FROM read_avro('" + path + "')"), "8")
     assert_equal(
         _count(
-            ctx,
+            door,
             "SELECT count(*) FROM read_avro('" + path + "') WHERE name IS NULL",
         ),
         "2",
@@ -329,13 +319,13 @@ def test_count_star_and_a_null_filter_count_the_rows() raises:
 
 def test_decimal_date_and_timestamp_micros_read_at_their_types() raises:
     var path = _write("typed.avro", _typed_ocf())
-    var ctx = _new_context()
+    var door = _new_door()
     var out = _run(
-        ctx,
+        door,
         "SELECT id, price, d, ts, note FROM read_avro('" + path
         + "') ORDER BY id",
     )
-    ref schema = out.batches[0].schema
+    ref schema = out.schema()
     assert_true(schema.field_arrow_type(1) == ArrowType.DECIMAL128)
     assert_equal(schema.field_at(1).decimal_precision, 9)
     assert_equal(schema.field_at(1).decimal_scale, 2)
@@ -352,10 +342,10 @@ def test_decimal_date_and_timestamp_micros_read_at_their_types() raises:
 
 def test_a_file_of_no_block_returns_no_row() raises:
     var path = _write("empty.avro", _ocf(_ROWS_SCHEMA, 0, List[UInt8]()))
-    var ctx = _new_context()
-    var out = _run(ctx, "SELECT id, name FROM read_avro('" + path + "')")
+    var door = _new_door()
+    var out = _run(door, "SELECT id, name FROM read_avro('" + path + "')")
     assert_equal(len(_cells(out)), 0)
-    assert_equal(_count(ctx, "SELECT count(*) FROM read_avro('" + path + "')"), "0")
+    assert_equal(_count(door, "SELECT count(*) FROM read_avro('" + path + "')"), "0")
 
 
 # ---- refusals ----------------------------------------------------------------
@@ -388,24 +378,25 @@ def test_duration_enum_and_nested_record_are_refused_by_name() raises:
         "AvroDecodeError.UNSUPPORTED_FIELD_KIND: column 'c' of the Avro file"
         " '{}' is a nested record, which read_avro does not read yet",
     ]
-    var ctx = _new_context()
+    var door = _new_door()
     for i in range(len(files)):
         var path = _write(files[i], _one_column(types[i]))
-        var reason = _refusal(
-            ctx, "SELECT * FROM read_avro('" + path + "')", STEP_EXECUTE
+        var refusal = door.refusal(
+            door.bind("SELECT * FROM read_avro('" + path + "')")
         )
+        assert_equal(refusal.step, REFUSED_AT_EXECUTE, refusal.message)
         var want = messages[i].replace("{}", path)
-        assert_true(want in reason, reason)
+        assert_true(want in refusal.message, refusal.message)
 
 
 def test_a_glob_a_list_and_a_missing_file_are_refused() raises:
-    var ctx = _new_context()
+    var door = _new_door()
     var glob = _refusal(
-        ctx, "SELECT * FROM read_avro('d/*.avro')", STEP_BIND
+        door, "SELECT * FROM read_avro('d/*.avro')", STEP_BIND
     )
     assert_true("read_avro('d/*.avro') names a glob" in glob, glob)
     var listed = _refusal(
-        ctx, "SELECT * FROM read_avro(['a.avro', 'b.avro'])", STEP_PARSE
+        door, "SELECT * FROM read_avro(['a.avro', 'b.avro'])", STEP_PARSE
     )
     assert_equal(
         listed,
@@ -414,7 +405,7 @@ def test_a_glob_a_list_and_a_missing_file_are_refused() raises:
         " with a glob pattern, as `read_csv('dir/*.csv')`",
     )
     _ = _refusal(
-        ctx,
+        door,
         "SELECT * FROM read_avro('" + test_tmpdir() + "/absent.avro')",
         STEP_BIND,
     )
