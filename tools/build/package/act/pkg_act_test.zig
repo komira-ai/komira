@@ -262,6 +262,33 @@ test "release stampCheck: an unknown key in the release set, and a metapackage t
     try t.expect(U.contains(o2.items, "metapackage komira does not require member komira_a at 1.2.3 h7e57c0de_999999999"));
 }
 
+test "release stampCheck: program lines of the release set are not members" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    try stampFixture(&tmp, "komira_a", "ma", &.{});
+    try stampFixture(&tmp, "komira", "meta", &.{"komira_a"});
+    try put(&tmp, "set.txt", "metapackage komira\nmember komira_a\nprogram komira-tool\nlicense L\nsummary S\nhome H\n");
+    const s = release.Stamp{
+        .version = "1.2.3",
+        .build_number = "999999999",
+        .commit = "c0ffee",
+        .timestamp_ms = "1000",
+        .build = "h7e57c0de_999999999",
+        .meta = "komira",
+        .meta_dir = try tmpPath(a, &tmp, "meta"),
+        .set = try tmpPath(a, &tmp, "set.txt"),
+        .license = "L",
+        .summary = "S",
+        .home = "H",
+        .members = &.{.{ .name = "komira_a", .path = try tmpPath(a, &tmp, "ma") }},
+    };
+    var o = U.Out.init(a);
+    try t.expectEqualStrings("stamped 1.2.3 h7e57c0de_999999999: komira_a\n", try release.stampCheck(a, &o, s));
+}
+
 test "release orderCheck: a member that requires one listed after it is refused" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
