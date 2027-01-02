@@ -1113,7 +1113,7 @@ const byRegion = await orders.groupBy("region").agg(km.col("amount").sum()).coll
 ```
 
 ```mojo
-session.add_sql_binding("sales_catalog", km.iceberg(uri, warehouse="prod",  # removed from the Python package 2026-12-29
+session.add_sql_binding("sales_catalog", km.iceberg(uri, warehouse="prod",  # removed from the Mojo package 2026-12-08
     credential=km.OAuth2ClientCredentials("catalog-etl", client_id="etl", client_secret=client_secret)))
 var result = session.sql("SELECT * FROM sales_catalog.sales.orders LIMIT 10")
 ```
