@@ -178,7 +178,151 @@ def _write_plan_node[
     """
     for _ in range(indent):
         writer.write("  ")
+    _write_plan_line(writer, plan, placeholder_inmem_id)
+    var child_indent = indent + 1
+    if plan.tag == PLAN_FILTER:
+        _write_plan_node(
+            writer,
+            plan._filter.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_PROJECT:
+        _write_plan_node(
+            writer,
+            plan._project.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_AGGREGATE:
+        _write_plan_node(
+            writer,
+            plan._aggregate.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_JOIN:
+        _write_plan_node(
+            writer,
+            plan._join.value()[].left[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+        _write_plan_node(
+            writer,
+            plan._join.value()[].right[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_SORT:
+        _write_plan_node(
+            writer,
+            plan._sort.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_LIMIT:
+        _write_plan_node(
+            writer,
+            plan._limit.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_DISTINCT:
+        _write_plan_node(
+            writer,
+            plan._distinct.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_TOPN:
+        _write_plan_node(
+            writer,
+            plan._topn.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_PARTITION_BY:
+        _write_plan_node(
+            writer,
+            plan._partition_by.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_PARTITION_TOPN:
+        _write_plan_node(
+            writer,
+            plan._partition_topn.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_ASOF_JOIN:
+        _write_plan_node(
+            writer,
+            plan._asof_join.value()[].left[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+        _write_plan_node(
+            writer,
+            plan._asof_join.value()[].right[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_UNION:
+        for i in range(len(plan._union.value()[].children)):
+            _write_plan_node(
+                writer,
+                plan._union.value()[].children[i][],
+                child_indent,
+                placeholder_inmem_id,
+            )
+    elif plan.tag == PLAN_CAST_TO_VARCHAR:
+        _write_plan_node(
+            writer,
+            plan._cast_to_varchar.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_EXCHANGE:
+        _write_plan_node(
+            writer,
+            plan._exchange.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_MAP_BATCHES:
+        _write_plan_node(
+            writer,
+            plan._map_batches.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    elif plan.tag == PLAN_UNNEST:
+        _write_plan_node(
+            writer,
+            plan._unnest.value()[].child[],
+            child_indent,
+            placeholder_inmem_id,
+        )
+    # Scan, ViewRef, CseRef, Step and an unknown tag are leaves.
 
+
+def _write_plan_line[
+    W: Writer
+](mut writer: W, plan: LogicalPlan, placeholder_inmem_id: Bool):
+    """Write the line of `plan` itself, without its indent or its children;
+    `_write_plan_node` writes those. It never renders a child plan.
+
+    ⛔ KEEP THIS OUT OF THE RECURSION. The temporaries of every arm below
+    (Strings, copied lists, expression renders) share this function's one
+    stack frame, about 174 KiB on x86-64 at -O0. `_write_plan_node` recurses
+    once per level of the plan and this function returns before it does, so
+    a level costs only `_write_plan_node`'s own small frame. With these arms
+    inside the recursion, a plan about sixty levels deep overran the 8 MiB
+    main-thread stack on macOS arm64. The optimizer's `test_plan_cse.mojo`
+    (`test_a_deep_plan_is_shared_within_an_8_mib_stack`) renders a deeper one
+    on an 8 MiB thread."""
     if plan.tag == PLAN_SCAN:
         # The path is quoted with `render_text.write_quoted`: a path holding
         # `"` must not close its own quote (this render is plan identity).
@@ -487,9 +631,6 @@ def _write_plan_node[
             writer.write(", ")
             plan._filter.value()[].udf.value()[].write_to(writer)
         writer.write(")\n")
-        _write_plan_node(
-            writer, plan._filter.value()[].child[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_PROJECT:
         # Udf rendered when present (the
@@ -505,9 +646,6 @@ def _write_plan_node[
             writer.write(", ")
             plan._project.value()[].udf.value()[].write_to(writer)
         writer.write(")\n")
-        _write_plan_node(
-            writer, plan._project.value()[].child[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_AGGREGATE:
         # Udf rendered when present (the
@@ -535,9 +673,6 @@ def _write_plan_node[
             writer.write(", mode=")
             write_agg_mode(writer, plan._aggregate.value()[].mode)
         writer.write(")\n")
-        _write_plan_node(
-            writer, plan._aggregate.value()[].child[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_JOIN:
         writer.write("Join(type=")
@@ -568,12 +703,6 @@ def _write_plan_node[
         if plan._join.value()[].adaptive_allowed:
             writer.write(", adaptive")
         writer.write(")\n")
-        _write_plan_node(
-            writer, plan._join.value()[].left[], indent + 1, placeholder_inmem_id
-        )
-        _write_plan_node(
-            writer, plan._join.value()[].right[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_SORT:
         # ⚠ `nulls_first` IS EMITTED. Without it `ORDER BY x ASC NULLS LAST`
@@ -598,9 +727,6 @@ def _write_plan_node[
                 i,
             )
         writer.write("])\n")
-        _write_plan_node(
-            writer, plan._sort.value()[].child[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_LIMIT:
         # offset > 0 == the RANGE primitive; omit it when 0 so the plain-LIMIT
@@ -612,9 +738,6 @@ def _write_plan_node[
             )
         else:
             writer.write("Limit(n=", plan._limit.value()[].n, ")\n")
-        _write_plan_node(
-            writer, plan._limit.value()[].child[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_DISTINCT:
         writer.write("Distinct(")
@@ -629,9 +752,6 @@ def _write_plan_node[
         else:
             writer.write("all")
         writer.write(")\n")
-        _write_plan_node(
-            writer, plan._distinct.value()[].child[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_TOPN:
         # `nulls_first` emitted for the same reason as PLAN_SORT above — TopN
@@ -652,9 +772,6 @@ def _write_plan_node[
                 i,
             )
         writer.write("])\n")
-        _write_plan_node(
-            writer, plan._topn.value()[].child[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_PARTITION_BY:
         # ⛔ THIS RENDER IS THE PLAN-COMPILE CACHE KEY (`structural_hash`). A
@@ -689,9 +806,6 @@ def _write_plan_node[
                 writer.write(", ")
             writer.write(pb.partition_exprs[i])
         writer.write("])\n")
-        _write_plan_node(
-            writer, plan._partition_by.value()[].child[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_PARTITION_TOPN:
         # func + over_fetch_k printing for
@@ -736,9 +850,6 @@ def _write_plan_node[
             )
         else:
             writer.write("])\n")
-        _write_plan_node(
-            writer, plan._partition_topn.value()[].child[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_ASOF_JOIN:
         ref aj = plan._asof_join.value()[]
@@ -772,20 +883,10 @@ def _write_plan_node[
             writer.write(", right_sorted=")
             _write_sort_hint(writer, aj.right_sort_keys, aj.right_sort_desc)
         writer.write(")\n")
-        _write_plan_node(
-            writer, plan._asof_join.value()[].left[], indent + 1, placeholder_inmem_id
-        )
-        _write_plan_node(
-            writer, plan._asof_join.value()[].right[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_UNION:
         ref ud = plan._union.value()[]
         writer.write("Union(branches=", len(ud.children), ")\n")
-        for i in range(len(ud.children)):
-            _write_plan_node(
-            writer, ud.children[i][], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_VIEW_REF:
         # Lazy view reference. The `name=` field is the
@@ -809,9 +910,6 @@ def _write_plan_node[
         # `cast_to_varchar_insert.insert_cast_if_text_output` when the
         # feeding sink reports `is_text_output_sink() == True`.
         writer.write("CastToVarchar()\n")
-        _write_plan_node(
-            writer, plan._cast_to_varchar.value()[].child[], indent + 1, placeholder_inmem_id
-        )
 
     elif plan.tag == PLAN_EXCHANGE:
         # A new node, so every field is emitted, including the defaults: there
@@ -837,7 +935,6 @@ def _write_plan_node[
         if ex.adaptive_allowed:
             writer.write(", adaptive")
         writer.write(")\n")
-        _write_plan_node(writer, ex.child[], indent + 1, placeholder_inmem_id)
 
     elif plan.tag == PLAN_MAP_BATCHES:
         # A new node: every field is emitted. The `UdfRef` index is the
@@ -850,7 +947,6 @@ def _write_plan_node[
                 writer.write(", ")
             mb.group_by[i].write_to(writer)
         writer.write("])\n")
-        _write_plan_node(writer, mb.child[], indent + 1, placeholder_inmem_id)
 
     elif plan.tag == PLAN_STEP:
         ref st = plan._step.value()[]
@@ -870,7 +966,6 @@ def _write_plan_node[
             "true" if un.keep_empty else "false", ", keep_null=",
             "true" if un.keep_null else "false", ")\n",
         )
-        _write_plan_node(writer, un.child[], indent + 1, placeholder_inmem_id)
 
     else:
         writer.write("Unknown(tag=", Int(plan.tag), ")\n")

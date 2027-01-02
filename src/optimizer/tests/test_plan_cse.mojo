@@ -5,7 +5,9 @@
 # Each test builds a small plan, runs `plan_cse_eliminate` (or the forest
 # form) and checks the rewritten shape node by node. Detection counts are
 # checked against `structural_hash()` of an independently built copy of the
-# repeated subtree. Nothing here executes a plan.
+# repeated subtree. Nothing here executes a plan. One test runs the rewrite of
+# a deep plan on a thread whose stack is 8 MiB on every platform, so a render
+# or walk whose stack need per level grows is caught on Linux as on macOS.
 # =============================================================================
 
 from std.collections import Optional
@@ -49,6 +51,7 @@ from plan_ir.logical_plan import (
     CORR_KIND_EXISTS,
 )
 
+from async_rt.runtime.named_thread import NamedThread, ThreadBody
 from optimizer.plan_cse import (
     plan_cse_eliminate,
     plan_cse_eliminate_forest,
@@ -869,6 +872,58 @@ def test_a_deep_plan_is_shared_whole() raises:
     assert_equal(_ref_hashes(out)[0], h)
     assert_equal(_count_tag(out, PLAN_FILTER), depth + 1)
     assert_equal(_count_tag(out, PLAN_SCAN), 1)
+
+
+# A plan this deep could not be rendered within an 8 MiB stack while each
+# level of the render held every node kind's temporaries (about 174 KiB a
+# level at -O0 on x86-64); now a level holds only what its children need.
+comptime _DEEP = 80
+
+
+struct _DeepShare(ThreadBody):
+    """Runs the CSE rewrite of a `_DEEP`-level chain joined to itself on a
+    thread of its own (8 MiB of stack on every platform) and keeps what the
+    test reads of the result."""
+
+    var hash: UInt64
+    var top: UInt8
+    var left: UInt8
+    var right: UInt8
+    var ref_hash: UInt64
+    var rendered: Int
+
+    def __init__(out self):
+        self.hash = 0
+        self.top = 0
+        self.left = 0
+        self.right = 0
+        self.ref_hash = 0
+        self.rendered = 0
+
+    def run(mut self) raises:
+        self.hash = _chain(_DEEP).structural_hash()
+        var out = plan_cse_eliminate(_join(_chain(_DEEP), _chain(_DEEP)))
+        self.top = out.tag
+        ref j = out._join.value()[]
+        self.left = j.left[].tag
+        self.right = j.right[].tag
+        if j.left[]._cse_ref:
+            self.ref_hash = j.left[]._cse_ref.value()[].canonical_hash
+        self.rendered = String(out).count("Filter(")
+
+
+def test_a_deep_plan_is_shared_within_an_8_mib_stack() raises:
+    """Proves: on a thread with 8 MiB of stack, the same on every platform, a
+    chain of `_DEEP` Filters joined to itself is hashed, rewritten to one
+    reference and rendered whole: the right (build) side keeps the chain and
+    the left side references its hash."""
+    var t = NamedThread[_DeepShare]("plan_cse_deep", _DeepShare())
+    var r = t.join()
+    assert_equal(Int(r.top), Int(PLAN_JOIN))
+    assert_equal(Int(r.left), Int(PLAN_CSE_REF))
+    assert_equal(Int(r.right), Int(PLAN_FILTER))
+    assert_equal(r.ref_hash, r.hash)
+    assert_equal(r.rendered, _DEEP + 1)
 
 
 def _round_proj(op: UInt8, digits: Int32) -> LogicalPlan:
