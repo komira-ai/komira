@@ -14,7 +14,11 @@ from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from objectstore_s3 import AddressingStyle, S3Config, S3ScanFs
-from plan_expr.fs_descriptor_pod import FS_SCHEME_GCS, FS_SCHEME_S3
+from plan_expr.fs_descriptor_pod import (
+    FS_SCHEME_AZURE,
+    FS_SCHEME_GCS,
+    FS_SCHEME_S3,
+)
 from retry import Backoff, Jitter, RetryPolicy
 
 from komira_test_fake_s3 import FakeS3Connector
@@ -93,14 +97,23 @@ def test_opening_dials_nothing() raises:
         _ = fs.file_size("d/digits")
 
 
-def test_another_scheme_is_refused() raises:
-    var refused = False
+def _refusal(scheme: UInt8, bucket: String) raises -> String:
     try:
-        _ = _opener(_mk_lake).open_scan_fs(FS_SCHEME_GCS, "raw")
+        _ = _opener(_mk_lake).open_scan_fs(scheme, bucket)
     except e:
-        assert_equal(String(e), "SCAN_FS_UNSERVED: no file system of this run reads gs://raw")
-        refused = True
-    assert_true(refused)
+        return String(e)
+    return String("not refused")
+
+
+def test_another_scheme_is_refused() raises:
+    assert_equal(
+        _refusal(FS_SCHEME_GCS, "raw"),
+        "SCAN_FS_UNSERVED: no file system of this run reads gs://raw",
+    )
+    assert_equal(
+        _refusal(FS_SCHEME_AZURE, "box"),
+        "SCAN_FS_UNSERVED: no file system of this run reads az://box",
+    )
 
 
 def test_an_empty_bucket_is_refused() raises:
