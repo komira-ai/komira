@@ -25,6 +25,9 @@ from std.memory import (
     OwnedPointer,
 )
 from std.memory.alloc import unsafe_alloc
+from std.os import chdir, remove
+from std.os.path import exists
+from std.pathlib import cwd
 from std.testing import (
     assert_equal,
     assert_false,
@@ -526,10 +529,15 @@ def test_acceptor_takes_at_most_a_batch_and_leaves_the_rest_queued() raises:
     with ACCEPT_BATCH_MAX of them; the next acceptor takes the one left.
     The listener is a Unix socket, whose connect returns once the
     connection is queued, so every connection waits before the acceptor
-    runs."""
+    runs. The socket is a short name in the test's scratch directory,
+    entered for the case, because an AF_UNIX address holds at most 107 path
+    bytes on Linux and 103 on macOS and the scratch directory's own path can
+    be longer; the case removes the file and goes back."""
     var rt = _runtime(1)
     var reactor = rt.reactor()
-    var path = test_tmpdir() + "/task_server_batch.sock"
+    var home = String(cwd())
+    chdir(test_tmpdir())
+    var path = String("task_server_batch.sock")
     var fd = unix_listen(path, backlog=ACCEPT_BATCH_MAX + 8)
     set_nonblocking(fd.raw())
     # The test keeps the listening socket; the listener only borrows it.
@@ -548,6 +556,9 @@ def test_acceptor_takes_at_most_a_batch_and_leaves_the_rest_queued() raises:
     _ = clients^
     _ = fd^
     _ = rt^
+    if exists(path):
+        remove(path)
+    chdir(home)
 
 
 def test_failed_accept_ends_the_acceptor_with_its_errno_and_listener() raises:

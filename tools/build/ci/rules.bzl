@@ -162,6 +162,7 @@ UNFLOORED_COVERAGE_PACKAGES = [
     "komira//src/db_sqlite",
     "komira//src/directory",
     "komira//src/http_core",
+    "komira//src/http_server",
     "komira//src/identity_token",
     "komira//src/job_report_proto",
     "komira//src/jose",

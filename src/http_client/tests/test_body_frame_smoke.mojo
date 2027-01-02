@@ -53,7 +53,7 @@ def _bytes_eq(buf: List[UInt8], s: String) -> Bool:
 def _make_reactor() raises -> Reactor[NoopSink]:
     """Build a Reactor[NoopSink] with the platform's native backend.
 
-    Mirrors `src/http_server/server.mojo:_build_reactor()` and
+    Mirrors `src/http_server/src/http_server/server.mojo:_build_reactor()` and
     `src/http_core/tests/test_kernel_tcp_loopback.mojo:_backend_for_os()`
     so this test runs on both macOS arm64 (kqueue) and Linux x86_64 (epoll).
     """

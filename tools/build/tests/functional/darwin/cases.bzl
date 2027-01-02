@@ -2,7 +2,7 @@
 
 load("@komira//tools/build/mojo:access.bzl", "access_refusal", "loopback_key_refusal")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_LOCAL_HOST", "darwin_local_hosts_refusal", "darwin_loopback_properties", "darwin_properties_refusal", "darwin_toolchain_hosts", "tool_exec_row")
-load("@komira//tools/build/platforms:with_buildrules.bzl", "extra_platform_kinds", "first_platform_refusal")
+load("@komira//tools/build/platforms:with_buildrules.bzl", "extra_platform_kinds", "first_platform_refusal", "loopback_platform_added")
 
 # Load-time cases of `darwin_properties_refusal`: a macOS property set is
 # registered only with a non-empty property dict and at least one well-formed
@@ -94,6 +94,7 @@ _TOOL_EXEC_CASES = [
 
 _L = "komira//tools/build/platforms:linux-x86_64"
 _D = "komira//tools/build/platforms:darwin-arm64"
+_DL = "komira//tools/build/platforms:darwin-arm64-loopback"
 
 # (registered platform labels, first one remote?) -> refused? buildrules' platforms
 # are added only after komira's linux, or after a lone LOCAL darwin.
@@ -115,6 +116,21 @@ _EXTRA_CASES = [
     ([_D], (False, True)),
     ([], (False, False)),
     ([_D, _L], (False, True)),
+]
+
+# (registered platform labels) -> buildrules' macOS platform that gives Unix sockets added? It takes the
+# executor of komira's darwin-arm64-loopback, so it comes exactly with that platform and buildrules' macOS
+# platform: macOS workers with the loopback key, or a local build on a Mac; never without komira's twin,
+# and never from the twin alone.
+_LOOPBACK_EXTRA_CASES = [
+    ([_L, _D, _DL], True),
+    ([_D, _DL], True),
+    ([_L, _D], False),
+    ([_D], False),
+    ([_L], False),
+    ([_L, _DL], False),
+    ([_DL], False),
+    ([], False),
 ]
 
 def darwin_properties_cases():
@@ -142,6 +158,11 @@ def darwin_properties_cases():
         got = extra_platform_kinds(labels)
         if got != want:
             fail("extra_platform_kinds({}) = {}, expected {}".format(repr(labels), repr(got), repr(want)))
+
+    for labels, want in _LOOPBACK_EXTRA_CASES:
+        got = loopback_platform_added(labels)
+        if got != want:
+            fail("loopback_platform_added({}) = {}, expected {}".format(repr(labels), repr(got), repr(want)))
 
     for labels, remote, refused in _BUILDRULES_CASES:
         got = first_platform_refusal(labels, remote)

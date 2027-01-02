@@ -110,6 +110,13 @@ every package that depends on it has no conda package. `native` and `native_stat
         native_static = True,
         ...
     )
+
+A library whose README examples bind and connect Unix sockets below their directory says `access = ["loopback"]`,
+as a `mojo_library` does (`access.bzl`): every action of the adopted target built for macOS, the README gate's
+compile and run among them, is placed on `darwin-arm64-loopback`, and with remote execution and `[komira_re]
+darwin_arm64_loopback_properties` unset the target fails when it is analysed for macOS, naming the key. The
+package's own test runs and its gated `:lib` are buildrules' actions: `mojo_package(access = ["loopback"])`
+places those.
 """
 
 load("@buildrules//rules/mojo:providers.bzl", "MojoLibInfo", "MojoNativeArchiveInfo")
@@ -119,6 +126,7 @@ load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env")
 load("@prelude//cxx:cxx_toolchain_types.bzl", "CxxToolchainInfo")
 load("@prelude//linking:link_info.bzl", "Archive", "ArchiveLinkable", "LibOutputStyle", "LinkInfo", "LinkInfos", "MergedLinkInfo", "create_merged_link_info", "create_merged_link_info_for_propagation")
 load("@prelude//linking:types.bzl", "Linkage")
+load(":access.bzl", "access_kwargs")
 load(":defs.bzl", "adopt_link_tail", "adopt_readme_test")
 load(":coverage_linked.bzl", "mojo_sources")
 load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_closure", "dlopen_refusal", "dlopen_rows")
@@ -249,6 +257,8 @@ def _conda_refusal(ctx, deps):
     return None
 
 def _impl(ctx):
+    if ctx.attrs.access_refusal:
+        fail(ctx.attrs.access_refusal)
     import_name = ctx.attrs.import_name or ctx.label.name
     made = ctx.attrs.lib[DefaultInfo].default_outputs
     if len(made) != 1 or made[0].basename != import_name + ".mojoc":
@@ -327,6 +337,9 @@ def _impl(ctx):
 _adopted = rule(
     impl = _impl,
     attrs = {
+        # Why the target cannot be built for the platform it is configured for, or empty: set by the
+        # macro from `access` (access.bzl), never by hand.
+        "access_refusal": attrs.string(default = ""),
         "c_deps": attrs.list(attrs.dep(providers = [MergedLinkInfo]), default = []),
         "conda_name": attrs.option(attrs.string(), default = None),
         "cxx_toolchain": attrs.option(attrs.dep(providers = [CxxLinkFacts]), default = None),
@@ -357,6 +370,8 @@ def _mojo_adopted_library(**kwargs):
         if "readme_tool" in kwargs:
             fail("{}: `readme_tool` is set by mojo_adopted_library with the README; do not pass it".format(kwargs.get("name", "mojo_adopted_library")))
         kwargs["readme_tool"] = _README_TOOL
+    # `access`: what its macOS jobs (the README gate's) ask the farm for (access.bzl).
+    access_kwargs(kwargs)
     _adopted(**kwargs)
     # docblocks over the README, held to its gate (tools/build/docs_readmes).
     docs_readmes_for(kwargs["name"], kwargs.get("readme"))

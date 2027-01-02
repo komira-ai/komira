@@ -656,3 +656,22 @@ def main() raises:
     assert_equal(parse_serve_port("70000"), DEFAULT_SERVE_PORT)  # out of range
     assert_equal(DEFAULT_SERVE_PORT, 8080)
 ```
+
+## Build files
+
+This package is built with buildrules' `mojo_package` and packaged for mopm as `komira-ai/http_server`, version 0.1.0 (`mopm.toml`). The library is `src/http_server/`, its tests are `tests/`. It depends on async_rt, clock, containers, http_core, libc and log, sibling directories (`[dependencies]` of `mopm.toml`), so the `.conda` of this package records `mojo-komira-ai.async_rt >=0.1,<0.2`, `mojo-komira-ai.clock >=0.1,<0.2`, `mojo-komira-ai.containers >=0.1,<0.2`, `mojo-komira-ai.http_core >=0.1,<0.2`, `mojo-komira-ai.libc >=0.1,<0.2` and `mojo-komira-ai.log >=0.1,<0.2` as dependencies and holds none of those packages' files: installing `http_server` installs them with it. Its tests also use atomic_alias, runtime_paths and uuid (`[dev-dependencies]`), which the package does not record. The files that are not sources:
+
+| file | what |
+|---|---|
+| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the dependencies and where the library and its tests are |
+| `mopm.lock` | the toolchain pins and the path dependencies (no registry is reached: every dependency is a sibling) |
+| `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses |
+| `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the dependencies; `buildrules mojo check` fails when they are stale |
+
+`:lib` is the library file and exists only once every test of `tests/` has passed. After any change to a source, a test, or a manifest of this package or of a dependency, run `buildrules mojo sync`, commit what it writes, and build `komira//src/http_server:lib` on the farm. A test file that the sync has not listed is not run: run the sync after adding one.
+
+The tests and the examples above bind Unix sockets below their directory. A macOS job of the farm may do that only when it asks, so the package's `mojo_package` and its `mojo_adopted_library` both say `access = ["loopback"]`: built for macOS, the test runs, `:lib` and the README's examples run on a Mac job that may bind them. Built for Linux nothing changes.
+
+`:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package (`mojo-komira-ai.http_server-0.1.0-mojo1.3.0_0.conda`), which therefore exists only once the tests have passed. Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.
+
+`:http_server` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`). Its `deps` are the adopted target of each package in `[dependencies]`, and the rule refuses a list that is not the closure `:lib` was built from. It also compiles and runs the README's examples above (`[tests][readme]`) against `:lib`; the tests are not run again.

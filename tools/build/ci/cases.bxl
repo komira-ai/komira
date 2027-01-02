@@ -275,7 +275,8 @@ def _registration_cases(ctx):
     """The execution platforms the checkout registers (`platforms/default:default`): whichever worker sets this
     checkout's configuration names, komira's linux platform stays first; buildrules' linux platform is registered;
     buildrules' macOS platform is registered exactly when komira's own macOS platform is, after it, with the
-    executor of komira's macOS platform and not the one of komira's linux platform."""
+    executor of komira's macOS platform and not the one of komira's linux platform; buildrules' macOS platform
+    that gives Unix sockets likewise with komira's darwin-arm64-loopback."""
     out = []
     plats = ctx.analysis(ctx.configured_targets("komira//tools/build/platforms/default:default")).providers()[ExecutionPlatformRegistrationInfo].platforms
     got = [str(p.label) for p in plats]
@@ -296,6 +297,15 @@ def _registration_cases(ctx):
             out.append("registration: buildrules' macos_aarch64 platform must run on komira's macOS workers (the executor of komira's darwin-arm64), but its executor differs")
         if rules_exec == str(by_label["komira//tools/build/platforms:linux-x86_64"].executor_config):
             out.append("registration: buildrules' macos_aarch64 platform has the executor of komira's linux-x86_64 platform")
+    komira_loopback = "komira//tools/build/platforms:darwin-arm64-loopback" in got
+    rules_loopback = "buildrules//platforms:macos_aarch64_loopback" in got
+    if komira_loopback != rules_loopback:
+        out.append("registration: buildrules' macos_aarch64_loopback platform must be registered exactly when komira's darwin-arm64-loopback is (komira's: {}, buildrules': {}): {}".format(komira_loopback, rules_loopback, got))
+    if komira_loopback and rules_loopback:
+        if got.index("buildrules//platforms:macos_aarch64_loopback") < got.index("komira//tools/build/platforms:darwin-arm64-loopback"):
+            out.append("registration: buildrules' macos_aarch64_loopback platform must come after komira's darwin-arm64-loopback: {}".format(got))
+        if str(by_label["buildrules//platforms:macos_aarch64_loopback"].executor_config) != str(by_label["komira//tools/build/platforms:darwin-arm64-loopback"].executor_config):
+            out.append("registration: buildrules' macos_aarch64_loopback platform must run on the executor of komira's darwin-arm64-loopback (the macOS workers' set with the loopback pairs), but its executor differs")
     return out
 
 # ---- the Python guard ------------------------------------------------------

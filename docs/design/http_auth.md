@@ -348,7 +348,7 @@ one JSON error envelope, `{"error": {"code", "message"}}`, for every service.
 
 ## Where the code is
 
-`src/http_server/middleware/middleware.mojo` (`Principal`), `src/authz_api`, `src/jwks`,
+`src/http_server/src/http_server/middleware/middleware.mojo` (`Principal`), `src/authz_api`, `src/jwks`,
 `src/jose`; in review, `src/http_auth` (`middleware.mojo`, `verifier.mojo`,
 `claims.mojo`, `jwks_cache.mojo`, `jwks_fetch.mojo`, `flags.mojo`, `config.mojo`, `reasons.mojo`). Targets:
 `src/oauth`, `src/komira_authz_client`, `src/resource_gate`,
