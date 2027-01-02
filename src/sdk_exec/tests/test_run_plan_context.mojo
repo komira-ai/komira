@@ -7,19 +7,26 @@
 # context. TPC-H Q6 over a lineitem-shaped Parquet file gives the integer
 # oracle's DECIMAL(38,4) and leaves every phase timer unregistered and at zero
 # in the default build; the footer cache reads the file once per run_plan call
-# and reads it again on the next call, X a memory budget of one byte is refused at execute; options below 1 or
-# an empty spill directory are ENGINE_OPTIONS_INVALID; contexts are created and
-# dropped repeatedly, each run returning the segment pool whole; a GROUP BY of
-# 60,001 groups over a memory budget it outgrows spills to the spill directory
-# and answers the oracle on one and two workers, is refused at execute with no
-# spill directory, and a plan that fits the budget never creates the
-# directory; a spill directory that cannot be made fails the spilling plan at
-# execute and the context runs the next plan.
+# and reads it again on the next call; options below 1 or an empty spill
+# directory are ENGINE_OPTIONS_INVALID; a GROUP BY of 60,001 groups over a
+# memory budget it outgrows spills to the spill directory and answers the
+# oracle on one and two workers, and a plan that fits the budget never creates
+# the directory; a spill directory that cannot be made fails the spilling plan
+# at execute and the context runs the next plan.
+#
+# What a session of the published libkomira shows of the same options is held
+# there, with no engine compiled: a memory budget of one byte refused at
+# execute and sessions made and dropped repeatedly by
+# komira_engine_linked_conformance's test_run_plan_context, and the GROUP BY
+# over the budget with no spill directory refused at execute by sql_shell's
+# test_run_sql_spill
+# (test_the_same_budget_without_a_spill_directory_is_refused_at_execute).
 #
 # Each plan is bound from SQL against a catalog and footer reader this file
 # owns (`plan_from_sql`, which is not the SQL door) and run by `run_plan` on a
-# context, built with the options under test, that has no table registered. The expected answers are
-# computed in this file from the row formulas, never from the engine.
+# context, built with the options under test, that has no table registered.
+# The expected answers are computed in this file from the row formulas, never
+# from the engine.
 #
 # What each test proves:
 #   * test_q6_plan_gives_the_exact_decimal_and_no_timer_records: Q6 on four
@@ -33,23 +40,15 @@
 #   * test_a_file_replaced_between_runs_is_read_again: a plan run after the
 #     file was replaced by one of the same schema gives the new answer; a
 #     replacement of another schema is refused at step `execute`.
-#   * test_a_tiny_memory_budget_is_refused_at_execute: a budget of 1 byte is a
-#     refusal at step `execute` reading `[Processor] MEMORY_BUDGET_EXCEEDED: `
-#     and "was denied".
 #   * test_options_below_one_and_an_empty_spill_directory_are_refused: a worker
 #     count of 0, a memory budget of 0 and an empty spill directory each raise
 #     ENGINE_OPTIONS_INVALID with the exact message; valid options reach the
 #     host profile.
-#   * test_contexts_can_be_created_and_dropped_repeatedly: six contexts, each
-#     running Q6 three times, then dropped; each ok answer is also a segment
-#     pool returned whole (a run that leaves it unreleased is refused).
 #   * test_a_group_by_over_the_budget_spills_and_answers_as_without_one: with
 #     the budget and a spill directory the plan answers the oracle (every group
 #     once, count, exact sum, min, max, NULL where a group has no value, the
 #     NULL key's group), as on a context with no budget; the directory exists
 #     afterwards and is empty.
-#   * test_the_same_budget_without_a_spill_directory_is_refused_at_execute:
-#     step `execute`, from the grouped sink, "was denied".
 #   * test_a_plan_that_fits_the_budget_writes_nothing: an ungrouped count and a
 #     GROUP BY of ten groups do not create the spill directory.
 #   * test_a_spill_directory_that_cannot_be_made_fails_the_plan_at_execute: a
@@ -268,24 +267,6 @@ def test_a_file_replaced_between_runs_is_read_again() raises:
     assert_equal(len(refused.batches), 0)
 
 
-def test_a_tiny_memory_budget_is_refused_at_execute() raises:
-    var authoring = _authoring(_write_lineitem("budget", q6_table(100)))
-    var ctx = EngineContext(
-        EngineOptions(worker_count=2, memory_budget_bytes=1)
-    )
-    var out = run_plan(ctx, _plan(authoring, _q6()))
-    assert_false(out.ok(), "Q6 fit a budget of one byte")
-    assert_equal(out.refusal.value().step, String(STEP_EXECUTE))
-    assert_true(out.refusal.value().reason.find("was denied").or_else(-1) >= 0)
-    assert_true(
-        out.refusal.value().reason.startswith(
-            "[Processor] MEMORY_BUDGET_EXCEEDED: "
-        ),
-        out.refusal.value().reason,
-    )
-    assert_equal(len(out.batches), 0)
-
-
 def test_options_below_one_and_an_empty_spill_directory_are_refused() raises:
     var said = String("")
     try:
@@ -317,16 +298,6 @@ def test_options_below_one_and_an_empty_spill_directory_are_refused() raises:
     )
     assert_equal(ctx.host_profile.thread_count, 3)
     assert_equal(ctx.host_profile.memory_budget_bytes, 1 << 30)
-
-
-def test_contexts_can_be_created_and_dropped_repeatedly() raises:
-    var t = q6_table(250)
-    var want = _revenue(t)
-    var authoring = _authoring(_write_lineitem("cycles", t))
-    for _ in range(6):
-        var ctx = EngineContext(EngineOptions(worker_count=2))
-        for _ in range(3):
-            _expect_revenue(run_plan(ctx, _plan(authoring, _q6())), want)
 
 
 # --- spill -------------------------------------------------------------------
@@ -478,28 +449,6 @@ def test_a_group_by_over_the_budget_spills_and_answers_as_without_one() raises:
         assert_equal(len(listdir(dir)), 0, "spill files left behind")
 
 
-def test_the_same_budget_without_a_spill_directory_is_refused_at_execute() raises:
-    var authoring = _authoring_t("no_dir")
-    var ctx = _spill_context(1, BUDGET, None)
-    var out = run_plan(ctx, _plan(authoring, GROUP_QUERY))
-    assert_true(out.refusal, "the plan fit the budget without a spill")
-    assert_equal(out.refusal.value().step, String(STEP_EXECUTE))
-    assert_true(
-        out.refusal.value().reason.find(
-            "the grouped aggregation sink of segment"
-        ).or_else(-1)
-        >= 0,
-        out.refusal.value().reason,
-    )
-    assert_true(out.refusal.value().reason.find("was denied").or_else(-1) >= 0)
-    assert_true(
-        out.refusal.value().reason.startswith(
-            "[Processor] MEMORY_BUDGET_EXCEEDED: "
-        ),
-        out.refusal.value().reason,
-    )
-
-
 def test_a_plan_that_fits_the_budget_writes_nothing() raises:
     var authoring = _authoring_t("fits")
     var dir = test_tmpdir() + "/run_plan_context_spill_unused"
@@ -536,11 +485,8 @@ def main() raises:
     suite.test[test_q6_plan_gives_the_exact_decimal_and_no_timer_records]()
     suite.test[test_the_footer_is_read_once_per_run_and_again_on_the_next]()
     suite.test[test_a_file_replaced_between_runs_is_read_again]()
-    suite.test[test_a_tiny_memory_budget_is_refused_at_execute]()
     suite.test[test_options_below_one_and_an_empty_spill_directory_are_refused]()
-    suite.test[test_contexts_can_be_created_and_dropped_repeatedly]()
     suite.test[test_a_group_by_over_the_budget_spills_and_answers_as_without_one]()
-    suite.test[test_the_same_budget_without_a_spill_directory_is_refused_at_execute]()
     suite.test[test_a_plan_that_fits_the_budget_writes_nothing]()
     suite.test[test_a_spill_directory_that_cannot_be_made_fails_the_plan_at_execute]()
     suite^.run()

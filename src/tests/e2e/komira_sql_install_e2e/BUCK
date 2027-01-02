@@ -1,0 +1,93 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/package:program.bzl", "program_install")
+
+# Test-only: the `komira-sql` program installed from its release artifacts
+# (//src/sql_shell:komira_sql_conda and :komira_sql_archive) into empty
+# prefixes, and the shell's page, docs/sql_shell.md, whose ```console blocks
+# run against the installed program. `:conda_prefix` and `:archive_prefix`
+# are the installs (program_install, tools/build/package/program.bzl: each
+# package written into an empty directory and held to its own list of files,
+# with nothing from the toolchain). page.mojo reads and runs a page's console
+# blocks. The welded tests (each file's header says what it proves):
+# - test_docs_page: every console block of docs/sql_shell.md runs as shown
+#   with the program installed from the archive.
+# - test_install: the program installed from each artifact answers a query in
+#   table and CSV form, and the installed libkomira refuses a statement it
+#   cannot run by name.
+# - test_page_runner: page.mojo's reading of a page and its refusals, and
+#   the commands that only touch files.
+#
+# A package of its own because the artifacts are built from sql_shell: a
+# test of sql_shell that installed them would make the library depend on
+# itself.
+program_install(
+    name = "archive_prefix",
+    archive = True,
+    package = "//src/sql_shell:komira_sql_archive",
+)
+
+program_install(
+    name = "conda_prefix",
+    package = "//src/sql_shell:komira_sql_conda",
+)
+
+_INSTALLED = {
+    "archive": ":archive_prefix",
+    "conda": ":conda_prefix",
+}
+
+mojo_library(
+    name = "komira_sql_install_e2e",
+    srcs = glob(["*.mojo"]),
+    # The full closure of what the package imports (supervisor and
+    # runtime_paths), walked through each library's own deps.
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/byte_buffer:byte_buffer",
+        "//src/cgroup:cgroup",
+        "//src/clock:clock",
+        "//src/column_kernels:column_kernels",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/dynamic_filter:dynamic_filter",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/join_assembly:join_assembly",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/lz4:lz4",
+        "//src/metrics:metrics",
+        "//src/name_registry:name_registry",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_stats:plan_stats",
+        "//src/retry:retry",
+        "//src/runtime_paths:runtime_paths",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_source:scan_source",
+        "//src/simd_ops:simd_ops",
+        "//src/spsc_ring:spsc_ring",
+        "//src/supervisor:supervisor",
+        "//src/sync:sync",
+        "//src/trace:trace",
+        "//src/zlib:zlib",
+    ],
+    test_data = {
+        "tests/test_docs_page.mojo": {
+            "archive": ":archive_prefix",
+            "sql_shell.md": "//:docs/sql_shell.md",
+        },
+        "tests/test_install.mojo": _INSTALLED,
+    },
+    test_srcs = [
+        "tests/test_docs_page.mojo",
+        "tests/test_install.mojo",
+        "tests/test_page_runner.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

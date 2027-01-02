@@ -288,6 +288,17 @@ after the release check (stamped, with its source commit) passed. The name, the 
 requirements, the subdir and the version are derived, a library that cannot be
 packaged keeps a target that builds as a refusal, and the bytes are reproducible.
 
+`komira_pack program-conda` and `komira_pack program-archive` ([`pack/program.zig`](pack/program.zig))
+package a program the same way: `bin/<program>`, its runtime libraries in
+`lib/<program>/` and its documents in `share/doc/`, as a conda package
+(requiring the platform guard and `__glibc`, no compiler) and as a `.tar.gz`
+under the top directory `<program>/` with its manifest and metadata.
+They refuse an executable whose `DT_RUNPATH` lacks `$ORIGIN/../lib/<program>`,
+a `DT_NEEDED` that is neither packed nor one of the C library's, and a glibc
+symbol version above the floor. `komira_pack archive-install --dir D --prefix P`
+unpacks a program archive and holds the result to the `files` rows of its
+metadata.
+
 [`system_libs.bzl`](system_libs.bzl) maps each system library a package may open
 at run time (by soname) to the conda-forge requirement of the package that ships
 it. A

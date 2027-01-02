@@ -1,12 +1,14 @@
 # =============================================================================
-# run_sql: dayname(d) and monthname(d) answer DuckDB's English names
+# libkomira: dayname(d) and monthname(d) answer DuckDB's English names
 # =============================================================================
 #
-# Covers: the SQL functions `dayname` and `monthname` bind, plan and run
-# through `run_sql` (parse, bind, optimize, lower, execute) and answer a
-# VARCHAR column of the names DuckDB gives for the same SQL; and a call with
-# the wrong number of arguments is refused at bind by name. The expected names
-# were read out of DuckDB for these literals.
+# Covers: the SQL functions `dayname` and `monthname` bind in this process
+# (komira_sql_door's `SqlDoor`: parse, bind, encode the plan) and run through
+# the published libkomira (`komira_plan_stream`), and answer a VARCHAR column
+# of the names DuckDB gives for the same SQL; and a call with the wrong number
+# of arguments is refused at bind by name, in this process. The SELECTs have no
+# FROM: the plan carries their one row. The expected names were read out of
+# DuckDB for these literals.
 #
 # What each test proves:
 #   * test_dayname_of_every_weekday_is_duckdbs: seven DATE literals, Sunday
@@ -23,28 +25,22 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import RecordBatch
-from sdk_exec.engine_options import EngineOptions
-from sql_run.sql_run import SqlEngine, STEP_BIND, run_sql
+from komira_sql_door import STEP_BIND, SqlDoor, only_batch
 
 
-def _new_context() raises -> SqlEngine:
-    return SqlEngine(EngineOptions(worker_count=2))
+def _new_door() raises -> SqlDoor:
+    return SqlDoor.open(workers=2)
 
 
-def _run(mut ctx: SqlEngine, sql: String) raises -> RecordBatch:
-    var out = run_sql(ctx, sql)
-    if out.refusal:
+def _run(mut door: SqlDoor, sql: String) raises -> RecordBatch:
+    var out = door.ask(sql)
+    if out.refused():
         assert_true(
             False,
-            "refused at "
-            + out.refusal.value().step
-            + ": "
-            + out.refusal.value().reason
-            + " -- "
-            + sql,
+            "refused at " + out.step + ": " + out.reason + " -- " + sql,
         )
-    assert_equal(len(out.batches), 1)
-    return out.batches.pop(0)
+    assert_equal(out.table.value().num_chunks(), 1)
+    return only_batch(out.table.take())
 
 
 def _two(n: Int) -> String:
@@ -85,8 +81,8 @@ def test_dayname_of_every_weekday_is_duckdbs() raises:
     for d in range(15, 22):
         dates.append("2026-11-" + _two(d))
     dates.append("2028-02-29")
-    var ctx = _new_context()
-    var batch = _run(ctx, _select_of("dayname", dates))
+    var door = _new_door()
+    var batch = _run(door, _select_of("dayname", dates))
     _expect_names(
         batch,
         List[String](
@@ -104,8 +100,8 @@ def test_monthname_of_every_month_is_duckdbs() raises:
     for m in range(1, 13):
         dates.append("2027-" + _two(m) + "-15")
     dates.append("2028-02-29")
-    var ctx = _new_context()
-    var batch = _run(ctx, _select_of("monthname", dates))
+    var door = _new_door()
+    var batch = _run(door, _select_of("monthname", dates))
     _expect_names(
         batch,
         List[String](
@@ -120,11 +116,11 @@ def test_monthname_of_every_month_is_duckdbs() raises:
 
 
 def _expect_bind_refusal(sql: String, want: String) raises:
-    var ctx = _new_context()
-    var out = run_sql(ctx, sql)
-    assert_true(Bool(out.refusal), "not refused: " + sql)
-    assert_equal(out.refusal.value().step, String(STEP_BIND), sql)
-    assert_equal(out.refusal.value().reason, want, sql)
+    var door = _new_door()
+    var out = door.ask(sql)
+    assert_true(out.refused(), "not refused: " + sql)
+    assert_equal(out.step, String(STEP_BIND), sql)
+    assert_equal(out.reason, want, sql)
 
 
 def test_a_name_takes_one_argument() raises:

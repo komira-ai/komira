@@ -106,18 +106,18 @@ a time. Postgres is not tested.
 
 | name | file | what it is |
 |---|---|---|
-| `DirectoryStore`, `MemberChange`, `GUARD_ATTEMPTS` | [store.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/store.mojo) | the store over a `Database` (`database()` borrows it, `into_database()` hands it back), and what a guarded call did |
-| `Role`, `ROLE_VIEWER`, `ROLE_DEVELOPER`, `ROLE_ADMIN` | [role.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/role.mojo) | a member's role |
-| `PRINCIPAL_HUMAN`, `PRINCIPAL_AGENT`, `PRINCIPAL_SERVICE`, `PRINCIPAL_EMAIL_DOMAIN`, `principal_email` | [principal.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/principal.mojo) | the principal kinds, and a machine principal's placeholder email |
-| `User`, `Organization`, `Membership`, `TIER_INDIVIDUAL`, `TIER_TEAM`, `TIER_ENTERPRISE` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/rows.mojo) | the rows |
-| `Invite`, `INVITE_PENDING`, `INVITE_REDEEMED`, `INVITE_REVOKED`, `INVITE_TTL_US` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/rows.mojo) | an invite, its statuses and its lifetime |
-| `normalize_email` | [email.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/email.mojo) | the email key of codes, invites and limits |
-| `ORGANIZATIONS`, `USERS`, `MEMBERSHIPS`, `directory_tables` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/schema.mojo) | the tables |
-| `INVITES` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/schema.mojo) | the invite table |
-| `directory_migrations`, `migrate`, `DIRECTORY_MIGRATION_LEDGER` | [migrations.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/migrations.mojo) | the SQL migration chain |
-| `ERR_EMAIL_TAKEN`, `ERR_USER_EXISTS`, `ERR_ORG_EXISTS`, `ERR_UNKNOWN_ROLE`, `ERR_UNKNOWN_ROLE_NAME`, `ERR_UNKNOWN_TIER` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the refusal texts |
-| `ERR_INVITE_EMAIL_EMPTY`, `ERR_INVITE_EXISTS`, `ERR_UNKNOWN_INVITE_STATUS` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the invite refusal texts |
-| `ERR_PRINCIPAL_KIND`, `ERR_PRINCIPAL_SLUG`, `ERR_UNKNOWN_PRINCIPAL_KIND` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the principal refusal texts |
+| `DirectoryStore`, `MemberChange`, `GUARD_ATTEMPTS` | [store.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/store.mojo) | the store over a `Database` (`database()` borrows it, `into_database()` hands it back), and what a guarded call did |
+| `Role`, `ROLE_VIEWER`, `ROLE_DEVELOPER`, `ROLE_ADMIN` | [role.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/role.mojo) | a member's role |
+| `PRINCIPAL_HUMAN`, `PRINCIPAL_AGENT`, `PRINCIPAL_SERVICE`, `PRINCIPAL_EMAIL_DOMAIN`, `principal_email` | [principal.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/principal.mojo) | the principal kinds, and a machine principal's placeholder email |
+| `User`, `Organization`, `Membership`, `TIER_INDIVIDUAL`, `TIER_TEAM`, `TIER_ENTERPRISE` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/rows.mojo) | the rows |
+| `Invite`, `INVITE_PENDING`, `INVITE_REDEEMED`, `INVITE_REVOKED`, `INVITE_TTL_US` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/rows.mojo) | an invite, its statuses and its lifetime |
+| `normalize_email` | [email.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/email.mojo) | the email key of codes, invites and limits |
+| `ORGANIZATIONS`, `USERS`, `MEMBERSHIPS`, `directory_tables` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/schema.mojo) | the tables |
+| `INVITES` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/schema.mojo) | the invite table |
+| `directory_migrations`, `migrate`, `DIRECTORY_MIGRATION_LEDGER` | [migrations.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/migrations.mojo) | the SQL migration chain |
+| `ERR_EMAIL_TAKEN`, `ERR_USER_EXISTS`, `ERR_ORG_EXISTS`, `ERR_UNKNOWN_ROLE`, `ERR_UNKNOWN_ROLE_NAME`, `ERR_UNKNOWN_TIER` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/errors.mojo) | the refusal texts |
+| `ERR_INVITE_EMAIL_EMPTY`, `ERR_INVITE_EXISTS`, `ERR_UNKNOWN_INVITE_STATUS` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/errors.mojo) | the invite refusal texts |
+| `ERR_PRINCIPAL_KIND`, `ERR_PRINCIPAL_SLUG`, `ERR_UNKNOWN_PRINCIPAL_KIND` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/src/directory/errors.mojo) | the principal refusal texts |
 
 ## Example
 
@@ -214,3 +214,20 @@ var robot = store.create_principal[RT](reactor, robot_id, PRINCIPAL_SERVICE,
 # robot.email is svc.deploy@<org_id>.system.invalid; it has no credential
 _ = store.add_member[RT](reactor, org_id, robot.id, Role.developer(), now_us)
 ```
+
+## Build files
+
+This package is built with buildrules' `mojo_package` and packaged for mopm as `komira-ai/directory`, version 0.1.0 (`mopm.toml`). The library is `src/directory/`, its tests are `tests/`. It depends on async_rt, db and login_tokens, sibling directories (`[dependencies]` of `mopm.toml`), so the `.conda` of this package records `mojo-komira-ai.async_rt >=0.1,<0.2`, `mojo-komira-ai.db >=0.1,<0.2` and `mojo-komira-ai.login_tokens >=0.1,<0.2` as dependencies and holds none of those packages' files: installing `directory` installs them with it. The files that are not sources:
+
+| file | what |
+|---|---|
+| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the dependencies and where the library and its tests are |
+| `mopm.lock` | the toolchain pins and the path dependencies (no registry is reached: every dependency is a sibling) |
+| `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses |
+| `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the dependencies; `buildrules mojo check` fails when they are stale |
+
+`:lib` is the library file and exists only once every test of `tests/` has passed. After any change to a source, a test, or a manifest of this package or of a dependency, run `buildrules mojo sync`, commit what it writes, and build `komira//src/directory:lib` on the farm. A test file that the sync has not listed is not run: run the sync after adding one.
+
+`:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package (`mojo-komira-ai.directory-0.1.0-mojo1.3.0_0.conda`), which therefore exists only once the tests have passed. Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.
+
+`:directory` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`). Its `deps` are the adopted target of each package in `[dependencies]`, and the rule refuses a list that is not the closure `:lib` was built from. It also compiles and runs the README's examples above (`[tests][readme]`) against `:lib`; the tests are not run again.

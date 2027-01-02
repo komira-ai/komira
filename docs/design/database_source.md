@@ -159,8 +159,8 @@ What the existing drivers give a database source:
 | part | where | reusable as it is? |
 |---|---|---|
 | libsqlite3, built from the pinned amalgamation, every symbol renamed `komira_sqlite3_*` | `third_party/sqlite/BUCK`, `//third_party/sqlite:sqlite3` | yes |
-| the SQLite FFI boundary: open, prepare, step, finalize, typed column reads | `src/db_sqlite/ffi.mojo` | partly. It declares no `SQLITE_OPEN_READONLY`, no `column_double` and no `column_decltype`, and the driver opens `READWRITE \| CREATE` (`sqlite_driver.mojo`), so a missing file is created |
-| SQLite row decoding | `src/db_sqlite/sqlite_driver.mojo` (`_render_cell`) | no. A float arrives as SQLite's text rendering, and a 16-byte BLOB is read as a UUID |
+| the SQLite FFI boundary: open, prepare, step, finalize, typed column reads | `src/db_sqlite/src/db_sqlite/ffi.mojo` | partly. It declares no `SQLITE_OPEN_READONLY`, no `column_double` and no `column_decltype`, and the driver opens `READWRITE \| CREATE` (`sqlite_driver.mojo`), so a missing file is created |
+| SQLite row decoding | `src/db_sqlite/src/db_sqlite/sqlite_driver.mojo` (`_render_cell`) | no. A float arrives as SQLite's text rendering, and a 16-byte BLOB is read as a UUID |
 | Postgres connection: TCP on a reactor, SSLRequest, TLS over s2n, SCRAM-SHA-256 | `src/db_postgres/wire/connection.mojo`, `pg_tls.mojo`, `scram.mojo` | yes, with two changes: `verify_cert` defaults to `False`, and a server that refuses TLS can be reached only under the client's `prefer` and `disable` modes, which the source does not take |
 | Postgres framing: `PgReadFrame`, the poll-shaped `PgQueryOp` | `src/db_postgres/wire/pg_query_op.mojo` | yes |
 | Postgres values: ten OIDs (bool, bytea, int4, int8, text, varchar, jsonb, uuid, timestamptz, text[]) | `src/db_postgres/wire/pg_types.mojo`, `pg_binary.mojo` | partly. Results are fully buffered in a `List[PgRow]`; there is no COPY, no float, numeric, date, timestamp or int2 decoder, and an unknown OID reads as its raw binary bytes tagged as text |
@@ -192,7 +192,7 @@ All three clients are linked into `libkomira.so`; no SDK carries any of them.
 
 | engine | client | foreign code | FFI boundary |
 |---|---|---|---|
-| SQLite | the SQLite library, called through FFI | `libsqlite3` (C), pinned and prefixed | `src/db_sqlite/ffi.mojo`, the module that owns the library. The new read functions go there and in `sqlite_driver.mojo`, behind a pointer-free reader (rule M9) |
+| SQLite | the SQLite library, called through FFI | `libsqlite3` (C), pinned and prefixed | `src/db_sqlite/src/db_sqlite/ffi.mojo`, the module that owns the library. The new read functions go there and in `sqlite_driver.mojo`, behind a pointer-free reader (rule M9) |
 | Postgres | komira's own frontend/backend protocol v3 client, in Mojo | none new. TLS is s2n-tls and libcrypto is AWS-LC, through `http_core`'s existing boundary | unchanged: `http_core.tls.s2n_shim` |
 | MySQL | a new client for the MySQL client/server protocol, in Mojo | none new. TLS and SHA-256 as for Postgres | unchanged |
 

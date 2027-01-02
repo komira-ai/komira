@@ -42,7 +42,7 @@ pub const Error = error{Refused} || Alloc.Error;
 /// Why the last `error.Refused` was returned.
 pub var why: []const u8 = "";
 
-fn refuse(alloc: Alloc, comptime fmt: []const u8, args: anytype) Error {
+pub fn refuse(alloc: Alloc, comptime fmt: []const u8, args: anytype) Error {
     why = try std.fmt.allocPrint(alloc, fmt, args);
     return error.Refused;
 }
@@ -181,7 +181,7 @@ pub fn glibcOf(alloc: Alloc, a: Args, files: []const LibFile) !?[]const u8 {
 
 // ---- NEEDED --------------------------------------------------------------
 
-fn rd(comptime T: type, b: []const u8, off: u64) Error!T {
+pub fn rd(comptime T: type, b: []const u8, off: u64) Error!T {
     if (off > b.len or b.len - off < @sizeOf(T)) {
         why = "ELF: a header or table points past the end of the file";
         return error.Refused;
@@ -190,14 +190,22 @@ fn rd(comptime T: type, b: []const u8, off: u64) Error!T {
     return std.mem.readInt(T, b[at..][0..@sizeOf(T)], .little);
 }
 
-const SHT_DYNAMIC: u32 = 6;
-const DT_NULL: u64 = 0;
-const DT_NEEDED: u64 = 1;
+pub const SHT_DYNAMIC: u32 = 6;
+pub const DT_NULL: u64 = 0;
+pub const DT_NEEDED: u64 = 1;
+pub const DT_RUNPATH: u64 = 29;
 
-/// The NEEDED entries of a 64-bit little-endian ELF shared object, in order,
-/// read from its SHT_DYNAMIC section and the string table it links. Refused:
-/// any other file, no dynamic section, a name outside its string table.
+/// The NEEDED entries of a 64-bit little-endian ELF shared object, in order
+/// (`dynamicStrings` of DT_NEEDED).
 pub fn needed(alloc: Alloc, elf: []const u8) Error![]const []const u8 {
+    return dynamicStrings(alloc, elf, DT_NEEDED);
+}
+
+/// The string values of the dynamic entries tagged `tag` (DT_NEEDED,
+/// DT_RUNPATH), in order, read from the SHT_DYNAMIC section and the string
+/// table it links. Refused: any other file, no dynamic section, a name
+/// outside its string table.
+pub fn dynamicStrings(alloc: Alloc, elf: []const u8, tag_wanted: u64) Error![]const []const u8 {
     if (elf.len < 64 or !std.mem.eql(u8, elf[0..4], "\x7fELF") or elf[4] != 2 or elf[5] != 1) {
         why = "not a 64-bit little-endian ELF file";
         return error.Refused;
@@ -239,15 +247,15 @@ pub fn needed(alloc: Alloc, elf: []const u8) Error![]const []const u8 {
         while (at + 16 <= size) : (at += 16) {
             const tag = try rd(u64, elf, off + at);
             if (tag == DT_NULL) break;
-            if (tag != DT_NEEDED) continue;
+            if (tag != tag_wanted) continue;
             const name_at = try rd(u64, elf, off + at + 8);
             if (name_at >= strtab.len) {
-                why = "ELF: a NEEDED name points outside the dynamic string table";
+                why = "ELF: a dynamic entry's name points outside the dynamic string table";
                 return error.Refused;
             }
             const rest = strtab[@intCast(name_at)..];
             const end = std.mem.indexOfScalar(u8, rest, 0) orelse {
-                why = "ELF: a NEEDED name has no terminating NUL";
+                why = "ELF: a dynamic entry's name has no terminating NUL";
                 return error.Refused;
             };
             try list.append(alloc, rest[0..end]);

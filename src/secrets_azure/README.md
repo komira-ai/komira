@@ -53,7 +53,7 @@ runtime of its own
 "A library never picks or starts a runtime"). A synchronous program passes the
 reactor of the `BlockingRuntime` it built, as the example below does. The
 store conforms to `SecretStore` (see
-[secret_store](https://github.com/komira-ai/komira/blob/main/src/secret_store/__init__.mojo)),
+[secret_store](https://github.com/komira-ai/komira/blob/main/src/secret_store/src/secret_store/__init__.mojo)),
 whose `resolve[RT](secret_ref, reactor)` takes the caller's reactor too, so
 code generic over `[S: SecretStore]` takes it; it returns a zeroizing
 `SecretValue`.
