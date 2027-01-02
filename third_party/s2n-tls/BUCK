@@ -157,11 +157,16 @@ checked_cxx_library(
 # libcrypto bind to :awslc_native's komira_awslc_* names: the awslc prefix
 # header is force-included into every compile, and the archive leaves those
 # names undefined for the link to resolve from libawslc.a.
+#
+# tls/s2n_crypto.c is compiled as s2n_tls_crypto.c of this package, which
+# includes it whole: crypto/s2n_crypto.c has the same base name, and two
+# archive members of one name make a Mach-O archive record times (that file
+# says why).
 native_library(
     name = "s2n_native",
     soname = "libkomira_s2n.a",
     upstream = third_party_upstream("third_party/s2n-tls", "s2n-tls-1.5.6", FILES),
-    srcs = FILES_SRCS,
+    srcs = [s for s in FILES_SRCS if s != "tls/s2n_crypto.c"] + ["s2n_tls_crypto.c"],
     includes = INCLUDES,
     exported_includes = EXPORTED_INCLUDES,
     cflags = _C_FLAGS + [
@@ -173,6 +178,14 @@ native_library(
     # Undefined in the archive and provided by libc: the stack trace functions
     # of execinfo.h (S2N_EXECINFO_AVAILABLE) and the checked printf family
     # that -D_FORTIFY_SOURCE=2 calls, names the archive check's floor list lacks.
+    # On macOS also:
+    #   - _DefaultRuneLocale, __maskrune and __tolower, libSystem's ctype: the
+    #     inline isalnum of macOS's <ctype.h> reads the first and calls the
+    #     second (tls/s2n_fingerprint_ja4.c), its tolower calls the third
+    #     (utils/s2n_blob.c);
+    #   - __dso_handle, which the macOS linker defines in every image: clang
+    #     registers the __attribute__((destructor)) function of
+    #     utils/s2n_random.c with __cxa_atexit(..., &__dso_handle).
     allow = [
         "__fprintf_chk",
         "__printf_chk",
@@ -180,5 +193,13 @@ native_library(
         "__vsnprintf_chk",
         "backtrace",
         "backtrace_symbols",
-    ],
+    ] + select({
+        "DEFAULT": [],
+        "prelude//os/constraints:macos": [
+            "_DefaultRuneLocale",
+            "__dso_handle",
+            "__maskrune",
+            "__tolower",
+        ],
+    }),
 )

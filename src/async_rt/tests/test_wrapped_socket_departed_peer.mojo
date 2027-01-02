@@ -14,7 +14,7 @@
 # case, so a case passes only when the write itself raises no signal.
 # =============================================================================
 
-from std.ffi import ErrNo, external_call
+from std.ffi import ErrNo, external_call, get_errno
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -131,24 +131,59 @@ struct _TcpPair(Movable):
             raise Error("accept() failed")
 
 
+def _close_with_reset(fd: Int32) raises:
+    """Closes `fd` with SO_LINGER {on, 0 seconds}, so the close sends RST and
+    no FIN: the C shim's test hook `komira_close_with_reset`, which takes the
+    option and its struct from the platform's headers."""
+    # FFI-BOUNDARY: komira_close_with_reset takes an int and returns an int
+    # (0, or -errno). No pointer crosses.
+    var rc = external_call["komira_close_with_reset", Int32](fd)
+    if rc != Int32(0):
+        raise Error("komira_close_with_reset: errno " + String(-Int(rc)))
+
+
+def _wait_for_reset(fd: Int32) raises:
+    """Blocks on `recv` of the blocking socket `fd` until the peer's reset
+    is in: the peer sent no byte and no FIN, so `recv` returns only once the
+    RST has failed the connection, with ECONNRESET."""
+    var byte = Array[UInt8, 1](fill=UInt8(0))
+    # SAFETY: `byte` is a stack local that outlives the call; recv(2) writes
+    # at most its one byte and keeps no pointer.
+    var got = external_call["recv", Int64](
+        fd, byte.unsafe_ptr(), UInt64(1), Int32(0)
+    )
+    var err = Int(get_errno().value)
+    assert_equal(got, Int64(-1), "recv() after the peer's reset")
+    assert_equal(err, Int(ErrNo.ECONNRESET.value))
+
+
 def test_a_tcp_stream_over_an_accepted_socket_survives_a_departed_peer() raises:
-    """The client of an accepted loopback connection closes. The first
-    writes may still be taken (the peer's reset is not in yet); a later one
-    fails with EPIPE, and the process lives through every one of them."""
+    """The client of an accepted loopback connection departs with a reset
+    (SO_LINGER of zero, so its close sends RST and no FIN). Once the reset is
+    in (a blocking `recv` on the accepted socket fails with ECONNRESET), a
+    write fails with EPIPE, and the process lives through it."""
     _default_sigpipe()
     var tcp = _TcpPair()
-    _ = external_call["komira_fcntl_set_nonblock", Int32](tcp.server)
+    # Wrapped while the connection is up, as a caller wraps an accepted fd:
+    # the wrap is what sets SO_NOSIGPIPE on macOS.
     var stream = TcpStream(tcp.server)
-    _close(tcp.client)
+    _close_with_reset(tcp.client)
+    _wait_for_reset(stream.fd())
+    _ = external_call["komira_fcntl_set_nonblock", Int32](stream.fd())
     var payload = Array[UInt8, 64](fill=UInt8(0x5A))
-    var saw_epipe = False
-    for _ in range(64):
-        var r = try_io_write(stream.fd(), Span[UInt8](payload))
-        if Int(r.state()) == Int(TRY_IO_ERROR) and r.value() == _epipe():
-            saw_epipe = True
-            break
-    assert_true(saw_epipe, "no write met EPIPE within 64 writes")
+    var r = try_io_write(stream.fd(), Span[UInt8](payload))
+    assert_equal(Int(r.state()), Int(TRY_IO_ERROR))
+    assert_equal(r.value(), _epipe())
     _ = stream^
+
+
+def test_close_with_reset_refuses_a_descriptor_not_open() raises:
+    """The shim's reset close on fd -1: setsockopt refuses it and the hook
+    answers -EBADF, closing nothing."""
+    assert_equal(
+        external_call["komira_close_with_reset", Int32](Int32(-1)),
+        Int32(-Int(ErrNo.EBADF.value)),
+    )
 
 
 def test_a_tcp_stream_over_a_socketpair_end_fails_with_epipe() raises:

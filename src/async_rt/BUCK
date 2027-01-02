@@ -33,9 +33,13 @@ mojo_package(
 )
 
 # libkomira_async_posix.a, `[native.komira_async_posix]` of mopm.toml: the reactor's C side as a static
-# archive. Every name it defines already begins `komira_`, so it takes no prefix. The archive check's list
-# of the C library's names lacks pthread_rwlockattr_init and pthread_rwlockattr_destroy, which glibc
-# defines (libc.so.6 from 2.34, the floor), so `allow` names those two.
+# archive. Every name it defines already begins `komira_`, so it takes no prefix. `allow` names what the
+# C library defines and the archive check's list of its names lacks:
+#   - pthread_rwlockattr_init and pthread_rwlockattr_destroy, which glibc defines (libc.so.6 from 2.34,
+#     the floor);
+#   - on macOS, the calls of the process gauges (thread count, resident memory, open descriptors), which
+#     libSystem defines: task_threads, task_info, mach_port_deallocate and vm_deallocate (the Mach kernel
+#     interface, <mach/mach.h>) and proc_pidinfo (libproc, <libproc.h>). Linux objects call none of them.
 native_library(
     name = "komira_async_posix_native",
     srcs = ["native/_posix_shim.c"],
@@ -44,7 +48,16 @@ native_library(
     allow = [
         "pthread_rwlockattr_destroy",
         "pthread_rwlockattr_init",
-    ],
+    ] + select({
+        "DEFAULT": [],
+        "prelude//os/constraints:macos": [
+            "mach_port_deallocate",
+            "proc_pidinfo",
+            "task_info",
+            "task_threads",
+            "vm_deallocate",
+        ],
+    }),
     soname = "libkomira_async_posix.a",
 )
 

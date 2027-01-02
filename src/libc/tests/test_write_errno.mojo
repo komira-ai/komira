@@ -346,21 +346,25 @@ def main() raises:
         suite.test[test_write_bytes_to_a_full_device_raises_enospc]()
         suite.test[test_writev_addr_len_to_a_full_device_raises_enospc]()
     else:
+        suite.test[test_pwrite_at_to_a_full_device_raises_enospc]()
         print(
             "SKIP test_pwrite_at_to_a_full_device_raises_enospc: "
             + _FULL_SKIP
         )
         suite.skip[test_pwrite_at_to_a_full_device_raises_enospc]()
+        suite.test[test_write_all_fd_to_a_full_device_raises_enospc]()
         print(
             "SKIP test_write_all_fd_to_a_full_device_raises_enospc: "
             + _FULL_SKIP
         )
         suite.skip[test_write_all_fd_to_a_full_device_raises_enospc]()
+        suite.test[test_write_bytes_to_a_full_device_raises_enospc]()
         print(
             "SKIP test_write_bytes_to_a_full_device_raises_enospc: "
             + _FULL_SKIP
         )
         suite.skip[test_write_bytes_to_a_full_device_raises_enospc]()
+        suite.test[test_writev_addr_len_to_a_full_device_raises_enospc]()
         print(
             "SKIP test_writev_addr_len_to_a_full_device_raises_enospc: "
             + _FULL_SKIP
