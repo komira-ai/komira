@@ -24,6 +24,17 @@ macOS platform is registered and holds no value of its own. (Komira's `darwin-ar
 only the prelude's os and cpu constraints, and no value of buildrules' own: buildrules' Mojo rules choose the
 unit graph, the toolchain and the execution platform from those too, so a package built for `darwin-arm64`
 selects the macOS graph and this platform.)
+
+A Mojo package that binds Unix sockets in its macOS tests (`mojo_package(access = ["loopback"])`,
+src/http_server) has those test runs and its gated library placed on one more buildrules platform,
+`buildrules//platforms:macos_aarch64_loopback` (buildrules' rules/platforms.bzl, "Unix sockets on a Mac").
+Komira registers the same kind of platform for its own rules, `platforms:darwin-arm64-loopback`: the macOS
+workers' set with the pairs of `[komira_re] darwin_arm64_loopback_properties` added, registered only when that
+key is set beside the macOS workers, and always on a Mac that builds locally. `extra_darwin_loopback` names
+the buildrules platform that gets its executor, so it is registered exactly when komira's is. buildrules reads
+`[buildrules_re] macos_loopback_properties` to decide whether a package that asks can be placed; the committed
+`.buckconfig` points it at the `[komira_re]` key, so the two agree. Its default is that platform, so a
+repository whose platforms/BUCK is a copy of tools/build/platforms/default/BUCK gets it with no edit.
 """
 
 def first_platform_refusal(labels, first_remote):
@@ -57,6 +68,17 @@ def extra_platform_kinds(labels):
     darwin = len([l for l in labels if l.endswith("platforms:darwin-arm64")]) > 0
     return linux, darwin
 
+def loopback_platform_added(labels):
+    """Whether buildrules' macOS platform that gives Unix sockets (`extra_darwin_loopback`) is added.
+
+    `labels` are the labels of the registered platforms in order. It takes the executor of komira's
+    `darwin-arm64-loopback`, so it is added exactly when that platform is registered and buildrules'
+    macOS platform is added beside it (`extra_platform_kinds`): komira registers the loopback twin
+    only with its macOS platform, remote or local.
+    """
+    _, darwin = extra_platform_kinds(labels)
+    return darwin and len([l for l in labels if l.endswith("platforms:darwin-arm64-loopback")]) > 0
+
 def _impl(ctx):
     base = ctx.attrs.base[ExecutionPlatformRegistrationInfo].platforms
     labels = [str(p.label) for p in base]
@@ -84,6 +106,16 @@ def _impl(ctx):
             )
             for p in ctx.attrs.extra_darwin
         ]
+    if loopback_platform_added(labels):
+        loopback = [p for p in base if str(p.label).endswith("platforms:darwin-arm64-loopback")]
+        extra += [
+            ExecutionPlatformInfo(
+                label = p.label.raw_target(),
+                configuration = p[PlatformInfo].configuration,
+                executor_config = loopback[0].executor_config,
+            )
+            for p in ctx.attrs.extra_darwin_loopback
+        ]
     return [DefaultInfo(), ExecutionPlatformRegistrationInfo(platforms = base + extra)]
 
 execution_platforms_plus = rule(
@@ -97,5 +129,11 @@ execution_platforms_plus = rule(
         "extra": attrs.list(attrs.dep(providers = [PlatformInfo])),
         # Platforms that get the executor of komira's macOS arm64 platform, when komira registers one.
         "extra_darwin": attrs.list(attrs.dep(providers = [PlatformInfo]), default = []),
+        # Platforms that get the executor of komira's macOS platform that gives Unix sockets
+        # (`darwin-arm64-loopback`), when komira registers one: buildrules' twin of it.
+        "extra_darwin_loopback": attrs.list(
+            attrs.dep(providers = [PlatformInfo]),
+            default = ["buildrules//platforms:macos_aarch64_loopback"],
+        ),
     },
 )

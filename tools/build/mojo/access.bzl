@@ -66,7 +66,7 @@ def macos_loopback(who):
     return struct(constraints = [] if refusal else [_LOOPBACK_CONSTRAINT], refusal = refusal)
 
 def access_kwargs(kwargs):
-    """Takes `access` out of a mojo_library's kwargs: refuses a wrong one, and for `loopback` sets the
+    """Takes `access` out of the kwargs of a mojo_library or a mojo_adopted_library (adopt.bzl): refuses a wrong one, and for `loopback` sets the
     macOS execution constraint and the refusal the rule raises when the farm cannot be asked."""
     access = kwargs.pop("access", [])
     who = "//{}:{}".format(native.package_name(), kwargs.get("name", "?"))

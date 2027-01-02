@@ -51,6 +51,7 @@ load("//src/fork_join:buildrules.mojo.lock.bzl", fork_join = "GRAPH")
 load("//src/hashing:buildrules.mojo.lock.bzl", hashing = "GRAPH")
 load("//src/host_probe:buildrules.mojo.lock.bzl", host_probe = "GRAPH")
 load("//src/http_core:buildrules.mojo.lock.bzl", http_core = "GRAPH")
+load("//src/http_server:buildrules.mojo.lock.bzl", http_server = "GRAPH")
 load("//src/identity_token:buildrules.mojo.lock.bzl", identity_token = "GRAPH")
 load("//src/job_report_proto:buildrules.mojo.lock.bzl", job_report_proto = "GRAPH")
 load("//src/jose:buildrules.mojo.lock.bzl", jose = "GRAPH")
@@ -167,6 +168,7 @@ _GRAPHS = {
     "hashing": hashing,
     "host_probe": host_probe,
     "http_core": http_core,
+    "http_server": http_server,
     "identity_token": identity_token,
     "job_report_proto": job_report_proto,
     "jose": jose,

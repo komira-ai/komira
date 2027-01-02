@@ -273,14 +273,19 @@ platform, `darwin-arm64-loopback` (the `darwin-arm64` configuration with the
 set. A pair may only add a key: one the workers' set already names is
 refused. Only a Mojo library that says `access = ["loopback"]`
 (../mojo/access.bzl) runs there. A local build on a Mac registers the same
-platform locally.
+platform locally. buildrules' twin of it, `buildrules//platforms:macos_aarch64_loopback`,
+where a `mojo_package(access = ["loopback"])` places its macOS test runs and its
+gated library, is registered with it and gets its executor
+([`with_buildrules.bzl`](with_buildrules.bzl), `extra_darwin_loopback`).
 
 buildrules reads every `[buildrules_re]` key from the root cell's configuration (komira's own `.buckconfig` when
-komira is built standalone), and besides `macos_aarch64_properties` its Mojo rules read two more keys; the committed
-`.buckconfig` points both at `[komira_re]` (`$(config ...)`, no value committed): `darwin_macos_hosts` (the hosts
-a macOS Mojo compile may run on; a macOS Mojo target fails analysis without it) and `macos_library_dirs` (the
+komira is built standalone), and besides `macos_aarch64_properties` its Mojo rules read more keys; the committed
+`.buckconfig` points each at `[komira_re]` (`$(config ...)`, no value committed): `darwin_macos_hosts` (the hosts
+a macOS Mojo compile may run on; a macOS Mojo target fails analysis without it), `macos_library_dirs` (the
 directories a macOS test run searches, before `/usr/local/lib:/usr/lib`, for a library it opens by its bare name,
-such as `liblz4`; empty leaves dyld's defaults). In a repository that mounts komira as a cell, the root cell's
+such as `liblz4`; empty leaves dyld's defaults) and `macos_loopback_properties` (the pairs of
+`darwin_arm64_loopback_properties`: a `mojo_package(access = ["loopback"])` built for macOS fails analysis naming it
+when it is unset beside the macOS workers). In a repository that mounts komira as a cell, the root cell's
 `.buckconfig` names them: `$(config ...)` is read in the cell that holds the line.
 
 ### A build that runs every action on a Mac
