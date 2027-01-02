@@ -67,6 +67,11 @@ directory under the system's temporary directory, which the program removes at e
 line it does not take exits 2, naming what it refused. Configuration is flags only; the table
 directory goes where the platform's temporary directory is (TMPDIR on POSIX).
 
+The program is released on its own, as an archive for the platform and as the conda package
+`komira_sql`, each holding `bin/komira-sql` and, in `lib/komira-sql/`, libkomira and the Mojo
+runtime it loads (`:komira_sql_archive`, `:komira_sql_conda`). How to install and use it is
+[the shell's page](../../docs/sql_shell.md).
+
 The SQL task examples of `python/docs/sql_tasks` run with this program, each example's output held
 to its page's `expected_output.txt` (`task_examples.bzl`).
 

@@ -473,13 +473,23 @@ mojo_library_rule = rule(
 
 # ---- mojo_binary / mojo_test ----------------------------------------------
 
-def _executable(ctx, category, levels, program, defines_seen):
+def _executable(ctx, category, levels, program, defines_seen, link_extra = None):
     tc = _toolchain(ctx)
     main = _main_src(ctx)
     srcs = ctx.attrs.srcs if main in ctx.attrs.srcs else ctx.attrs.srcs + [main]
     _check_deps(ctx)
-    exe = _build_executable(ctx, tc, ctx.label.name, srcs, main, _dep_closure(ctx), ctx.attrs.optimization_level, category, None, _c_link(ctx), defines = _exe_defines(ctx, program), levels = levels, define_record = defines_seen)
+    exe = _build_executable(ctx, tc, ctx.label.name, srcs, main, _dep_closure(ctx), ctx.attrs.optimization_level, category, None, _c_link(ctx), link_extra = link_extra, defines = _exe_defines(ctx, program), levels = levels, define_record = defines_seen)
     return tc, exe
+
+def _extra_runpath_args(ctx):
+    """The link arguments of a mojo_binary's `extra_runpath`: one `-rpath` per
+    entry, after the binary's own `$ORIGIN/lib`, which the linker joins into
+    one run path. An installed program whose libraries are not beside it in
+    lib/ names where they are, e.g. `$ORIGIN/../lib/<program>` for a program
+    installed as bin/<program>. None when there is none."""
+    if not ctx.attrs.extra_runpath:
+        return None
+    return cmd_args(["-Wl,-rpath," + p for p in ctx.attrs.extra_runpath])
 
 def _exe_defines(ctx, program):
     """The `-D` arguments of the target's own compiles: the assert level, the
@@ -563,10 +573,12 @@ def _static_binary_impl(ctx):
 
 def _binary_impl(ctx):
     if ctx.attrs.static:
+        if ctx.attrs.extra_runpath:
+            fail("{}: static = True: a static program loads no shared library, so it has no run path for `extra_runpath`".format(ctx.label.raw_target()))
         return _static_binary_impl(ctx)
     levels = {}
     defines_seen = {}
-    tc, exe = _executable(ctx, "mojo_build", levels, True, defines_seen)
+    tc, exe = _executable(ctx, "mojo_build", levels, True, defines_seen, link_extra = _extra_runpath_args(ctx))
     run_dir, command = _runnable(ctx, tc, exe)
     shared = _shared(ctx, tc, levels, defines_seen)
     run_check, validation = _run_check(ctx, tc, command)
@@ -601,6 +613,9 @@ mojo_binary_rule = rule(
         # When set, `[run_check]` fails unless the binary's stdout equals this;
         # it is then a validation, run by every build holding the binary.
         "expected_stdout": attrs.option(attrs.string(), default = None),
+        # Run path entries after the binary's own `$ORIGIN/lib`, in the
+        # platform's spelling (`_extra_runpath_args`). Not with `static`.
+        "extra_runpath": attrs.list(attrs.string(), default = []),
     },
 )
 

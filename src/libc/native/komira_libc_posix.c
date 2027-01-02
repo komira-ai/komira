@@ -98,6 +98,67 @@ long long komira_pwrite(int fd, const void *buf, unsigned long count,
     return (long long)pwrite(fd, buf, (size_t)count, (off_t)offset);
 }
 
+// write(2), pwrite(2) and writev(2) for the calls of libc that raise a
+// SysError (fd_write_all.mojo, posix_io.mojo): the count written, or -errno
+// read right after the call. A call a signal interrupted before it wrote
+// anything (EINTR) is made again, as the other calls of those modules are.
+// The three above stay as they are for the callers that read errno
+// themselves (log_write.mojo).
+//
+// Test support: after komira_libc_fail_next_writes_with_eintr(n), the next
+// n calls of these three on the calling thread fail with EINTR before the
+// system call, as a signal that arrives before any byte is written makes
+// them fail, so a test drives the retry without racing a real signal.
+// komira_libc_eintr_writes_pending says how many are still to fail. The
+// count is per thread and 0 in a program that never sets it.
+static _Thread_local int komira_libc_eintr_pending = 0;
+
+void komira_libc_fail_next_writes_with_eintr(int n) {
+    komira_libc_eintr_pending = n > 0 ? n : 0;
+}
+
+int komira_libc_eintr_writes_pending(void) {
+    return komira_libc_eintr_pending;
+}
+
+static int komira_libc_take_injected_eintr(void) {
+    if (komira_libc_eintr_pending <= 0) return 0;
+    komira_libc_eintr_pending -= 1;
+    errno = EINTR;
+    return 1;
+}
+
+long long komira_libc_write(int fd, const void *buf, unsigned long count) {
+    for (;;) {
+        ssize_t n = komira_libc_take_injected_eintr()
+                        ? -1
+                        : write(fd, buf, (size_t)count);
+        if (n >= 0) return (long long)n;
+        if (errno != EINTR) return -(long long)errno;
+    }
+}
+
+long long komira_libc_pwrite(int fd, const void *buf, unsigned long count,
+                             long long offset) {
+    for (;;) {
+        ssize_t n = komira_libc_take_injected_eintr()
+                        ? -1
+                        : pwrite(fd, buf, (size_t)count, (off_t)offset);
+        if (n >= 0) return (long long)n;
+        if (errno != EINTR) return -(long long)errno;
+    }
+}
+
+long long komira_libc_writev(int fd, const struct iovec *iov, int iovcnt) {
+    for (;;) {
+        ssize_t n = komira_libc_take_injected_eintr()
+                        ? -1
+                        : writev(fd, iov, iovcnt);
+        if (n >= 0) return (long long)n;
+        if (errno != EINTR) return -(long long)errno;
+    }
+}
+
 int komira_ftruncate(int fd, long long length) {
     return ftruncate(fd, (off_t)length);
 }

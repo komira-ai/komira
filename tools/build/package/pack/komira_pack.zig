@@ -9,6 +9,9 @@
 //!   komira_pack conda-expect ...    (a fixture's expected outcome: refused with a reason, or a package with requirements)
 //!   komira_pack conda-index --out-dir <dir> --package-manifest <m.json>...
 //!                                   (a local channel: the packages and each subdir's repodata.json)
+//!   komira_pack program-conda ...   (a program and its libraries as a conda package; see program.zig)
+//!   komira_pack program-archive ... (the same tree as a tar.gz with its manifest and metadata)
+//!   komira_pack archive-install ... (a program archive unpacked into a prefix and held to its metadata)
 //!   komira_pack readme-link ...     (a packaged README: the source, then the closure's link commands)
 //!   komira_pack conda-install ...   (a package unpacked into a clean prefix, with the runtime libraries its requirements install)
 //!   komira_pack oci --bundle <dir> --name <n> --version <v> --repo <r>
@@ -59,6 +62,7 @@
 //!   conda_check.zig  `conda-check`;
 //!   conda_index.zig  `conda-index`;
 //!   conda_install.zig `conda-install`;
+//!   program.zig      `program-conda`, `program-archive`, `archive-install`;
 //!   readme_link.zig  `readme-link`.
 
 const std = @import("std");
@@ -70,6 +74,7 @@ const pack_conda_check = @import("conda_check.zig");
 const pack_conda_index = @import("conda_index.zig");
 const pack_readme_link = @import("readme_link.zig");
 const pack_conda_install = @import("conda_install.zig");
+const pack_program = @import("program.zig");
 const fail = pack_common.fail;
 const parseArgs = pack_common.parseArgs;
 const cmdOci = pack_tar_oci.cmdOci;
@@ -80,6 +85,9 @@ const cmdCondaCheck = pack_conda_check.cmdCondaCheck;
 const cmdCondaExpect = pack_conda_check.cmdCondaExpect;
 const cmdCondaIndex = pack_conda_index.cmdCondaIndex;
 const cmdCondaInstall = pack_conda_install.cmdCondaInstall;
+const cmdProgramArchive = pack_program.cmdProgramArchive;
+const cmdProgramConda = pack_program.cmdProgramConda;
+const cmdArchiveInstall = pack_program.cmdArchiveInstall;
 const cmdReadmeLink = pack_readme_link.cmdReadmeLink;
 
 pub fn main() !void {
@@ -87,7 +95,7 @@ pub fn main() !void {
     defer arena.deinit();
     const alloc = arena.allocator();
     const argv = try std.process.argsAlloc(alloc);
-    if (argv.len < 2) fail("usage: komira_pack tar|oci|conda|conda-meta|conda-check|conda-expect|conda-index|conda-install|readme-link --flag value ...", .{});
+    if (argv.len < 2) fail("usage: komira_pack tar|oci|conda|conda-meta|conda-check|conda-expect|conda-index|conda-install|program-conda|program-archive|archive-install|readme-link --flag value ...", .{});
     const a = try parseArgs(alloc, argv);
     if (std.mem.eql(u8, argv[1], "tar")) {
         try cmdTar(alloc, a);
@@ -105,6 +113,12 @@ pub fn main() !void {
         try cmdCondaIndex(alloc, a);
     } else if (std.mem.eql(u8, argv[1], "conda-install")) {
         try cmdCondaInstall(alloc, a);
+    } else if (std.mem.eql(u8, argv[1], "program-conda")) {
+        try cmdProgramConda(alloc, a);
+    } else if (std.mem.eql(u8, argv[1], "program-archive")) {
+        try cmdProgramArchive(alloc, a);
+    } else if (std.mem.eql(u8, argv[1], "archive-install")) {
+        try cmdArchiveInstall(alloc, a);
     } else if (std.mem.eql(u8, argv[1], "readme-link")) {
         try cmdReadmeLink(alloc, a);
     } else fail("unknown command {s}", .{argv[1]});

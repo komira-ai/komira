@@ -3,8 +3,10 @@
 # =============================================================================
 #
 # The SQL text is bound against the catalog of a `SqlEngine` (sql_run) and the
-# plan runs on its engine context with sdk_exec's `run_plan_with`. The control's
-# cancel and progress over plans are held by sdk_exec's test_run_control.
+# plan runs on its engine context with sdk_exec's `run_plan_with`. A plan's
+# cancel and progress under a control are held through libkomira by
+# komira_engine_linked_conformance's test_run_plan_control, and the control's
+# own handles by sdk_exec's test_run_control.
 #
 # What these tests prove:
 #

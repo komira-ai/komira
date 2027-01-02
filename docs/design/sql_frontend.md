@@ -264,7 +264,7 @@ pull request. Main stays green.
 | 11 | TypeScript frame API and plan-door addon call | the same program in Python and TypeScript produces byte-equal plan bytes (golden files); results equal a DuckDB answer. |
 | 12 | Remove SQL from the Python SDK, then TypeScript (done), then Mojo (three pull requests). Tests that used `sql` as an oracle use frames and committed answers. Examples and quickstarts become frames. | the SDK's own tests; the installed-package smoke test (`python/smoke`) runs a frame quickstart; the exact public-name test (`python/tests/test_load.py`) holds the new `__all__`, without the SQL error class names. |
 | 13 | Done (ABI 2.0). ABI major version: remove `komira_sql_*`, `komira_add_sql_binding`, `komira_register_*`; drop `//src/sql` and `engine_sql` from `libkomira` and `sdk_exec` | the exact export list of the `libkomira` target (`exports_exact`) is red if a removed name returns; a new dependency-closure test is red if `libkomira` links `src/sql`; all other suites unchanged. |
-| 14 | Release the SQL process artifact; docs for it | install test: install the artifact, run one query. |
+| 14 | Done. Release the SQL process artifact: `komira-sql`, an archive for the platform, and `komira_sql`, a conda package, rows of release/artifacts.textproto that are not members of `komira_all`; its page, [sql_shell.md](../sql_shell.md) | install test: install the artifact, run one query (`//src/tests/e2e/komira_sql_install_e2e`: each artifact installed into an empty prefix answers a query; every console block of the page runs as shown with the installed program). |
 
 Slices 3, 4 and 10 are independent of 5 to 9 and can run in parallel. Slice 12 waits for 1 to 4
 ([decision 11](#4-decisions)). Slice 13 waits for 12 and for the last SDK caller.
