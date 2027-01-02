@@ -279,7 +279,7 @@ pub fn fullCommit(s: []const u8) bool {
     return true;
 }
 
-fn decimal(s: []const u8) bool {
+pub fn decimal(s: []const u8) bool {
     if (s.len == 0 or s.len > 9 or (s.len > 1 and s[0] == '0')) return false;
     for (s) |c| if (!std.ascii.isDigit(c)) return false;
     return true;
@@ -304,7 +304,7 @@ pub fn buildString(alloc: Alloc, commit: []const u8, number: i64) ![]const u8 {
     return std.fmt.allocPrint(alloc, "h{s}_{d}", .{ head, number });
 }
 
-fn guardFor(subdir: []const u8) []const u8 {
+pub fn guardFor(subdir: []const u8) []const u8 {
     if (std.mem.eql(u8, subdir, conda_subdir)) return "__linux";
     fail("subdir `{s}`: this tool writes {s} only (an arm64 or macOS package needs its own payload and guard)", .{ subdir, conda_subdir });
 }
@@ -351,7 +351,7 @@ pub fn jsonLine(alloc: Alloc, v: json.Value) ![]u8 {
 }
 
 /// The source commit of a stamp (--commit): empty only for an unstamped build.
-fn commitOf(a: Args, stamp: []const u8) []const u8 {
+pub fn commitOf(a: Args, stamp: []const u8) []const u8 {
     const commit = one(a, "--commit") orelse "";
     if (commit.len != 0 and !fullCommit(commit)) fail("--commit `{s}` is not a full lowercase 40-digit hex commit id", .{commit});
     if (!std.mem.eql(u8, stamp, "0") and commit.len == 0) fail("a stamped package (N={s}) must carry --commit, the commit its stamp was derived from", .{stamp});
@@ -397,7 +397,7 @@ pub fn docFiles(alloc: Alloc, a: Args, name: []const u8) ![]DocFile {
 }
 
 /// The `paths.json` row of one installed file.
-fn pathRow(alloc: Alloc, path: []const u8, data: []const u8) !json.Value {
+pub fn pathRow(alloc: Alloc, path: []const u8, data: []const u8) !json.Value {
     var row = newObject(alloc);
     try row.object.put("_path", str(path));
     try row.object.put("path_type", str("hardlink"));
@@ -478,7 +478,7 @@ pub fn assembleConda(alloc: Alloc, stem: []const u8, pkg_entries: []Entry, info_
 // still succeeds; asking for the package's release is what fails
 // (`conda-check --require-stamped`).
 
-fn openOut(a: Args) std.fs.Dir {
+pub fn openOut(a: Args) std.fs.Dir {
     const p = need(one(a, "--out-dir"), "--out-dir");
     std.fs.cwd().makePath(p) catch |err| fail("cannot create {s}: {s}", .{ p, @errorName(err) });
     return std.fs.cwd().openDir(p, .{}) catch |err| fail("cannot open {s}: {s}", .{ p, @errorName(err) });
@@ -502,9 +502,15 @@ pub fn platformFor(subdir: []const u8) []const u8 {
 }
 
 pub fn contractManifest(alloc: Alloc, name: []const u8, version: []const u8, subdir: []const u8, file: []const u8, sha: []const u8) ![]u8 {
+    return artifactManifest(alloc, "CONDA", name, version, subdir, file, sha);
+}
+
+/// The contract manifest of an artifact of `artifact_type` (`CONDA`, `ARCHIVE`).
+pub fn artifactManifest(alloc: Alloc, artifact_type: []const u8, name: []const u8, version: []const u8, subdir: []const u8, file: []const u8, sha: []const u8) ![]u8 {
     var out = std.Io.Writer.Allocating.init(alloc);
     const w = &out.writer;
-    try w.writeAll("{\"format\":\"kci.artifact_manifest\",\"schema_version\":1,\"artifact_type\":\"CONDA\"");
+    try w.writeAll("{\"format\":\"kci.artifact_manifest\",\"schema_version\":1,\"artifact_type\":");
+    try json.Stringify.encodeJsonString(artifact_type, .{}, w);
     const vals = [_][2][]const u8{ .{ "name", name }, .{ "version", version }, .{ "platform", platformFor(subdir) }, .{ "subdir", subdir }, .{ "file", file }, .{ "sha256", sha }, .{ "metadata", conda_manifest_metadata } };
     for (vals) |kv| {
         try w.writeAll(",\"");

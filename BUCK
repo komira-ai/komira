@@ -40,6 +40,19 @@ export_file(
     visibility = ["//python/smoke:"],
 )
 
+# The SQL shell's page: the README its release artifacts install
+# (//src/sql_shell:komira_sql_archive, :komira_sql_conda), and the console
+# examples //src/tests/e2e/komira_sql_install_e2e runs with the installed
+# program.
+export_file(
+    name = "docs/sql_shell.md",
+    src = "docs/sql_shell.md",
+    visibility = [
+        "//src/sql_shell:",
+        "//src/tests/e2e/komira_sql_install_e2e:",
+    ],
+)
+
 # The files under .github/, which the root doc_tree's glob skips, at their
 # paths, for the interpreter list (//tools/build/lint:interpreter_budget).
 doc_tree(
@@ -513,24 +526,22 @@ _TESTS_LINTS = [
 # Removed exports: libkomira ABI 2.0 has no call that runs SQL text or
 # registers a table, and the Python, TypeScript and Mojo packages run frames
 # only (SQL text runs in the SQL shell, src/sql_shell). The documents a user
-# of libkomira or of a package reads may not name one of the calls that left
-# them. The design docs, docs/architecture.md, docs/index.md and the
-# changelogs are not listed: they record which calls ABI 2.0 removed. Nor is
-# the SQL shell's README, whose `register_parquet` is the shell's own. This
-# target passing while those files hold the names is what shows `checked`
-# narrows the tree.
+# of libkomira or of a package reads, and the design docs and READMEs under
+# docs/ and src/, may not name one of the calls that left them, except on a
+# line that records the call as history and carries the date it was
+# removed. The changelogs are not listed: they record which calls were
+# removed. This target passing while they and other files of the cell hold
+# the names is what shows `checked` narrows the tree.
 [retired_names(
     name = "removed_exports",
     checked = [
-        "docs/install.md",
+        "docs/",
         "node/README.md",
         "node/docs/",
         "python/README.md",
         "python/docs/",
         "python/examples/README.md",
-        "src/komira/README.md",
-        "src/komira/docs/",
-        "src/so/README.md",
+        "src/",
     ],
     names = [
         "BindError",
@@ -554,6 +565,18 @@ _TESTS_LINTS = [
         "register_parquet",
     ],
     tree = ":doc_tree",
+    # These four name live calls whose names hold a removed name as a
+    # substring: sql_parquet_catalog's `register_parquet_table` (its README
+    # and its row in docs/architecture.md), the SQL shell's and `sql_run`'s
+    # `register_parquet` (src/sql_shell/README.md) and the test door's
+    # `register_parquet` (src/tests/helpers/komira_so_door). A date would
+    # mark a current call as history.
+    unchecked = [
+        "docs/architecture.md",
+        "src/sql_parquet_catalog/README.md",
+        "src/sql_shell/README.md",
+        "src/tests/helpers/komira_so_door/README.md",
+    ],
 ) for _ in _TESTS_LINTS[:1]]
 
 # Test welding (tools/build/lint/test_weld.bzl): every tests/test_*.mojo under

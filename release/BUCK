@@ -221,6 +221,14 @@ release_set(
         "//src/bench_report:bench_report_conda",
         "//src/bench_corpus:bench_corpus_conda",
     ],
+    # The SQL shell program's two artifacts: its per-platform archive and its
+    # conda package, each built into the platform's release directory. They
+    # follow the libraries in the artifacts file and are not members of
+    # komira_all.
+    programs = {
+        "komira-sql": "//src/sql_shell:komira_sql_archive",
+        "komira_sql": "//src/sql_shell:komira_sql_conda",
+    },
     visibility = ["PUBLIC"],
 )
 

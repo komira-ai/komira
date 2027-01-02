@@ -5,6 +5,7 @@
         packages = ["//src/encoding:encoding_conda", ...],
         artifacts = "artifacts.textproto",
         metapackage = "komira_all",
+        programs = {"komira-sql": "//src/sql_shell:komira_sql_archive"},
         ...
     )
 
@@ -17,6 +18,18 @@ what `<lib>_conda[release]` leaves (`<name>-<version>-<build>.conda`,
 `release.json` (format kci.release_set major 2) and `set_hash.txt` (its set
 hash), which //release/ci:release_json `write` produces as one more action of
 the farm over the packages.
+
+THE PROGRAMS are the release's other artifacts: `programs` is an ordered dict
+from an artifact name (a-z, 0-9, `_` and `-`, starting with a letter, and not a
+library's or the metapackage's name) to the target that builds it, a program's
+own package directory or archive directory, each a directory of a
+manifest.json, the file and a metadata.json like a library's. A program's
+directory is a member directory of the set like a library's, and release.json
+lists it; in the artifacts file the programs come after the libraries and
+before the metapackage. The metapackage does not take a program: its
+`--member-manifest` arguments are the libraries' only, so `komira_all` holds no
+program. A stamped build takes a program's `[release]` sub-target, as it does a
+library's.
 
 THE STAMP is the configuration's, never typed in a BUCK file: a release is
 built with the three values //release/ci:release_json `stamp` derives from git
@@ -33,10 +46,12 @@ that is not part of the output, so the pull request's check holds the real
 packages to everything but the stamp.
 
 THE SET IS HELD TO release/artifacts.textproto by a build action
-(`release_json names`): the library names and their order, and the metapackage's
-arguments (the packer's command, every library's manifest, the licence,
-summary, home and label), must be the file's. A library added to one and not
-the other, or a metapackage argument changed in one, is red.
+(`release_json names`): the library names and their order, the program
+names and their order (after the libraries, before the metapackage), and the
+metapackage's arguments (the packer's command, every library's manifest, the
+licence, summary, home and label), must be the file's. A library or program
+added to one and not the other, or a metapackage argument changed in one, is
+red.
 
 Nothing here runs buck2: the packages are dependencies, and the metapackage
 and the manifest are actions of the farm.
@@ -56,6 +71,8 @@ _UNSTAMPED_REVISION = "0" * 40
 def _impl(ctx):
     if len(ctx.attrs.packages) != len(ctx.attrs.names):
         fail("{}: packages and names are one list (the macro writes both)".format(ctx.label))
+    if len(ctx.attrs.programs) != len(ctx.attrs.program_names):
+        fail("{}: programs and program_names are one list (the macro writes both)".format(ctx.label))
     pack = ctx.attrs._pack[RunInfo]
     tool = ctx.attrs._release_json[RunInfo]
     stamped = ctx.attrs.stamped
@@ -70,6 +87,13 @@ def _impl(ctx):
         d = info.sub_targets["release"][DefaultInfo].default_outputs[0] if stamped else info.default_outputs[0]
         dirs[name] = d
         manifests.append(cmd_args("--member-manifest", cmd_args(d, format = "{}/manifest.json")))
+
+    # A program's directory is in the set and not in the metapackage's members.
+    program_args = []
+    for name, prog in zip(ctx.attrs.program_names, ctx.attrs.programs):
+        info = prog[DefaultInfo]
+        dirs[name] = info.sub_targets["release"][DefaultInfo].default_outputs[0] if stamped else info.default_outputs[0]
+        program_args.extend(["--program", name])
 
     meta = ctx.actions.declare_output("meta/" + ctx.attrs.metapackage, dir = True)
     ctx.actions.run(
@@ -118,6 +142,7 @@ def _impl(ctx):
             _EXTRA_FILE_PATH + "=LICENSE",
             "--label-prefix",
             ctx.attrs.label_prefix,
+            program_args,
             "--",
             ctx.attrs.names,
         ),
@@ -170,6 +195,8 @@ _release_set = rule(
         "metapackage": attrs.string(),
         "names": attrs.list(attrs.string()),
         "packages": attrs.list(attrs.dep()),
+        "program_names": attrs.list(attrs.string(), default = []),
+        "programs": attrs.list(attrs.dep(), default = []),
         "revision": attrs.string(default = ""),
         "run_id": attrs.string(default = ""),
         "stamped": attrs.bool(),
@@ -180,15 +207,29 @@ _release_set = rule(
     },
 )
 
-def release_set(name, packages, **kwargs):
+def _program_name_ok(n):
+    if not n or not (n[0] >= "a" and n[0] <= "z"):
+        return False
+    for c in n.elems():
+        if not ((c >= "a" and c <= "z") or (c >= "0" and c <= "9") or c == "_" or c == "-"):
+            return False
+    return True
+
+def release_set(name, packages, metapackage, programs = {}, **kwargs):
     """See the module documentation. `packages` are `<name>_conda` targets, in
-    the artifacts file's order."""
+    the artifacts file's order; `programs` is the ordered dict of program
+    artifact names to their targets."""
     names = []
     for p in packages:
         short = p.split(":")[-1]
         if not short.endswith("_conda"):
             fail("{}: {} is not a `_conda` target".format(name, p))
         names.append(short[:-len("_conda")])
+    for n in programs:
+        if not _program_name_ok(n):
+            fail("{}: program name '{}' is not [a-z][a-z0-9_-]*".format(name, n))
+        if n in names or n == metapackage:
+            fail("{}: program '{}' is also a library or the metapackage".format(name, n))
     stamped = read_config("komira", "package_stamp", "0") != "0"
     revision = read_config("komira", "release_revision", "")
     run_id = read_config("komira", "release_run_id", "")
@@ -199,6 +240,9 @@ def release_set(name, packages, **kwargs):
         name = name,
         packages = packages,
         names = names,
+        metapackage = metapackage,
+        program_names = list(programs.keys()),
+        programs = list(programs.values()),
         stamped = stamped,
         revision = revision,
         run_id = run_id,

@@ -637,7 +637,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN with the `gcs` scheme.
 
-Engine today: cut, and read through `GcsScanFs` only when a Mojo caller hands `run_plan_with` the opener; not wired from libkomira: its plan entry refuses the scan as for `scan_s3`, and `komira_bind_source` (`komira_add_sql_binding` until ABI 2.0) refuses a `gs://` location (`STORAGE_URL_REFUSED`).
+Engine today: cut, and read through `GcsScanFs` only when a Mojo caller hands `run_plan_with` the opener; not wired from libkomira: its plan entry refuses the scan as for `scan_s3`, and `komira_bind_source` (`komira_add_sql_binding` until ABI 2.0, 2027-01-01) refuses a `gs://` location (`STORAGE_URL_REFUSED`).
 
 pandas-shaped (`km`):
 
@@ -651,7 +651,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN of a table the session registered from the Arrow C stream (rules section 4).
 
-Engine today: not wired from a skin: the plan wire has no in-memory source, and its encoder refuses one (`PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY`). (libkomira's `komira_register_arrow_stream`, which registered such a table for SQL, was removed in ABI 2.0.)
+Engine today: not wired from a skin: the plan wire has no in-memory source, and its encoder refuses one (`PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY`). (libkomira's `komira_register_arrow_stream`, which registered such a table for SQL, was removed in ABI 2.0, 2027-01-01.)
 
 pandas-shaped (`km`):
 
@@ -717,7 +717,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN with the `s3` scheme.
 
-Engine today: cut. The skins' plan entry (`komira_plan_stream`) reads through `LocalOnlyScanFs`, which refuses the scan at step `execute` (`SCAN_FS_UNSERVED`). A plan reads Parquet objects of a name bound with `komira.files` (`komira_bind_source`; `komira_add_sql_binding` and SQL text over the name were removed in ABI 2.0) through the session's `StoreScanFs`, and a Mojo caller of `run_plan_with` can hand over an `S3ScanFs`.
+Engine today: cut. The skins' plan entry (`komira_plan_stream`) reads through `LocalOnlyScanFs`, which refuses the scan at step `execute` (`SCAN_FS_UNSERVED`). A plan reads Parquet objects of a name bound with `komira.files` (`komira_bind_source`; `komira_add_sql_binding` and SQL text over the name were removed in ABI 2.0, 2027-01-01) through the session's `StoreScanFs`, and a Mojo caller of `run_plan_with` can hand over an `S3ScanFs`.
 
 pandas-shaped (`km`):
 
@@ -1006,12 +1006,12 @@ Engine today: not wired.
 
 pandas-shaped (`km`):
 
-- `km.add_sql_binding(name, df)`, then `km.sql(...)` (not built; removed from the package with the SQL calls)
+- `km.add_sql_binding(name, df)`, then `km.sql(...)` (not built; removed from the package with the SQL calls, 2026-12-29)
 - `km.sql(..., name=df)` (not built; removed from the package with the SQL calls)
 
 polars-shaped (`kpl`):
 
-- `km.add_sql_binding(name, lf)`, then `km.sql(...)` (not built; removed from the package with the SQL calls)
+- `km.add_sql_binding(name, lf)`, then `km.sql(...)` (not built; removed from the package with the SQL calls, 2026-12-29)
 - `km.sql(..., name=lf)` (not built; removed from the package with the SQL calls)
 
 ### `window`
@@ -1195,14 +1195,14 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 | `DataFrame` | `komira.pl has no eager frame: a LazyFrame runs at .collect(), which returns a Result` |
 | `read_avro` | `komira does not read Avro files` |
 | `read_csv` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
-| `read_ipc` | `komira does not read Arrow IPC files: read one with pyarrow.ipc and register its table with Session.register(name, table)` |
+| `read_ipc` | `komira.pl frames are lazy: use komira.pl.scan_ipc(...) and run it with .collect()` |
 | `read_ndjson` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
 | `read_parquet` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
 
 In the lazy `read_*` message, `<format>` is the format of the name looked up (`parquet`, `csv`,
-`ndjson`). `read_avro` and `read_ipc` name no `scan_*`, since `komira.pl` has none for those formats:
-the first says komira does not read Avro files (SQL's `read_avro` reads one local Avro file; the
-frame verbs do not), the second points at `Session.register` of a table pyarrow reads.
+`ndjson`). `read_avro` names no `scan_*`, since `komira.pl` has none for that format: it says komira does not
+read Avro files (SQL's `read_avro` reads one local Avro file; the frame verbs do not). `read_ipc`
+points at `komira.pl.scan_ipc`, which reads a local Arrow IPC file.
 
 ### `DataFrame` and `Series`
 

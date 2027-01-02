@@ -22,7 +22,7 @@ not yet from the registry. **EXISTS:**
   polars' name for the handle of `collect(background=True)`, with `cancel()`, `progress()`,
   `fetch()` and `fetch_blocking()`, over `komira_run_*` and `komira_plan_stream_run` (ABI 1.12),
   its FFI in `komira._lib`. A cancelled query's fetch raises `QUERY_CANCELLED` and never rows.
-- `src/komira` has no SQL call: `Session.sql` and `Session.add_sql_binding`, which ran SQL text,
+- `src/komira` has no SQL call: `Session.sql` and `Session.add_sql_binding` (removed 2026-12-08), which ran SQL text,
   left the SDK in slice 3's SDK-removal step (below, "SQL text is not a Mojo SDK surface").
 - Neither is a package on mopm, the registry the release publishes to: both are rows of
   [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md), and no mopm package carries `libkomira`
@@ -52,8 +52,8 @@ The owner has said what the Mojo SDKs are:
 
 **SQL text is not a Mojo SDK surface.** SQL text for Mojo belongs to the separate SQL process design
 (komira-ai/komira#2635, open), by the owner's decision of 2026-12-02. `komira` is the frame, and
-nothing else. The SDK-removal step of slice 3 dropped `Session.sql` and
-`Session.add_sql_binding` from slice 1, with their README examples, before `komira` is published
+nothing else. The SDK-removal step of slice 3 dropped `Session.sql` and `Session.add_sql_binding` (2026-12-08,
+komira-ai/komira#2705) from slice 1, with their README examples, before `komira` is published
 (§11), and rewrote their tests over frames. This document describes only the frame from here on, and names those two calls
 only where it says what leaves.
 
@@ -203,7 +203,7 @@ call is one the C interface already has.
 | `KomiraError`, `Stage`, `stage_of` and the codes, from `komira_error` | what each call raises: `stage`, `code`, `step`, `status` and `message` (Errors, below) | `komira_last_error` (1.0), `komira_last_error_code` and `komira_last_error_step` (1.7) |
 
 `Session`, one engine in the shared library, is private (`komira._session`): the SDK-removal step
-of slice 3 removed `Session.sql` and `Session.add_sql_binding`, so a user has nothing to call on
+of slice 3 removed `Session.sql` and `Session.add_sql_binding` (2026-12-08, komira-ai/komira#2705), so a user has nothing to call on
 it, and each `collect` and sink opens its own (`komira_ctx_new`, 1.0; `komira_ctx_free` on drop). A frame takes no
 engine options until a change needs them, as polars' `collect` takes none. `scan_parquet` takes a
 `files` value as well as a path, so a frame reads a remote source with its credential. The behaviour, as the package README states it:
@@ -326,7 +326,7 @@ the owner's stages.
 | `RUNTIME` | "a runtime error" | `execute` | `MEMORY_BUDGET_EXCEEDED`, `QUERY_CANCELLED`, `STORAGE_IO` |
 | `SETUP` | (before a query runs) | none: the library is not reached or a context is not made; and no step with any other code | `LIBRARY_NOT_LOADED`, `LIBRARY_VERSION_UNSUPPORTED`, `CPU_UNSUPPORTED`, `ARGUMENT_INVALID` |
 
-`BIND` is a stage of its own, as Python has `BindError` beside `ParseError`. Together `PARSE` and
+`BIND` is a stage of its own, as Python had `BindError` beside `ParseError` (removed 2026-12-29). Together `PARSE` and
 `BIND` are the owner's "logical plan parsing".
 
 **The types (EXISTS)**, all in `komira_error`
@@ -388,7 +388,7 @@ function may call only functions that raise `KomiraError`.
 
 **How Python's and TypeScript's classes relate.**
 - **Python** picks a subclass by code, then by step:
-  - `ParseError` and `BindError` match Mojo's stages `PARSE` and `BIND`;
+  - `ParseError` and `BindError` (removed 2026-12-29) matched Mojo's stages `PARSE` and `BIND`;
   - `UnsupportedOperation`, `MemoryLimitError`, `CredentialsError` and `StorageError` are by code,
     and cross the stages (a `MemoryLimitError` is stage `RUNTIME`, a `CredentialsError` is `BIND`);
   - `LibraryLoadError` and `UnsupportedCpuError` are Mojo's `SETUP`;
@@ -603,11 +603,12 @@ Notes on them:
   `komira-ai/komira_error` on beta and on prod, so publishing waits on no registry step. The pull
   request that adds each to the release adds its name to that file, on its own line in sorted
   order, because its check still holds every release member to it (§5, "Names").
-- **Why the plan entry, not `komira_register_parquet`.** The frame reads its source through
-  `komira_parquet_source` and the plan, encoded as protobuf, although `komira_register_parquet`
-  (1.1, removed in ABI 2.0) took a bare path. Sources are values in every SDK (credentials_and_writes.md, decision
+- **Why the plan entry, not `komira_register_parquet` (removed 2027-01-01).** The frame reads
+  its source through `komira_parquet_source` and the plan, encoded as protobuf, although
+  `komira_register_parquet` (1.1, removed in ABI 2.0, 2027-01-01) took a bare path. Sources are values in every SDK
+  (credentials_and_writes.md, decision
   12), and the same `files` value later carries a credential for a remote file, which
-  `komira_register_parquet` cannot. The encoding libraries are published already.
+  `komira_register_parquet` (removed 2027-01-01) could not. The encoding libraries are published already.
 
 The engine is compiled once, by the release, into the shared library, as it is for the wheel. A
 user's build of a program that imports `komira` compiles `komira` and the 19 libraries of its
@@ -1314,7 +1315,7 @@ it.
 |---|---|---|---|---|
 | 2a | **Publishing `komira`.** `arrow`, `arrow_ipc` and `komira_error` move to the package layout and into the release. The Linux libkomira becomes one file with its native libraries linked in, as the macOS one is, and the wheel and the npm package take it. `src/komira` gets its `mopm.toml`, `mopm-toolchain.toml`, `mopm.lock` and the buildrules files, with that one library as its shared native; `komira` joins `PACKAGES` and the native ids, its `UNPUBLISHED.md` row goes, and its name joins `release/prod_claimed_names.txt`. The install test learns to install and find a shared native, with the two scenarios and the negative case of §9 | the install test, `//release/readme_e2e/verify:komira`, runs a `LazyFrame` query over one local Parquet file and one over a glob in a stranger's empty project, on Linux and on a farm Mac, each output byte for byte; after merge, the release's beta install check is green on both | slice 1, and slice 3's SDK-removal step, so that what is published has no SQL text; mopm's provided shared native and buildrules' support for it (komira-ai/mopm#418, komira-ai/mopm#419, komira-ai/buildrules#198, merged); the tree on its one Mojo, 1.2.0 (komira-ai/komira#2296) | three changes: komira-ai/komira#2588 (the three libraries); the one-file Linux libkomira; the `komira` package and its install test |
 | 2b | **The Mojo task-page tree.** The `mojo` profile of the README examples tool, `mojo_task_examples` with its six `refuses_*` targets and a macOS twin of each example, `src/komira/docs/tasks/75-join-value-falls-two-bounds/`, and docs/tasks/README.md (task_examples_languages.md's slice 5) | rank 75 shown in Mojo, run against the installed package on Linux and on a farm Mac; every other task's `mojo` record `not-shown` with its reason; each `refuses_*` target red naming the line | slice 2a, and slice 3's joins (rank 75 reads two CSV files, which `scan_csv` does, and joins them) | the Mojo task-page tree |
-| 3 | **The rest of the frame** (part (a)'s joins and concat **EXIST**), after one SDK-removal step: `Session.sql` and `Session.add_sql_binding` leave `komira`, with their README examples, and the README examples and tests write their input as CSV text and turn it into Parquet with the frame's own `sink_parquet` instead of SQL's `COPY`. Then three parts, each with komira.pl's names, semantics and refusals: (a) `join` (inner, left, right, full, semi, anti, cross), `concat`, `unique`, `drop_nulls`, `fill_null`, `is_null` and `cast`; (b) the `.str` and `.dt` namespaces; (c) `when`/`then`/`otherwise` and `over`. What the plan entry refuses is refused by name, never emulated in Mojo | after the removal, `komira` exports no SQL call and every test and README example passes without one; for each verb, the rows equal the rows the test states; each refusal komira.pl has is refused by the same code; a README example per verb group, run on Linux and on a farm Mac | slice 1; each part after the one before it, since they change the same files | four changes, in order: the SDK removal; joins, concat and nulls; the `.str` and `.dt` namespaces; `when` and `over` |
+| 3 | **The rest of the frame** (part (a)'s joins and concat **EXIST**), after one SDK-removal step: `Session.sql` and `Session.add_sql_binding` (removed 2026-12-08) left `komira`, with their README examples, and the README examples and tests write their input as CSV text and turn it into Parquet with the frame's own `sink_parquet` instead of SQL's `COPY`. Then three parts, each with komira.pl's names, semantics and refusals: (a) `join` (inner, left, right, full, semi, anti, cross), `concat`, `unique`, `drop_nulls`, `fill_null`, `is_null` and `cast`; (b) the `.str` and `.dt` namespaces; (c) `when`/`then`/`otherwise` and `over`. What the plan entry refuses is refused by name, never emulated in Mojo | after the removal, `komira` exports no SQL call and every test and README example passes without one; for each verb, the rows equal the rows the test states; each refusal komira.pl has is refused by the same code; a README example per verb group, run on Linux and on a farm Mac | slice 1; each part after the one before it, since they change the same files | four changes, in order: the SDK removal; joins, concat and nulls; the `.str` and `.dt` namespaces; `when` and `over` |
 | 4 | **Credentials and cancel.** Credentials with remote files: credential values mirroring `komira.files`' (ambient, an AWS profile, explicit keys) over `komira_credential_*`, and `files("s3://...", credential=...)`, which `scan_parquet` takes; no credential in argv, an environment flag or a printed value. Cancel and progress: a query handle with `cancel()` and `progress()` over `komira_run_*` and a plan-run call, `komira_plan_stream_run`, its FFI in `komira._lib` | a query over a bucket through a fake object store gives the rows of the local read, a wrong credential is refused by name, and no error text holds a credential value; a cancelled query raises `QUERY_CANCELLED` rather than returning partial rows, progress is monotonic and ends at the total, and the session answers after a cancel | slice 2a; for cancel, `komira_plan_stream_run` in the C interface (ABI 1.12, on `main`) | two changes: credentials and remote files; cancel and progress |
 | 5 | **The CPU-level variants**: the `VARIANTS` selector of [isa_variants.md](isa_variants.md) in `komira._lib`, as Python's loader has it, with every variant in the one shared native | `komira` runs on an x86-64-v2 CPU: a selector table test (a CPU feature set in, a variant out) that fails when a v2 feature set gets the v3 variant, and the install test on a host without AVX2 or with the CPU probe injected | slice 2a | the CPU variants |
 | 7 | **The engine's closure, published**: the 57 libraries left of it, in the waves of §5, then `sdk_exec` | the 57 libraries and `sdk_exec` published | slices 2a and 6 | a pull request per wave or less (§5) |
@@ -1343,7 +1344,7 @@ they publish.
   logical-plan entry (§1). That set the order of §11: the frame first, then credentials and
   cancel, the CPU variants, and the `komira_direct` chain.
 - SQL text is not a Mojo SDK surface: it belongs to the separate SQL process design
-  (komira-ai/komira#2635), and the `sql` and `add_sql_binding` of slice 1 left `komira` (slice 3's
+  (komira-ai/komira#2635), and the `sql` and `add_sql_binding` (removed 2026-12-08) of slice 1 left `komira` (slice 3's
   SDK-removal step).
 - Mojo 1.2 only: every Mojo package is built and published with the tree's one pinned compiler,
   Mojo 1.2.0, and with no second version (§7).
@@ -1406,7 +1407,7 @@ These are engineering choices, not the owner's. Each says what the design does a
   credentials (`BearerToken`, OAuth) as Mojo values, and a `gs://` read in a test (it needs a TLS
   store).
 - **The SDK-removal step also made `Session` private, and `files` stays for slice 4.** Without
-  `sql` and `add_sql_binding` a user has nothing to call on a `Session`; `collect` opens its own.
+  `sql` and `add_sql_binding` (removed 2026-12-08) a user has nothing to call on a `Session`; `collect` opens its own.
   Engine options on a frame wait for a change that needs them (B20).
 - **The SDK-removal step comes first in slice 3, before slice 2a publishes.** A published name is
   an interface; publishing `sql` only to remove it would be a breaking change to a released

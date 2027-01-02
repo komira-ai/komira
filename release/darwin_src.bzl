@@ -56,6 +56,7 @@ DARWIN_SRC_EXCLUDED = {
     "komira//src/tests/conformance/komira_git_pack_conformance:komira_git_pack_conformance": "komira-limit:git-oracle-linux-x86-64: the git oracle of the conformance tests is built for linux-x86_64 only",
     "komira//src/tests/conformance/komira_git_protocol_conformance:komira_git_protocol_conformance": "komira-limit:git-oracle-linux-x86-64: the git oracle of the conformance tests is built for linux-x86_64 only",
     "komira//src/tests/conformance/komira_http_conformance:komira_http_conformance": "komira-limit:h2spec-linux-x86-64: runs h2spec, whose release has amd64 builds only",
+    "komira//src/tests/e2e/komira_sql_install_e2e:komira_sql_install_e2e": "komira-limit:program-release-linux-64: installs the SQL shell's release artifacts, which are packed for linux-x86_64 only",
     "komira//src/tests/helpers/komira_test_s3_adapter:komira_test_s3_adapter": "komira-limit:s3-adapter-runner-linux: the embedded MinIO's runner starts the server through setpriv and PR_SET_PDEATHSIG, which only Linux has",
 }
 

@@ -1,12 +1,12 @@
 # Port: the libkomira calls that run a query (C ABI 1.3 and 1.8)
 
-Status: port document. `komira_sql_stream` was built (ABI 1.3, with the `ArrowStream`
-golden type and the header's Arrow structs; removed in ABI 2.0), and `komira_plan_stream` is built (ABI 1.8,
+Status: port document. `komira_sql_stream` was built (ABI 1.3; removed in ABI 2.0, 2027-01-01), with the `ArrowStream`
+golden type and the header's Arrow structs, and `komira_plan_stream` is built (ABI 1.8,
 over `sdk_exec.engine_plan.run_plan`), and so is the abort containment of §8 for the paths it
 lists as refused. **EXISTS** names code on `main`; **PROPOSED** is new. Statements the author deduced rather than read are marked *(inferred)*.
 
-ABI 2.0 removed `komira_sql_stream` and `komira_sql_stream_run`, with `komira_add_sql_binding` and
-`komira_register_parquet`, `_csv`, `_json` and `_arrow_stream`: SQL runs in the SQL shell, which binds it
+ABI 2.0 (2027-01-01) removed `komira_sql_stream` and `komira_sql_stream_run`, with `komira_add_sql_binding`
+and `komira_register_parquet`, `_csv`, `_json` and `_arrow_stream` (2027-01-01): SQL runs in the SQL shell, which binds it
 to a plan and sends that through `komira_plan_stream` or `komira_plan_stream_run`
 ([sql_frontend.md](sql_frontend.md)). This document records the port as it was written, with the
 ABI 1.x numbers of its time; where it names one of those calls, that call is gone from 2.0, and every call
@@ -17,7 +17,7 @@ that stayed is in 2.0 (a new major is a new baseline).
 renders a plan. None of its calls runs a query.
 
 This document ports the run calls of the earlier SDK's C ABI to libkomira:
-`komira_sql_stream` (removed in ABI 2.0), `komira_plan_stream` and their result, an Arrow C stream.
+`komira_sql_stream` (removed in ABI 2.0, 2027-01-01), `komira_plan_stream` and their result, an Arrow C stream.
 They keep the earlier SDK's names, arguments and result, and take on ABI 1.1's
 conventions and status codes. It also covers what happens at the boundary when
 the engine fails or aborts.
@@ -34,8 +34,8 @@ The callers are thin bindings over these calls: the Python package
 
 | item | port |
 |---|---|
-| run SQL | `komira_sql_stream(ctx, sql, out)`, from the earlier golden. ABI 1.3; removed in ABI 2.0 |
-| run a plan | `komira_plan_stream(ctx, plan, plan_len, out)`, from the earlier golden. ABI 1.8 (`komira_sql_stream` landed alone as 1.3, and 1.4 to 1.7 are other calls). The bytes are an authored `WirePlanEnvelope`, the same input `komira_plan_render` takes. libkomira optimizes it in-process |
+| run SQL | `komira_sql_stream(ctx, sql, out)`, from the earlier golden. ABI 1.3; removed in ABI 2.0, 2027-01-01 |
+| run a plan | `komira_plan_stream(ctx, plan, plan_len, out)`, from the earlier golden. ABI 1.8 (`komira_sql_stream` landed alone as 1.3 and was removed in ABI 2.0, 2027-01-01; 1.4 to 1.7 are other calls). The bytes are an authored `WirePlanEnvelope`, the same input `komira_plan_render` takes. libkomira optimizes it in-process |
 | result | an Arrow C stream (`struct ArrowArrayStream`), as in the earlier golden. The caller allocates it and libkomira fills it. The caller owns it after `KOMIRA_OK`. It does not depend on the context, which may be freed first |
 | status codes | the six of ABI 1.1. The port adds none. Every engine refusal is `KOMIRA_ERR_ENGINE` (-3), with the reason in the last error |
 | conventions | ABI 1.1's: the two-call `komira_last_error`, the 64 MiB input bound (-5), and `*out` untouched on any refusal |
@@ -46,7 +46,7 @@ The callers are thin bindings over these calls: the Python package
 1.2 is the credential calls (`komira_credential_add`, `_set`, `_seal`;
 [credentials_and_writes.md](credentials_and_writes.md) decision 8), which landed first. Releases
 come from `main` automatically, so a row's `since` is the version of the first change that lands
-it on `main`: `komira_sql_stream` landed alone, as 1.3, and `komira_plan_stream` followed as 1.8, after the session options (1.4), the CSV and JSON
+it on `main`: `komira_sql_stream` (removed in ABI 2.0, 2027-01-01) landed alone, as 1.3, and `komira_plan_stream` followed as 1.8, after the session options (1.4), the CSV and JSON
 registration calls (1.5), the run handle (1.6) and the error code and step calls (1.7).
 The golden (`src/so/abi/komira.tsv`) holds both.
 
@@ -115,7 +115,7 @@ The golden (`src/so/abi/komira.tsv`) holds both.
 The earlier golden's rows, in its ctypes spelling:
 
 ```text
-komira_sql_stream	c_int32	c_void_p,c_char_p,POINTER(ArrowArrayStream)
+komira_sql_stream	c_int32	c_void_p,c_char_p,POINTER(ArrowArrayStream)	# removed in ABI 2.0, 2027-01-01
 komira_plan_stream	c_int32	c_void_p,POINTER(c_ubyte),c_uint64,POINTER(ArrowArrayStream)
 ```
 
@@ -125,14 +125,14 @@ neither changed a type or a constant:
 
 ```text
 version	1.8
-komira_sql_stream	Int32	Handle,CStr,ArrowStream	1.3
+komira_sql_stream	Int32	Handle,CStr,ArrowStream	1.3	# removed in ABI 2.0, 2027-01-01
 komira_plan_stream	Int32	Handle,ConstBytes,UInt64,ArrowStream	1.8
 ```
 
 The C prototypes in `komira.h`:
 
 ```c
-int32_t komira_sql_stream(komira_handle ctx, const char *sql,
+int32_t komira_sql_stream(komira_handle ctx, const char *sql, /* removed in ABI 2.0, 2027-01-01 */
                           struct ArrowArrayStream *out);
 int32_t komira_plan_stream(komira_handle ctx, const uint8_t *plan,
                            uint64_t plan_len, struct ArrowArrayStream *out);
@@ -157,7 +157,7 @@ Both calls follow the order of the 1.1 calls:
 
 1. A NULL `ctx` returns -1, and nothing else happens.
 2. The last error is cleared.
-3. A NULL `sql` (of `komira_sql_stream`, removed in ABI 2.0), `plan` or `out` returns -2, and the refusal is stored as the
+3. A NULL `sql` (of `komira_sql_stream`, removed in ABI 2.0, 2027-01-01), `plan` or `out` returns -2, and the refusal is stored as the
    last error.
 4. The length checks:
    - `plan_len` above `KOMIRA_MAX_INPUT_BYTES` returns -5 before anything is read.
@@ -174,10 +174,10 @@ A plan between 16 MiB and 64 MiB passes the ABI bound, and the decoder refuses i
 (-3). The two bounds stay separate: the ABI bound protects the copy-in, and the
 wire bound belongs to the plan format.
 
-### What `komira_sql_stream` runs
+### What `komira_sql_stream` ran (removed in ABI 2.0, 2027-01-01)
 
-(Removed in ABI 2.0; this section records what it ran.) It ran one SQL statement against the tables registered on the context with
-`komira_register_parquet` and `komira_add_sql_binding` ([credentials_and_writes.md](credentials_and_writes.md)
+(Removed in ABI 2.0, 2027-01-01; this section records what it ran.) It ran one SQL statement against the tables registered on the context with
+`komira_register_parquet` and `komira_add_sql_binding` (both removed in ABI 2.0, 2027-01-01; [credentials_and_writes.md](credentials_and_writes.md)
 decision 8): it ran over the context's whole binding table, and over the call-scope bindings staged
 just before it, which apply to that run only and are dropped when it returns. A registration is visible
 to every later run on the context.
@@ -265,7 +265,7 @@ The SDKs port the settled shape of the earlier SDK.
   plan, serialize it as a `WirePlanEnvelope` and submit it through
   `komira_plan_stream`. A frame is never rendered to SQL text. The package also
   has a plan builder over the plan protobuf.
-- **SQL text** went through its own entry, `komira_sql_stream`, removed in ABI 2.0: a user who writes
+- **SQL text** went through its own entry, `komira_sql_stream`, removed in ABI 2.0, 2027-01-01: a user who writes
   SQL uses the SQL shell, which sends a plan.
 - **Excel** is a separate TypeScript SDK. It takes Excel formulas, builds a
   logical plan and submits it through `komira_plan_stream`, exactly as the Python
@@ -374,7 +374,7 @@ The port adds no code. The six codes of ABI 1.1 cover the two run calls:
 |---|---|
 | 0 `KOMIRA_OK` | `*out` holds a stream |
 | -1 `KOMIRA_ERR_NULL_CTX` | NULL `ctx` |
-| -2 `KOMIRA_ERR_NULL_ARG` | NULL `plan` or `out` (and `sql` of `komira_sql_stream`, removed in ABI 2.0) |
+| -2 `KOMIRA_ERR_NULL_ARG` | NULL `plan` or `out` (and `sql` of `komira_sql_stream`, removed in ABI 2.0, 2027-01-01) |
 | -3 `KOMIRA_ERR_ENGINE` | invalid UTF-8; a parse, bind, optimize, lower or execute refusal; an unsupported feature refused by name (rule B21); a result type the stream cannot carry; a plan the decoder refuses; a UDF the session's runtime does not admit, or one that fails in a batch; a write destination the engine refuses; an engine that fails to build |
 | -4 `KOMIRA_ERR_BUFFER_TOO_SMALL` | not returned by the run calls (no byte output) |
 | -5 `KOMIRA_ERR_TOO_LARGE` | `plan_len`, or SQL text, above 64 MiB |
@@ -395,8 +395,7 @@ additive. Today the README says only that every failure is negative.
   `SqlCatalog` that the 1.1 `Session` keeps itself goes away, so a registered table
   is never in two places.
 - **One engine, built lazily.** The `EngineContext` is built by the first call
-  that needs it: a registration (`komira_register_parquet`, `komira_add_sql_binding`; both
-  removed in ABI 2.0) or a run.
+  that needs it: a registration (`komira_register_parquet`, `komira_add_sql_binding`; both removed in ABI 2.0, 2027-01-01) or a run.
   - The describe calls (`komira_parquet_schema`, `komira_csv_binding`,
     `komira_json_binding`, `komira_arrow_binding`, `komira_plan_render`) do not build it.
     `komira_orc_binding` (1.16) is a describe call too, and does not build it either.
@@ -566,11 +565,11 @@ The earlier SDK's run path was a plan endpoint and a result-IPC egress:
 The earlier golden's 23 rows, and where each one goes:
 
 - **Already in ABI 1.1:** `komira_abi_version`, `komira_ctx_new`,
-  `komira_ctx_free`, `komira_register_parquet` (removed in ABI 2.0), `komira_parquet_schema`,
+  `komira_ctx_free`, `komira_register_parquet` (removed in ABI 2.0, 2027-01-01), `komira_parquet_schema`,
   `komira_csv_binding` and `komira_json_binding`.
   - `komira_last_error` and `komira_plan_render` are also in 1.1, in its two-call
     form instead of the earlier `const char *` return.
-- **Ported here:** `komira_sql_stream` (removed in ABI 2.0) and `komira_plan_stream`.
+- **Ported here:** `komira_sql_stream` (removed in ABI 2.0, 2027-01-01) and `komira_plan_stream`.
 - **Not carried:**
   - `komira_register_python_udf`
   - `komira_declare_sql_udf`
@@ -611,7 +610,7 @@ changes:
   passes to the run instead:
   - `komira_run_new`, `komira_run_free`, `komira_run_cancel(run)`,
     `komira_run_progress(run, uint64_t *done, uint64_t *total)` and
-    `komira_sql_stream_run(ctx, sql, run, out)` (removed in ABI 2.0). Cancel and progress are callable
+    `komira_sql_stream_run(ctx, sql, run, out)` (removed in ABI 2.0, 2027-01-01). Cancel and progress are callable
     from another thread while the run is in flight, and touch no context and no
     last error.
   - Why a handle and not the context: a cancel belongs to the run the caller chose.
@@ -668,7 +667,7 @@ Each part below is its own change, and each adds its rows and its tests together
 1. The stream export from run results (`arrow_ipc`, the supported type set).
 2. libkomira links `sdk_exec`. The session gets one catalog and a lazy
    `EngineContext` (§7).
-3. `komira_sql_stream` (removed in ABI 2.0) and `komira_plan_stream`, with the `ArrowStream` golden
+3. `komira_sql_stream` (removed in ABI 2.0, 2027-01-01) and `komira_plan_stream`, with the `ArrowStream` golden
    type, the gate drivers, the C driver and the 1.3 rows (§3).
 4. Abort containment (§8, items 3 and 4): built for the paths §8 lists as
    refused; the paths it lists as still ending the process follow.

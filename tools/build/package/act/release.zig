@@ -127,6 +127,8 @@ pub fn stampCheck(a: std.mem.Allocator, out: *U.Out, s: Stamp) ![]u8 {
         } else if (std.mem.eql(u8, k, "member")) {
             try want.append(a, ' ');
             try want.appendSlice(a, v);
+        } else if (std.mem.eql(u8, k, "program")) {
+            // A program is released beside the metapackage and is no member of it.
         } else if (std.mem.eql(u8, k, "license")) {
             got_lic = v;
         } else if (std.mem.eql(u8, k, "summary")) {
