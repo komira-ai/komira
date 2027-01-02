@@ -42,7 +42,9 @@
 //! the floor.
 //!
 //! Every function that can refuse returns `error.Refused` with the reason in
-//! conda_lib.why; the commands print it.
+//! conda_lib.why; the commands (`cmdProgramConda`, ...) print it, and their
+//! refusing halves (`programConda`, ...) return it. A flag missing, given
+//! twice or unknown ends the process (common.zig).
 
 const std = @import("std");
 const json = std.json;
@@ -367,8 +369,8 @@ fn asFailure(err: anyerror) anyerror {
 }
 
 /// `<left>=<right>` split at the first `=`.
-fn pair(v: []const u8, flag: []const u8, shape: []const u8) [2][]const u8 {
-    const eq = std.mem.indexOfScalar(u8, v, '=') orelse fail("{s} `{s}` is not {s}", .{ flag, v, shape });
+fn pair(alloc: Alloc, v: []const u8, flag: []const u8, shape: []const u8) Error![2][]const u8 {
+    const eq = std.mem.indexOfScalar(u8, v, '=') orelse return refuse(alloc, "{s} `{s}` is not {s}", .{ flag, v, shape });
     return .{ v[0..eq], v[eq + 1 ..] };
 }
 
@@ -388,12 +390,13 @@ pub const Stamp = struct {
 
 fn stampOf(alloc: Alloc, a: Args) !Stamp {
     const pin = pack_common.plain(need(one(a, "--mojo-pin"), "--mojo-pin"), "mojo pin", "");
-    if (!pack_conda.decimal(std.mem.sliceTo(pin, '.'))) fail("mojo pin `{s}` is not an exact version", .{pin});
+    if (!pack_conda.decimal(std.mem.sliceTo(pin, '.'))) return refuse(alloc, "mojo pin `{s}` is not an exact version", .{pin});
     const stamp = need(one(a, "--stamp"), "--stamp");
-    if (!pack_conda.decimal(stamp)) fail("--stamp `{s}` is not a decimal number without leading zeros", .{stamp});
+    if (!pack_conda.decimal(stamp)) return refuse(alloc, "--stamp `{s}` is not a decimal number without leading zeros", .{stamp});
+    // `decimal` holds at most nine digits, which an i64 holds.
     const number = std.fmt.parseInt(i64, stamp, 10) catch unreachable;
     const ts_text = need(one(a, "--timestamp-ms"), "--timestamp-ms");
-    const timestamp = std.fmt.parseInt(i64, ts_text, 10) catch fail("--timestamp-ms `{s}` is not an integer", .{ts_text});
+    const timestamp = std.fmt.parseInt(i64, ts_text, 10) catch return refuse(alloc, "--timestamp-ms `{s}` is not an integer", .{ts_text});
     const commit = pack_conda.commitOf(a, stamp);
     return .{
         .version = pack_conda.compilerVersion(pin),
@@ -409,11 +412,11 @@ fn stampOf(alloc: Alloc, a: Args) !Stamp {
 /// The program, the runtime directory, the `--lib` files and the docs of the
 /// command line. `doc_name` is the directory name under share/doc/.
 fn specOf(alloc: Alloc, a: Args, doc_name: []const u8) !Spec {
-    const prog = pair(need(one(a, "--program"), "--program"), "--program", "<name>=<file>");
+    const prog = try pair(alloc, need(one(a, "--program"), "--program"), "--program", "<name>=<file>");
     var files = std.ArrayList(File).empty;
-    try files.appendSlice(alloc, readRuntimeDir(alloc, need(one(a, "--runtime-dir"), "--runtime-dir")) catch |err| return asFailure(err));
+    try files.appendSlice(alloc, try readRuntimeDir(alloc, need(one(a, "--runtime-dir"), "--runtime-dir")));
     for (try all(alloc, a, "--lib")) |v| {
-        const p = pair(v, "--lib", "<file name>=<file>");
+        const p = try pair(alloc, v, "--lib", "<file name>=<file>");
         try files.append(alloc, .{ .name = p[0], .data = readAll(alloc, p[1]) });
     }
     return .{
@@ -425,20 +428,23 @@ fn specOf(alloc: Alloc, a: Args, doc_name: []const u8) !Spec {
     };
 }
 
-/// `check`, its refusal a failure of the command.
-fn checked(alloc: Alloc, s: Spec) ![]const u8 {
-    return check(alloc, s) catch |err| return asFailure(err);
+/// `komira_pack program-conda`: a refusal (`programConda`) is its failure.
+pub fn cmdProgramConda(alloc: Alloc, a: Args) !void {
+    return programConda(alloc, a) catch |err| return asFailure(err);
 }
 
-pub fn cmdProgramConda(alloc: Alloc, a: Args) !void {
+/// `program-conda` of the command line `a`. What the command's own flags
+/// hold wrong, and what `check` refuses, is returned as `error.Refused`; a
+/// flag missing, given twice or unknown ends the process (common.zig).
+pub fn programConda(alloc: Alloc, a: Args) !void {
     allow(a, &.{ "--program", "--runtime-dir", "--lib", "--stamp", "--timestamp-ms", "--commit", "--subdir", "--mojo-pin", "--glibc-floor", "--license", "--summary", "--home", "--extra-file", "--label", "--doc-file", "--out-dir" });
     const name = need(a.name, "--name");
-    if (!pack_conda.validName(name)) fail("name `{s}` is not lowercase letters, digits and _, starting with a letter", .{name});
+    if (!pack_conda.validName(name)) return refuse(alloc, "name `{s}` is not lowercase letters, digits and _, starting with a letter", .{name});
     const subdir = need(one(a, "--subdir"), "--subdir");
     const guard = pack_conda.guardFor(subdir);
     const st = try stampOf(alloc, a);
     const spec = try specOf(alloc, a, name);
-    const glibc = try checked(alloc, spec);
+    const glibc = try check(alloc, spec);
     const depends = [_][]const u8{ guard, glibc };
 
     var index = newObject(alloc);
@@ -552,12 +558,18 @@ pub fn buildArchive(alloc: Alloc, s: Spec, license: []const u8, st: Stamp, platf
     return .{ .file_name = file_name, .tar_gz = tar_gz, .manifest = manifest, .metadata = try pack_conda.jsonLine(alloc, m) };
 }
 
+/// `komira_pack program-archive`: a refusal (`programArchive`) is its failure.
 pub fn cmdProgramArchive(alloc: Alloc, a: Args) !void {
+    return programArchive(alloc, a) catch |err| return asFailure(err);
+}
+
+/// `program-archive` of the command line `a`, refusing as `programConda` does.
+pub fn programArchive(alloc: Alloc, a: Args) !void {
     allow(a, &.{ "--program", "--runtime-dir", "--lib", "--stamp", "--timestamp-ms", "--commit", "--mojo-pin", "--platform", "--glibc-floor", "--label", "--license-file", "--doc-file", "--out-dir" });
     const st = try stampOf(alloc, a);
-    const spec = try specOf(alloc, a, pair(need(one(a, "--program"), "--program"), "--program", "<name>=<file>")[0]);
+    const spec = try specOf(alloc, a, (try pair(alloc, need(one(a, "--program"), "--program"), "--program", "<name>=<file>"))[0]);
     const license = readAll(alloc, need(one(a, "--license-file"), "--license-file"));
-    const out = buildArchive(alloc, spec, license, st, need(one(a, "--platform"), "--platform")) catch |err| return asFailure(err);
+    const out = try buildArchive(alloc, spec, license, st, need(one(a, "--platform"), "--platform"));
     var d = pack_conda.openOut(a);
     defer d.close();
     try writeFile(d, out.file_name, out.tar_gz);
@@ -729,14 +741,24 @@ pub fn installArchive(alloc: Alloc, src: std.fs.Dir, root: std.fs.Dir) Error!voi
     }
 }
 
+/// `komira_pack archive-install`: a refusal (`archiveInstall`) is its failure.
 pub fn cmdArchiveInstall(alloc: Alloc, a: Args) !void {
+    const prefix = archiveInstall(alloc, a) catch |err| return asFailure(err);
+    std.debug.print("komira_pack archive-install: into {s} ok\n", .{prefix});
+}
+
+/// `archive-install` of the command line `a`: the archive of `--dir`
+/// installed (`installArchive`) into `--prefix`, refusing as `programConda`
+/// does. Returns the prefix.
+pub fn archiveInstall(alloc: Alloc, a: Args) ![]const u8 {
     allow(a, &.{"--dir"});
     const prefix = need(a.prefix, "--prefix");
-    var src = std.fs.cwd().openDir(need(one(a, "--dir"), "--dir"), .{}) catch |err| fail("cannot open --dir: {s}", .{@errorName(err)});
+    var src = std.fs.cwd().openDir(need(one(a, "--dir"), "--dir"), .{}) catch |err|
+        return refuse(alloc, "cannot open --dir: {s}", .{@errorName(err)});
     defer src.close();
     try std.fs.cwd().makePath(prefix);
     var root = try std.fs.cwd().openDir(prefix, .{});
     defer root.close();
-    installArchive(alloc, src, root) catch |err| return asFailure(err);
-    std.debug.print("komira_pack archive-install: into {s} ok\n", .{prefix});
+    try installArchive(alloc, src, root);
+    return prefix;
 }
