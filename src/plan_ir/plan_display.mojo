@@ -2,8 +2,9 @@
 # Plan Display — pretty-print plan tree
 # =============================================================================
 #
-# Contains _write_plan_node() and helper functions for human-readable plan
-# tree representation.
+# Contains _write_plan_node() (the indent and the recursion into children),
+# _write_plan_line() (one node's own line, never recursing) and helper
+# functions for human-readable plan tree representation.
 # =============================================================================
 
 from plan_expr.null_order_policy import derived_nulls_first
@@ -168,6 +169,10 @@ def _write_plan_node[
     per `Writer`, the shape that deterministically wedges the AOT compiler.
     The cost is one predictable branch per in-memory scan node, next
     to a String write.
+
+    The node's own line comes from `_write_plan_line`, which never recurses:
+    this function keeps only the child dispatch, so a level of the recursion
+    holds a small stack frame (see `_write_plan_line`).
 
     ⚠ Every recursive call below MUST forward `placeholder_inmem_id`. Dropping
     it on some branch is FAIL-SAFE (that subtree renders its real ids, so the
