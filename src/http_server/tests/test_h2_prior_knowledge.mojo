@@ -68,7 +68,11 @@ from http_core.codec.h2.hpack import HpackDecoder, HpackEncoder, HpackHeader
 from http_core.codec.types import HttpMethod, HttpRequest, HttpResponse
 from http_core.transport.grpc_emit import NoopGrpcDispatch
 from http_server.conn_limits import ConnectionLimits
-from http_server.connection import CONN_STATE_H2_PREFACE_WAIT, REQ_BUF_BYTES
+from http_server.connection import (
+    CONN_STATE_H2_ACTIVE,
+    CONN_STATE_H2_PREFACE_WAIT,
+    REQ_BUF_BYTES,
+)
 from http_server.dispatch import CtxRequestDispatcher
 from http_server.h2_io import _SNIFF_H2, _SNIFF_WAIT, _sniff_preface
 from http_server.middleware import MiddlewareChain
@@ -81,6 +85,7 @@ from http_server.server import HttpServer, HttpServerConfig
 comptime _Rt = BlockingRuntime[NoopSink]
 comptime _POLL_US = Int32(2_000)
 comptime _S: UInt64 = 1_000_000_000
+comptime _PINGS = 4000
 comptime _Server = HttpServer[NoopGrpcDispatch, ManualClock]
 comptime PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
 
@@ -311,6 +316,19 @@ struct _Rig(Movable):
             for i in range(Int(r.value())):
                 self.got.append(buf[i])
 
+    def pending_out(mut self) -> Int:
+        """The bytes the server holds for its one connection because the
+        socket would not take them."""
+        ref h2 = self.server._conns[0].h2_state_ref()
+        if not h2:
+            return 0
+        return len(h2.value().pending_out)
+
+    def queued_out(mut self) -> Int:
+        """Every byte the server has made for its client: written to the
+        socket, or held until the socket takes it."""
+        return Int(self.server._bytes_sent) + self.pending_out()
+
     def answered(mut self) raises -> _Seen:
         """Serve and read until stream 1 is answered or the stream ends."""
         for _ in range(400):
@@ -460,18 +478,35 @@ def test_a_drain_waits_for_a_goaway_the_socket_cannot_take_yet() raises:
     var r = _Rig(_ONE, ManualClock(), small=True)
     set_so_sndbuf(r.server._conns[0].fd(), Int32(4096))
     r.send(_opening())
-    # PINGs the client does not read: their ACKs fill the path back.
+    for _ in range(100):
+        r.step()
+        if r.server._conns[0]._state == CONN_STATE_H2_ACTIVE:
+            break
+    assert_equal(r.server._conns[0]._state, CONN_STATE_H2_ACTIVE)
+    # The server's SETTINGS and its ACK of the client's are queued by now.
+    var before = r.queued_out()
+    # PINGs the client does not read: their ACKs fill the path back. The
+    # drain begins only once the server has read every PING and queued
+    # every ACK, and still holds ACKs the socket would not take: how many
+    # PINGs a fixed number of rounds reads depends on when the kernel
+    # moves loopback bytes, which is not the same on every OS.
     var pings = List[UInt8]()
-    for _ in range(4000):
+    for _ in range(_PINGS):
         pings.extend(Span(_ping()))
+    var acks = _PINGS * len(_ping())
     r.send(pings)
-    r.step(5)
+    for _ in range(400):
+        if r.queued_out() - before == acks:
+            break
+        r.step()
+    assert_equal(r.queued_out() - before, acks)
+    assert_true(r.pending_out() > 0, "the socket took every PING ACK")
     r.server.begin_drain()
     r.step(5)
     assert_equal(r.server.live_conn_count(), 1)
     r.until_closed()
     var s = _seen(r.got)
-    assert_equal(s.ping_acks, 4000)
+    assert_equal(s.ping_acks, _PINGS)
     assert_equal(s.goaways, 1)
     assert_equal(s.goaway_code, H2_ERR_NO_ERROR)
 
