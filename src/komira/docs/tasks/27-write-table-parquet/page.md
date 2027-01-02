@@ -17,4 +17,4 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 - [How do I read a CSV file?](../1-read-csv-file/page.md) (rank 1)
 - [How do I write a table to a CSV file?](../11-write-table-csv-file/page.md) (rank 11)
 - How do I read a Parquet file? (rank 15, no Mojo page yet)
-- How do I write a dataset partitioned by a column? (rank 97, no Mojo page yet)
+- [How do I write a dataset partitioned by a column?](../97-write-dataset-partitioned-column/page.md) (rank 97)

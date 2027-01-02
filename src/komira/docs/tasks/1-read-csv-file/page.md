@@ -17,5 +17,5 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 
 - How do I read a Parquet file? (rank 15, no Mojo page yet)
 - How do I read many files matching a pattern into one table? (rank 19, no Mojo page yet)
-- How do I read a CSV with an odd delimiter, no header or extra lines? (rank 100, no Mojo page yet)
+- [How do I read a CSV with an odd delimiter, no header or extra lines?](../100-read-csv-odd-delimiter-no-header/page.md) (rank 100, partial)
 - [How do I look at the first rows, row count and columns of a dataset?](../5-look-at-first-rows-and-columns/page.md) (rank 5)

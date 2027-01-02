@@ -18,4 +18,4 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 - [How do I read a CSV file?](../1-read-csv-file/page.md) (rank 1)
 - [How do I write a table to a CSV file?](../11-write-table-csv-file/page.md) (rank 11)
 - [How do I write a table to Parquet?](../27-write-table-parquet/page.md) (rank 27)
-- How do I convert a folder of CSV files to Parquet? (rank 99, no Mojo page yet)
+- [How do I convert a folder of CSV files to Parquet?](../99-convert-folder-csv-files-parquet/page.md) (rank 99)

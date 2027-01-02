@@ -18,4 +18,4 @@ The whole program is [example.mojo](example.mojo), and what it prints is [expect
 
 - [How do I compute a running total per group?](../48-compute-running-total-per-group/page.md) (rank 48, partial)
 - [How do I compare each row with the previous row (lag, lead, change)?](../77-compare-row-previous-row/page.md) (rank 77, partial)
-- How do I group by month or week? (rank 80, no Mojo page yet)
+- [How do I group by month or week?](../80-group-month-week/page.md) (rank 80)
